@@ -71,5 +71,6 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
 - [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
+- [x] 0.3 – spustenie ako hra: úvodná obrazovka s načítavaním, celá obrazovka (Windows F11 / Alt+Enter, Android bez líšt)
 - [ ] Ďalšie krajiny (stredná Európa, celá EÚ)
 - [ ] Multiplayer: účty, spoločná burza zákaziek, chat

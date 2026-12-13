@@ -11,7 +11,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import android.view.WindowManager
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 
@@ -26,6 +29,8 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -38,6 +43,7 @@ class MainActivity : ComponentActivity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mediaPlaybackRequiresUserGesture = true
+            settings.userAgentString = settings.userAgentString + " DispecerSK-Android"
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     assetLoader.shouldInterceptRequest(request.url)
@@ -53,12 +59,13 @@ class MainActivity : ComponentActivity() {
         }
         setContentView(webView)
 
-        // Android 15 kreslí aplikácie až po okraje displeja: hru odsadíme od stavového a navigačného riadku.
+        // Hra na celú obrazovku: lišty sú skryté, odsadenie len od výrezu kamery.
         ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(cut.left, cut.top, cut.right, cut.bottom)
             WindowInsetsCompat.CONSUMED
         }
+        hideSystemBars()
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -71,6 +78,17 @@ class MainActivity : ComponentActivity() {
                 if (webView.canGoBack()) webView.goBack() else finish()
             }
         })
+    }
+
+    private fun hideSystemBars() {
+        val c = WindowInsetsControllerCompat(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -96,6 +114,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"
-        private val START_URL = Uri.parse("https://$HOST/assets/game/index.html#dispecing").toString()
+        private val START_URL = Uri.parse("https://$HOST/assets/game/index.html").toString()
     }
 }

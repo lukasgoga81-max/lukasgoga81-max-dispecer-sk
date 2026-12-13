@@ -96,6 +96,71 @@ const cityOptions = (sel, filter) => {
   return G.kraje.map(k => `<optgroup label="${esc(k.n)}">${(by[k.id] || []).filter(c => !filter || filter(c[0])).sort((a, b) => a[1].localeCompare(b[1], 'sk')).map(c => `<option value="${c[0]}" ${c[0] === sel ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</optgroup>`).join('');
 };
 
+
+/* ---------- prostredie, celá obrazovka, načítavanie ---------- */
+const UA = navigator.userAgent || '';
+const IS_DESKTOP = /Electron/.test(UA), IS_ANDROID = /DispecerSK-Android/.test(UA), IS_APP = IS_DESKTOP || IS_ANDROID;
+let deskFs = true;
+if (window.dsk) { window.dsk.isFullscreen().then(v => { deskFs = v; }); window.addEventListener('resize', () => window.dsk.isFullscreen().then(v => { deskFs = v; })); }
+const fsEl = () => window.dsk ? deskFs : (document.fullscreenElement || document.webkitFullscreenElement);
+async function enterFs() { const r = document.documentElement; try { await (r.requestFullscreen ? r.requestFullscreen({ navigationUI: 'hide' }) : r.webkitRequestFullscreen()); return true; } catch (e) { return false; } }
+async function exitFs() { try { await (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen()); } catch (e) {} }
+async function toggleFs() { if (window.dsk) { deskFs = !(await window.dsk.toggleFullscreen()) ? false : true; deskFs = await window.dsk.isFullscreen(); setTimeout(() => { if (S()) render(); }, 150); return; } if (fsEl()) await exitFs(); else if (!(await enterFs())) toast('Celú obrazovku tu prehliadač nepovolil. Skús kláves F11.', 'warn'); setTimeout(() => { if (S()) render(); }, 150); }
+const TIPS = [
+  'Vyberaj zákazky blízko voľného vozidla – prázdna jazda na nakládku stojí palivo aj čas.',
+  'Vodič smie jazdiť 9 hodín denne. Po 4,5 h jazdy musí mať 45 min prestávku.',
+  'Nad 95 % servisného intervalu hrozia poruchy na ceste. Servis je lacnejší ako odťahovka.',
+  'Na stavbách sa pracuje v pracovné dni od 7:00 a faktúra ide každý večer.',
+  'Kolesové rýpadlá a JCB prídu na stavbu po vlastnej osi, pásové rýpadlo potrebuje podvalník.',
+  'Ťahač bez návesu nevezie nič. Náves pripojíš v detaile ťahača.',
+  'Leasing šetrí hotovosť: 20 % akontácia a 48 mesačných splátok.',
+  'Neplatná STK znamená, že vozidlo nemožno vypraviť. Sleduj upozornenia na prehľade.',
+  'Meškanie znižuje platbu o 25 % a spoľahlivosť firmy. Lepšie odmietnuť ako nestihnúť.'
+];
+let loaderEl = null, tipTimer = null;
+function showLoader(title) {
+  if (!loaderEl) {
+    loaderEl = document.createElement('div'); loaderEl.id = 'loader';
+    const sk = G.countries.find(c => c.id === 'SVK');
+    const pts = sk.r[0].map(p => [((p[0] - 16.8) * 0.661 * 100).toFixed(1), ((49.65 - p[1]) * 100).toFixed(1)]);
+    const d = 'M' + pts.map(p => p.join(',')).join('L') + 'Z';
+    loaderEl.innerHTML = `<div class="ld-in"><svg class="ld-map" viewBox="-6 -6 400 220" aria-hidden="true"><path pathLength="1" d="${d}"/><g class="ld-dots">${G.cities.filter(c => c[5] >= 40).map(c => `<circle cx="${((c[2] - 16.8) * 66.1).toFixed(1)}" cy="${((49.65 - c[3]) * 100).toFixed(1)}" r="3"/>`).join('')}</g></svg>
+      <div class="brand ld-brand"><span class="logo">${LOGO}</span>Dispečer SK</div>
+      <p class="ld-sub">Dopravná a stavebná firma na Slovensku</p>
+      <div class="ld-bar"><i id="ld-fill"></i></div><p class="ld-st" id="ld-st"></p>
+      <div class="ld-act" id="ld-act" hidden></div>
+      <p class="ld-tip" id="ld-tip"></p>
+      <p class="ld-ver">Verzia ${VER.startsWith('__') ? 'vývojová' : esc(VER)}</p></div>`;
+    document.body.append(loaderEl);
+    let ti = Math.floor(Math.random() * TIPS.length);
+    const tip = () => { const el = $('#ld-tip'); if (el) el.textContent = 'Tip: ' + TIPS[ti++ % TIPS.length]; };
+    tip(); tipTimer = setInterval(tip, 4500);
+  }
+  loaderEl.classList.remove('out'); loaderEl.hidden = false;
+  { const a = $('#ld-act'); if (a) { a.hidden = true; a.innerHTML = ''; } }
+  if (title) setLoad(0, title);
+}
+function setLoad(pct, text) { const f = $('#ld-fill'); if (f) f.style.width = Math.round(pct) + '%'; if (text != null) { const t = $('#ld-st'); if (t) t.textContent = text; } }
+function hideLoader() {
+  if (!loaderEl) return;
+  loaderEl.classList.add('out');
+  clearInterval(tipTimer); tipTimer = null;
+  const el = loaderEl; loaderEl = null;
+  setTimeout(() => el.remove(), 450);
+}
+const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function runStages(stages, from = 0, to = 100) {
+  for (let i = 0; i < stages.length; i++) {
+    const [txt, fn, ms] = stages[i];
+    setLoad(from + (to - from) * i / stages.length, txt);
+    const t0 = performance.now();
+    await frame(); if (fn) await fn();
+    const left = (ms || 0) - (performance.now() - t0); if (left > 0) await wait(left);
+  }
+  setLoad(to);
+}
+
 /* ---------- prihlásenie ---------- */
 let authTab = 'login';
 let artMap = null;
@@ -153,11 +218,23 @@ async function onAuth(e) {
     login(acc, rem);
   }
 }
-function login(acc, rem) {
+async function login(acc, rem) {
   USER = acc; sessionSet(acc.id, rem);
   const st = LS.get(K_SAVE(acc.id), null);
-  if (st && st.v === 2) { E.S = st; quiet = true; let m = 0; try { m = E.catchUp(1440); } finally { quiet = false; } startApp(); if (m > 10) toast(`Kým ste boli preč, ubehlo ${dur(m)} simulovaného času.`, 'ok'); }
-  else renderOnboard();
+  if (!(st && st.v === 2)) { hideLoader(); renderOnboard(); return; }
+  showLoader('Otváram firmu ' + st.company.name + '…');
+  E.S = st;
+  const total = Math.min(1440, Math.max(0, Math.floor((Date.now() - (st.last || Date.now())) / 1000)));
+  await runStages([['Načítavam vozový park a zamestnancov…', null, 350], ['Obnovujem dispečing a stavby…', null, 350]], 0, 30);
+  if (total > 0) {
+    quiet = true;
+    try { for (let done = 0; done < total;) { const n = Math.min(90, total - done); for (let i = 0; i < n; i++) E.step(); done += n; setLoad(30 + 65 * done / total, `Dobieham čas, kým ste boli preč: ${dur(done)} z ${dur(total)}`); await frame(); } }
+    finally { quiet = false; }
+  }
+  setLoad(100, 'Hotovo');
+  await wait(250);
+  startApp(); hideLoader();
+  if (total > 10) toast(`Kým ste boli preč, ubehlo ${dur(total)} simulovaného času.`, 'ok');
 }
 function logout() { saveGame(); stopLoop(); sessionClear(); USER = null; E.S = null; closeModal(); authTab = 'login'; renderAuth(); }
 
@@ -217,9 +294,10 @@ function startApp() {
      <div class="clock"><b id="clk"></b><span id="clk2"></span></div>
      <div class="seg" id="spd" aria-label="Rýchlosť simulácie">${[[0, 'II'], [1, '1×'], [5, '5×'], [20, '20×'], [60, '60×']].map(([v, l]) => `<button type="button" data-a="speed" data-v="${v}" title="${v ? v + ' min za sekundu' : 'Pozastaviť'}">${l}</button>`).join('')}</div>
      <span class="bal" id="bal"></span>
+     <button class="btn sm ghost fsbtn" type="button" data-a="fs" title="Celá obrazovka" aria-label="Celá obrazovka"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
      <div class="user"><button type="button" data-a="umenu" aria-haspopup="true"><span class="avatar">${esc(initials(USER.name))}</span><span class="nm">${esc(USER.name.split(' ')[0])}</span></button><div class="dd" id="udd" hidden>
        <div class="who"><b>${esc(USER.name)}</b><span>${esc(USER.email)}</span></div>
-       <button type="button" data-a="go" data-v="nastavenia">Nastavenia a vzhľad</button><button type="button" data-a="export">Zálohovať postup</button><button type="button" data-a="logout">Odhlásiť sa</button></div></div>
+       <button type="button" data-a="go" data-v="nastavenia">Nastavenia a vzhľad</button><button type="button" data-a="fs">Celá obrazovka${IS_DESKTOP ? ' (F11)' : ''}</button><button type="button" data-a="export">Zálohovať postup</button><button type="button" data-a="logout">Odhlásiť sa</button>${IS_DESKTOP ? '<button type="button" data-a="quit">Uložiť a ukončiť hru</button>' : ''}</div></div>
    </header><main class="view" id="view"></main></div></div>`;
   const mh = document.createElement('div'); mh.style.height = '100%';
   mapView = window.MapView(mh, { hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
@@ -527,6 +605,7 @@ function vNastavenia() {
   return `<div class="vh"><div><h1>Nastavenia</h1><p>Firma, účet, vzhľad a záloha.</p></div></div>
   <div class="cols"><div class="stackv">
   <section class="card"><div class="hd"><h2>Firma</h2></div><div class="bd"><form id="cof"><div class="grid2"><div class="field"><label class="f" for="c-n">Obchodné meno</label><input id="c-n" type="text" value="${esc(s.company.name)}" maxlength="70"></div><div class="field"><label class="f">Sídlo</label><input type="text" value="${esc(cn(s.company.hq))}" disabled></div><div class="field"><label class="f">IČO</label><input type="text" value="${esc(s.company.ico)}" disabled></div><div class="field"><label class="f">DIČ</label><input type="text" value="${esc(s.company.dic)}" disabled></div></div><button class="btn pri" type="submit">Uložiť</button></form></div></section>
+  <section class="card"><div class="hd"><h2>Zobrazenie</h2></div><div class="bd"><div class="row"><button class="btn" data-a="fs">${fsEl() ? 'Ukončiť celú obrazovku' : 'Celá obrazovka'}</button><span class="hint">${IS_DESKTOP ? 'Kláves F11 prepína celú obrazovku.' : IS_ANDROID ? 'Lišty systému sa skryjú, potiahnutím od okraja sa ukážu.' : 'V prehliadači aj kláves F11.'}</span></div></div></section>
   <section class="card"><div class="hd"><h2>Vzhľad</h2></div><div class="bd"><div class="seg" role="radiogroup">${[['system', 'Podľa systému'], ['light', 'Svetlý'], ['dark', 'Tmavý']].map(([k, n]) => `<button type="button" class="${th === k ? 'on' : ''}" data-a="theme" data-v="${k}">${n}</button>`).join('')}</div></div></section>
   </div><div class="stackv">
   <section class="card"><div class="hd"><h2>Účet</h2></div><div class="bd"><dl class="dl"><dt>Meno</dt><dd>${esc(USER.name)}</dd><dt>E-mail</dt><dd>${esc(USER.email)}</dd><dt>Založená firma</dt><dd>${new Date(s.company.founded).toLocaleDateString('sk-SK')}</dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-a="logout">Odhlásiť sa</button></div></div></section>
@@ -774,6 +853,8 @@ document.addEventListener('click', e => {
     case 'mapclear': mapSel = null; render(); break;
     case 'theme': S().settings.theme = b.dataset.v; LS.set(K_THEME, b.dataset.v); applyTheme(b.dataset.v); saveGame(); render(); break;
     case 'export': exportSave(); break;
+    case 'fs': userMenu = false; { const d = $('#udd'); if (d) d.hidden = true; } toggleFs(); break;
+    case 'quit': saveGame(); if (window.dsk) window.dsk.quit(); else window.close(); break;
     case 'wipe': confirmModal('Zrušiť firmu?', 'Celý postup firmy sa natrvalo vymaže z tohto zariadenia. Odporúčame najprv stiahnuť zálohu.', 'Zrušiť firmu', () => { stopLoop(); LS.del(K_SAVE(USER.id)); E.S = null; setTimeout(() => renderOnboard(), 0); return ''; }); break;
   }
 });
@@ -846,9 +927,30 @@ let quiet = false;
 E.on((type, msg) => { if (!quiet && (type === 'ok' || type === 'warn' || type === 'bad')) toast(msg, type); });
 
 /* ---------- štart ---------- */
-(function boot() {
+(async function boot() {
+  showLoader('Spúšťam…');
+  await runStages([
+    ['Načítavam písma a grafiku…', () => (document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, wait(1500)]) : null), 400],
+    ['Načítavam mapu Slovenska…', () => { const tmp = document.createElement('div'); window.MapView(tmp, {}).destroy(); }, 500],
+    ['Pripravujem cestnú sieť…', () => { ['KE', 'PO', 'BB', 'ZA', 'NR'].forEach(c => E.route('BA', c)); }, 450],
+    ['Načítavam katalóg vozidiel a predajcov…', null, 400],
+    ['Pripájam burzu zákaziek…', null, 350]
+  ], 0, 100);
+  const act = $('#ld-act');
+  if (!IS_APP) {
+    act.hidden = false;
+    $('#ld-st').textContent = 'Pripravené';
+    act.innerHTML = `<button class="btn pri ld-go" type="button" id="ld-full">Spustiť na celú obrazovku</button><button class="btn ghost ld-win" type="button" id="ld-win">Pokračovať v okne</button>`;
+    await new Promise(res => {
+      const go = async fs => { document.removeEventListener('keydown', key); if (fs) await enterFs(); res(); };
+      const key = e => { if (e.key === 'Enter') go(true); };
+      $('#ld-full').addEventListener('click', () => go(true)); $('#ld-win').addEventListener('click', () => go(false));
+      document.addEventListener('keydown', key);
+      $('#ld-full').focus();
+    });
+  } else await wait(200);
   const sid = sessionGet(), accs = LS.get(K_ACC, []);
   const acc = sid && accs.find(a => a.id === sid);
-  if (acc) login(acc, false); else renderAuth();
+  if (acc) login(acc, false); else { renderAuth(); hideLoader(); }
 })();
 })();
