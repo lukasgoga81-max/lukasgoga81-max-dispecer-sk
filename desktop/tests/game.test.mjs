@@ -1,30 +1,44 @@
-// Základná kontrola: hra sa skopírovala, má verziu a jej skript je syntakticky v poriadku.
+// Kontrola hry: súbory sú na mieste, verzia je doplnená, skripty sú platné a nič sa nesťahuje z internetu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import vm from 'node:vm';
 
-const html = readFileSync(new URL('../app/game/index.html', import.meta.url), 'utf8');
+const root = new URL('../app/game/', import.meta.url);
+const read = p => readFileSync(new URL(p, root), 'utf8');
 
-test('hra má doplnenú verziu', () => {
-  assert.ok(!html.includes('__VERSION__'));
+test('hra má všetky súbory', () => {
+  for (const f of ['index.html', 'fonts.css', 'css/app.css', 'js/geo.js', 'js/data.js', 'js/engine.js', 'js/map.js', 'js/ui.js']) assert.ok(existsSync(new URL(f, root)), f);
 });
 
-test('hra nesťahuje nič z internetu', () => {
-  assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(html.replace(/<meta name="claude:search"[^>]*>/, '')));
-  assert.ok(existsSync(new URL('../app/game/fonts.css', import.meta.url)));
+test('verzia je doplnená', () => {
+  assert.ok(!read('js/ui.js').includes('__VERSION__'));
 });
 
-test('skript hry je platný JavaScript', () => {
-  const m = html.match(/<script>([\s\S]*?)<\/script>/g);
-  assert.ok(m && m.length >= 1);
-  const dir = mkdtempSync(join(tmpdir(), 'dsk-'));
-  m.forEach((s, i) => {
-    const f = join(dir, `s${i}.js`);
-    writeFileSync(f, s.replace(/^<script>|<\/script>$/g, ''));
-    execFileSync(process.execPath, ['--check', f]);
-  });
+test('skripty sú platný JavaScript', () => {
+  for (const f of readdirSync(new URL('js/', root))) execFileSync(process.execPath, ['--check', new URL('js/' + f, root).pathname]);
+});
+
+test('index.html nenačítava nič z internetu', () => {
+  const html = read('index.html').replace(/<meta name="claude:search"[^>]*>/, '');
+  assert.ok(!/(src|href)="https?:/.test(html));
+});
+
+test('simulácia: založenie firmy, preprava a stavba', () => {
+  const ctx = { window: {}, console, Intl, Math, Date, JSON, Float64Array, Int32Array, Uint8Array, Infinity };
+  vm.createContext(ctx);
+  for (const f of ['geo.js', 'data.js', 'engine.js']) vm.runInContext(read('js/' + f), ctx);
+  const E = ctx.window.ENGINE, D = ctx.window.DATA;
+  const S = E.newState({ id: 'u1' }, { name: 'Test s.r.o.', hq: 'ZA', ico: '12345678' }, D.START_PACKS[1]);
+  assert.equal(S.vehicles.length, 2);
+  assert.ok(E.km('BA', 'KE') > 350 && E.km('BA', 'KE') < 450, 'BA–KE po cestách');
+  const tr = S.vehicles.find(v => v.cat === 'tractor');
+  let o = null;
+  for (let i = 0; i < 3000 && !o; i++) { o = S.market.orders.find(x => !E.orderFit(tr, x)); if (!o) E.step(); }
+  assert.ok(o, 'nájde sa zákazka pre ťahač');
+  assert.equal(E.acceptOrder(o.id, tr.id, tr.drv), '');
+  for (let i = 0; i < 4000 && S.jobs.length; i++) E.step();
+  assert.equal(S.jobs.length, 0);
+  assert.equal(S.stats.done, 1);
 });

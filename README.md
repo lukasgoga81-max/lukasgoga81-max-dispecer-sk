@@ -1,8 +1,18 @@
 # Dispečer SK
 
-Hra na dispečera a majiteľa dopravnej firmy na Slovensku. Berieš zákazky z burzy, vypravuješ vozidlá medzi 31 slovenskými mestami, najímaš vodičov, kupuješ nové aj jazdené vozidlá a staráš sa o servis.
+Dispečerský systém dopravnej firmy na Slovensku ako manažérska simulácia. Vzhľadom pripomína firemný softvér (TMS / fleet manager), so svetlou aj tmavou témou.
 
-Verzia 0.1 je pre jedného hráča a funguje bez internetu. Postup sa ukladá v zariadení.
+- **Účet a firma:** registrácia a prihlásenie (lokálne, heslo PBKDF2), založenie firmy so sídlom v jednom zo 47 miest a štartovacím balíkom
+- **Mapa Slovenska:** skutočné hranice, kraje, diaľnice a cesty, rieky (Natural Earth); vozidlá jazdia po cestnej sieti, trasy sa hľadajú po cestách
+- **Zákazky:** burza prepráv (expres, suchý, plachta, chladený, sypký tovar), prevoz techniky na podvalníku, hodinové stavebné zákazky s rýpadlami a sklápačmi 8x4
+- **Vozový park:** osobné autá, dodávky (aj elektrické), nákladné 7,5 t a 12 t s nadstavbami, ťahače, návesy, osemkolky, rýpadlá; servisné intervaly, STK, poruchy
+- **Predajcovia a bazár:** nákup v hotovosti alebo leasingom, dodanie do sídla
+- **Zamestnanci:** vodiči s oprávneniami B, C1, C, CE a strojníci; 9 h jazdy denne, prestávky, mzdy
+- **Financie:** pohyby na účte, palivo, mýto, mzdy, poistenie, leasing, vývoj zostatku, záloha a obnova postupu
+
+Verzia 0.2 je pre jedného hráča a funguje bez internetu. Účty a postup sa ukladajú v zariadení.
+
+Značky a názvy modelov vozidiel patria ich vlastníkom a sú použité len na označenie. Predajne a klienti sú vymyslení. Pred verejným alebo platenom vydaním treba použitie značiek preveriť.
 
 ## Stiahnutie
 
@@ -60,5 +70,6 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 ## Plán
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
+- [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
 - [ ] Ďalšie krajiny (stredná Európa, celá EÚ)
 - [ ] Multiplayer: účty, spoločná burza zákaziek, chat

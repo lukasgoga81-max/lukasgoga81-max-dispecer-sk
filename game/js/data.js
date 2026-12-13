@@ -1,0 +1,176 @@
+/* Dispečer SK – katalóg vozidiel, predajcovia, druhy nákladu a stavieb.
+   Ceny sú orientačné (EUR bez DPH). Značky a modely patria ich vlastníkom. */
+(function () {
+'use strict';
+
+/* Kategórie vozidiel: vodičské oprávnenie, priemerná rýchlosť (km/h), servisný interval (km),
+   cena servisu, poistenie mesačne, mýto €/km (orientačne), hodnota STK v mesiacoch */
+const CATS = {
+  car:     { n: 'Osobné vozidlá',          s: 'Osobné',        lic: 'B',  spd: 85, svc: 30000, svcCost: 290,  svcH: 4, ins: 48,  toll: 0,    stk: 48 },
+  van:     { n: 'Dodávky do 3,5 t',        s: 'Dodávka',       lic: 'B',  spd: 76, svc: 30000, svcCost: 430,  svcH: 5, ins: 72,  toll: 0,    stk: 24 },
+  c75:     { n: 'Nákladné 7,5 t',          s: 'Nákl. 7,5 t',   lic: 'C1', spd: 70, svc: 50000, svcCost: 680,  svcH: 6, ins: 112, toll: 0.08, stk: 12 },
+  c12:     { n: 'Nákladné 12 t',           s: 'Nákl. 12 t',    lic: 'C',  spd: 68, svc: 60000, svcCost: 880,  svcH: 6, ins: 145, toll: 0.13, stk: 12 },
+  tractor: { n: 'Ťahače návesov',          s: 'Ťahač',         lic: 'CE', spd: 66, svc: 80000, svcCost: 1150, svcH: 8, ins: 195, toll: 0.21, stk: 12 },
+  tipper:  { n: 'Sklápače 8x4 (osemkolky)',s: 'Sklápač 8x4',   lic: 'C',  spd: 56, svc: 50000, svcCost: 1450, svcH: 8, ins: 225, toll: 0.22, stk: 12 },
+  trailer: { n: 'Návesy',                  s: 'Náves',         lic: '',   spd: 0,  svc: 90000, svcCost: 380,  svcH: 4, ins: 38,  toll: 0,    stk: 12 },
+  machine: { n: 'Stavebné stroje',         s: 'Stroj',         lic: 'STROJ', spd: 0, svc: 500, svcCost: 950, svcH: 8, ins: 125, toll: 0,   stk: 0 }
+};
+
+/* Nadstavby nákladných vozidiel a dodávok → čo vedú (výbava) a príplatok k cene */
+const BODIES = {
+  skrina:   { n: 'Skriňa',          eq: ['dry'] },
+  plachta:  { n: 'Plachta',         eq: ['dry', 'curtain'] },
+  chladiak: { n: 'Chladiarenská',   eq: ['reefer', 'dry'] },
+  sklapac:  { n: 'Sklápač',         eq: ['tipper'] },
+  furgon:   { n: 'Furgón (uzavretá)', eq: ['express', 'dry'] }
+};
+
+const EQUIP = {
+  express: 'Expres (osobné / dodávka)',
+  dry: 'Suchý tovar (skriňa, plachta)',
+  curtain: 'Plachta (bočná nakládka)',
+  reefer: 'Chladený tovar',
+  tipper: 'Sypké materiály (sklápač)',
+  lowbed: 'Stroje (podvalník)'
+};
+
+/* Katalóg. pay = užitočná hmotnosť (t), f = spotreba l/100 km (pri elektrine kWh/100 km),
+   ev = elektrický (dojazd km), bodies = možné nadstavby {kľúč: príplatok €}, heavy = ťahač pre nadrozmer */
+const MODELS = [
+  // Osobné
+  { id: 'skoda-octavia', cat: 'car', brand: 'Škoda', model: 'Octavia Combi 2.0 TDI', spec: '110 kW, DSG', pay: 0.5, f: 5.2, price: 31900 },
+  { id: 'skoda-superb', cat: 'car', brand: 'Škoda', model: 'Superb Combi 2.0 TDI 4x4', spec: '142 kW, DSG', pay: 0.55, f: 6.0, price: 44500 },
+  { id: 'vw-passat', cat: 'car', brand: 'Volkswagen', model: 'Passat Variant 2.0 TDI', spec: '110 kW, DSG', pay: 0.5, f: 5.4, price: 41900 },
+  { id: 'vw-caddy-life', cat: 'car', brand: 'Volkswagen', model: 'Caddy Life 2.0 TDI', spec: '90 kW, 5 miest', pay: 0.6, f: 5.6, price: 32900 },
+  { id: 'toyota-hilux', cat: 'car', brand: 'Toyota', model: 'Hilux 2.8 D-4D 4x4', spec: '150 kW, pick-up', pay: 1.0, f: 8.9, price: 46900 },
+  { id: 'dacia-duster', cat: 'car', brand: 'Dacia', model: 'Duster 1.5 Blue dCi 4x4', spec: '85 kW', pay: 0.45, f: 5.3, price: 22900 },
+  // Dodávky
+  { id: 'peugeot-epartner', cat: 'van', brand: 'Peugeot', model: 'e-Partner L1', spec: 'elektrická, 100 kW, 50 kWh', pay: 0.7, f: 21, ev: 300, price: 36900, bodies: { furgon: 0 } },
+  { id: 'vw-caddy-cargo', cat: 'van', brand: 'Volkswagen', model: 'Caddy Cargo 2.0 TDI', spec: '90 kW, 3,3 m³', pay: 0.65, f: 5.9, price: 27900, bodies: { furgon: 0 } },
+  { id: 'renault-trafic', cat: 'van', brand: 'Renault', model: 'Trafic Furgon L2H1 2.0 Blue dCi', spec: '110 kW, 6 m³', pay: 1.1, f: 7.8, price: 36900, bodies: { furgon: 0 } },
+  { id: 'vw-crafter', cat: 'van', brand: 'Volkswagen', model: 'Crafter 35 L3H3 2.0 TDI', spec: '130 kW, 14,4 m³', pay: 1.15, f: 9.8, price: 49900, bodies: { furgon: 0, chladiak: 9500 } },
+  { id: 'vw-crafter-2e', cat: 'van', brand: 'Volkswagen', model: 'Crafter 35 L3H2 2.0 TDI (2E)', spec: '100 kW, 11,3 m³, staršia generácia', pay: 1.2, f: 10.4, price: 38900, used: true, bodies: { furgon: 0 } },
+  { id: 'mb-sprinter', cat: 'van', brand: 'Mercedes-Benz', model: 'Sprinter 317 CDI L3H2', spec: '125 kW, 14 m³', pay: 1.2, f: 9.6, price: 54500, bodies: { furgon: 0, chladiak: 9500 } },
+  { id: 'mb-esprinter', cat: 'van', brand: 'Mercedes-Benz', model: 'eSprinter L3H2', spec: 'elektrická, 150 kW, 113 kWh', pay: 1.0, f: 30, ev: 400, price: 72900, bodies: { furgon: 0 } },
+  { id: 'iveco-daily', cat: 'van', brand: 'Iveco', model: 'Daily 35S18 Furgon', spec: '132 kW, 16 m³', pay: 1.3, f: 10.5, price: 52900, bodies: { furgon: 0, chladiak: 9500 } },
+  { id: 'ford-transit', cat: 'van', brand: 'Ford', model: 'Transit 350 L3H2 2.0 EcoBlue', spec: '125 kW, 11,6 m³', pay: 1.3, f: 9.4, price: 43500, bodies: { furgon: 0 } },
+  // Nákladné 7,5 t
+  { id: 'iveco-eurocargo-75', cat: 'c75', brand: 'Iveco', model: 'Eurocargo 75E21', spec: '154 kW, Euro 6', pay: 3.2, f: 16, price: 74000, bodies: { plachta: 0, skrina: 2500, chladiak: 14000 } },
+  { id: 'man-tgl-8', cat: 'c75', brand: 'MAN', model: 'TGL 8.190 4x2 BL', spec: '140 kW, Euro 6', pay: 3.6, f: 16.5, price: 82000, bodies: { plachta: 0, skrina: 2500, chladiak: 14000 } },
+  { id: 'mb-atego-818', cat: 'c75', brand: 'Mercedes-Benz', model: 'Atego 818 L', spec: '130 kW, Euro 6', pay: 3.4, f: 16, price: 79000, bodies: { plachta: 0, skrina: 2500, chladiak: 14000 } },
+  // Nákladné 12 t
+  { id: 'man-tgl-12', cat: 'c12', brand: 'MAN', model: 'TGL 12.250 4x2 BL', spec: '184 kW, Euro 6', pay: 6.0, f: 21, price: 95000, bodies: { plachta: 0, skrina: 3000, chladiak: 18000, sklapac: 15000 } },
+  { id: 'iveco-eurocargo-120', cat: 'c12', brand: 'Iveco', model: 'Eurocargo 120E25', spec: '185 kW, Euro 6', pay: 6.2, f: 20.5, price: 89000, bodies: { plachta: 0, skrina: 3000, chladiak: 18000, sklapac: 15000 } },
+  { id: 'mb-atego-1224', cat: 'c12', brand: 'Mercedes-Benz', model: 'Atego 1224 L', spec: '175 kW, Euro 6', pay: 6.0, f: 21, price: 97000, bodies: { plachta: 0, skrina: 3000, chladiak: 18000 } },
+  { id: 'volvo-fl', cat: 'c12', brand: 'Volvo', model: 'FL 250 4x2', spec: '184 kW, Euro 6', pay: 6.1, f: 21.5, price: 99000, bodies: { plachta: 0, skrina: 3000, chladiak: 18000 } },
+  // Ťahače
+  { id: 'scania-r450', cat: 'tractor', brand: 'Scania', model: 'R 450 A4x2NA', spec: '331 kW, Euro 6', f: 27, price: 128000 },
+  { id: 'volvo-fh500', cat: 'tractor', brand: 'Volvo', model: 'FH 500 4x2', spec: '368 kW, I-Save', f: 26, price: 132000 },
+  { id: 'man-tgx-510', cat: 'tractor', brand: 'MAN', model: 'TGX 18.510 4x2 BLS', spec: '375 kW, Euro 6', f: 27.5, price: 125000 },
+  { id: 'daf-xg480', cat: 'tractor', brand: 'DAF', model: 'XG 480 FT', spec: '355 kW, Euro 6', f: 26.5, price: 127000 },
+  { id: 'mb-actros-1848', cat: 'tractor', brand: 'Mercedes-Benz', model: 'Actros 1848 LS', spec: '350 kW, Euro 6', f: 26.5, price: 129000 },
+  { id: 'iveco-sway-490', cat: 'tractor', brand: 'Iveco', model: 'S-Way 490 AS440S49T/P', spec: '360 kW, Euro 6', f: 27.5, price: 112000 },
+  { id: 'renault-t480', cat: 'tractor', brand: 'Renault Trucks', model: 'T 480 4x2', spec: '353 kW, Euro 6', f: 27.5, price: 118000 },
+  { id: 'man-tgx-640', cat: 'tractor', brand: 'MAN', model: 'TGX 33.640 6x4 BLS', spec: '471 kW, ťažká doprava', f: 36, price: 185000, heavy: true },
+  { id: 'volvo-fh16', cat: 'tractor', brand: 'Volvo', model: 'FH16 750 6x4', spec: '552 kW, ťažká doprava', f: 38, price: 212000, heavy: true },
+  // Sklápače 8x4
+  { id: 'tatra-phoenix', cat: 'tipper', brand: 'Tatra', model: 'Phoenix 8x8 S3', spec: '390 kW, trojstranný sklápač', pay: 21, f: 40, price: 205000 },
+  { id: 'man-tgs-41', cat: 'tipper', brand: 'MAN', model: 'TGS 41.480 8x4 BB', spec: '353 kW, sklápač', pay: 19.5, f: 37, price: 168000 },
+  { id: 'volvo-fmx-460', cat: 'tipper', brand: 'Volvo', model: 'FMX 460 8x4', spec: '338 kW, sklápač', pay: 19.5, f: 37, price: 175000 },
+  { id: 'scania-g410', cat: 'tipper', brand: 'Scania', model: 'G 410 B8x4HZ', spec: '302 kW, sklápač', pay: 20, f: 36, price: 172000 },
+  { id: 'mb-arocs-4145', cat: 'tipper', brand: 'Mercedes-Benz', model: 'Arocs 4145 K 8x4', spec: '330 kW, sklápač', pay: 19.5, f: 37, price: 170000 },
+  // Návesy
+  { id: 'krone-profiliner', cat: 'trailer', brand: 'Krone', model: 'Profi Liner SD', spec: 'plachtový, 13,6 m, 33 paliet', pay: 24, eq: ['dry', 'curtain'], price: 34000 },
+  { id: 'koegel-mega', cat: 'trailer', brand: 'Kögel', model: 'Mega Rail', spec: 'plachtový mega, 100 m³', pay: 24, eq: ['dry', 'curtain'], price: 36500 },
+  { id: 'schmitz-sko', cat: 'trailer', brand: 'Schmitz Cargobull', model: 'S.KO COOL Smart', spec: 'chladiarenský, −25 °C', pay: 22, eq: ['reefer', 'dry'], price: 68000 },
+  { id: 'schwarzmueller-kipper', cat: 'trailer', brand: 'Schwarzmüller', model: 'K-Serie 3-nápravový', spec: 'sklápací, 27 m³', pay: 26, eq: ['tipper'], price: 52000 },
+  { id: 'faymonville-multimax', cat: 'trailer', brand: 'Faymonville', model: 'MultiMAX 3-nápravový', spec: 'podvalník, nízka plošina', pay: 38, eq: ['lowbed'], price: 85000 },
+  { id: 'goldhofer-stz', cat: 'trailer', brand: 'Goldhofer', model: 'STZ-L4 4-nápravový', spec: 'podvalník pre ťažké stroje', pay: 55, eq: ['lowbed'], price: 122000, needHeavy: true },
+  // Stroje: w = hmotnosť (t), fh = spotreba l/mth, rate = obvyklá hodinová sadzba so strojníkom, drive = vlastný pojazd km/h
+  { id: 'cat-320', cat: 'machine', brand: 'CAT', model: '320 GC', spec: 'pásové rýpadlo 22 t', w: 22, fh: 14, rate: 62, cls: 'excavator', price: 215000 },
+  { id: 'komatsu-pc210', cat: 'machine', brand: 'Komatsu', model: 'PC210LC-11', spec: 'pásové rýpadlo 23 t', w: 23, fh: 13, rate: 62, cls: 'excavator', price: 205000 },
+  { id: 'volvo-ec220', cat: 'machine', brand: 'Volvo', model: 'EC220E', spec: 'pásové rýpadlo 23 t', w: 23, fh: 15, rate: 62, cls: 'excavator', price: 210000 },
+  { id: 'cat-330', cat: 'machine', brand: 'CAT', model: '330 Next Gen', spec: 'pásové rýpadlo 30 t', w: 30, fh: 20, rate: 78, cls: 'excavator', price: 312000 },
+  { id: 'volvo-ew160', cat: 'machine', brand: 'Volvo', model: 'EW160E', spec: 'kolesové rýpadlo 17 t', w: 17, fh: 10, rate: 58, cls: 'wheeled', drive: 30, price: 185000 },
+  { id: 'jcb-3cx', cat: 'machine', brand: 'JCB', model: '3CX Sitemaster', spec: 'rýpadlo-nakladač 8 t', w: 8.3, fh: 6, rate: 45, cls: 'backhoe', drive: 35, price: 98000 },
+  { id: 'kubota-kx057', cat: 'machine', brand: 'Kubota', model: 'KX057-6', spec: 'minirýpadlo 5,5 t', w: 5.5, fh: 4, rate: 40, cls: 'mini', price: 62000 }
+];
+const MI = {}; MODELS.forEach(m => { MI[m.id] = m; });
+
+/* Predajcovia (fiktívne predajne, reálne značky) */
+const DEALERS = [
+  { id: 'd-osobne', n: 'AutoPark Bratislava', city: 'BA', cats: ['car'], txt: 'Služobné a osobné vozidlá, pick-upy' },
+  { id: 'd-dodavky', n: 'Dodávky centrum Trnava', city: 'TT', cats: ['van'], txt: 'Úžitkové dodávky vrátane elektrických' },
+  { id: 'd-truck-za', n: 'Truck Centrum Žilina', city: 'ZA', cats: ['c75', 'c12', 'tractor'], txt: 'Nákladné vozidlá a ťahače, servis a financovanie' },
+  { id: 'd-truck-ke', n: 'Nákladné vozidlá Východ', city: 'KE', cats: ['tractor', 'tipper'], txt: 'Ťahače, sklápače 8x4, ťažká doprava' },
+  { id: 'd-navesy', n: 'Návesy a prívesy Nitra', city: 'NR', cats: ['trailer'], txt: 'Plachtové, chladiarenské, sklápacie a podvalníky' },
+  { id: 'd-stroje', n: 'Stavebné stroje Zvolen', city: 'ZV', cats: ['machine'], txt: 'Rýpadlá, rýpadlo-nakladače, minirýpadlá' }
+];
+
+/* Druhy nákladu: eq = potrebná výbava, w = rozsah hmotnosti (t), maxKm = max. vzdialenosť, rate = €/km na triedu */
+const CARGO = [
+  { id: 'docs', n: 'Dokumenty a vzorky', eq: 'express', w: [0.02, 0.2], maxKm: 500 },
+  { id: 'parts-exp', n: 'Náhradné diely – expres', eq: 'express', w: [0.1, 0.9], maxKm: 450 },
+  { id: 'parcels', n: 'Balíky e-shopu', eq: 'dry', w: [0.3, 1.2], maxKm: 300 },
+  { id: 'pallets', n: 'Paletový tovar', eq: 'dry', w: [0.8, 24] },
+  { id: 'auto', n: 'Autodiely (JIT)', eq: 'dry', w: [2, 22], hubs: ['ZA', 'TT', 'NR', 'BA'] },
+  { id: 'drinks', n: 'Nápoje', eq: 'dry', w: [4, 24] },
+  { id: 'build-mat', n: 'Stavebný materiál na paletách', eq: 'curtain', w: [3, 24] },
+  { id: 'steel', n: 'Oceľové zvitky', eq: 'curtain', w: [18, 24], hubs: ['KE'] },
+  { id: 'dairy', n: 'Mliečne výrobky', eq: 'reefer', w: [1, 20] },
+  { id: 'meat', n: 'Mäso a údeniny', eq: 'reefer', w: [0.8, 18] },
+  { id: 'veg', n: 'Ovocie a zelenina', eq: 'reefer', w: [2, 22] },
+  { id: 'gravel', n: 'Štrk 0/32', eq: 'tipper', w: [10, 26], maxKm: 90 },
+  { id: 'sand', n: 'Piesok', eq: 'tipper', w: [10, 26], maxKm: 90 },
+  { id: 'soil', n: 'Výkopová zemina', eq: 'tipper', w: [12, 26], maxKm: 60 },
+  { id: 'chips', n: 'Drevná štiepka', eq: 'tipper', w: [8, 22], maxKm: 150 },
+  { id: 'machine', n: 'Prevoz stavebného stroja', eq: 'lowbed', w: [6, 48] }
+];
+const CI = {}; CARGO.forEach(c => { CI[c.id] = c; });
+
+/* Sadzby prepráv: základ + €/km podľa najmenšieho vhodného vozidla */
+const RATES = { car: [30, 0.85], van: [40, 1.05], c75: [60, 1.35], c12: [70, 1.6], tractor: [90, 1.5], tipper: [140, 2.6], lowbed: [280, 3.3] };
+
+const SITE_KINDS = [
+  { n: 'Výkopové práce – rodinné domy', need: 'excavator', hours: [8, 8], days: [2, 5] },
+  { n: 'Základy bytového domu', need: 'excavator', hours: [8, 10], days: [4, 10] },
+  { n: 'Priemyselná hala – terénne úpravy', need: 'excavator', hours: [8, 10], days: [5, 12] },
+  { n: 'Kanalizácia a vodovod', need: 'backhoe', hours: [8, 8], days: [3, 8] },
+  { n: 'Prípojky inžinierskych sietí', need: 'mini', hours: [8, 8], days: [1, 4] },
+  { n: 'Záhradné úpravy a jazierko', need: 'mini', hours: [6, 8], days: [1, 3] },
+  { n: 'Rekonštrukcia cesty', need: 'wheeled', hours: [8, 10], days: [3, 7] },
+  { n: 'Odvoz zeminy z výkopu', need: 'tipper', hours: [8, 10], days: [2, 6] },
+  { n: 'Návoz štrku na podložie', need: 'tipper', hours: [8, 10], days: [2, 5] }
+];
+/* Ktoré stroje vyhovujú požiadavke */
+const MACHINE_FIT = {
+  excavator: ['excavator'],
+  wheeled: ['wheeled', 'excavator'],
+  backhoe: ['backhoe', 'wheeled', 'excavator'],
+  mini: ['mini', 'backhoe']
+};
+
+const CLIENT_PREFIX = ['Agro', 'Betón', 'Drevo', 'Elektro', 'Kovo', 'Logis', 'Mlyn', 'Nápoje', 'Plasty', 'Potraviny', 'Sklad', 'Stavby', 'Štrkopiesky', 'Textil', 'Autodiely', 'Papier'];
+const CLIENT_SUFFIX = ['s.r.o.', 's.r.o.', 's.r.o.', 'a.s.', 'spol. s r.o.'];
+const BUILDERS = ['Stavebná spoločnosť', 'Inžinierske stavby', 'Pozemné stavby', 'Cestné stavby', 'Stavby a rekonštrukcie', 'Development'];
+
+const FIRST_M = ['Peter', 'Martin', 'Jozef', 'Ján', 'Michal', 'Tomáš', 'Lukáš', 'Marek', 'Juraj', 'Milan', 'Róbert', 'Pavol', 'Ivan', 'Dušan', 'Stanislav', 'Rastislav', 'Miroslav', 'Vladimír', 'Matej', 'Roman', 'Patrik', 'Igor', 'Ladislav', 'Branislav'];
+const LAST_M = ['Novák', 'Horváth', 'Kováč', 'Varga', 'Tóth', 'Baláž', 'Molnár', 'Lukáč', 'Kollár', 'Oravec', 'Mikuš', 'Polák', 'Hudák', 'Šimko', 'Blaho', 'Kráľ', 'Gajdoš', 'Ševčík', 'Ondruš', 'Belan', 'Kubica', 'Hlavatý', 'Jurčo', 'Pavlík'];
+const FIRST_F = ['Zuzana', 'Katarína', 'Andrea', 'Lucia', 'Monika', 'Jana', 'Martina', 'Ivana', 'Silvia'];
+const LAST_F = ['Nováková', 'Horváthová', 'Kováčová', 'Vargová', 'Tóthová', 'Balážová', 'Oravcová', 'Mikušová', 'Poláková', 'Hudáková', 'Kráľová', 'Gajdošová'];
+
+/* EČV podľa okresu mesta */
+const PLATE = { ST: 'NZ' };
+
+const START_PACKS = [
+  { id: 'kurier', n: 'Kuriér a dodávky', txt: '2 dodávky, 1 osobné auto, 3 vodiči', money: 140000,
+    items: [['renault-trafic', 'furgon'], ['vw-crafter', 'furgon'], ['skoda-octavia']], staff: [['driver', ['B']], ['driver', ['B']], ['driver', ['B', 'C1']]] },
+  { id: 'naklad', n: 'Nákladná doprava', txt: 'Ťahač s plachtovým návesom, 12 t nákladné, 3 vodiči', money: 160000,
+    items: [['daf-xg480'], ['krone-profiliner'], ['iveco-eurocargo-120', 'plachta']], staff: [['driver', ['B', 'C1', 'C', 'CE']], ['driver', ['B', 'C1', 'C']], ['driver', ['B', 'C1', 'C', 'CE']]] },
+  { id: 'stavby', n: 'Stavebná technika', txt: 'Rýpadlo-nakladač JCB, sklápač 8x4, strojník a vodič', money: 140000,
+    items: [['jcb-3cx'], ['man-tgs-41']], staff: [['operator', ['B', 'STROJ']], ['driver', ['B', 'C1', 'C']]] },
+  { id: 'prazdna', n: 'Prázdna firma', txt: 'Len kapitál, všetko si nakúpiš sám', money: 420000, items: [], staff: [] }
+];
+
+window.DATA = { CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+})();

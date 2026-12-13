@@ -10,6 +10,6 @@ const version = process.env.APP_VERSION || JSON.parse(readFileSync(join(root, 'p
 
 rmSync(dst, { recursive: true, force: true });
 cpSync(src, dst, { recursive: true });
-const index = join(dst, 'index.html');
-writeFileSync(index, readFileSync(index, 'utf8').replace('__VERSION__', version));
+const ui = join(dst, 'js', 'ui.js');
+writeFileSync(ui, readFileSync(ui, 'utf8').replace('__VERSION__', version));
 console.log(`Hra skopírovaná do app/game (verzia ${version})`);

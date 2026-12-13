@@ -65,7 +65,7 @@ val copyGame by tasks.registering(Copy::class) {
     from(rootProject.file("../game"))
     into(layout.buildDirectory.dir("generated/gameAssets/game"))
     inputs.property("version", appVersion)
-    filesMatching("index.html") {
+    filesMatching("**/ui.js") {
         filter { line -> line.replace("__VERSION__", appVersion) }
     }
 }

@@ -28,7 +28,7 @@ function createWindow() {
     }
   });
 
-  win.loadFile(path.join(__dirname, '..', 'app', 'game', 'index.html'), { hash: 'dispecing' });
+  win.loadFile(path.join(__dirname, '..', 'app', 'game', 'index.html'), { hash: 'prehlad' });
   win.once('ready-to-show', () => win.show());
 
   // Odkazy von sa otvoria v prehliadači, hra nikam inam nenaviguje.
