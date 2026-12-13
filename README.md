@@ -47,14 +47,25 @@ npm test
 
 Hru vieš skúšať aj priamo v prehliadači: otvor `game/index.html`.
 
+## Aktualizácie
+
+Hra sa inštaluje raz. Ďalšie verzie prichádzajú ako **podpísané balíky aktualizácie** (`.dsk`) z verejného repozitára [dispecer-sk-aktualizacie](https://github.com/lukasgoga81-max/dispecer-sk-aktualizacie):
+
+- pri spustení hra overí novú verziu a po potvrdení ju stiahne, overí podpis (ECDSA P-256) a nainštaluje,
+- bez internetu: Nastavenia → Aktualizácie → Otvoriť súbor aktualizácie (.dsk), na Windows stačí na súbor dvakrát kliknúť,
+- súbor `SHELL_VERSION` určuje verziu samotného programu; keď sa zmení, hra hráča vyzve na nový inštalátor.
+
+Tajomstvá v repozitári: `UPDATE_SIGNING_KEY` (súkromný kľúč na podpis), `UPDATES_TOKEN` (zápis do verejného repozitára), `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`. Verejný kľúč je v `desktop/src/update-key.pem` a v `android/.../GameFiles.kt`.
+
+## Steam
+
+Pozri [docs/STEAM_SK.md](docs/STEAM_SK.md).
+
 ## Vydanie novej verzie
 
-```bash
-git tag v0.1.1
-git push origin v0.1.1
-```
-
-GitHub Actions zostaví inštalátor pre Windows aj APK a vytvorí stránku vydania. Dá sa to spustiť aj ručne v Actions → Vydanie → Run workflow.
+1. Do `game/js/changelog.js` dopíš novú verziu a čo je nové.
+2. Actions → Vydanie → Run workflow → číslo verzie.
+3. Workflow zostaví inštalátor, APK a podpísaný balík aktualizácie a zverejní ich. Hráčom sa nová verzia ponúkne sama.
 
 ## Podpis Android aplikácie
 
@@ -71,6 +82,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
 - [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
+- [x] 0.4 – aktualizácie bez reinštalácie, uloženie do súborov, úspechy, príprava na Steam
 - [x] 0.3 – spustenie ako hra: úvodná obrazovka s načítavaním, celá obrazovka (Windows F11 / Alt+Enter, Android bez líšt)
 - [ ] Ďalšie krajiny (stredná Európa, celá EÚ)
 - [ ] Multiplayer: účty, spoločná burza zákaziek, chat

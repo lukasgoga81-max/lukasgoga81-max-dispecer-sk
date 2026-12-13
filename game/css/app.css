@@ -322,3 +322,10 @@ a.btn{text-decoration:none}
 .fsbtn{padding:0 8px}
 @media(max-width:560px){.fsbtn{display:none}}
 @media (prefers-reduced-motion:reduce){.ld-map path{stroke-dashoffset:0}.ld-dots circle{opacity:1}}
+.achs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}
+.ach{display:flex;gap:12px;padding:14px;align-items:flex-start;opacity:.62}
+.ach.on{opacity:1;border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.ach-i{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;background:var(--surface2);color:var(--mute);flex:none}
+.ach.on .ach-i{background:var(--warn-soft);color:var(--warn)}
+.ach p{margin:2px 0 0}
+.notes{margin:0;padding-left:18px;display:grid;gap:4px}

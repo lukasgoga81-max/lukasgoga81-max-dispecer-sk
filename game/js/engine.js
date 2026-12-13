@@ -426,6 +426,10 @@ function handleEvent(job, s) {
       const pay = round(o.pay * (late ? 0.75 : 1), 1);
       post('trzby-preprava', `Faktúra ${o.client}: ${o.title}, ${cn(o.from)} → ${cn(o.to)}`, pay);
       S.stats.done++; if (late) { S.stats.late++; S.rep = Math.max(0, S.rep - 4); } else S.rep = Math.min(100, S.rep + 0.6);
+      const st = S.stats; st.byEq = st.byEq || {}; st.byEq[o.eq] = (st.byEq[o.eq] || 0) + 1;
+      st.maxKm = Math.max(st.maxKm || 0, o.km); st.kraje = st.kraje || [];
+      const kr = CITY[o.to].kraj; if (!st.kraje.includes(kr)) st.kraje.push(kr);
+      if (o.eq === 'lowbed') st.maxLowbed = Math.max(st.maxLowbed || 0, o.w);
       emit(late ? 'warn' : 'ok', `${v.plate}: doručené v meste ${cn(o.to)}. Fakturované ${pay.toLocaleString('sk-SK')} €${late ? ' (meškanie, zrážka 25 %)' : ''}.`);
       break;
     }
@@ -608,7 +612,7 @@ function tickSites() {
       if (h >= site.hours * 0.6) site.workedDays++;
       site.dayMin = 0;
       if (site.workedDays >= site.days) {
-        site.status = 'done'; site.done = S.t; releaseSite(site); S.rep = Math.min(100, S.rep + 2);
+        site.status = 'done'; site.done = S.t; releaseSite(site); S.rep = Math.min(100, S.rep + 2); S.stats.sitesDone = (S.stats.sitesDone || 0) + 1;
         emit('ok', `Stavba ${site.kind} (${cn(site.city)}) dokončená. Spolu fakturované ${Math.round(site.earned).toLocaleString('sk-SK')} €.`);
       }
     }

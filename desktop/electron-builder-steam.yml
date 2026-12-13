@@ -1,0 +1,20 @@
+# Zostavenie pre Steam: priečinok s programom (bez inštalátora a bez vlastných aktualizácií – aktualizuje Steam).
+appId: sk.dispecer.desktop
+productName: Dispečer SK
+copyright: Copyright © 2026 Lukáš Goga
+directories:
+  output: release-steam
+  buildResources: build
+files:
+  - src/**
+  - app/**
+  - build/icon.png
+  - package.json
+asar: true
+win:
+  target:
+    - target: dir
+      arch: [x64]
+  icon: build/icon.ico
+linux:
+  target: dir

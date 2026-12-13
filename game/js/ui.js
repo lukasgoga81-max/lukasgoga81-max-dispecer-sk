@@ -18,10 +18,36 @@ const dni = n => n + ' ' + (n === 1 ? 'deň' : n < 5 ? 'dni' : 'dní');
 const S = () => E.S;
 
 /* ---------- úložisko ---------- */
+/* Natívny program (Windows / Android): ukladanie do súborov, aktualizácie, úspechy */
+const ND = (() => {
+  if (window.dsk && window.dsk.store) return { kind: 'desktop', info: window.dsk.info, store: window.dsk.store, update: window.dsk.update, reload: window.dsk.reload, openUrl: window.dsk.openUrl, achievement: window.dsk.achievement };
+  const A = window.DSKAndroid;
+  if (A) {
+    const cbs = {}; let n = 0; let prog = null;
+    window.__dskCb = (id, json) => { const f = cbs[id]; delete cbs[id]; if (f) f(JSON.parse(json)); };
+    window.__dskProgress = p => { if (prog) prog(p); };
+    const call = (fn, ...args) => new Promise(res => { const id = 'c' + (++n); cbs[id] = res; A[fn](id, ...args); });
+    return { kind: 'android', info: JSON.parse(A.info()),
+      store: { get: k => A.storeGet(k), set: (k, v) => A.storeSet(k, v), del: k => A.storeDel(k) },
+      update: { check: () => call('updateCheck'), install: (m, onP) => { prog = onP; return call('updateInstall', m.version, m.file); } },
+      reload: () => A.reload(), openUrl: u => A.openUrl(u), achievement: () => {} };
+  }
+  return null;
+})();
+const NATIVE_KEYS = /^dsk2\.(accounts|save\.|theme)/;
 const LS = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  get(k, d) {
+    try {
+      if (ND && NATIVE_KEYS.test(k)) {
+        let v = ND.store.get(k);
+        if (v == null) { const old = localStorage.getItem(k); if (old != null) { ND.store.set(k, old); v = old; } } // prenos zo starej verzie
+        return v == null ? d : JSON.parse(v);
+      }
+      const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v);
+    } catch (e) { return d; }
+  },
+  set(k, v) { try { if (ND && NATIVE_KEYS.test(k)) return !!ND.store.set(k, JSON.stringify(v)); localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { if (ND && NATIVE_KEYS.test(k)) ND.store.del(k); localStorage.removeItem(k); } catch (e) {} }
 };
 const K_ACC = 'dsk2.accounts', K_SES = 'dsk2.session', K_SAVE = id => 'dsk2.save.' + id, K_THEME = 'dsk2.theme';
 let USER = null;
@@ -71,6 +97,7 @@ const NAVI = {
   predajcovia: '<path d="M3 9l2-5h14l2 5M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>',
   bazar: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   financie: '<path d="M3 20h18M6 16V9M11 16V5M16 16v-6M21 16V8"/>',
+  uspechy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
   nastavenia: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
 };
 const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h11v9H2zM13 10h5l4 4v2h-9"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>';
@@ -276,7 +303,7 @@ const ROUTES = [
   ['Prevádzka', [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby']]],
   ['Zdroje', [['flotila', 'Vozový park'], ['zamestnanci', 'Zamestnanci']]],
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
-  ['Firma', [['financie', 'Financie'], ['nastavenia', 'Nastavenia']]]
+  ['Firma', [['financie', 'Financie'], ['uspechy', 'Úspechy'], ['nastavenia', 'Nastavenia']]]
 ];
 const TITLES = {}; ROUTES.forEach(g => g[1].forEach(r => { TITLES[r[0]] = r[1]; }));
 let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy' };
@@ -302,6 +329,13 @@ function startApp() {
   const mh = document.createElement('div'); mh.style.height = '100%';
   mapView = window.MapView(mh, { hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
   route(); startLoop();
+  if (ND && ND.update && ND.update.onBeforeReload) ND.update.onBeforeReload(() => { saveGame(); stopLoop(); });
+  const st0 = S().settings;
+  if (!VER.startsWith('__')) {
+    if (!st0.seenVer) st0.seenVer = VER;
+    else if (st0.seenVer !== VER) { const from = st0.seenVer; st0.seenVer = VER; saveGame(); setTimeout(() => whatsNew(from), 600); }
+  }
+  if (ND && ND.update && ND.info.channel !== 'steam') setTimeout(() => checkUpdates(true), 5000);
 }
 const initials = n => n.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
 function navHtml() {
@@ -608,12 +642,97 @@ function vNastavenia() {
   <section class="card"><div class="hd"><h2>Zobrazenie</h2></div><div class="bd"><div class="row"><button class="btn" data-a="fs">${fsEl() ? 'Ukončiť celú obrazovku' : 'Celá obrazovka'}</button><span class="hint">${IS_DESKTOP ? 'Kláves F11 prepína celú obrazovku.' : IS_ANDROID ? 'Lišty systému sa skryjú, potiahnutím od okraja sa ukážu.' : 'V prehliadači aj kláves F11.'}</span></div></div></section>
   <section class="card"><div class="hd"><h2>Vzhľad</h2></div><div class="bd"><div class="seg" role="radiogroup">${[['system', 'Podľa systému'], ['light', 'Svetlý'], ['dark', 'Tmavý']].map(([k, n]) => `<button type="button" class="${th === k ? 'on' : ''}" data-a="theme" data-v="${k}">${n}</button>`).join('')}</div></div></section>
   </div><div class="stackv">
+  ${updatesCard()}
   <section class="card"><div class="hd"><h2>Účet</h2></div><div class="bd"><dl class="dl"><dt>Meno</dt><dd>${esc(USER.name)}</dd><dt>E-mail</dt><dd>${esc(USER.email)}</dd><dt>Založená firma</dt><dd>${new Date(s.company.founded).toLocaleDateString('sk-SK')}</dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-a="logout">Odhlásiť sa</button></div></div></section>
   <section class="card"><div class="hd"><h2>Záloha postupu</h2></div><div class="bd"><p class="hint">Postup je uložený v tomto zariadení. Zálohu si môžete stiahnuť a neskôr obnoviť, aj na inom zariadení.</p><div class="row" style="margin-top:10px"><button class="btn" data-a="export">Stiahnuť zálohu</button><label class="btn" for="imp">Obnoviť zo zálohy</label><input id="imp" type="file" accept=".json,application/json" hidden></div></div></section>
   <section class="card"><div class="hd"><h2>Zrušenie firmy</h2></div><div class="bd"><p class="hint">Vymaže firmu aj celý postup. Účet ostane a môžete založiť novú firmu.</p><button class="btn danger" style="margin-top:10px" data-a="wipe">Zrušiť firmu</button></div></section>
   </div></div>`;
 }
-const VIEWS = { prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
+
+/* ---------- úspechy ---------- */
+const ACH = [
+  ['first', 'Prvá preprava', 'Doruč prvú zákazku.', s => s.stats.done >= 1, s => `${Math.min(1, s.stats.done)} / 1`],
+  ['ten', 'Rozbehnutá firma', 'Doruč 10 zákaziek.', s => s.stats.done >= 10, s => `${Math.min(10, s.stats.done)} / 10`],
+  ['hundred', 'Stovka', 'Doruč 100 zákaziek.', s => s.stats.done >= 100, s => `${Math.min(100, s.stats.done)} / 100`],
+  ['ontime', 'Presne na čas', 'Doruč 25 zákaziek načas.', s => s.stats.done - s.stats.late >= 25, s => `${Math.min(25, s.stats.done - s.stats.late)} / 25`],
+  ['long', 'Diaľkar', 'Doruč náklad na vzdialenosť aspoň 350 km.', s => (s.stats.maxKm || 0) >= 350, s => `${Math.round(s.stats.maxKm || 0)} / 350 km`],
+  ['kraje', 'Celé Slovensko', 'Doruč náklad do všetkých 8 krajov.', s => (s.stats.kraje || []).length >= 8, s => `${(s.stats.kraje || []).length} / 8 krajov`],
+  ['reefer', 'Chladiaci reťazec', 'Doruč 10 chladených nákladov.', s => ((s.stats.byEq || {}).reefer || 0) >= 10, s => `${Math.min(10, (s.stats.byEq || {}).reefer || 0)} / 10`],
+  ['heavy', 'Ťažký náklad', 'Prevez stroj s hmotnosťou aspoň 30 t.', s => (s.stats.maxLowbed || 0) >= 30, s => `najviac ${nf1.format(s.stats.maxLowbed || 0)} t`],
+  ['machine', 'Prvý bager', 'Kúp stavebný stroj.', s => s.machines.length >= 1, s => `${s.machines.length} / 1`],
+  ['site', 'Stavbyvedúci', 'Dokonči stavebnú zákazku.', s => (s.stats.sitesDone || 0) >= 1, s => `${s.stats.sitesDone || 0} / 1`],
+  ['fleet5', 'Vozový park', 'Maj 5 vozidiel.', s => s.vehicles.length >= 5, s => `${Math.min(5, s.vehicles.length)} / 5`],
+  ['fleet15', 'Flotila', 'Maj 15 vozidiel.', s => s.vehicles.length >= 15, s => `${Math.min(15, s.vehicles.length)} / 15`],
+  ['ev', 'Elektromobilita', 'Maj elektrickú dodávku.', s => s.vehicles.some(v => D.MI[v.model].ev), () => ''],
+  ['staff', 'Zamestnávateľ', 'Zamestnávaj 10 ľudí.', s => s.staff.length >= 10, s => `${Math.min(10, s.staff.length)} / 10`],
+  ['rep', 'Spoľahlivý partner', 'Dosiahni spoľahlivosť 95 % po aspoň 20 prepravách.', s => s.rep >= 95 && s.stats.done >= 20, s => `${Math.round(s.rep)} %`],
+  ['million', 'Milionár', 'Maj na účte 1 000 000 €.', s => s.money >= 1e6, s => eur(s.money)]
+];
+function checkAch() {
+  const s = S(); if (!s) return; s.ach = s.ach || {};
+  for (const [id, n, , ok] of ACH) if (!s.ach[id] && ok(s)) {
+    s.ach[id] = s.t;
+    toast('Úspech odomknutý: ' + n, 'ok');
+    if (ND && ND.achievement) ND.achievement(id);
+  }
+}
+const TROPHY = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
+function vUspechy() {
+  const s = S(); s.ach = s.ach || {};
+  const got = ACH.filter(a => s.ach[a[0]]).length;
+  return `<div class="vh"><div><h1>Úspechy</h1><p>Odomknuté ${got} z ${ACH.length}.</p></div></div>
+  <div class="kpis"><div class="kpi"><span>Odomknuté</span><b>${got} / ${ACH.length}</b>${bar(got / ACH.length * 100, 'ok')}</div></div>
+  <div class="achs">${ACH.map(([id, n, d, , prog]) => { const t = s.ach[id]; return `<div class="card ach ${t ? 'on' : ''}"><span class="ach-i">${TROPHY}</span><div><b>${esc(n)}</b><p class="mute">${esc(d)}</p><p class="hint">${t ? 'Odomknuté ' + E.fmtT(t) : esc(prog(s))}</p></div></div>`; }).join('')}</div>`;
+}
+
+/* ---------- aktualizácie a novinky ---------- */
+let updBusy = false;
+async function checkUpdates(auto) {
+  if (!ND || !ND.update || updBusy) return;
+  updBusy = true;
+  let r;
+  try { r = await ND.update.check(); } catch (e) { r = { error: String(e && e.message || e) }; }
+  updBusy = false;
+  if (r.error) { if (!auto) toast('Aktualizácie sa nepodarilo overiť: ' + r.error, 'warn'); return; }
+  if (r.available) updateModal(r);
+  else if (!auto) toast(`Máte najnovšiu verziu ${r.current}.`, 'ok');
+}
+function updateModal(r) {
+  const m = r.manifest; const st = { phase: 'ask', pct: 0, err: '' };
+  openModal({ title: `Dostupná aktualizácia ${esc(m.version)}`, sub: `Teraz máte verziu ${esc(r.current)}${m.date ? ' · vydané ' + esc(m.date) : ''}`,
+    body: () => st.phase === 'ask' ? `<h3 style="margin-bottom:8px">Čo je nové</h3><ul class="notes">${(m.notes || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li>Opravy a vylepšenia.</li>'}</ul>${r.needsInstaller ? '<p class="hint warn" style="margin-top:12px">Táto verzia mení aj samotný program, preto ju treba raz nainštalovať novým inštalátorom. Postup ostane zachovaný.</p>' : '<p class="hint" style="margin-top:12px">Postup ostane zachovaný. Hra sa po aktualizácii sama reštartuje.</p>'}`
+      : `<p>${st.phase === 'done' ? 'Aktualizácia je nainštalovaná. Reštartujem hru…' : 'Sťahujem a overujem podpis aktualizácie…'}</p><div class="ld-bar" style="max-width:none;margin-top:12px;background:var(--line)"><i style="width:${Math.round(st.pct * 100)}%"></i></div>`,
+    foot: () => st.phase !== 'ask' ? '' : r.needsInstaller ? `<button class="btn" data-a="mclose">Neskôr</button><button class="btn pri" data-a="u-page">Stiahnuť nový inštalátor</button>` : `<button class="btn" data-a="mclose">Neskôr</button><button class="btn pri" data-a="u-go">Aktualizovať teraz</button>`,
+    async act(a) {
+      if (a === 'u-page') { ND.openUrl(r.releaseUrl); return; }
+      if (a !== 'u-go') return;
+      saveGame(); st.phase = 'dl'; MOD.err = ''; drawModal();
+      const res = await ND.update.install(m, p => { st.pct = p; const f = document.querySelector('#dlg .ld-bar i'); if (f) f.style.width = Math.round(p * 100) + '%'; });
+      if (res && res.error) { st.phase = 'ask'; MOD.err = res.error; drawModal(); return; }
+      st.phase = 'done'; st.pct = 1; drawModal();
+      saveGame(); stopLoop();
+      setTimeout(() => { closeModal(); showLoader('Spúšťam novú verziu…'); setTimeout(() => ND.reload(), 400); }, 800);
+    }
+  });
+}
+function whatsNew(from) {
+  const list = (window.CHANGELOG || []).filter(e => !from || cmpVer(e.v, from) > 0);
+  if (!list.length) return;
+  openModal({ title: `Vitajte vo verzii ${esc(VER)}`, sub: 'Čo je nové',
+    body: () => list.map(e => `<h3 style="margin:${e === list[0] ? 0 : 14}px 0 6px">Verzia ${esc(e.v)}</h3><ul class="notes">${e.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join(''),
+    foot: () => `<button class="btn pri" data-a="mclose">Pokračovať</button>` });
+}
+function cmpVer(a, b) { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; }
+function updatesCard() {
+  const ch = ND ? ND.info.channel : 'web';
+  const shellV = ND ? ND.info.shell : '–';
+  return `<section class="card"><div class="hd"><h2>Aktualizácie</h2>${badge(ch === 'steam' ? 'Steam' : ND ? (ND.kind === 'android' ? 'Android' : 'Windows') : 'Web', 'pri')}</div><div class="bd">
+   <dl class="dl"><dt>Verzia hry</dt><dd>${VER.startsWith('__') ? 'vývojová' : esc(VER)}</dd><dt>Verzia programu</dt><dd>${esc(shellV)}</dd></dl>
+   <p class="hint" style="margin-top:8px">${ch === 'steam' ? 'Aktualizácie zabezpečuje Steam.' : ND ? 'Hra pri spustení skontroluje novú verziu a pred inštaláciou sa opýta. Aktualizácie sú podpísané, postup sa zachová.' : 'Webová verzia sa aktualizuje sama pri ďalšom otvorení.'}</p>
+   <div class="row" style="margin-top:10px">${ND && ch !== 'steam' ? `<button class="btn" data-a="upd-check">Skontrolovať aktualizácie</button>` : ''}${ND && ND.update && ND.update.openFile ? `<button class="btn" data-a="upd-file">Otvoriť súbor aktualizácie (.dsk)</button>` : ''}<button class="btn ghost" data-a="upd-news">Čo je nové</button></div></div></section>`;
+}
+
+const VIEWS = { uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
 function render() {
   if (!S()) return;
   header();
@@ -853,8 +972,11 @@ document.addEventListener('click', e => {
     case 'mapclear': mapSel = null; render(); break;
     case 'theme': S().settings.theme = b.dataset.v; LS.set(K_THEME, b.dataset.v); applyTheme(b.dataset.v); saveGame(); render(); break;
     case 'export': exportSave(); break;
+    case 'upd-check': checkUpdates(false); break;
+    case 'upd-file': ND.update.openFile().then(r => { if (r && r.error) toast(r.error, 'bad'); }); break;
+    case 'upd-news': whatsNew(null); break;
     case 'fs': userMenu = false; { const d = $('#udd'); if (d) d.hidden = true; } toggleFs(); break;
-    case 'quit': saveGame(); if (window.dsk) window.dsk.quit(); else window.close(); break;
+    case 'quit': saveGame(); if (window.dsk) window.dsk.quit(); else if (window.DSKAndroid) window.DSKAndroid.quit(); else window.close(); break;
     case 'wipe': confirmModal('Zrušiť firmu?', 'Celý postup firmy sa natrvalo vymaže z tohto zariadenia. Odporúčame najprv stiahnuť zálohu.', 'Zrušiť firmu', () => { stopLoop(); LS.del(K_SAVE(USER.id)); E.S = null; setTimeout(() => renderOnboard(), 0); return ''; }); break;
   }
 });
@@ -919,7 +1041,7 @@ function startLoop() {
     if (mapView && $('#mapHost') && now - lastMap > 250) { lastMap = now; mapView.update(mapData()); }
     const ae = document.activeElement, typing = ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.closest('#modal');
     if (now - lastR > 1500 && !ptr && !typing && !MOD && view !== 'nastavenia' && !(view === 'predajcovia')) { lastR = now; render(); }
-    if (now - lastSave > 5000) { lastSave = now; saveGame(); }
+    if (now - lastSave > 5000) { lastSave = now; checkAch(); saveGame(); }
   }, 100);
 }
 function stopLoop() { if (timer) clearInterval(timer); timer = null; }

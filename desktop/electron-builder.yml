@@ -10,6 +10,11 @@ files:
   - build/icon.png
   - package.json
 asar: true
+fileAssociations:
+  - ext: dsk
+    name: Aktualizácia Dispečer SK
+    description: Aktualizácia hry Dispečer SK
+    icon: build/icon.ico
 win:
   target:
     - target: nsis

@@ -6,7 +6,8 @@ plugins {
 }
 
 // Verzia prichádza z GitHub Actions (tag v0.1.0 → 0.1.0). Lokálne sa použije vývojová.
-val appVersion: String = System.getenv("APP_VERSION") ?: "0.1.0"
+val appVersion: String = System.getenv("APP_VERSION") ?: "0.4.0"
+val shellVersion: String = rootProject.file("../SHELL_VERSION").readText().trim()
 val appVersionCode: Int = appVersion.split(".").map { it.toIntOrNull() ?: 0 }
     .let { (it.getOrElse(0) { 0 } * 10000) + (it.getOrElse(1) { 0 } * 100) + it.getOrElse(2) { 0 } }
     .coerceAtLeast(1)
@@ -29,7 +30,10 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersion
+        buildConfigField("String", "SHELL_VERSION", "\"$shellVersion\"")
+        buildConfigField("String", "UPDATE_REPO", "\"lukasgoga81-max/dispecer-sk-aktualizacie\"")
     }
+    buildFeatures { buildConfig = true }
 
     signingConfigs {
         if (storeFilePath != null) {
@@ -67,6 +71,10 @@ val copyGame by tasks.registering(Copy::class) {
     inputs.property("version", appVersion)
     filesMatching("**/ui.js") {
         filter { line -> line.replace("__VERSION__", appVersion) }
+    }
+    doLast {
+        layout.buildDirectory.file("generated/gameAssets/game/version.json").get().asFile
+            .writeText("{\"version\":\"$appVersion\",\"minShell\":\"$shellVersion\"}")
     }
 }
 tasks.named("preBuild") { dependsOn(copyGame) }

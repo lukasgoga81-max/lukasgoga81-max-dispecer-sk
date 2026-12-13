@@ -1,22 +1,28 @@
 name: Vydanie
 
-# Vydanie verzie: git tag v0.1.0 && git push origin v0.1.0
-# Zostaví inštalátor pre Windows a APK pre Android a dá ich na stránku Releases.
-# Windows minúty sa v súkromnom repozitári počítajú 2×, preto beží len pri vydaní.
+# Vydanie verzie: Actions → Vydanie → Run workflow → zadaj číslo verzie (napr. 0.4.1).
+# Zostaví inštalátor pre Windows, APK pre Android a podpísaný balík aktualizácie (.dsk).
+# Všetko dá na stránku vydania v tomto repozitári a do verejného repozitára aktualizácií,
+# odkiaľ si nainštalované hry sťahujú aktualizácie. Voliteľne zostaví aj verziu pre Steam.
 on:
-  push:
-    tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
       version:
-        description: "Číslo verzie, napr. 0.1.1"
+        description: "Číslo verzie, napr. 0.4.1"
         required: true
+      steam:
+        description: "Zostaviť aj verziu pre Steam"
+        type: boolean
+        default: false
+  push:
+    tags: ["v*.*.*"]
 
 permissions:
   contents: write
 
 env:
   APP_VERSION: ${{ github.event.inputs.version || github.ref_name }}
+  UPDATES_REPO: lukasgoga81-max/dispecer-sk-aktualizacie
 
 jobs:
   windows:
@@ -53,6 +59,40 @@ jobs:
           path: desktop/release/*-Setup.exe
           if-no-files-found: error
 
+  steam:
+    name: Verzia pre Steam
+    if: ${{ github.event.inputs.steam == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Číslo verzie
+        shell: bash
+        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+      - name: Zostaviť
+        working-directory: desktop
+        env:
+          DSK_CHANNEL: steam
+          STEAM_APP_ID: ${{ vars.STEAM_APP_ID }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm ci --no-audit --no-fund
+          npm version ${{ env.APP_VERSION }} --no-git-tag-version --allow-same-version
+          npm run dist:steam
+      - name: Zabaliť
+        shell: pwsh
+        run: Compress-Archive -Path "desktop/release-steam/win-unpacked/*" -DestinationPath "Dispecer-SK-${{ env.APP_VERSION }}-Steam-win64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steam
+          path: Dispecer-SK-*-Steam-win64.zip
+          retention-days: 30
+
   android:
     name: Android APK
     runs-on: ubuntu-latest
@@ -75,9 +115,8 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "Použijem podpisový kľúč zo Secrets."
           else
-            echo "::warning::Chýba secret ANDROID_KEYSTORE_BASE64 – APK bude podpísané dočasným kľúčom a aktualizácia cez staršiu verziu nepôjde."
+            echo "::warning::Chýba secret ANDROID_KEYSTORE_BASE64 – APK bude podpísané dočasným kľúčom."
           fi
       - name: Zostaviť APK
         working-directory: android
@@ -94,9 +133,31 @@ jobs:
           path: Dispecer-SK-*.apk
           if-no-files-found: error
 
+  update:
+    name: Balík aktualizácie
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Číslo verzie
+        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+      - name: Zostaviť a podpísať
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then echo "::error::Chýba secret UPDATE_SIGNING_KEY"; exit 1; fi
+          node tools/build-update.mjs "$APP_VERSION" out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update
+          path: out/*
+          if-no-files-found: error
+
   release:
     name: Stránka vydania
-    needs: [windows, android]
+    needs: [windows, android, update]
     runs-on: ubuntu-latest
     steps:
       - name: Číslo verzie
@@ -104,18 +165,27 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: out
+          pattern: "{windows,android,update}"
           merge-multiple: true
-      - name: Kontrolné súčty
+      - name: Kontrolné súčty a poznámky
         working-directory: out
-        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - uses: softprops/action-gh-release@v2
+        run: |
+          sha256sum *.exe *.apk *.dsk > SHA256SUMS.txt && cat SHA256SUMS.txt
+          node -e "const m=require('./latest.json');const n=m.notes.map(x=>'- '+x).join('\n');require('fs').writeFileSync('../notes.md','## Čo je nové\n\n'+(n||'- Opravy a vylepšenia.')+'\n\n## Inštalácia\n\n**Už hráte?** Nič nesťahujte – hra pri spustení ponúkne aktualizáciu sama (alebo Nastavenia → Aktualizácie → Otvoriť súbor .dsk).\n\n**Prvá inštalácia – Windows:** spustite Dispecer-SK-'+m.version+'-Setup.exe. Ak Windows upozorní na neznámeho vydavateľa, zvoľte Ďalšie informácie → Spustiť aj tak.\n\n**Prvá inštalácia – Android:** otvorte Dispecer-SK-'+m.version+'.apk v telefóne a povoľte inštaláciu z tohto zdroja.\n')"
+      - name: Vydanie v tomto repozitári
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.APP_VERSION }}
           name: Dispečer SK ${{ env.APP_VERSION }}
-          body: |
-            **Windows:** stiahni `Dispecer-SK-${{ env.APP_VERSION }}-Setup.exe` a spusti ho. Windows môže upozorniť, že vydavateľ je neznámy (program nie je podpísaný certifikátom) – zvoľ „Ďalšie informácie → Spustiť aj tak“.
-
-            **Android:** stiahni `Dispecer-SK-${{ env.APP_VERSION }}.apk` do telefónu a otvor ho. Pri prvej inštalácii treba povoliť inštaláciu z tohto zdroja.
-
-            Postup v hre sa ukladá v zariadení. Na Windows ostáva aj po aktualizácii programu.
+          body_path: notes.md
+          files: out/*
+      - name: Zverejnenie aktualizácie pre hráčov
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ env.UPDATES_REPO }}
+          token: ${{ secrets.UPDATES_TOKEN }}
+          tag_name: v${{ env.APP_VERSION }}
+          name: Dispečer SK ${{ env.APP_VERSION }}
+          body_path: notes.md
+          make_latest: "true"
           files: out/*
