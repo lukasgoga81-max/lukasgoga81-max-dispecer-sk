@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
 
 const root = new URL('../app/game/', import.meta.url);
 const read = p => readFileSync(new URL(p, root), 'utf8');
@@ -17,7 +18,7 @@ test('verzia je doplnená', () => {
 });
 
 test('skripty sú platný JavaScript', () => {
-  for (const f of readdirSync(new URL('js/', root))) execFileSync(process.execPath, ['--check', new URL('js/' + f, root).pathname]);
+  for (const f of readdirSync(new URL('js/', root))) execFileSync(process.execPath, ['--check', fileURLToPath(new URL('js/' + f, root))]);
 });
 
 test('index.html nenačítava nič z internetu', () => {
