@@ -185,5 +185,39 @@ const START_PACKS = [
   { id: 'prazdna', n: 'Prázdna firma', txt: 'Len kapitál, všetko si nakúpiš sám', money: 420000, items: [], staff: [] }
 ];
 
-window.DATA = { OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+
+/* ---------- stavebné projekty ----------
+   Fázy: dig = výkopové a zemné práce (hodiny rýpadla), haul = odvoz a návoz sypkého materiálu (hodiny sklápača 8x4),
+   material = dovoz materiálu na stavbu (jazdy), build = stavebné práce (dni, vždy subdodávkou).
+   q = rozsah [min, max], need = trieda stroja pre dig, w = hmotnosť jednej jazdy materiálu, eq = výbava, build = cena dňa subdodávky. */
+const PHASE = {
+  dig: { n: 'Výkopové a zemné práce', unit: 'h', sub: 78 },
+  haul: { n: 'Odvoz a návoz materiálu sklápačmi', unit: 'h', sub: 66 },
+  material: { n: 'Dovoz materiálu', unit: 'jázd', sub: 0 },
+  build: { n: 'Stavebné práce (subdodávka)', unit: 'dní', sub: 0 }
+};
+const MATERIALS = { pallets: ['Stavebný materiál na paletách', 'curtain', [8, 22]], gravel: ['Štrk a kamenivo', 'tipper', [14, 24]], asphalt: ['Asfaltová zmes', 'tipper', [18, 24]], steel: ['Výstuž a oceľové nosníky', 'curtain', [12, 24]], concrete: ['Betónové prefabrikáty', 'curtain', [16, 24]], pipes: ['Rúry a šachty', 'curtain', [6, 18]] };
+const MAT_SOURCES = { pallets: ['BA', 'NR', 'ZA', 'KE', 'BB', 'PO', 'TT'], gravel: ['NZ', 'ZV', 'PD', 'LV', 'PP', 'MI', 'TN'], asphalt: ['BA', 'NR', 'ZA', 'BB', 'KE'], steel: ['KE', 'PB', 'ZV'], concrete: ['TT', 'ZA', 'BB', 'PO', 'NR'], pipes: ['BA', 'ZA', 'KE', 'NR'] };
+const PROJECTS = {
+  // malé súkromné projekty (ponuky klientov)
+  plocha: { src: 'client', n: 'Spevnená plocha a príjazd k domu', phases: [['dig', [8, 16], 'mini'], ['haul', [6, 12]], ['material', [1, 2], 'gravel'], ['build', [2, 3], 1400]], days: [8, 14] },
+  pripojka: { src: 'client', n: 'Prípojka vody a kanalizácie', phases: [['dig', [10, 20], 'backhoe'], ['material', [1, 1], 'pipes'], ['build', [2, 3], 1200], ['haul', [4, 8]]], days: [7, 12] },
+  mur: { src: 'client', n: 'Oporný múr a terénne úpravy', phases: [['dig', [12, 24], 'excavator'], ['material', [2, 3], 'concrete'], ['build', [3, 5], 1700]], days: [10, 18] },
+  parkovisko: { src: 'client', n: 'Parkovisko pre 20 áut', phases: [['dig', [16, 30], 'excavator'], ['haul', [12, 24]], ['material', [2, 4], 'gravel'], ['material', [2, 3], 'asphalt'], ['build', [3, 5], 2200]], days: [14, 24] },
+  garaz: { src: 'client', n: 'Základy garáže a dielne', phases: [['dig', [8, 14], 'backhoe'], ['material', [2, 3], 'pallets'], ['build', [4, 6], 1600]], days: [10, 16] },
+  // štátne a samosprávne zákazky (verejné obstarávanie)
+  chodnik: { src: 'state', n: 'Chodník a cyklotrasa', phases: [['dig', [30, 60], 'backhoe'], ['haul', [24, 40]], ['material', [3, 6], 'gravel'], ['material', [2, 4], 'asphalt'], ['build', [6, 10], 2600]], days: [25, 40], minRep: 50 },
+  cesta3: { src: 'state', n: 'Oprava cesty III. triedy', phases: [['dig', [40, 80], 'wheeled'], ['haul', [40, 70]], ['material', [5, 9], 'gravel'], ['material', [6, 10], 'asphalt'], ['build', [8, 14], 4200]], days: [30, 50], minRep: 60 },
+  most: { src: 'state', n: 'Rekonštrukcia mosta', phases: [['dig', [50, 90], 'excavator'], ['material', [4, 8], 'steel'], ['material', [4, 8], 'concrete'], ['build', [20, 30], 6800], ['haul', [30, 50]], ['material', [3, 5], 'asphalt']], days: [50, 80], minRep: 70, minMachines: 1 },
+  obchvat: { src: 'state', n: 'Obchvat obce – zemné práce', phases: [['dig', [120, 220], 'excavator'], ['haul', [120, 200]], ['material', [10, 16], 'gravel'], ['build', [15, 25], 7500]], days: [60, 90], minRep: 75, minMachines: 1 },
+  dialnica: { src: 'state', n: 'Úsek diaľnice – zemné práce a podložie', phases: [['dig', [250, 400], 'excavator'], ['haul', [250, 400]], ['material', [20, 30], 'gravel'], ['build', [30, 45], 12000]], days: [90, 140], minRep: 85, minMachines: 2 },
+  // vlastné stavby (developer a firemné budovy)
+  rd: { src: 'own', n: 'Rodinný dom na predaj', land: 45000, phases: [['dig', [10, 16], 'backhoe'], ['haul', [6, 10]], ['material', [3, 4], 'pallets'], ['material', [2, 3], 'concrete'], ['build', [25, 30], 3200]], sale: [1.28, 1.48] },
+  bytovy: { src: 'own', n: 'Bytový dom (12 bytov) na predaj', land: 180000, phases: [['dig', [40, 60], 'excavator'], ['haul', [30, 50]], ['material', [8, 12], 'pallets'], ['material', [6, 9], 'concrete'], ['material', [3, 5], 'steel'], ['build', [70, 90], 9500]], sale: [1.32, 1.55] },
+  hala: { src: 'own', n: 'Skladová hala na prenájom', land: 120000, phases: [['dig', [30, 50], 'excavator'], ['haul', [20, 30]], ['material', [5, 7], 'steel'], ['material', [4, 6], 'concrete'], ['build', [35, 45], 7000]], rent: 0.009 },
+  dielna: { src: 'own', n: 'Vlastná dielňa a pneuservis', land: 60000, phases: [['dig', [12, 18], 'backhoe'], ['material', [3, 4], 'steel'], ['material', [2, 3], 'concrete'], ['build', [20, 25], 4200]], perk: 'dielna', once: true },
+  depo: { src: 'own', n: 'Pobočka s parkoviskom a čerpacou stanicou', land: 70000, phases: [['dig', [14, 20], 'excavator'], ['haul', [10, 16]], ['material', [2, 3], 'gravel'], ['material', [1, 2], 'asphalt'], ['build', [12, 16], 3800]], perk: 'depo' }
+};
+
+window.DATA = { PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();

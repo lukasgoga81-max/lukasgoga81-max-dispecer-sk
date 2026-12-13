@@ -1,5 +1,13 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.5.0', d: '2026-12-13', items: [
+    'Nový modul Banka: úvery s výpočtom splátky, kontokorent, predčasné splatenie, úroky podľa spoľahlivosti firmy.',
+    'Nový modul Stavebné projekty: viacfázové stavby – zemné práce, odvoz a návoz, dovoz materiálu a stavebné práce.',
+    'Každú fázu urobíte vlastnou technikou (rýpadlo, sklápače, nákladné vozidlá) alebo objednáte subdodávku.',
+    'Malé projekty od klientov: spevnené plochy, prípojky, oporné múry, parkoviská, základy garáží.',
+    'Štátne zákazky cez verejné obstarávanie: chodníky, cesty, mosty, obchvaty aj úseky diaľnic. Podávate cenu a súťažíte s konkurenciou.',
+    'Vlastné stavby: rodinný dom a bytový dom na predaj, hala na prenájom, vlastná dielňa (lacnejší servis) a pobočka (lacnejšie tankovanie).'
+  ] },
   { v: '0.4.1', d: '2026-12-13', items: [
     'Opravené klikanie: tlačidlá, menu aj riadky tabuliek reagujú vždy na prvý klik.',
     'Tankovanie: vozidlá majú nádrž, tankujú na trase alebo lacnejšie na vlastnej čerpačke v sídle.',
