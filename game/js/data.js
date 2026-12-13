@@ -137,7 +137,11 @@ const CARGO = [
   { id: 'sand', n: 'Piesok', eq: 'tipper', w: [10, 26], maxKm: 90 },
   { id: 'soil', n: 'Výkopová zemina', eq: 'tipper', w: [12, 26], maxKm: 60 },
   { id: 'chips', n: 'Drevná štiepka', eq: 'tipper', w: [8, 22], maxKm: 150 },
-  { id: 'machine', n: 'Prevoz stavebného stroja', eq: 'lowbed', w: [6, 48] }
+  { id: 'machine', n: 'Prevoz stavebného stroja', eq: 'lowbed', w: [6, 48] },
+  { id: 'adr-fuel', n: 'Pohonné látky v IBC kontajneroch (ADR)', eq: 'dry', w: [3, 20], adr: true, hubs: ['BA', 'KE', 'NR'] },
+  { id: 'adr-chem', n: 'Priemyselné chemikálie (ADR)', eq: 'curtain', w: [5, 22], adr: true, hubs: ['BA', 'NZ', 'ZV', 'HE'] },
+  { id: 'adr-paint', n: 'Farby, laky a riedidlá (ADR)', eq: 'dry', w: [1, 12], adr: true },
+  { id: 'adr-gas', n: 'Technické plyny v tlakových fľašiach (ADR)', eq: 'dry', w: [1, 8], adr: true }
 ];
 const CI = {}; CARGO.forEach(c => { CI[c.id] = c; });
 
@@ -186,6 +190,17 @@ const START_PACKS = [
 ];
 
 
+/* Školenia zamestnancov: cena (€), dĺžka (dni) */
+const TRAINING = {
+  C1: { n: 'Vodičské oprávnenie C1 (do 7,5 t)', price: 1300, days: 10 },
+  C: { n: 'Vodičské oprávnenie C (nad 7,5 t)', price: 1700, days: 14 },
+  CE: { n: 'Vodičské oprávnenie CE (súpravy)', price: 1500, days: 10 },
+  ADR: { n: 'Osvedčenie ADR (nebezpečný tovar)', price: 700, days: 4 },
+  STROJ: { n: 'Preukaz strojníka (rýpadlá)', price: 950, days: 7 },
+  SAFE: { n: 'Kurz bezpečnej a úspornej jazdy', price: 450, days: 2 }
+};
+const ADR_KIT = { van: 450, c75: 1100, c12: 1200, tractor: 1400 };
+
 /* ---------- stavebné projekty ----------
    Fázy: dig = výkopové a zemné práce (hodiny rýpadla), haul = odvoz a návoz sypkého materiálu (hodiny sklápača 8x4),
    material = dovoz materiálu na stavbu (jazdy), build = stavebné práce (dni, vždy subdodávkou).
@@ -219,5 +234,5 @@ const PROJECTS = {
   depo: { src: 'own', n: 'Pobočka s parkoviskom a čerpacou stanicou', land: 70000, phases: [['dig', [14, 20], 'excavator'], ['haul', [10, 16]], ['material', [2, 3], 'gravel'], ['material', [1, 2], 'asphalt'], ['build', [12, 16], 3800]], perk: 'depo' }
 };
 
-window.DATA = { PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();

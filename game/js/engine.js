@@ -116,6 +116,8 @@ function newState(user, company, pack) {
   S.projects = []; S.bank = { loans: [] }; S.market.projects = []; S.market.tenders = [];
   for (let i = 0; i < 4; i++) genClientProject();
   for (let i = 0; i < 3; i++) genTender();
+  S.contracts = []; S.market.contracts = [];
+  for (let i = 0; i < 3; i++) genContract();
   genCandidates(); genUsed();
   S.hist.push({ t: 0, bal: S.money });
   emit('ok', `Firma ${company.name} bola založená so sídlom v meste ${cn(company.hq)}.`);
@@ -127,7 +129,7 @@ function autoAssign() {
     if (d) v.drv = d.id;
   }
   for (const m of S.machines) if (!m.op) {
-    const o = S.staff.find(p => p.role === 'operator' && !S.machines.some(x => x.op === p.id));
+    const o = S.staff.find(p => isOp(p) && !S.machines.some(x => x.op === p.id));
     if (o) m.op = o.id;
   }
 }
@@ -153,7 +155,7 @@ function genPerson(role, lic) {
   const f = role === 'driver' && rnd() < 0.12;
   const sk = pick([2, 3, 3, 3, 4, 4, 5]);
   const top = lic.includes('STROJ') ? 1600 : lic.includes('CE') ? 1750 : lic.includes('C') ? 1550 : lic.includes('C1') ? 1400 : 1250;
-  return { id: nid(), role, n: f ? pick(D.FIRST_F) + ' ' + pick(D.LAST_F) : pick(D.FIRST_M) + ' ' + pick(D.LAST_M), lic, sk, sal: round(top + (sk - 3) * 70, 10), day: 0, cont: 0, busy: null, hired: S.t, age: rint(23, 58) };
+  return { id: nid(), role, n: f ? pick(D.FIRST_F) + ' ' + pick(D.LAST_F) : pick(D.FIRST_M) + ' ' + pick(D.LAST_M), lic, sk, sal: round(top + (sk - 3) * 70, 10), day: 0, cont: 0, busy: null, hired: S.t, age: rint(23, 58), mor: rint(62, 80), vac: 25, wd: 0 };
 }
 const hasLic = (p, l) => !l || p.lic.includes(l) || (l === 'C1' && (p.lic.includes('C') || p.lic.includes('CE'))) || (l === 'C' && p.lic.includes('CE'));
 
@@ -230,9 +232,10 @@ function genOrder() {
   const r = D.RATES[cls];
   let pay = (r[0] + d * r[1]) * (cargo.eq === 'reefer' ? 1.18 : cargo.eq === 'curtain' ? 1.05 : 1) * (0.9 + rnd() * 0.25) * repMult();
   if (cls === 'lowbed' && w > 38) pay *= 1.35;
+  if (cargo.adr) pay *= 1.35;
   const spd = cls === 'lowbed' ? 55 : (D.CATS[cls] || D.CATS.tractor).spd;
   const dh = Math.ceil(d / spd * 1.35 + 3 + (d / spd > 8 ? 11 : 0));
-  S.market.orders.push({ id: nid(), cargo: cargo.id, title, eq: cargo.eq, w, from, to, km: Math.round(d), pay: round(pay, 5), cls, dh, exp: S.t + rint(180, 840), client: clientName(from) });
+  S.market.orders.push({ id: nid(), cargo: cargo.id, title, eq: cargo.eq, w, from, to, km: Math.round(d), pay: round(pay, 5), cls, dh, exp: S.t + rint(180, 840), client: clientName(from), adr: !!cargo.adr });
 }
 function genSite() {
   const k = pick(D.SITE_KINDS), city = wCity();
@@ -312,6 +315,7 @@ function statusText(a) {
 function orderFit(v, o) {
   const iss = vehicleIssue(v);
   if (iss) return iss;
+  if (o.adr && !v.adr) return 'Chýba ADR výbava';
   const e = equipOf(v);
   if (o.eq === 'lowbed') {
     if (v.cat !== 'tractor') return 'Treba ťahač s podvalníkom';
@@ -325,8 +329,12 @@ function orderFit(v, o) {
   if (e.pay < o.w) return `Unesie ${e.pay} t`;
   return '';
 }
-function driverFit(p, v) {
+const isOp = p => p.lic.includes('STROJ');
+const ABS = { skolenie: 'Na školení', pn: 'PN', dovolenka: 'Dovolenka' };
+function driverFit(p, v, o) {
   if (!p) return 'Bez vodiča';
+  if (p.absent) return ABS[p.absent.k] + ' do ' + fmtT(p.absent.until, false);
+  if (o && o.adr && !p.lic.includes('ADR')) return 'Nemá osvedčenie ADR';
   if (p.role !== 'driver' && !(p.role === 'operator' && p.lic.includes(D.CATS[v.cat].lic))) return 'Nie je vodič';
   if (!hasLic(p, D.CATS[v.cat].lic)) return 'Chýba oprávnenie ' + D.CATS[v.cat].lic;
   if (p.busy) return 'Je obsadený';
@@ -445,7 +453,7 @@ function tickJob(job) {
   const spd = job.selfDrive ? model(mach).drive : speedOf(v);
   const k = Math.min(spd / 60, s.len - s.done);
   s.done += k;
-  if (p) { p.day++; p.cont++; }
+  if (p) { p.day++; p.cont++; p.wd = (p.wd || 0) + 1; }
   if (v) {
     v.odo += k; S.stats.km += k;
     if (model(v).ev) v.soc -= k;
@@ -497,6 +505,7 @@ function handleEvent(job, s) {
       const late = S.t > job.due;
       const pay = round(o.pay * (late ? 0.75 : 1), 1);
       post('trzby-preprava', `Faktúra ${o.client}: ${o.title}, ${cn(o.from)} → ${cn(o.to)}`, pay);
+      if (o.contractId) { const c = (S.contracts || []).find(x => x.id === o.contractId); if (c) { c.runs++; if (late) c.late = (c.late || 0) + 1; } }
       S.stats.done++; if (late) { S.stats.late++; S.rep = Math.max(0, S.rep - 4); } else S.rep = Math.min(100, S.rep + 0.6);
       const st = S.stats; st.byEq = st.byEq || {}; st.byEq[o.eq] = (st.byEq[o.eq] || 0) + 1;
       st.maxKm = Math.max(st.maxKm || 0, o.km); st.kraje = st.kraje || [];
@@ -531,7 +540,7 @@ function acceptOrder(oid, vid, did) {
   const o = S.market.orders.find(x => x.id === oid), v = V(vid), p = P(did);
   if (!o) return 'Zákazka už nie je k dispozícii.';
   const f = orderFit(v, o); if (f) return f;
-  const df = driverFit(p, v); if (df) return df;
+  const df = driverFit(p, v, o); if (df) return df;
   S.market.orders = S.market.orders.filter(x => x !== o);
   const lm = o.eq === 'lowbed' ? 75 : loadMin(v);
   const job = { kind: 'order', vid, did, order: o, origin: v.city, due: S.t + o.dh * 60,
@@ -609,7 +618,7 @@ function acceptSite(sid, plan) {
     if (!m) return 'Vyber stroj.';
     if (!D.MACHINE_FIT[s.need].includes(model(m).cls)) return 'Stroj nevyhovuje požiadavke.';
     if (m.status !== 'idle') return 'Stroj nie je voľný.';
-    if (!op || op.role !== 'operator' || op.busy) return 'Vyber voľného strojníka.';
+    if (!op || !isOp(op) || op.busy) return 'Vyber voľného strojníka.';
   }
   S.market.sites = S.market.sites.filter(x => x !== s);
   const site = Object.assign(s, { status: 'accepted', accepted: S.t, workedDays: 0, dayMin: 0, earned: 0, hoursTotal: 0, res: {} });
@@ -778,7 +787,8 @@ function stk(kind, id) {
 function tickService() {
   for (const a of [...S.vehicles, ...S.trailers, ...S.machines]) if (a.status === 'service' && S.t >= a.until) {
     a.status = a.siteId ? 'site' : 'idle';
-    if (a.svcKind === 'pneu') { a.tyres = a.newTyres; delete a.newTyres; emit('ok', `${a.plate || assetName(a)}: pneuservis hotový (${D.TYRES[a.tyres.type].toLowerCase()} pneumatiky).`); }
+    if (a.svcKind === 'adr') { a.adr = true; emit('ok', `${a.plate}: ADR výbava namontovaná a schválená.`); }
+    else if (a.svcKind === 'pneu') { a.tyres = a.newTyres; delete a.newTyres; emit('ok', `${a.plate || assetName(a)}: pneuservis hotový (${D.TYRES[a.tyres.type].toLowerCase()} pneumatiky).`); }
     else if (a.svcKind === 'stk') { a.stk = S.t + D.CATS[a.cat].stk * 30 * 1440; emit('ok', `${a.plate}: STK a EK vykonané, platné do ${fmtDate(a.stk)}.`); }
     else { a.svcAt = a.cat === 'machine' ? a.mth : a.odo; emit('ok', `${assetName(a)}: servis dokončený.`); }
   }
@@ -815,6 +825,8 @@ function migrate(st) {
   st.costLog = st.costLog || [];
   st.market.projects = st.market.projects || []; st.market.tenders = st.market.tenders || [];
   st.projects = st.projects || []; st.bank = st.bank || { loans: [] };
+  st.contracts = st.contracts || []; st.market.contracts = st.market.contracts || [];
+  for (const p of st.staff) { if (p.mor == null) p.mor = 72; if (p.vac == null) p.vac = 25; if (p.wd == null) p.wd = 0; }
   for (const v of st.vehicles) {
     const o = D.OPS[v.cat], m = D.MI[v.model];
     if (v.fuel == null) v.fuel = m.ev ? 0 : o.tank * 0.8;
@@ -862,6 +874,138 @@ function fire(pid) {
   return '';
 }
 
+
+
+/* ---------- zamestnanci: školenia, spokojnosť, PN, dovolenky ---------- */
+function marketSalary(p) { const top = p.lic.includes('STROJ') && p.role === 'operator' ? 1600 : p.lic.includes('CE') ? 1750 : p.lic.includes('C') ? 1550 : p.lic.includes('C1') ? 1400 : 1250; return top + (p.sk - 3) * 70 + (p.lic.includes('ADR') ? 90 : 0); }
+function trainOptions(p) {
+  const o = [];
+  if (!hasLic(p, 'C1')) o.push('C1');
+  if (!hasLic(p, 'C')) o.push('C');
+  if (hasLic(p, 'C') && !p.lic.includes('CE')) o.push('CE');
+  if (hasLic(p, 'C1') && !p.lic.includes('ADR')) o.push('ADR');
+  if (!p.lic.includes('STROJ')) o.push('STROJ');
+  if (p.sk < 5) o.push('SAFE');
+  return o;
+}
+function train(pid, key) {
+  const p = P(pid), c = D.TRAINING[key];
+  if (!p || !c) return 'Neplatné školenie.';
+  if (p.busy || p.absent) return 'Zamestnanec je práve nasadený alebo neprítomný.';
+  if (!trainOptions(p).includes(key)) return 'Toto školenie teraz nemožno absolvovať.';
+  if (S.money - c.price < -bankInfo().overdraft) return 'Na školenie nemáte dosť peňazí.';
+  post('ostatne', `Školenie – ${c.n}, ${p.n}`, -c.price);
+  p.absent = { k: 'skolenie', until: S.t + c.days * 1440, course: key }; p.busy = 'abs';
+  emit('info', `${p.n} nastúpil na školenie: ${c.n} (do ${fmtT(p.absent.until)}).`);
+  return '';
+}
+function raiseSalary(pid, pct) {
+  const p = P(pid); if (!p) return '';
+  const add = round(p.sal * pct, 10);
+  p.sal += add; p.mor = Math.min(100, (p.mor || 70) + pct * 160);
+  emit('ok', `${p.n}: mzda zvýšená o ${add} € na ${p.sal} € mesačne.`);
+  return '';
+}
+function tickStaff() {
+  for (const p of S.staff) if (p.absent && S.t >= p.absent.until) {
+    const a = p.absent; p.absent = null; p.busy = null;
+    if (a.k === 'skolenie') {
+      if (a.course === 'SAFE') { p.sk = Math.min(5, p.sk + 1); emit('ok', `${p.n} absolvoval kurz bezpečnej jazdy – hodnotenie ${p.sk}/5.`); }
+      else { if (!p.lic.includes(a.course)) p.lic.push(a.course); if (a.course === 'C' && !p.lic.includes('C1')) p.lic.push('C1'); p.lic.sort((x, y) => ['B', 'C1', 'C', 'CE', 'ADR', 'STROJ'].indexOf(x) - ['B', 'C1', 'C', 'CE', 'ADR', 'STROJ'].indexOf(y)); emit('ok', `${p.n} získal: ${D.TRAINING[a.course].n}.`); }
+      p.mor = Math.min(100, (p.mor || 70) + 5);
+    } else emit('info', `${p.n} sa vrátil ${a.k === 'pn' ? 'z PN' : 'z dovolenky'}.`);
+  }
+}
+function dailyStaff() {
+  const monday = weekday(S.t) === 1;
+  for (const p of S.staff.slice()) {
+    if (p.mor == null) { p.mor = 70; p.vac = 25; p.wd = 0; }
+    const ratio = p.sal / marketSalary(p);
+    let target = 68 + (ratio - 1) * 220 - Math.max(0, (p.wd || 0) / 60 - 45) * 1.5 + (p.absent && p.absent.k === 'dovolenka' ? 10 : 0);
+    target = Math.max(5, Math.min(100, target));
+    p.mor += (target - p.mor) * 0.12;
+    if (monday) p.wd = 0;
+    if (!p.busy && !p.absent) {
+      if (rnd() < 0.0035) { const d = rint(2, 8); p.absent = { k: 'pn', until: S.t + d * 1440 }; p.busy = 'abs'; emit('warn', `${p.n} je na PN (${d} dní).`); continue; }
+      if (p.vac >= 5 && rnd() < 0.012) { p.vac -= 5; p.absent = { k: 'dovolenka', until: S.t + 5 * 1440 }; p.busy = 'abs'; emit('info', `${p.n} čerpá 5 dní dovolenky.`); continue; }
+      if (p.mor < 25 && rnd() < 0.08) {
+        S.vehicles.forEach(v => { if (v.drv === p.id) v.drv = null; }); S.machines.forEach(m => { if (m.op === p.id) m.op = null; });
+        S.staff = S.staff.filter(x => x !== p);
+        emit('bad', `${p.n} dal výpoveď – bol nespokojný (mzda alebo nadčasy). Sledujte spokojnosť v module Zamestnanci.`);
+      }
+    }
+  }
+  if (date(S.t).getUTCMonth() === 0 && date(S.t).getUTCDate() === 1) S.staff.forEach(p => { p.vac = 25; });
+}
+/* ADR výbava vozidla */
+function installAdr(vid) {
+  const v = V(vid); if (!v) return '';
+  const price = D.ADR_KIT[v.cat];
+  if (!price) return 'Tento druh vozidla ADR výbavu nemá.';
+  if (v.adr) return 'Vozidlo už má ADR výbavu.';
+  if (v.status !== 'idle' || !v.city) return 'Vozidlo musí byť voľné v meste.';
+  post('servis', `ADR výbava a schválenie – ${v.plate}`, -price);
+  logCost(v, 'servis', 'montáž ADR výbavy a schválenie', price);
+  v.status = 'service'; v.svcKind = 'adr'; v.until = S.t + 240;
+  return '';
+}
+
+/* ---------- rámcové zmluvy ---------- */
+const FREQ = [[[1, 2, 3, 4, 5], 'každý pracovný deň'], [[1, 3, 5], 'pondelok, streda, piatok'], [[2, 4], 'utorok a štvrtok'], [[1], 'každý pondelok'], [[5], 'každý piatok']];
+function genContract() {
+  const pool = D.CARGO.filter(c => ['dry', 'curtain', 'reefer'].includes(c.eq) && !c.maxKm);
+  const cargo = pick(pool);
+  const from = cargo.hubs ? pick(cargo.hubs) : wCity();
+  let to, d, n = 0; do { to = wCity(); d = km(from, to); n++; } while ((to === from || d < 40 || d > 380) && n < 50);
+  if (to === from) return;
+  const w = Math.round((cargo.w[0] + rnd() * (cargo.w[1] - cargo.w[0])) * 10) / 10;
+  const cls = vehicleClassFor(cargo.eq, w), r = D.RATES[cls];
+  const pay = round((r[0] + d * r[1]) * (cargo.eq === 'reefer' ? 1.18 : 1) * (cargo.adr ? 1.35 : 1) * 1.1 * repMult(), 5);
+  const f = pick(FREQ), weeks = rint(4, 12), hour = rint(6, 13);
+  const spd = (D.CATS[cls] || D.CATS.tractor).spd;
+  S.market.contracts.push({ id: nid(), cargo: cargo.id, title: cargo.n, eq: cargo.eq, adr: !!cargo.adr, w, from, to, km: Math.round(d), cls, pay, days: f[0], freqN: f[1], hour, weeks, dh: Math.ceil(3 + d / spd * 1.4 + 2), client: clientName(from), exp: S.t + rint(1440, 3 * 1440) });
+}
+function acceptContract(id) {
+  const c = S.market.contracts.find(x => x.id === id); if (!c) return 'Ponuka už nie je k dispozícii.';
+  S.market.contracts = S.market.contracts.filter(x => x !== c);
+  S.contracts = S.contracts || [];
+  Object.assign(c, { status: 'active', start: S.t, until: S.t + c.weeks * 7 * 1440, vid: null, did: null, runs: 0, missed: 0 });
+  S.contracts.push(c);
+  emit('ok', `Podpísaná rámcová zmluva s ${c.client}: ${c.title}, ${cn(c.from)} → ${cn(c.to)}, ${c.freqN}, ${c.weeks} týždňov.`);
+  return '';
+}
+function assignContract(id, vid, did) { const c = (S.contracts || []).find(x => x.id === id); if (!c) return ''; c.vid = vid || null; c.did = did || null; return ''; }
+function cancelContract(id) {
+  const c = (S.contracts || []).find(x => x.id === id); if (!c || c.status !== 'active') return 'Zmluva nie je aktívna.';
+  const pen = round(c.pay * 3, 10);
+  post('pokuty', `Výpoveď rámcovej zmluvy – ${c.client}`, -pen);
+  c.status = 'cancelled'; S.rep = Math.max(0, S.rep - 5);
+  emit('warn', `Zmluva s ${c.client} vypovedaná, odstupné ${pen.toLocaleString('sk-SK')} €.`);
+  return '';
+}
+function missedRun(o) {
+  const c = (S.contracts || []).find(x => x.id === o.contractId); if (!c) return;
+  const pen = round(o.pay * 0.3, 5);
+  post('pokuty', `Zmluvná pokuta – nevypravená pravidelná jazda, ${c.client}`, -pen);
+  c.missed++; S.rep = Math.max(0, S.rep - 2);
+  emit('bad', `Pravidelná jazda pre ${c.client} (${cn(c.from)} → ${cn(c.to)}) nebola vypravená. Pokuta ${pen} €.`);
+}
+function tickContracts() {
+  S.market.contracts = (S.market.contracts || []).filter(c => c.exp > S.t);
+  if (S.t % 1440 === 600 && S.market.contracts.length < 4) genContract();
+  const mod = minOfDay(S.t), wd = weekday(S.t);
+  for (const c of S.contracts || []) {
+    if (c.status !== 'active') continue;
+    if (S.t > c.until) { c.status = 'done'; S.rep = Math.min(100, S.rep + (c.missed ? 0 : 3)); emit('ok', `Rámcová zmluva s ${c.client} skončila: ${c.runs} jázd, ${c.missed} zmeškaných.`); continue; }
+    if (!c.days.includes(wd) || mod !== c.hour * 60 - 180) continue;
+    const o = { id: nid(), cargo: c.cargo, title: c.title, eq: c.eq, adr: c.adr, w: c.w, from: c.from, to: c.to, km: c.km, pay: c.pay, cls: c.cls, dh: c.dh, exp: S.t + 240, client: c.client, contractId: c.id };
+    S.market.orders.push(o);
+    if (c.vid && c.did) {
+      const r = acceptOrder(o.id, c.vid, c.did);
+      if (r) emit('warn', `Pravidelná jazda pre ${c.client}: stále vozidlo nemožno vypraviť (${r}). Vypravte iné do ${fmtT(o.exp)}.`);
+    } else emit('info', `Pravidelná jazda pre ${c.client} čaká na vypravenie (do ${fmtT(o.exp)}).`);
+  }
+}
 
 /* ---------- banka ---------- */
 function debt() { return (S.bank && S.bank.loans || []).reduce((a, l) => a + l.left, 0) + S.leases.reduce((a, l) => a + l.monthly * l.left, 0); }
@@ -1048,7 +1192,7 @@ function ownDig(pid, i, plan) {
   const m = MA(plan.mid), op = P(plan.opId);
   if (!m || m.status !== 'idle') return 'Stroj nie je voľný.';
   if (!D.MACHINE_FIT[ph.need].includes(model(m).cls)) return 'Stroj nevyhovuje fáze.';
-  if (!op || op.role !== 'operator' || op.busy) return 'Vyberte voľného strojníka.';
+  if (!op || !isOp(op) || op.busy) return 'Vyberte voľného strojníka.';
   m.siteId = p.id; m.proj = p.id; op.busy = 'proj:' + p.id;
   const r = moveMachine(m.id, p.city, plan.transport.method === 'self' ? { method: 'self', did: op.id } : plan.transport);
   if (r) { m.siteId = null; m.proj = null; op.busy = null; return r; }
@@ -1186,7 +1330,9 @@ function step() {
     if (!driving) { p.cont = Math.max(0, p.cont - 6); p.day = Math.max(0, p.day - 0.82); }
   }
   // trh
+  for (const o of S.market.orders) if (o.contractId && o.exp <= S.t) missedRun(o);
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
+  tickContracts(); tickStaff();
   S.market.sites = S.market.sites.filter(o => o.exp > S.t && o.startBy > S.t + 120);
   if (S.t % 15 === 0 && S.market.orders.length < 26) genOrder();
   if (S.t % 150 === 0 && S.market.sites.length < 8) genSite();
@@ -1198,6 +1344,7 @@ function step() {
 }
 function midnight() {
   flushAcc();
+  dailyStaff();
   dailyBank();
   const d = date(S.t);
   S.diesel = Math.round((1.49 + rnd() * 0.12) * 1000) / 1000;
@@ -1241,7 +1388,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, speedOf, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, speedOf, isOp, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

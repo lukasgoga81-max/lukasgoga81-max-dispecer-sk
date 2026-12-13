@@ -1,5 +1,13 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.6.0', d: '2026-12-13', items: [
+    'Rámcové zmluvy: pravidelné prepravy za lepšiu cenu. So stálym vozidlom a vodičom sa jazdy vypravia samy.',
+    'Nebezpečný tovar ADR: lepšie platené zákazky, treba ADR výbavu vozidla a vodiča s osvedčením ADR.',
+    'Školenia zamestnancov: vodičské oprávnenia C1, C, CE, osvedčenie ADR, preukaz strojníka a kurz bezpečnej jazdy.',
+    'Spokojnosť zamestnancov podľa mzdy a nadčasov, zvyšovanie miezd. Nespokojní zamestnanci môžu dať výpoveď.',
+    'Dovolenky a PN: zamestnanci občas chýbajú, treba s tým počítať pri plánovaní.',
+    'Strojníkom môže byť ktokoľvek s preukazom strojníka, aj preškolený vodič.'
+  ] },
   { v: '0.5.0', d: '2026-12-13', items: [
     'Nový modul Banka: úvery s výpočtom splátky, kontokorent, predčasné splatenie, úroky podľa spoľahlivosti firmy.',
     'Nový modul Stavebné projekty: viacfázové stavby – zemné práce, odvoz a návoz, dovoz materiálu a stavebné práce.',
