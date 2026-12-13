@@ -1,5 +1,13 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.9.0', d: '2026-12-14', items: [
+    'Nové stroje: kolesové nakladače, buldozéry, zhutňovacie valce a mobilné žeriavy Liebherr a Tadano.',
+    'Nové hodinové stavby pre nakladače, buldozéry, valce a žeriavy (montáž hál, prefabrikáty, vazníky).',
+    'Preukaz žeriavnika: žeriav smie obsluhovať len vyškolený strojník.',
+    'Prenájom techniky: voľné stroje môžete prenajať iným firmám za dennú sadzbu.',
+    'Sezónnosť: v zime menej stavieb a nižšie sadzby, na jar a v lete najviac práce. V zime sa vozí posypová soľ a drvina.',
+    'Zimná údržba ciest: zmluvy so správami ciest, sypač a radlica na nákladné 12 t a sklápače, výjazdy pri snežení a poľadovici.'
+  ] },
   { v: '0.8.0', d: '2026-12-13', items: [
     'Pobočky: odstavné plochy a pobočky s dielňou po celom Slovensku. Vlastná nafta, lacnejší servis a viac zákaziek v okolí.',
     'Parkovné: nákladné vozidlá a dodávky stojace mimo základne platia parkovné za noc.',

@@ -106,7 +106,16 @@ const MODELS = [
   { id: 'cat-330', cat: 'machine', brand: 'CAT', model: '330 Next Gen', spec: 'pásové rýpadlo 30 t', w: 30, fh: 20, rate: 78, cls: 'excavator', price: 312000 },
   { id: 'volvo-ew160', cat: 'machine', brand: 'Volvo', model: 'EW160E', spec: 'kolesové rýpadlo 17 t', w: 17, fh: 10, rate: 58, cls: 'wheeled', drive: 30, price: 185000 },
   { id: 'jcb-3cx', cat: 'machine', brand: 'JCB', model: '3CX Sitemaster', spec: 'rýpadlo-nakladač 8 t', w: 8.3, fh: 6, rate: 45, cls: 'backhoe', drive: 35, price: 98000 },
-  { id: 'kubota-kx057', cat: 'machine', brand: 'Kubota', model: 'KX057-6', spec: 'minirýpadlo 5,5 t', w: 5.5, fh: 4, rate: 40, cls: 'mini', price: 62000 }
+  { id: 'kubota-kx057', cat: 'machine', brand: 'Kubota', model: 'KX057-6', spec: 'minirýpadlo 5,5 t', w: 5.5, fh: 4, rate: 40, cls: 'mini', price: 62000 },
+  { id: 'volvo-l120h', cat: 'machine', brand: 'Volvo', model: 'L120H', spec: 'kolesový nakladač 20 t', w: 20, fh: 12, rate: 68, cls: 'loader', drive: 35, price: 228000 },
+  { id: 'cat-950gc', cat: 'machine', brand: 'CAT', model: '950 GC', spec: 'kolesový nakladač 18 t', w: 18.5, fh: 11, rate: 66, cls: 'loader', drive: 38, price: 214000 },
+  { id: 'komatsu-d61', cat: 'machine', brand: 'Komatsu', model: 'D61PXi-24', spec: 'buldozér 19 t', w: 19, fh: 16, rate: 84, cls: 'dozer', price: 296000 },
+  { id: 'cat-d6', cat: 'machine', brand: 'CAT', model: 'D6 XE', spec: 'buldozér 23 t', w: 23, fh: 18, rate: 92, cls: 'dozer', price: 365000 },
+  { id: 'hamm-h13i', cat: 'machine', brand: 'Hamm', model: 'H 13i', spec: 'zhutňovací valec 13 t', w: 13, fh: 7, rate: 52, cls: 'roller', price: 142000 },
+  { id: 'bomag-bw213', cat: 'machine', brand: 'Bomag', model: 'BW 213 D-5', spec: 'zhutňovací valec 13 t', w: 13.2, fh: 7, rate: 52, cls: 'roller', price: 138000 },
+  { id: 'liebherr-ltm1050', cat: 'machine', brand: 'Liebherr', model: 'LTM 1050-3.1', spec: 'mobilný žeriav 50 t, 3 nápravy', w: 36, fh: 14, rate: 125, cls: 'crane', drive: 70, price: 690000 },
+  { id: 'tadano-ac3055', cat: 'machine', brand: 'Tadano', model: 'AC 3.055-1', spec: 'mobilný žeriav 55 t, 3 nápravy', w: 36, fh: 15, rate: 130, cls: 'crane', drive: 70, price: 745000 },
+  { id: 'liebherr-ltm1090', cat: 'machine', brand: 'Liebherr', model: 'LTM 1090-4.2', spec: 'mobilný žeriav 90 t, 4 nápravy', w: 48, fh: 18, rate: 175, cls: 'crane', drive: 70, price: 1150000 }
 ];
 const MI = {}; MODELS.forEach(m => { MI[m.id] = m; });
 
@@ -117,7 +126,7 @@ const DEALERS = [
   { id: 'd-truck-za', n: 'Truck Centrum Žilina', city: 'ZA', cats: ['c75', 'c12', 'tractor'], txt: 'Nákladné vozidlá a ťahače, servis a financovanie' },
   { id: 'd-truck-ke', n: 'Nákladné vozidlá Východ', city: 'KE', cats: ['tractor', 'tipper'], txt: 'Ťahače, sklápače 8x4, ťažká doprava' },
   { id: 'd-navesy', n: 'Návesy a prívesy Nitra', city: 'NR', cats: ['trailer'], txt: 'Plachtové, chladiarenské, sklápacie a podvalníky' },
-  { id: 'd-stroje', n: 'Stavebné stroje Zvolen', city: 'ZV', cats: ['machine'], txt: 'Rýpadlá, rýpadlo-nakladače, minirýpadlá' }
+  { id: 'd-stroje', n: 'Stavebné stroje Zvolen', city: 'ZV', cats: ['machine'], txt: 'Rýpadlá, nakladače, buldozéry, valce a mobilné žeriavy' }
 ];
 
 /* Druhy nákladu: eq = potrebná výbava, w = rozsah hmotnosti (t), maxKm = max. vzdialenosť, rate = €/km na triedu */
@@ -137,6 +146,8 @@ const CARGO = [
   { id: 'sand', n: 'Piesok', eq: 'tipper', w: [10, 26], maxKm: 90 },
   { id: 'soil', n: 'Výkopová zemina', eq: 'tipper', w: [12, 26], maxKm: 60 },
   { id: 'chips', n: 'Drevná štiepka', eq: 'tipper', w: [8, 22], maxKm: 150 },
+  { id: 'salt', n: 'Posypová soľ', eq: 'tipper', w: [10, 24], maxKm: 160, winter: true, hubs: ['ZA', 'BB', 'PO', 'KE'] },
+  { id: 'grit', n: 'Posypová drvina 4/8', eq: 'tipper', w: [12, 26], maxKm: 90, winter: true },
   { id: 'machine', n: 'Prevoz stavebného stroja', eq: 'lowbed', w: [6, 48] },
   { id: 'adr-fuel', n: 'Pohonné látky v IBC kontajneroch (ADR)', eq: 'dry', w: [3, 20], adr: true, hubs: ['BA', 'KE', 'NR'] },
   { id: 'adr-chem', n: 'Priemyselné chemikálie (ADR)', eq: 'curtain', w: [5, 22], adr: true, hubs: ['BA', 'NZ', 'ZV', 'HE'] },
@@ -157,15 +168,30 @@ const SITE_KINDS = [
   { n: 'Záhradné úpravy a jazierko', need: 'mini', hours: [6, 8], days: [1, 3] },
   { n: 'Rekonštrukcia cesty', need: 'wheeled', hours: [8, 10], days: [3, 7] },
   { n: 'Odvoz zeminy z výkopu', need: 'tipper', hours: [8, 10], days: [2, 6] },
-  { n: 'Návoz štrku na podložie', need: 'tipper', hours: [8, 10], days: [2, 5] }
+  { n: 'Návoz štrku na podložie', need: 'tipper', hours: [8, 10], days: [2, 5] },
+  { n: 'Manipulácia na skládke kameniva', need: 'loader', hours: [8, 10], days: [3, 8] },
+  { n: 'Nakládka zeminy na stavbe', need: 'loader', hours: [8, 10], days: [2, 6] },
+  { n: 'Terénne úpravy – rozhrnutie a planírovanie', need: 'dozer', hours: [8, 10], days: [3, 8] },
+  { n: 'Hutnenie podložia parkoviska', need: 'roller', hours: [8, 8], days: [2, 5] },
+  { n: 'Hutnenie podložia cesty', need: 'roller', hours: [8, 10], days: [3, 7] },
+  { n: 'Montáž oceľovej konštrukcie haly', need: 'crane', hours: [8, 10], days: [2, 6] },
+  { n: 'Osadenie prefabrikátov a panelov', need: 'crane', hours: [6, 10], days: [1, 3] },
+  { n: 'Montáž strešných vazníkov', need: 'crane', hours: [6, 8], days: [1, 2] }
 ];
 /* Ktoré stroje vyhovujú požiadavke */
 const MACHINE_FIT = {
   excavator: ['excavator'],
   wheeled: ['wheeled', 'excavator'],
   backhoe: ['backhoe', 'wheeled', 'excavator'],
-  mini: ['mini', 'backhoe']
+  mini: ['mini', 'backhoe'],
+  loader: ['loader'],
+  dozer: ['dozer'],
+  roller: ['roller'],
+  crane: ['crane']
 };
+const NEED_N = { excavator: 'Pásové rýpadlo 20 t+', wheeled: 'Kolesové alebo pásové rýpadlo', backhoe: 'Rýpadlo-nakladač', mini: 'Minirýpadlo', loader: 'Kolesový nakladač', dozer: 'Buldozér', roller: 'Zhutňovací valec', crane: 'Mobilný žeriav' };
+const MCLS_N = { excavator: 'Pásové rýpadlá', wheeled: 'Kolesové rýpadlá', backhoe: 'Rýpadlo-nakladače', mini: 'Minirýpadlá', loader: 'Kolesové nakladače', dozer: 'Buldozéry', roller: 'Valce', crane: 'Mobilné žeriavy' };
+const WINTER_KIT = { c12: 16500, tipper: 21000 };
 
 const CLIENT_PREFIX = ['Agro', 'Betón', 'Drevo', 'Elektro', 'Kovo', 'Logis', 'Mlyn', 'Nápoje', 'Plasty', 'Potraviny', 'Sklad', 'Stavby', 'Štrkopiesky', 'Textil', 'Autodiely', 'Papier'];
 const CLIENT_SUFFIX = ['s.r.o.', 's.r.o.', 's.r.o.', 'a.s.', 'spol. s r.o.'];
@@ -197,6 +223,7 @@ const TRAINING = {
   CE: { n: 'Vodičské oprávnenie CE (súpravy)', price: 1500, days: 10 },
   ADR: { n: 'Osvedčenie ADR (nebezpečný tovar)', price: 700, days: 4 },
   STROJ: { n: 'Preukaz strojníka (rýpadlá)', price: 950, days: 7 },
+  ZER: { n: 'Preukaz žeriavnika (mobilné žeriavy)', price: 1400, days: 10 },
   SAFE: { n: 'Kurz bezpečnej a úspornej jazdy', price: 450, days: 2 }
 };
 const ADR_KIT = { van: 450, c75: 1100, c12: 1200, tractor: 1400 };
@@ -234,5 +261,5 @@ const PROJECTS = {
   depo: { src: 'own', n: 'Pobočka s parkoviskom a čerpacou stanicou', land: 70000, phases: [['dig', [14, 20], 'excavator'], ['haul', [10, 16]], ['material', [2, 3], 'gravel'], ['material', [1, 2], 'asphalt'], ['build', [12, 16], 3800]], perk: 'depo' }
 };
 
-window.DATA = { TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();
