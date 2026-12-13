@@ -1,0 +1,53 @@
+name: Kontrola
+
+# Rýchla kontrola na Linuxe (lacné minúty): testy hry, desktop a zostavenie Android APK.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Hra a desktop – testy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Inštalácia
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: Testy
+        working-directory: desktop
+        run: npm test
+
+  android:
+    name: Android – zostavenie
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Zostaviť debug APK
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dispecer-sk-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 7

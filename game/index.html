@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dispečer SK</title>
+<meta name="claude:search" content="Prehliadačová hra pre jedného hráča: vedieš dopravnú firmu na Slovensku ako dispečer a majiteľ. Berieš zákazky z burzy, vypravuješ nákladné vozidlá medzi slovenskými mestami, najímaš vodičov, kupuješ vozidlá a staráš sa o servis. Mapa Slovenska s pohybujúcimi sa vozidlami, modrá hlavička a mobilné ovládanie. Logistický manažérsky simulátor, tycoon hra o kamiónovej doprave.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+<link href="fonts.css" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0b111b);--card:light-dark(#fff,#141c29);--ink:light-dark(#0f1a2b,#e8edf5);--mute:light-dark(#566276,#9aa6ba);--line:light-dark(#dce2eb,#253248);--blue:light-dark(#0b4ea2,#4a8ee6);--hb:#0b4ea2;--red:#e0242f;--ok:light-dark(#11713a,#52c483);--warn:light-dark(#a24e08,#f2a65a);--land:light-dark(#e3ebf6,#172338);--landl:light-dark(#8fa9cf,#3a5683)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:88px}
+h1,h2,h3,.cd{font-family:'Barlow Condensed',Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+p{margin:.3em 0}
+button,select{font:inherit;font-size:16px;color:var(--ink)}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:20;background:var(--hb);color:#fff;padding:8px 16px 10px}
+.hw{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.brand{font-size:26px;letter-spacing:.01em;flex:1 1 auto}
+.brand span{color:#ff6b73}
+#clock{font-weight:600;font-variant-numeric:tabular-nums}
+.spd{display:flex;gap:4px}
+.spd button{min-height:36px;min-width:44px;padding:0 8px;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff;font-size:14px}
+.spd button.on{background:#fff;color:var(--hb)}
+.hstats{flex-basis:100%;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#money{font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+#money.neg{color:#ffb3b7}
+.lv{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;flex:1 1 160px}
+.lv .pb{flex:1;background:rgba(255,255,255,.22)}.lv .pb i{background:#fff}
+</style>
+<header>
+  <div class="hw">
+    <h1 class="brand">Dispečer <span>SK</span></h1>
+    <span id="clock">Deň 1 · Po 06:00</span>
+    <div class="spd" id="spd" aria-label="Rýchlosť hry">
+      <button data-a="spd" data-v="0" aria-label="Pauza">II</button>
+      <button data-a="spd" data-v="1">1×</button>
+      <button data-a="spd" data-v="10">10×</button>
+      <button data-a="spd" data-v="60">60×</button>
+    </div>
+    <div class="hstats">
+      <span id="money">150 000 €</span>
+      <div class="lv"><span id="lvl">Úroveň 1</span><div class="pb"><i id="xpb" style="width:0"></i></div></div>
+    </div>
+  </div>
+</header>
+
+<style>
+main{max-width:1100px;margin:0 auto;padding:14px 16px}
+.vh{display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+.vh h1{font-size:40px}
+.vh p{color:var(--mute);margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr))}
+.k{font-size:13px;color:var(--mute);font-weight:600;margin:0}
+.pb{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.pb i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.pb.w i{background:var(--warn)}.pb.b i{background:var(--red)}.pb.g i{background:var(--ok)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{justify-content:space-between}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--red)}.mute{color:var(--mute)}
+.big{font-family:'Barlow Condensed',sans-serif;font-size:30px;font-weight:700;line-height:1}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--land);color:var(--ink)}
+.tag.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tag.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.tag.bad{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.plate{display:inline-flex;align-items:stretch;border:2px solid #111;border-radius:5px;background:#fff;color:#111;font:700 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.06em;overflow:hidden}
+.plate b{background:#0b4ea2;color:#fff;font-size:11px;padding:3px 4px;display:flex;align-items:end}
+.plate span{padding:4px 7px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.kpis div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpis b{display:block;font:700 32px/1 'Barlow Condensed',sans-serif}
+.kpis span{font-size:13px;color:var(--mute);font-weight:600}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+h2.sec{font-size:26px;margin:20px 0 10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:40px;border-radius:999px;font-size:15px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.log{list-style:none;margin:0;padding:0}
+.log li{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px;display:grid;grid-template-columns:5.2em 1fr;gap:8px}
+.log li time{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;padding-top:2px}
+.tut{border:2px solid var(--blue);margin-top:12px}
+.tut h2{font-size:26px;margin:4px 0}
+.tut .pb{margin:10px 0}
+.lock{opacity:.6}
+.note{font-size:13px;color:var(--mute)}
+</style>
+<main id="view"></main>
+
+<style>
+.mapcard{background:var(--land);border:1px solid var(--line);border-radius:16px;overflow:hidden;position:relative}
+.map svg{display:block;width:100%;height:auto}
+.land{fill:light-dark(#fff,#1e2c44);stroke:var(--landl);stroke-width:3;stroke-linejoin:round}
+.ct{fill:var(--landl)}.hq{fill:var(--red);stroke:#fff;stroke-width:3}
+.map text{font:600 30px Barlow,sans-serif;fill:var(--mute);paint-order:stroke;stroke:light-dark(#fff,#1e2c44);stroke-width:6px}
+.rt{fill:none;stroke:var(--blue);stroke-width:4;stroke-dasharray:10 9;opacity:.75}
+.rt.e{stroke:var(--mute);opacity:.6}
+.tk circle{stroke:#fff;stroke-width:4}
+.tk text{font:700 20px 'Barlow Condensed',sans-serif;fill:#fff;stroke:none;text-anchor:middle}
+.tk.idle circle{fill:#5f6f86}.tk.job circle{fill:var(--blue)}.tk.broken circle{fill:var(--red)}.tk.service circle{fill:var(--warn)}
+.maplbl{display:block;padding:6px 12px 10px;font-size:13px;color:var(--mute);font-weight:600}
+</style>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav div{max-width:760px;margin:0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 10px;min-height:56px;color:var(--mute);text-decoration:none;font-size:13px;font-weight:600;border-top:3px solid transparent;text-align:center}
+nav a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav a.on{color:var(--blue);border-top-color:var(--blue)}
+#toasts{position:fixed;top:118px;right:12px;left:12px;z-index:40;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.toast{max-width:420px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--blue);border-radius:10px;padding:10px 12px;font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.18);animation:tin .25s ease-out}
+.toast.ok{border-left-color:var(--ok)}.toast.bad{border-left-color:var(--red)}.toast.warn{border-left-color:var(--warn)}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}}
+#sheet{position:fixed;inset:0;z-index:30;background:rgba(5,10,20,.5);display:flex;align-items:flex-end}
+#sheet[hidden]{display:none}
+.sh{background:var(--bg);width:100%;max-width:680px;margin:0 auto;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.sh h2{font-size:28px}
+.opt{margin-top:10px}
+</style>
+<nav aria-label="Hlavné menu"><div id="nav">
+  <a href="#dispecing" data-v="dispecing"><svg viewBox="0 0 24 24"><path d="M3 7h12a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h12"/><circle cx="3" cy="7" r="1"/><circle cx="21" cy="19" r="1"/></svg>Dispečing</a>
+  <a href="#burza" data-v="burza"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Burza</a>
+  <a href="#flotila" data-v="flotila"><svg viewBox="0 0 24 24"><path d="M2 6h11v10H2zM13 9h5l4 4v3h-9"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Flotila</a>
+  <a href="#personal" data-v="personal"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 0 1 0 8M22 21c0-3-1.5-5-4-6"/></svg>Personál</a>
+  <a href="#autosalon" data-v="autosalon"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.5 11h11L21 8H6.5"/><circle cx="9" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/></svg>Autosalón</a>
+  <a href="#firma" data-v="firma"><svg viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12zM9 21v-6h6v6"/></svg>Firma</a>
+</div></nav>
+<div id="toasts" aria-live="polite"></div>
+<div id="sheet" hidden><div class="sh" id="shc" role="dialog" aria-modal="true"></div></div>
+
+<script>
+{
+const KEY='dispecer-sk-v1';
+const VER='__VERSION__';
+const $=s=>document.querySelector(s);
+const rnd=Math.random;
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const CITIES=[['BA','Bratislava',17.11,48.15,10],['MA','Malacky',17.02,48.44,2],['SE','Senica',17.37,48.68,2],['TT','Trnava',17.59,48.38,5],['PN','Piešťany',17.83,48.59,3],['DS','Dunajská Streda',17.62,47.99,3],['NZ','Nové Zámky',18.16,47.99,3],['KN','Komárno',18.13,47.76,3],['NR','Nitra',18.09,48.31,6],['LV','Levice',18.60,48.22,3],['TO','Topoľčany',18.17,48.56,2],['TN','Trenčín',18.04,48.89,5],['PB','Považská Bystrica',18.45,49.12,3],['PD','Prievidza',18.62,48.77,4],['ZA','Žilina',18.74,49.22,7],['CA','Čadca',18.79,49.44,2],['MT','Martin',18.92,49.07,4],['RK','Ružomberok',19.30,49.08,3],['LM','Liptovský Mikuláš',19.61,49.08,3],['BB','Banská Bystrica',19.15,48.74,6],['ZV','Zvolen',19.13,48.58,4],['LC','Lučenec',19.67,48.33,3],['RS','Rimavská Sobota',20.02,48.38,2],['PP','Poprad',20.30,49.06,5],['SN','Spišská Nová Ves',20.56,48.94,3],['RV','Rožňava',20.53,48.66,2],['PO','Prešov',21.24,48.99,6],['BJ','Bardejov',21.28,49.29,2],['KE','Košice',21.26,48.72,8],['HE','Humenné',21.91,48.93,2],['MI','Michalovce',21.92,48.76,3]];
+const CI={};CITIES.forEach(c=>CI[c[0]]=c);
+const BORDER=[[16.98,48.15],[16.85,48.36],[16.95,48.55],[17.05,48.70],[17.20,48.87],[17.40,48.82],[17.65,48.86],[17.90,49.00],[18.10,49.05],[18.15,49.27],[18.40,49.35],[18.55,49.48],[18.85,49.52],[19.10,49.40],[19.25,49.55],[19.45,49.60],[19.75,49.40],[19.95,49.25],[20.20,49.33],[20.40,49.40],[20.70,49.40],[20.95,49.33],[21.25,49.45],[21.60,49.43],[21.90,49.38],[22.20,49.15],[22.56,49.08],[22.40,48.90],[22.15,48.42],[21.75,48.35],[21.45,48.57],[21.10,48.50],[20.85,48.58],[20.50,48.53],[20.30,48.25],[19.95,48.15],[19.65,48.23],[19.45,48.10],[19.00,48.07],[18.85,47.82],[18.70,47.76],[18.25,47.75],[17.85,47.75],[17.45,47.87],[17.10,48.00],[17.05,48.08]];
+const PX=(lon,lat)=>[Math.round((lon-16.75)*0.66*262),Math.round((49.68-lat)*262)];
+const P=c=>PX(CI[c][2],CI[c][3]);
+const cn=c=>CI[c][1];
+function km(a,b){if(a===b)return 0;const A=CI[a],B=CI[b],r=Math.PI/180;const dLa=(B[3]-A[3])*r,dLo=(B[2]-A[2])*r;const h=Math.sin(dLa/2)**2+Math.cos(A[3]*r)*Math.cos(B[3]*r)*Math.sin(dLo/2)**2;return Math.round(2*6371*Math.asin(Math.sqrt(h))*1.28)}
+
+const M={
+van:{n:'Dodávka 3,5 t',s:'Dodávka',cap:1.5,spd:85,f:.11,toll:0,price:39000,rate:1.3,lvl:1},
+solo:{n:'Sólo nákladné 12 t',s:'Sólo 12 t',cap:7,spd:78,f:.27,toll:.11,price:89000,rate:2.0,lvl:1},
+tr:{n:'Ťahač s plachtovým návesom',s:'Ťahač plachta',cap:24,spd:74,f:.38,toll:.2,price:128000,rate:2.8,lvl:1},
+rf:{n:'Ťahač s chladiarenským návesom',s:'Ťahač chladiak',cap:22,spd:74,f:.44,toll:.2,price:158000,rate:3.3,lvl:2},
+fl:{n:'Ťahač s podvalníkom',s:'Podvalník',cap:40,spd:58,f:.52,toll:.24,price:185000,rate:5.0,lvl:3}};
+const CARGO=[
+{n:'Balíky z e-shopu',v:['van','solo'],w:[.3,1.4],lvl:1},
+{n:'Autodiely',v:['solo','tr'],w:[2,18],lvl:1},
+{n:'Stavebný materiál',v:['solo','tr'],w:[4,24],lvl:1},
+{n:'Nábytok',v:['van','solo','tr'],w:[.8,12],lvl:1},
+{n:'Nápoje',v:['solo','tr','rf'],w:[5,22],lvl:1},
+{n:'Guľatina',v:['tr'],w:[18,24],lvl:1},
+{n:'Papier a obaly',v:['solo','tr'],w:[3,20],lvl:1},
+{n:'Mliečne výrobky',v:['rf'],w:[6,20],lvl:2},
+{n:'Mäso a údeniny',v:['rf'],w:[4,18],lvl:2},
+{n:'Ovocie a zelenina',v:['rf','tr'],w:[5,20],lvl:2},
+{n:'Oceľové zvitky',v:['tr','fl'],w:[18,24],lvl:2},
+{n:'Stavebný stroj (nadrozmer)',v:['fl'],w:[22,38],lvl:3},
+{n:'Transformátor (nadrozmer)',v:['fl'],w:[28,40],lvl:3}];
+const DN=['Po','Ut','St','Št','Pi','So','Ne'];
+const FM=['Peter','Martin','Jozef','Ján','Michal','Tomáš','Lukáš','Marek','Juraj','Milan','Róbert','Pavol','Ivan','Dušan','Stanislav','Rastislav'];
+const LM=['Novák','Horváth','Kováč','Varga','Tóth','Baláž','Molnár','Lukáč','Kollár','Oravec','Mikuš','Polák','Hudák','Šimko','Blaho'];
+const FF=['Zuzana','Katarína','Andrea','Lucia','Monika','Jana','Martina'];
+const LF=['Nováková','Horváthová','Kováčová','Vargová','Tóthová','Balážová','Oravcová','Mikušová','Poláková','Hudáková'];
+const TUT=[
+{t:'Prvá zákazka',d:'Otvor Burzu a vyprav svoje sólo na zákazku, ktorá sa doňho zmestí. Vyber si niečo blízko Bratislavy.',ok:()=>S.st.started>=1,go:'burza'},
+{t:'Prvá preprava dokončená',d:'Sleduj vozidlo na mape. Odmena príde po vykládke. Čas môžeš zrýchliť hore na 10× alebo 60×.',ok:()=>S.st.done>=1,go:'dispecing'},
+{t:'Druhý vodič',d:'V Personáli najmi ďalšieho vodiča. Skúsenejší jazdí úspornejšie, ale chce viac.',ok:()=>S.drv.length>=2,go:'personal'},
+{t:'Druhé vozidlo',d:'V Autosalóne kúp nové alebo jazdené vozidlo a vo Flotile mu prideľ vodiča.',ok:()=>S.veh.length>=2,go:'autosalon'},
+{t:'Rozbehnutá firma',d:'Dokonči spolu 5 prepráv. Potom už riadiš firmu sám.',ok:()=>S.st.done>=5,go:'burza'}];
+
+const nf=new Intl.NumberFormat('sk-SK',{maximumFractionDigits:0});
+const eur=n=>nf.format(Math.round(n))+' €';
+const kmf=n=>nf.format(Math.round(n))+' km';
+const hm=m=>{m=Math.max(0,Math.round(m));const h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,'0')} min`:`${m} min`};
+function tf(t){const a=t+360,d=Math.floor(a/1440),m=((a%1440)+1440)%1440;return `${DN[d%7]} ${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`}
+const dayN=t=>Math.floor((t+360)/1440)+1;
+const need=l=>Math.round(1500*l**1.6);
+const fleetMax=()=>2+S.lvl*2;
+
+let S,quiet=false;
+const D=id=>S.drv.find(d=>d.id===id);
+const V=id=>S.veh.find(v=>v.id===id);
+const vn=v=>`${v.pl} (${M[v.m].s})`;
+function plate(){const L='ABCDEFHJKLMNPRSTUVXYZ';return 'BA'+(100+Math.floor(rnd()*900))+pick([...L])+pick([...L])}
+function wcity(){const tot=CITIES.reduce((s,c)=>s+c[4],0);let r=rnd()*tot;for(const c of CITIES){r-=c[4];if(r<=0)return c[0]}return 'BA'}
+function genDriver(){const f=rnd()<.3;const sk=pick([1,2,2,3,3,3,4,4,5]);return{id:S.nid++,n:f?`${pick(FF)} ${pick(LF)}`:`${pick(FM)} ${pick(LM)}`,sk,wage:9+sk*1.5,drv:0}}
+function newVeh(m,wear,kmv){return{id:S.nid++,m,pl:plate(),city:S.hq,wear,km:kmv,drv:null,st:'idle',j:null,until:0}}
+function genUsed(){const ms=Object.keys(M).filter(k=>M[k].lvl<=S.lvl);const m=pick(ms);const wear=Math.round(20+rnd()*45);return{id:S.nid++,m,wear,km:Math.round(120+rnd()*500)*1000,price:Math.round(M[m].price*(.8-wear/120)/500)*500}}
+function genOrder(){
+  const pool=CARGO.map((c,i)=>i).filter(i=>CARGO[i].lvl<=S.lvl+1);
+  const ci=pick(pool),c=CARGO[ci];
+  const from=(rnd()<.45&&S.veh.length)?pick(S.veh).city:wcity();
+  let to,d,n=0;
+  do{to=wcity();d=km(from,to);n++}while((to===from||d<25||(ci===0&&d>280))&&n<40);
+  if(to===from)return null;
+  const w=Math.round((c.w[0]+rnd()*(c.w[1]-c.w[0]))*10)/10;
+  const cls=c.v.find(t=>M[t].cap>=w)||c.v[c.v.length-1];
+  const pay=Math.round((90+d*M[cls].rate)*(.9+rnd()*.3)/10)*10;
+  const dh=Math.ceil((d/M[cls].spd*60*1.35+240)/60);
+  return{id:S.nid++,c:ci,from,to,w,d,pay,cls,dh,exp:S.t+240+Math.floor(rnd()*480)};
+}
+function fresh(){
+  S={v:1,t:0,money:150000,xp:0,lvl:1,hq:'BA',nid:1,veh:[],drv:[],ord:[],cand:[],baz:[],log:[],st:{done:0,rev:0,km:0,late:0,started:0,cost:0,wages:0},tut:0,speed:1,last:Date.now()};
+  const v=newVeh('solo',18,214000);const d=genDriver();d.n='Peter Novák';d.sk=3;d.wage=13.5;v.drv=d.id;
+  S.veh.push(v);S.drv.push(d);
+  for(let i=0;i<12;i++){const o=genOrder();if(o)S.ord.push(o)}
+  for(let i=0;i<4;i++)S.cand.push(genDriver());
+  for(let i=0;i<4;i++)S.baz.push(genUsed());
+  S.log.push({t:0,m:'Firma založená v Bratislave. Máš jedno sólo, vodiča a 150 000 €.',ty:'ok'});
+}
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
+if(!S||S.v!==1)fresh();
+function save(){S.last=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+function ev(m,ty=''){S.log.unshift({t:S.t,m,ty});if(S.log.length>60)S.log.length=60;if(!quiet&&ty)toast(m,ty)}
+function toast(m,ty){const box=$('#toasts');while(box.children.length>=3)box.firstChild.remove();const el=document.createElement('div');el.className='toast '+ty;el.textContent=m;box.append(el);setTimeout(()=>el.remove(),4200)}
+function gainXp(x){S.xp+=x;while(S.xp>=need(S.lvl)){S.lvl++;ev(`Postup na úroveň ${S.lvl}! ${S.lvl===2?'Odomknuté chladiarenské ťahače a chladené tovary.':S.lvl===3?'Odomknutý podvalník a nadrozmerné náklady.':''} Limit flotily: ${fleetMax()} vozidiel.`,'ok')}}
+
+function midnight(){
+  const w=S.drv.reduce((s,d)=>s+d.wage*24,0);
+  if(w){S.money-=w;S.st.wages+=w;ev(`Polnoc: vyplatené mzdy ${S.drv.length} vodičom, spolu ${eur(w)}.`)}
+  S.cand=[];for(let i=0;i<4;i++)S.cand.push(genDriver());
+  S.baz=[];for(let i=0;i<4;i++)S.baz.push(genUsed());
+}
+function finish(v){
+  const j=v.j,o=j.o,late=S.t>j.due,pay=Math.round(o.pay*(late?.7:1));
+  S.money+=pay;S.st.rev+=pay;S.st.done++;if(late)S.st.late++;
+  ev(`${vn(v)}: preprava do mesta ${cn(o.to)} dokončená. Príjem ${eur(pay)}${late?' (meškanie, −30 %)':''}, po palive a mýte ${eur(pay-j.cost)}.`,'ok');
+  gainXp(Math.round(pay/5));
+  v.st='idle';v.j=null;v.city=o.to;
+}
+function step(){
+  const t=++S.t;
+  if((t+360)%1440===0)midnight();
+  S.ord=S.ord.filter(o=>o.exp>t);
+  if(t%25===0&&S.ord.length<14){const o=genOrder();if(o)S.ord.push(o)}
+  const busy=new Set();
+  for(const v of S.veh){
+    if(v.st==='service'){if(t>=v.until){v.st='idle';v.wear=0;ev(`${vn(v)}: servis hotový, vozidlo je k dispozícii.`,'ok')}continue}
+    if(v.st==='broken'){if(t>=v.until){v.st='job';ev(`${vn(v)}: oprava hotová, pokračuje v jazde.`)}else continue}
+    if(v.st!=='job')continue;
+    const j=v.j,d=D(v.drv),m=M[v.m];
+    if(j.rest>0){if(--j.rest===0){d.drv=0;ev(`${vn(v)}: ${d.n} je oddýchnutý, pokračuje.`)}busy.add(d.id);continue}
+    if(j.ph==='pick'||j.ph==='go'){
+      if(d.drv>=540){j.rest=660;busy.add(d.id);ev(`${vn(v)}: ${d.n} mal 9 h jazdy, nasleduje 11 h odpočinok.`,'warn');continue}
+      busy.add(d.id);
+      const k=Math.min(m.spd/60,j.dist-j.done);
+      if(k>0){
+        j.done+=k;d.drv++;v.km+=k;v.wear=Math.min(100,v.wear+k*.012);S.st.km+=k;
+        const c=k*(m.f*(1.09-.03*d.sk)+m.toll);S.money-=c;S.st.cost+=c;j.cost+=c;
+        if(v.wear>60&&rnd()<(v.wear-60)/40*.0006*k){v.st='broken';v.until=t+180;const r=Math.round(900+v.wear*25);S.money-=r;S.st.cost+=r;j.cost+=r;ev(`${vn(v)}: porucha na ceste! Oprava ${eur(r)}, stojí 3 h. Opotrebované vozidlá daj včas do servisu.`,'bad');continue}
+      }
+      if(j.done>=j.dist-1e-6){
+        if(j.ph==='pick'){j.ph='load';j.left=60;v.city=j.o.from;ev(`${vn(v)}: na nakládke v meste ${cn(j.o.from)}.`)}
+        else{j.ph='unload';j.left=60;v.city=j.o.to;ev(`${vn(v)}: na vykládke v meste ${cn(j.o.to)}.`)}
+      }
+    }else if(j.ph==='load'){if(--j.left<=0){j.ph='go';j.done=0;j.dist=j.o.d;ev(`${vn(v)}: naložené (${CARGO[j.o.c].n}, ${j.o.w} t), vyráža do mesta ${cn(j.o.to)}.`)}}
+    else if(j.ph==='unload'){if(--j.left<=0)finish(v)}
+  }
+  for(const d of S.drv)if(!busy.has(d.id))d.drv=Math.max(0,d.drv-.82);
+}
+function checkTut(){while(S.tut<TUT.length&&TUT[S.tut].ok()){S.money+=3000;ev(`Úloha splnená: ${TUT[S.tut].t}. Odmena 3 000 €.`,'ok');S.tut++}}
+
+function legs(v){const j=v.j;if(!j)return null;
+  if(j.ph==='pick')return[j.from,j.o.from];if(j.ph==='go')return[j.o.from,j.o.to];
+  if(j.ph==='load')return[j.o.from,j.o.from];return[j.o.to,j.o.to]}
+function pos(v){const L=legs(v);if(!L)return P(v.city);const a=P(L[0]),b=P(L[1]),f=v.j.dist?Math.min(1,v.j.done/v.j.dist):1;return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+function etaRem(v){const j=v.j,m=M[v.m];let r=j.rest||0;
+  if(j.ph==='pick')r+=(j.dist-j.done)/m.spd*60+120+j.o.d/m.spd*60;
+  else if(j.ph==='load')r+=j.left+j.o.d/m.spd*60+60;
+  else if(j.ph==='go')r+=(j.dist-j.done)/m.spd*60+60;
+  else r+=j.left;
+  if(v.st==='broken')r+=v.until-S.t;
+  return S.t+Math.round(r)}
+function phase(v){
+  if(v.st==='service')return['V servise','warn'];if(v.st==='broken')return['Porucha','bad'];
+  if(v.st==='idle')return v.drv?['Voľné','ok']:['Bez vodiča','warn'];
+  const j=v.j;if(j.rest>0)return['Povinný odpočinok','warn'];
+  return{pick:['Jazda na nakládku',''],load:['Nakládka',''],go:['Jazda s nákladom',''],unload:['Vykládka','']}[j.ph]}
+function estimate(v,o){
+  const m=M[v.m],d=D(v.drv),e=km(v.city,o.from),tot=e+o.d,dm=tot/m.spd*60;
+  const rest=Math.floor((d.drv+dm)/540)*660;
+  const time=dm+120+rest;
+  const cost=tot*(m.f*(1.09-.03*d.sk)+m.toll)+d.wage*time/60;
+  return{e,tot,time,cost,profit:o.pay-cost,late:time>o.dh*60}}
+function why(v,o){const c=CARGO[o.c];
+  if(!c.v.includes(v.m))return 'Nevhodný typ vozidla';
+  if(M[v.m].cap<o.w)return `Nezmestí sa (max ${M[v.m].cap} t)`;
+  if(v.st!=='idle')return phase(v)[0];
+  if(!v.drv)return 'Nemá prideleného vodiča';
+  return ''}
+
+/* ---------- map ---------- */
+const mapNode=document.createElement('div');mapNode.className='map';
+{
+  const land='M'+BORDER.map(p=>PX(p[0],p[1]).join(',')).join('L')+'Z';
+  mapNode.innerHTML=`<svg viewBox="0 0 1015 520" role="img" aria-label="Mapa Slovenska s mestami a vozidlami"><path class="land" d="${land}"/><g id="rts"></g><g>${CITIES.map(c=>{const[x,y]=P(c[0]);const big=c[4]>=5,hq=c[0]==='BA';const a=x<150?'start':'middle';return `<circle cx="${x}" cy="${y}" r="${hq?11:big?7:5}" class="${hq?'hq':'ct'}"><title>${c[1]}</title></circle>${big?`<text x="${x<150?x-8:x}" y="${y-17}" text-anchor="${a}">${c[1]}</text>`:''}`}).join('')}</g><g id="tks"></g></svg>`;
+}
+function updMap(){
+  const rts=mapNode.querySelector('#rts'),tks=mapNode.querySelector('#tks');if(!rts)return;
+  let r='',k='';
+  S.veh.forEach((v,i)=>{
+    const[x,y]=pos(v);
+    if(v.j){const j=v.j;
+      if(j.ph==='pick'){const b=P(j.o.from),c=P(j.o.to);r+=`<path class="rt e" d="M${x},${y}L${b}"/><path class="rt" d="M${b}L${c}"/>`}
+      else if(j.ph==='go'||j.ph==='load'){const c=P(j.o.to);r+=`<path class="rt" d="M${x},${y}L${c}"/>`}}
+    k+=`<g class="tk ${v.st}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><circle r="17"/><text y="7">${i+1}</text><title>${vn(v)}</title></g>`;
+  });
+  rts.innerHTML=r;tks.innerHTML=k;
+}
+
+/* ---------- views ---------- */
+let view='dispecing',flt='all',sheetOrder=null,resetArm=false;
+const stars=n=>'★'.repeat(n)+'☆'.repeat(5-n);
+const pl=v=>`<span class="plate"><b>SK</b><span>${v.pl}</span></span>`;
+const wearCls=w=>w>70?'b':w>45?'w':'g';
+
+function vehCard(v,i){
+  const d=D(v.drv),[ph,pc]=phase(v),j=v.j;
+  let body='';
+  if(j){
+    const f=j.dist?Math.min(1,j.done/j.dist):(j.ph==='load'||j.ph==='unload')?1-j.left/60:1;
+    const eta=etaRem(v),late=eta>j.due;
+    body=`<p><b>${CARGO[j.o.c].n}</b> · ${j.o.w} t</p>
+    <p class="mute">Nakládka: ${cn(j.o.from)} → Vykládka: ${cn(j.o.to)}</p>
+    <div class="pb"><i style="width:${(f*100).toFixed(1)}%"></i></div>
+    <div class="row sp" style="margin-top:6px"><span>Príchod ~ ${tf(eta)}</span><span class="${late?'bad':'ok'}">Termín ${tf(j.due)}</span></div>`;
+  }else if(v.st==='service'){body=`<p class="mute">Servis potrvá do ${tf(v.until)}.</p>`}
+  else body=`<p class="mute">Stojí v meste ${cn(v.city)}.</p>`;
+  return `<article class="card"><div class="row sp"><div class="row"><span class="big" aria-hidden="true">${i+1}</span>${pl(v)}</div><span class="tag ${pc}">${ph}</span></div>
+  <p style="margin-top:8px">${M[v.m].n} · ${d?d.n:'<span class="warn">bez vodiča</span>'}</p>${body}</article>`;
+}
+function vDisp(){
+  const road=S.veh.filter(v=>v.st==='job'||v.st==='broken').length,idle=S.veh.filter(v=>v.st==='idle'&&v.drv).length;
+  const freeD=S.drv.filter(d=>{const v=S.veh.find(x=>x.drv===d.id);return !v||v.st==='idle'}).length;
+  let h=`<div class="vh"><div><h1>Dispečing</h1><p>Prijaté zákazky, vozový park a priebeh trás</p></div></div>
+  <section class="mapcard"><div id="mapbox"></div><span class="maplbl">Červený bod = sídlo firmy v Bratislave · čísla = tvoje vozidlá</span></section>`;
+  if(S.tut<TUT.length){const s=TUT[S.tut];h+=`<section class="card tut"><p class="k">Úloha ${S.tut+1} / ${TUT.length} · odmena 3 000 €</p><h2>${s.t}</h2><p>${s.d}</p><div class="pb"><i style="width:${S.tut/TUT.length*100}%"></i></div><button class="pri" data-a="go" data-v="${s.go}">Otvoriť</button></section>`}
+  h+=`<div class="kpis"><div><b>${road}</b><span>Na ceste</span></div><div><b>${idle}</b><span>Čaká na vypravenie</span></div><div><b>${freeD}</b><span>Voľní vodiči</span></div><div><b>${S.ord.length}</b><span>Zákazky v burze</span></div></div>`;
+  h+=`<h2 class="sec">Vozidlá</h2><div class="grid">${S.veh.map(vehCard).join('')}</div>`;
+  h+=`<h2 class="sec">Udalosti</h2><ul class="log card">${S.log.slice(0,15).map(l=>`<li><time>${tf(l.t)}</time><span class="${l.ty==='bad'?'bad':''}">${l.m}</span></li>`).join('')}</ul>`;
+  return h;
+}
+function orderCard(o){
+  const c=CARGO[o.c],lock=c.lvl>S.lvl;
+  const fits=S.veh.some(v=>c.v.includes(v.m)&&M[v.m].cap>=o.w);
+  return `<article class="card ${lock?'lock':''}">
+  <div class="row sp"><span class="tag">${c.v.map(t=>M[t].s).join(' / ')}</span><span class="note">V burze ešte ${hm(o.exp-S.t)}</span></div>
+  <h3 style="font-size:24px;margin-top:8px">${c.n}</h3>
+  <p>${cn(o.from)} → ${cn(o.to)} · ${kmf(o.d)} · ${o.w} t</p>
+  <p class="note">Doručiť do ${o.dh} h od prijatia</p>
+  <div class="row sp" style="margin-top:8px"><span class="big">${eur(o.pay)}</span>
+  ${lock?`<span class="tag warn">Od úrovne ${c.lvl}</span>`:`<button class="${fits?'pri':''}" data-a="take" data-id="${o.id}">Vybrať vozidlo</button>`}</div></article>`;
+}
+function vBurza(){
+  let list=[...S.ord].sort((a,b)=>b.pay-a.pay);
+  if(flt==='mine')list=list.filter(o=>S.veh.some(v=>CARGO[o.c].v.includes(v.m)&&M[v.m].cap>=o.w));
+  if(flt==='idle')list=list.filter(o=>S.veh.some(v=>!why(v,o)));
+  return `<div class="vh"><div><h1>Burza zákaziek</h1><p>Termín doručenia začína plynúť od prijatia. Meškanie znižuje platbu o 30 %.</p></div></div>
+  <div class="chips" style="margin-bottom:12px">${[['all','Všetky'],['mine','Pre moje vozidlá'],['idle','Pre voľné vozidlá']].map(([k,l])=>`<button class="${flt===k?'on':''}" data-a="flt" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="grid">${list.map(orderCard).join('')||'<p class="mute">Teraz tu nie je nič vhodné. Nové zákazky pribúdajú zhruba každú pol hodinu herného času.</p>'}</div>`;
+}
+function sheetHtml(){
+  const o=S.ord.find(x=>x.id===sheetOrder);
+  if(!o)return `<h2>Zákazka už nie je v burze</h2><p class="mute">Niekto ju vzal alebo jej vypršal čas.</p><button data-a="close">Zavrieť</button>`;
+  const c=CARGO[o.c];
+  return `<div class="row sp"><h2>${c.n}</h2><button data-a="close" aria-label="Zavrieť">Zavrieť</button></div>
+  <p>${cn(o.from)} → ${cn(o.to)} · ${kmf(o.d)} · ${o.w} t · <b>${eur(o.pay)}</b></p>
+  <p class="note">Doručiť do ${o.dh} h od prijatia. Odhad nákladov zahŕňa palivo, mýto a mzdu vodiča.</p>
+  ${S.veh.map((v,i)=>{const w=why(v,o);
+    if(w)return `<div class="card opt lock"><div class="row sp"><span class="row"><b>${i+1}</b>${pl(v)}</span><span class="tag">${w}</span></div><p class="note">${M[v.m].s} · ${cn(v.city)}</p></div>`;
+    const e=estimate(v,o);
+    return `<div class="card opt"><div class="row sp"><span class="row"><b>${i+1}</b>${pl(v)}</span><span class="tag ${e.late?'bad':'ok'}">${e.late?'Nestihne termín':'Stihne termín'}</span></div>
+    <p>${M[v.m].s} · ${D(v.drv).n} · v meste ${cn(v.city)}</p>
+    <p class="note">Prázdna jazda ${kmf(e.e)} · spolu ${kmf(e.tot)} · trvanie ~ ${hm(e.time)}</p>
+    <div class="row sp"><span>Odhad zisku <b class="${e.profit<0?'bad':'ok'}">${eur(e.profit)}</b></span><button class="pri" data-a="send" data-id="${v.id}">Vypraviť</button></div></div>`}).join('')}`;
+}
+function vFlotila(){
+  return `<div class="vh"><div><h1>Flotila</h1><p>${S.veh.length} / ${fleetMax()} vozidiel · limit rastie s úrovňou</p></div></div>
+  <div class="grid">${S.veh.map((v,i)=>{const[ph,pc]=phase(v),sc=Math.round(250+v.wear*35),sv=Math.round(M[v.m].price*.55*(1-v.wear/150)/500)*500;
+  const free=S.drv.filter(d=>d.id===v.drv||!S.veh.some(x=>x.drv===d.id));
+  return `<article class="card"><div class="row sp"><span class="row"><span class="big">${i+1}</span>${pl(v)}</span><span class="tag ${pc}">${ph}</span></div>
+  <p style="margin-top:6px"><b>${M[v.m].n}</b></p><p class="note">Nosnosť ${M[v.m].cap} t · ${M[v.m].spd} km/h · tachometer ${kmf(v.km)} · ${cn(v.city)}</p>
+  <div class="row sp"><span class="note">Opotrebovanie</span><span class="note">${Math.round(v.wear)} %</span></div><div class="pb ${wearCls(v.wear)}"><i style="width:${v.wear}%"></i></div>
+  <label class="note" for="asg${v.id}" style="display:block;margin-top:10px">Vodič</label>
+  <select id="asg${v.id}" data-a="asg" data-id="${v.id}" ${v.st!=='idle'?'disabled':''} style="width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px">
+  <option value="">— bez vodiča —</option>${free.map(d=>`<option value="${d.id}" ${d.id===v.drv?'selected':''}>${d.n} ${stars(d.sk)}</option>`).join('')}</select>
+  <div class="row" style="margin-top:10px"><button data-a="svc" data-id="${v.id}" ${v.st!=='idle'||v.wear<3?'disabled':''}>Servis ${eur(sc)} · 4 h</button>
+  <button data-a="sell" data-id="${v.id}" ${v.st!=='idle'||S.veh.length<2?'disabled':''}>Predať za ${eur(sv)}</button></div></article>`}).join('')}</div>
+  <p class="note" style="margin-top:12px">Nad 60 % opotrebovania hrozia poruchy na ceste. Servis vráti vozidlo na 0 %.</p>`;
+}
+function vPersonal(){
+  return `<div class="vh"><div><h1>Personál</h1><p>Mzdy sa vyplácajú o polnoci za celý deň. Po 9 h jazdy musí vodič 11 h odpočívať.</p></div></div>
+  <div class="grid">${S.drv.map(d=>{const v=S.veh.find(x=>x.drv===d.id);const onJob=v&&v.st!=='idle';
+  return `<article class="card"><div class="row sp"><h3 style="font-size:24px">${d.n}</h3><span class="warn" aria-label="${d.sk} z 5">${stars(d.sk)}</span></div>
+  <p class="note">${d.wage.toFixed(1).replace('.',',')} €/h · ${v?`vozidlo ${v.pl}`:'bez vozidla'}</p>
+  <div class="row sp" style="margin-top:6px"><span class="note">Jazda od odpočinku</span><span class="note">${(d.drv/60).toFixed(1).replace('.',',')} / 9 h</span></div>
+  <div class="pb ${d.drv>450?'w':''}"><i style="width:${Math.min(100,d.drv/5.4)}%"></i></div>
+  <button style="margin-top:10px" data-a="fire" data-id="${d.id}" ${onJob||S.drv.length<2?'disabled':''}>Prepustiť</button></article>`}).join('')}</div>
+  <h2 class="sec">Uchádzači</h2><p class="note" style="margin-top:-6px">Každá hviezdička nad tri šetrí 3 % paliva. Nová ponuka príde o polnoci. Nábor stojí 300 €.</p>
+  <div class="grid" style="margin-top:10px">${S.cand.map(d=>`<article class="card"><div class="row sp"><h3 style="font-size:24px">${d.n}</h3><span class="warn">${stars(d.sk)}</span></div>
+  <p class="note">Chce ${d.wage.toFixed(1).replace('.',',')} €/h, teda ${eur(d.wage*24)} za deň</p><button class="pri" style="margin-top:8px" data-a="hire" data-id="${d.id}" ${S.money<300?'disabled':''}>Najať</button></article>`).join('')||'<p class="mute">Dnes už nikto ďalší neprišiel.</p>'}</div>`;
+}
+function vSalon(){
+  const full=S.veh.length>=fleetMax();
+  return `<div class="vh"><div><h1>Autosalón a bazár</h1><p>Vozidlá sa dodávajú do sídla v Bratislave. ${full?'<span class="warn">Flotila je plná, zvýš úroveň alebo niečo predaj.</span>':''}</p></div></div>
+  <h2 class="sec" style="margin-top:0">Nové vozidlá</h2><div class="grid">${Object.entries(M).map(([k,m])=>{const lock=m.lvl>S.lvl;
+  return `<article class="card ${lock?'lock':''}"><h3 style="font-size:24px">${m.n}</h3>
+  <p class="note">Nosnosť ${m.cap} t · ${m.spd} km/h · palivo ${m.f.toFixed(2).replace('.',',')} €/km · mýto ${m.toll.toFixed(2).replace('.',',')} €/km</p>
+  <p class="note">Vozí: ${CARGO.filter(c=>c.v.includes(k)).map(c=>c.n).join(', ')}</p>
+  <div class="row sp" style="margin-top:8px"><span class="big">${eur(m.price)}</span>${lock?`<span class="tag warn">Od úrovne ${m.lvl}</span>`:`<button class="pri" data-a="buyn" data-v="${k}" ${full||S.money<m.price?'disabled':''}>Kúpiť</button>`}</div></article>`}).join('')}</div>
+  <h2 class="sec">Bazár</h2><p class="note" style="margin-top:-6px">Lacnejšie, ale opotrebované. Nová ponuka príde o polnoci.</p>
+  <div class="grid" style="margin-top:10px">${S.baz.map(u=>`<article class="card"><h3 style="font-size:24px">${M[u.m].n}</h3>
+  <p class="note">Tachometer ${kmf(u.km)} · opotrebovanie ${u.wear} %</p><div class="pb ${wearCls(u.wear)}"><i style="width:${u.wear}%"></i></div>
+  <div class="row sp" style="margin-top:8px"><span class="big">${eur(u.price)}</span><button class="pri" data-a="buyu" data-id="${u.id}" ${full||S.money<u.price?'disabled':''}>Kúpiť</button></div></article>`).join('')||'<p class="mute">Bazár je dnes vypredaný.</p>'}</div>`;
+}
+function vFirma(){
+  const st=S.st,prev=S.lvl>1?need(S.lvl-1):0,pr=(S.xp-prev)/(need(S.lvl)-prev)*100;
+  const rows=[['Dokončené prepravy',nf.format(st.done)],['Z toho s meškaním',nf.format(st.late)],['Tržby',eur(st.rev)],['Palivo, mýto a opravy',eur(st.cost)],['Mzdy',eur(st.wages)],['Najazdené',kmf(st.km)],['Herný čas',`Deň ${dayN(S.t)} · ${tf(S.t)}`]];
+  return `<div class="vh"><div><h1>Tvoja firma</h1><p>Sídlo: Bratislava</p></div></div>
+  <section class="card"><div class="row sp"><h2 style="font-size:28px">Úroveň ${S.lvl}</h2><span class="note">${nf.format(S.xp)} / ${nf.format(need(S.lvl))} XP</span></div>
+  <div class="pb" style="margin:10px 0"><i style="width:${Math.max(0,Math.min(100,pr))}%"></i></div>
+  <p class="note">XP získavaš za každú dokončenú prepravu. Úroveň 2 odomkne chladiarenské ťahače, úroveň 3 podvalník a nadrozmerné náklady. Každá úroveň pridá 2 miesta vo flotile.</p></section>
+  <h2 class="sec">Štatistiky</h2><div class="card">${rows.map(r=>`<div class="row sp" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="mute">${r[0]}</span><b>${r[1]}</b></div>`).join('')}</div>
+  <h2 class="sec">Ako hrať</h2><div class="card"><p>1. V Burze vyber zákazku a vozidlo, ktoré ju stihne. Pozor na prázdnu jazdu na nakládku, tá stojí palivo aj čas.</p>
+  <p>2. Vozidlo samo dôjde na nakládku, naloží, odvezie a vyloží. Platba príde po vykládke.</p>
+  <p>3. Za zisk kupuj ďalšie vozidlá, najímaj vodičov a stráž opotrebovanie.</p>
+  <p>4. Hra beží aj keď si preč (najviac 24 h herného času). Postup sa ukladá len v tomto prehliadači.</p></div>
+  <p class="note" style="margin-top:16px">Dispečer SK · verzia ${VER.startsWith('__')?'vývojová':VER}</p>
+  <h2 class="sec">Nová hra</h2><button data-a="reset" style="border-color:var(--red);color:var(--red)">${resetArm?'Naozaj zmazať postup? Ťukni znova':'Začať odznova'}</button>`;
+}
+const VIEWS={dispecing:vDisp,burza:vBurza,flotila:vFlotila,personal:vPersonal,autosalon:vSalon,firma:vFirma};
+function render(){
+  $('#view').innerHTML=VIEWS[view]();
+  const mb=$('#mapbox');if(mb){mb.append(mapNode);updMap()}
+  if(!$('#sheet').hidden)$('#shc').innerHTML=sheetHtml();
+}
+function hdr(){
+  $('#clock').textContent=`Deň ${dayN(S.t)} · ${tf(S.t)}`;
+  const m=$('#money');m.textContent=eur(S.money);m.classList.toggle('neg',S.money<0);
+  $('#lvl').textContent=`Úroveň ${S.lvl}`;
+  const prev=S.lvl>1?need(S.lvl-1):0;$('#xpb').style.width=Math.max(0,Math.min(100,(S.xp-prev)/(need(S.lvl)-prev)*100))+'%';
+  document.querySelectorAll('#spd button').forEach(b=>b.classList.toggle('on',+b.dataset.v===S.speed));
+}
+function route(){const h=location.hash.slice(1);view=VIEWS[h]?h:'dispecing';document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===view));resetArm=false;render();window.scrollTo(0,0)}
+function openSheet(id){sheetOrder=id;$('#sheet').hidden=false;$('#shc').innerHTML=sheetHtml()}
+function closeSheet(){$('#sheet').hidden=true;sheetOrder=null}
+
+document.addEventListener('click',e=>{
+  if(e.target.id==='sheet'){closeSheet();return}
+  const b=e.target.closest('[data-a]');if(!b||b.tagName==='SELECT')return;
+  const a=b.dataset.a,id=+b.dataset.id;
+  if(a==='spd'){S.speed=+b.dataset.v;hdr();return}
+  if(a==='go'){location.hash=b.dataset.v;return}
+  if(a==='flt'){flt=b.dataset.v;render();return}
+  if(a==='take'){openSheet(id);return}
+  if(a==='close'){closeSheet();return}
+  if(a==='send'){
+    const o=S.ord.find(x=>x.id===sheetOrder),v=V(id);
+    if(!o||!v||why(v,o)){render();return}
+    v.st='job';v.j={o,ph:'pick',from:v.city,dist:km(v.city,o.from),done:0,rest:0,left:0,cost:0,due:S.t+o.dh*60,start:S.t};
+    S.ord=S.ord.filter(x=>x.id!==o.id);S.st.started++;
+    ev(`${vn(v)}: vypravené na ${CARGO[o.c].n.toLowerCase()}, ${cn(o.from)} → ${cn(o.to)}. Termín ${tf(v.j.due)}.`,'ok');
+    closeSheet();checkTut();render();return}
+  if(a==='svc'){const v=V(id);if(!v||v.st!=='idle')return;const c=Math.round(250+v.wear*35);S.money-=c;S.st.cost+=c;v.st='service';v.until=S.t+240;ev(`${vn(v)}: odovzdané do servisu za ${eur(c)}.`);render();return}
+  if(a==='sell'){const v=V(id);if(!v||v.st!=='idle'||S.veh.length<2)return;const p=Math.round(M[v.m].price*.55*(1-v.wear/150)/500)*500;S.money+=p;S.veh=S.veh.filter(x=>x!==v);ev(`${vn(v)}: predané za ${eur(p)}.`,'ok');render();return}
+  if(a==='hire'){const d=S.cand.find(x=>x.id===id);if(!d||S.money<300)return;S.money-=300;S.cand=S.cand.filter(x=>x!==d);S.drv.push(d);
+    const v=S.veh.find(x=>!x.drv&&x.st==='idle');if(v)v.drv=d.id;
+    ev(`${d.n} nastupuje do firmy${v?` a jazdí na ${v.pl}`:''}.`,'ok');checkTut();render();return}
+  if(a==='fire'){const d=D(id);if(!d||S.drv.length<2)return;const v=S.veh.find(x=>x.drv===id);if(v&&v.st!=='idle')return;if(v)v.drv=null;S.drv=S.drv.filter(x=>x!==d);ev(`${d.n} odišiel z firmy.`);render();return}
+  if(a==='buyn'){const k=b.dataset.v,m=M[k];if(!m||m.lvl>S.lvl||S.money<m.price||S.veh.length>=fleetMax())return;S.money-=m.price;const v=newVeh(k,0,12);
+    const d=S.drv.find(x=>!S.veh.some(y=>y.drv===x.id));if(d)v.drv=d.id;S.veh.push(v);ev(`Kúpené nové vozidlo ${vn(v)} za ${eur(m.price)}.${d?` Jazdí ${d.n}.`:' Najmi preň vodiča.'}`,'ok');checkTut();render();return}
+  if(a==='buyu'){const u=S.baz.find(x=>x.id===id);if(!u||S.money<u.price||S.veh.length>=fleetMax())return;S.money-=u.price;S.baz=S.baz.filter(x=>x!==u);const v=newVeh(u.m,u.wear,u.km);
+    const d=S.drv.find(x=>!S.veh.some(y=>y.drv===x.id));if(d)v.drv=d.id;S.veh.push(v);ev(`Kúpené jazdené vozidlo ${vn(v)} za ${eur(u.price)}.${d?` Jazdí ${d.n}.`:' Najmi preň vodiča.'}`,'ok');checkTut();render();return}
+  if(a==='reset'){if(!resetArm){resetArm=true;render();return}try{localStorage.removeItem(KEY)}catch(e){}fresh();resetArm=false;save();location.hash='dispecing';route();return}
+});
+document.addEventListener('change',e=>{
+  const s=e.target;if(s.dataset.a!=='asg')return;const v=V(+s.dataset.id);if(!v||v.st!=='idle')return;
+  const id=s.value?+s.value:null;if(id&&S.veh.some(x=>x!==v&&x.drv===id))return;
+  v.drv=id;ev(id?`${D(id).n} teraz jazdí na ${v.pl}.`:`${v.pl} je bez vodiča.`);s.blur();render();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+let ptr=false;
+document.addEventListener('pointerdown',()=>ptr=true);
+document.addEventListener('pointerup',()=>setTimeout(()=>ptr=false,80));
+document.addEventListener('pointercancel',()=>ptr=false);
+window.addEventListener('hashchange',route);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+window.addEventListener('pagehide',save);
+
+/* offline catch-up */
+if(S.speed>0&&S.last){const mins=Math.min(1440,Math.floor((Date.now()-S.last)/1000));
+  if(mins>5){quiet=true;for(let i=0;i<mins;i++)step();quiet=false;ev(`Kým si bol preč, ubehlo ${hm(mins)} herného času.`,'ok')}}
+checkTut();hdr();route();
+
+let acc=0,lastT=performance.now(),lastR=0,lastS=0;
+setInterval(()=>{
+  const now=performance.now(),dt=Math.min(now-lastT,2000);lastT=now;
+  if(S.speed>0){acc+=dt/1000*S.speed;let n=Math.floor(acc);acc-=n;n=Math.min(n,600);while(n-->0)step()}
+  checkTut();hdr();updMap();
+  const ae=document.activeElement;
+  if(now-lastR>1000&&!ptr&&!(ae&&ae.tagName==='SELECT')){lastR=now;render()}
+  if(now-lastS>4000){lastS=now;save()}
+},100);
+}
+</script>
+</body>
+</html>

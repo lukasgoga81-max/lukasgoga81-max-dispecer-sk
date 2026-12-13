@@ -1,0 +1,31 @@
+appId: sk.dispecer.desktop
+productName: Dispečer SK
+copyright: Copyright © 2026 Lukáš Goga
+directories:
+  output: release
+  buildResources: build
+files:
+  - src/**
+  - app/**
+  - build/icon.png
+  - package.json
+asar: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  artifactName: Dispecer-SK-${version}-Setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Dispečer SK
+  uninstallDisplayName: Dispečer SK
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  language: "1051"
+linux:
+  target: dir

@@ -1,0 +1,121 @@
+name: Vydanie
+
+# Vydanie verzie: git tag v0.1.0 && git push origin v0.1.0
+# Zostaví inštalátor pre Windows a APK pre Android a dá ich na stránku Releases.
+# Windows minúty sa v súkromnom repozitári počítajú 2×, preto beží len pri vydaní.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Číslo verzie, napr. 0.1.1"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  APP_VERSION: ${{ github.event.inputs.version || github.ref_name }}
+
+jobs:
+  windows:
+    name: Windows inštalátor
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Číslo verzie
+        shell: bash
+        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+      - name: Inštalácia
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: Nastaviť verziu
+        working-directory: desktop
+        run: npm version ${{ env.APP_VERSION }} --no-git-tag-version --allow-same-version
+      - name: Testy
+        working-directory: desktop
+        run: npm test
+      - name: Zostaviť inštalátor
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: desktop/release/*-Setup.exe
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Číslo verzie
+        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Podpisový kľúč zo Secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Použijem podpisový kľúč zo Secrets."
+          else
+            echo "::warning::Chýba secret ANDROID_KEYSTORE_BASE64 – APK bude podpísané dočasným kľúčom a aktualizácia cez staršiu verziu nepôjde."
+          fi
+      - name: Zostaviť APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "../Dispecer-SK-${APP_VERSION}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: Dispecer-SK-*.apk
+          if-no-files-found: error
+
+  release:
+    name: Stránka vydania
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Číslo verzie
+        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Kontrolné súčty
+        working-directory: out
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: Dispečer SK ${{ env.APP_VERSION }}
+          body: |
+            **Windows:** stiahni `Dispecer-SK-${{ env.APP_VERSION }}-Setup.exe` a spusti ho. Windows môže upozorniť, že vydavateľ je neznámy (program nie je podpísaný certifikátom) – zvoľ „Ďalšie informácie → Spustiť aj tak“.
+
+            **Android:** stiahni `Dispecer-SK-${{ env.APP_VERSION }}.apk` do telefónu a otvor ho. Pri prvej inštalácii treba povoliť inštaláciu z tohto zdroja.
+
+            Postup v hre sa ukladá v zariadení. Na Windows ostáva aj po aktualizácii programu.
+          files: out/*

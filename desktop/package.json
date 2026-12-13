@@ -1,0 +1,21 @@
+{
+  "name": "dispecer-sk",
+  "version": "0.1.0",
+  "description": "Dispečer SK – hra na dispečera a majiteľa dopravnej firmy",
+  "main": "src/main.js",
+  "author": "Lukáš Goga",
+  "license": "UNLICENSED",
+  "private": true,
+  "productName": "Dispečer SK",
+  "scripts": {
+    "prepare-game": "node scripts/copy-game.mjs",
+    "start": "npm run prepare-game && electron .",
+    "test": "npm run prepare-game && node --test tests/*.test.mjs",
+    "dist:win": "npm run prepare-game && electron-builder --win nsis --x64 --publish never",
+    "dist:dir": "npm run prepare-game && electron-builder --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "38.0.0",
+    "electron-builder": "26.0.12"
+  }
+}
