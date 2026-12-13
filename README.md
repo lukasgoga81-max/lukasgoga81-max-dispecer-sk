@@ -53,9 +53,7 @@ Aby sa nová verzia APK dala nainštalovať cez starú (bez straty postupu), mus
 | Secret | Obsah |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` | súbor `.jks` zakódovaný v base64 |
-| `ANDROID_KEYSTORE_PASSWORD` | heslo k súboru |
-| `ANDROID_KEY_ALIAS` | názov kľúča |
-| `ANDROID_KEY_PASSWORD` | heslo kľúča |
+| `ANDROID_KEYSTORE_PASSWORD` | heslo k súboru aj ku kľúču (názov kľúča je `dispecer-sk`) |
 
 Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným kľúčom a aktualizácia cez staršiu verziu nepôjde.
 
