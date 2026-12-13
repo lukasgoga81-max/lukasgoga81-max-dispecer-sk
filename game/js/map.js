@@ -2,8 +2,11 @@
 (function () {
 'use strict';
 const G = window.GEO;
-const LON0 = 16.55, LAT1 = 49.75, KX = 0.661 * 200, KY = 200;
-const W = Math.round((22.85 - LON0) * KX), H = Math.round((LAT1 - 47.55) * KY);
+const BB = G.bbox, LON0 = BB[0], LAT1 = BB[3], KX = 0.661 * 200, KY = 200;
+const W = Math.round((BB[2] - LON0) * KX), H = Math.round((LAT1 - BB[1]) * KY);
+const SK0 = [(16.55 - LON0) * KX, (LAT1 - 49.75) * KY], SKW = (22.85 - 16.55) * KX, SKH = (49.75 - 47.55) * KY;
+const SKVB = [SK0[0] - SKW * 0.02, SK0[1] - SKH * 0.04, SKW * 1.04, SKH * 1.08];
+const SKK = ['BA', 'TT', 'NR', 'TN', 'ZA', 'BB', 'PO', 'KE'];
 const px = p => [(p[0] - LON0) * KX, (LAT1 - p[1]) * KY];
 const f1 = n => Math.round(n * 10) / 10;
 const path = (pts, close) => 'M' + pts.map(p => { const q = px(p); return f1(q[0]) + ',' + f1(q[1]); }).join('L') + (close ? 'Z' : '');
@@ -14,6 +17,7 @@ let STATIC = null;
 function staticSvg() {
   if (STATIC) return STATIC;
   let s = '';
+  s += `<rect class="m-sea" x="0" y="0" width="${W}" height="${H}"/>`;
   for (const c of G.countries) if (c.id !== 'SVK') s += `<path class="m-other" d="${c.r.map(r => path(r, true)).join('')}"/>`;
   const sk = G.countries.find(c => c.id === 'SVK');
   s += `<path class="m-land" d="${sk.r.map(r => path(r, true)).join('')}"/>`;
@@ -22,7 +26,7 @@ function staticSvg() {
   s += `<g class="m-water">${G.lakes.map(l => `<path class="lake" d="${path(l, true)}"/>`).join('')}${G.rivers.map(r => `<path class="${r.big ? 'big' : ''}" d="${path(r.p)}"/>`).join('')}</g>`;
   const byCls = [[], [], []];
   G.graph.e.forEach(e => byCls[e[3]].push(e));
-  s += `<g class="m-roads">${[0, 1, 2].map(c => `<path class="r${c}" d="${byCls[c].map(e => path(e[5])).join('')}"/>`).join('')}</g>`;
+  s += `<g class="m-roads">${[0, 1, 2].map(c => `<path class="r${c}" d="${byCls[c].filter(e => e[4] !== '·').map(e => path(e[5])).join('')}"/>`).join('')}<path class="rl" d="${G.graph.e.filter(e => e[4] === '·').map(e => path(e[5])).join('')}"/></g>`;
   s += `</g>`;
   s += `<path class="m-border" d="${sk.r.map(r => path(r, true)).join('')}"/>`;
   // označenia diaľnic
@@ -31,15 +35,16 @@ function staticSvg() {
   STATIC = s;
   return s;
 }
-const COUNTRY_LABELS = [['Česko', 17.35, 49.55], ['Poľsko', 20.0, 49.62], ['Maďarsko', 19.4, 47.75], ['Rakúsko', 16.75, 47.9], ['Ukrajina', 22.62, 48.55]];
+const COUNTRY_LABELS = [['Česko', 17.35, 49.55, 1], ['Poľsko', 20.0, 49.62, 1], ['Maďarsko', 19.4, 47.75, 1], ['Rakúsko', 16.75, 47.9, 1], ['Ukrajina', 22.62, 48.55, 1],
+  ['ČESKO', 15.2, 49.85, 0], ['POĽSKO', 19.3, 51.7, 0], ['MAĎARSKO', 19.8, 46.95, 0], ['RAKÚSKO', 14.0, 47.45, 0], ['NEMECKO', 10.8, 50.9, 0], ['SLOVINSKO', 14.6, 46.3, 0], ['CHORVÁTSKO', 16.6, 45.9, 0], ['RUMUNSKO', 22.6, 46.6, 0], ['UKRAJINA', 22.9, 49.2, 0], ['SLOVENSKO', 19.6, 48.75, 0]];
 
 function MapView(el, opts = {}) {
   el.classList.add('mapview');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska">${staticSvg()}<g class="m-labels"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
-  <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko">⤢</button></div>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska a strednej Európy">${staticSvg()}<g class="m-labels"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
+  <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Stredná Európa" title="Stredná Európa">EU</button></div>`;
   const svg = el.querySelector('svg');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
-  let vb = [0, 0, W, H];
+  let vb = SKVB.slice();
   let data = { units: [], routes: [], sites: [], events: [] };
   const scale = () => vb[2] / (svg.clientWidth || W);
   function apply() {
@@ -47,7 +52,7 @@ function MapView(el, opts = {}) {
     drawLabels(); drawDynamic();
   }
   function clampVb() {
-    const minW = W / 14;
+    const minW = SKW / 14;
     vb[2] = Math.max(minW, Math.min(W * 1.05, vb[2])); vb[3] = vb[2] * H / W;
     vb[0] = Math.max(-W * 0.1, Math.min(W * 1.1 - vb[2], vb[0]));
     vb[1] = Math.max(-H * 0.1, Math.min(H * 1.1 - vb[3], vb[1]));
@@ -65,22 +70,26 @@ function MapView(el, opts = {}) {
     return [vb[0] + (clientX - r.left - ox) * s, vb[1] + (clientY - r.top - oy) * s];
   }
   function drawLabels() {
-    const s = scale(), z = W / vb[2];
+    const s = scale(), z = SKW / vb[2];
     const fs = 11.5 * s, small = 10.5 * s;
     let h = '';
     for (const c of G.cities) {
       const [x, y] = px([c[2], c[3]]);
-      const show = c[5] >= 50 || (c[5] >= 25 && z > 1.5) || z > 2.4;
+      const ext = !SKK.includes(c[4]);
+      if (x < vb[0] - 40 * s || x > vb[0] + vb[2] + 40 * s || y < vb[1] - 40 * s || y > vb[1] + vb[3] + 40 * s) continue;
+      if (!ext && z < 0.45 && c[5] < 70) continue;
+      const show = ext ? (c[5] >= 900 || (c[5] >= 250 && z > 0.6) || (c[5] >= 90 && z > 1.4) || z > 2.6) : (c[5] >= 50 && z > 0.45) || (c[5] >= 25 && z > 1.5) || z > 2.4;
+      if (ext && !show && z < 1.2) continue;
       const hq = opts.hq && opts.hq() === c[0];
-      h += `<circle class="m-city${hq ? ' hq' : ''}" cx="${f1(x)}" cy="${f1(y)}" r="${f1((hq ? 4.2 : c[5] >= 50 ? 3 : 2.2) * s)}"/>`;
+      h += `<circle class="m-city${hq ? ' hq' : ''}${ext ? ' ext' : ''}" cx="${f1(x)}" cy="${f1(y)}" r="${f1((hq ? 4.2 : c[5] >= 50 ? 3 : 2.2) * s)}"/>`;
       if (show || hq) h += `<text class="m-city-l${c[5] >= 50 ? ' big' : ''}" x="${f1(x + 5 * s)}" y="${f1(y - 4 * s)}" font-size="${f1(c[5] >= 50 ? fs : small)}">${esc(c[1])}${hq ? ' · sídlo' : ''}</text>`;
     }
-    for (const [n, lo, la] of COUNTRY_LABELS) { const [x, y] = px([lo, la]); h += `<text class="m-country" x="${f1(x)}" y="${f1(y)}" font-size="${f1(12 * s)}">${n}</text>`; }
+    for (const [n, lo, la, near] of COUNTRY_LABELS) { if ((near === 1) !== (z >= 0.75)) continue; const [x, y] = px([lo, la]); h += `<text class="m-country${near ? '' : ' far'}" x="${f1(x)}" y="${f1(y)}" font-size="${f1((near ? 12 : 13) * s)}">${n}</text>`; }
     gL.innerHTML = h;
     svg.querySelectorAll('.m-shields g').forEach(g => {
       const t = g.getAttribute('transform').replace(/ scale\(.*\)/, '');
       g.setAttribute('transform', t + ` scale(${f1(s * 100) / 100})`);
-      g.style.display = z > 1.2 ? '' : 'none';
+      g.style.display = z > 1.2 && z < 30 ? '' : 'none';
     });
   }
   function drawDynamic() {
@@ -94,7 +103,7 @@ function MapView(el, opts = {}) {
   el.querySelector('.map-tools').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2;
-    if (b.dataset.z === 'in') zoomAt(1.6, cx, cy); else if (b.dataset.z === 'out') zoomAt(1 / 1.6, cx, cy); else { vb = [0, 0, W, H]; apply(); }
+    if (b.dataset.z === 'in') zoomAt(1.6, cx, cy); else if (b.dataset.z === 'out') zoomAt(1 / 1.6, cx, cy); else if (b.dataset.z === 'eu') { vb = [0, 0, W, H]; clampVb(); apply(); } else { vb = SKVB.slice(); apply(); }
   });
   svg.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y); }, { passive: false });
   const ptrs = new Map(); let pinch = null, moved = false, downAt = null;
@@ -129,7 +138,7 @@ function MapView(el, opts = {}) {
   return {
     el,
     update(d) { data = d; drawDynamic(); },
-    focus(p, z = 3) { const [x, y] = px(p); const w = W / z; vb = [x - w / 2, y - w * H / W / 2, w, w * H / W]; clampVb(); apply(); },
+    focus(p, z = 3) { const [x, y] = px(p); const w = SKW / z; vb = [x - w / 2, y - w * H / W / 2, w, w * H / W]; clampVb(); apply(); },
     destroy() { ro.disconnect(); }
   };
 }

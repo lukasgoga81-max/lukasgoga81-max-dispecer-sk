@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.10.0', d: '2026-12-14', items: [
+    'Nová mapa strednej Európy: Slovensko, Česko, Rakúsko, Maďarsko, Poľsko, Nemecko, Slovinsko, Chorvátsko a Rumunsko. Prepínanie SK / EU na mape.',
+    'Na Slovensku 30 nových miest (spolu 76) a presnejšie vzdialenosti – opravené obchádzky napríklad Trenčín – Púchov.',
+    'Medzinárodná kamiónová doprava (záložka Medzinárodná): export, import, spätné vozby z cudziny a prepravy medzi štátmi.',
+    'Licencia Spoločenstva potrebná na medzinárodnú dopravu, zahraničné diéty vodičov a mýto podľa štátu.',
+    'Viac zákaziek na burze a o 7 až 8 % lepšie ceny domácich prepráv.'
+  ] },
   { v: '0.9.0', d: '2026-12-14', items: [
     'Nové stroje: kolesové nakladače, buldozéry, zhutňovacie valce a mobilné žeriavy Liebherr a Tadano.',
     'Nové hodinové stavby pre nakladače, buldozéry, valce a žeriavy (montáž hál, prefabrikáty, vazníky).',

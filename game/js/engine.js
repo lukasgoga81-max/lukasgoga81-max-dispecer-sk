@@ -22,10 +22,12 @@ const weekday = t => date(t).getUTCDay();
 const isWorkday = t => { const w = weekday(t); return w >= 1 && w <= 5; };
 
 /* ---------- geografia a trasy ---------- */
+const SK_KRAJE = ['BA', 'TT', 'NR', 'TN', 'ZA', 'BB', 'PO', 'KE'];
 const CITY = {}; G.cities.forEach(c => { CITY[c[0]] = { id: c[0], n: c[1], lon: c[2], lat: c[3], kraj: c[4], pop: c[5] }; });
 const CITY_IDS = G.cities.map(c => c[0]);
-const POP_TOTAL = G.cities.reduce((s, c) => s + c[5], 0);
-function wCity() { let r = rnd() * POP_TOTAL; for (const c of G.cities) { r -= c[5]; if (r <= 0) return c[0]; } return 'BA'; }
+const SK_CITIES = G.cities.filter(c => SK_KRAJE.includes(c[4])), FOREIGN_CITIES = G.cities.filter(c => !SK_KRAJE.includes(c[4]));
+const POP_TOTAL = SK_CITIES.reduce((s, c) => s + c[5], 0);
+function wCity() { let r = rnd() * POP_TOTAL; for (const c of SK_CITIES) { r -= c[5]; if (r <= 0) return c[0]; } return 'BA'; }
 const cn = id => (CITY[id] ? CITY[id].n : id);
 function hv(a, b) {
   const r = Math.PI / 180, dLa = (b[1] - a[1]) * r, dLo = (b[0] - a[0]) * r;
@@ -34,33 +36,39 @@ function hv(a, b) {
 }
 const ADJ = G.graph.n.map(() => []);
 G.graph.e.forEach((e, i) => { ADJ[e[0]].push([e[1], e[2], i]); ADJ[e[1]].push([e[0], e[2], i]); });
-const RCACHE = {};
+const RCACHE = {}, SPT = {};
+function spt(s) { // najkratšie cesty z jedného uzla (Dijkstra s haldou), výsledok sa pamätá
+  if (SPT[s]) return SPT[s];
+  const n = ADJ.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), pe = new Int32Array(n).fill(-1);
+  const h = [[0, s]]; dist[s] = 0;
+  const push = x => { h.push(x); let i = h.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } };
+  const pop = () => { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; };
+  while (h.length) {
+    const [d, u] = pop(); if (d > dist[u]) continue;
+    for (const [v, w, ei] of ADJ[u]) if (d + w < dist[v]) { dist[v] = d + w; prev[v] = u; pe[v] = ei; push([dist[v], v]); }
+  }
+  return (SPT[s] = { dist, prev, pe });
+}
+const isForeign = id => !!(CITY[id] && !SK_KRAJE.includes(CITY[id].kraj));
 function route(a, b) {
   const key = a + '>' + b;
   if (RCACHE[key]) return RCACHE[key];
-  if (a === b) { const p = [CITY[a].lon, CITY[a].lat]; return (RCACHE[key] = { pts: [p, p], cum: [0, 0], len: 0, byCls: [0, 0, 0] }); }
-  const s = G.cityNode[a], t = G.cityNode[b], n = ADJ.length;
-  const dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), pe = new Int32Array(n).fill(-1), done = new Uint8Array(n);
-  dist[s] = 0;
-  for (;;) {
-    let u = -1, best = Infinity;
-    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
-    if (u < 0 || u === t) break;
-    done[u] = 1;
-    for (const [v, w, ei] of ADJ[u]) if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = u; pe[v] = ei; }
-  }
+  if (a === b) { const p = [CITY[a].lon, CITY[a].lat]; return (RCACHE[key] = { pts: [p, p], cum: [0, 0], len: 0, byCls: [0, 0, 0], byC: {} }); }
+  const s = G.cityNode[a], t = G.cityNode[b];
+  const { dist, prev, pe } = spt(s);
   if (!isFinite(dist[t])) { // núdzovo priamka
     const A = [CITY[a].lon, CITY[a].lat], B = [CITY[b].lon, CITY[b].lat], L = hv(A, B) * 1.3;
-    return (RCACHE[key] = { pts: [A, B], cum: [0, L], len: L, byCls: [0, L, 0] });
+    return (RCACHE[key] = { pts: [A, B], cum: [0, L], len: L, byCls: [0, L, 0], byC: {} });
   }
   const chain = [];
   for (let v = t; v !== s; v = prev[v]) chain.push([prev[v], v, pe[v]]);
   chain.reverse();
-  const pts = [], cum = [], byCls = [0, 0, 0];
+  const pts = [], cum = [], byCls = [0, 0, 0], byC = {};
   let acc = 0;
   for (const [u, v, ei] of chain) {
-    const e = G.graph.e[ei];
-    byCls[e[3]] += e[2];
+    const e = G.graph.e[ei], c = e[6] || 'SK';
+    if (c === 'SK') byCls[e[3]] += e[2];
+    (byC[c] = byC[c] || [0, 0, 0])[e[3]] += e[2];
     let seg = e[5];
     if (e[0] !== u) seg = seg.slice().reverse();
     let geo = 0; for (let i = 1; i < seg.length; i++) geo += hv(seg[i - 1], seg[i]);
@@ -71,7 +79,7 @@ function route(a, b) {
       pts.push(seg[i]); cum.push(acc);
     }
   }
-  return (RCACHE[key] = { pts, cum, len: acc, byCls });
+  return (RCACHE[key] = { pts, cum, len: acc, byCls, byC });
 }
 const km = (a, b) => route(a, b).len;
 function along(r, d) {
@@ -111,7 +119,7 @@ function newState(user, company, pack) {
   autoAssign();
   const tr = S.vehicles.find(v => v.cat === 'tractor'), tl = S.trailers[0];
   if (tr && tl) { tr.trl = tl.id; tl.on = tr.id; }
-  for (let i = 0; i < 22; i++) genOrder();
+  for (let i = 0; i < 30; i++) genOrder();
   for (let i = 0; i < 6; i++) genSite();
   S.projects = []; S.bank = { loans: [] }; S.market.projects = []; S.market.tenders = [];
   for (let i = 0; i < 4; i++) genClientProject();
@@ -120,6 +128,7 @@ function newState(user, company, pack) {
   S.market.rentals = []; S.market.winter = []; S.winter = [];
   S.company.branches = []; S.insurance = { plan: 'standard', claims: [] }; S.market.rfq = []; S.rfqResults = [];
   genCompetitors(); genRfq(); genRental();
+  for (let i = 0; i < 40 && S.market.orders.filter(o => o.intl).length < 14; i++) genIntlOrder();
   if ([9, 10, 11, 0].includes(date(0).getUTCMonth())) { genWinterOffer(); genWinterOffer(); }
   S.traffic = []; S.monthly = {}; rollWeather(); genTrafficEvent(); genTrafficEvent();
   S.guideStart = S.vehicles.length + S.machines.length;
@@ -185,7 +194,13 @@ function tollRates(v) {
   const o = D.OPS[v.cat];
   return v.cat === 'tractor' && v.trl ? o.tollTrailer : o.toll;
 }
-function tollFor(v, r) { const t = tollRates(v); return r.byCls[2] * t[0] + r.byCls[1] * t[1]; }
+function tollFor(v, r) {
+  const t = tollRates(v);
+  let sum = r.byCls[2] * t[0] + r.byCls[1] * t[1];
+  for (const c in r.byC || {}) { if (c === 'SK') continue; const f = (D.COUNTRIES[c] || { toll: [1, 0.5] }).toll; sum += (r.byC[c][2] * f[0] + r.byC[c][1] * f[1]) * t[0]; }
+  return sum;
+}
+const tollKmOf = r => Object.values(r.byC || {}).reduce((a, x) => a + x[1] + x[2], 0) || r.byCls[1] + r.byCls[2];
 function refuel(v, place, delta) {
   const m = model(v);
   if (m.ev) return 0;
@@ -217,7 +232,45 @@ function flushAcc() {
 const repMult = () => 0.9 + S.rep / 500;
 
 /* ---------- trh: zákazky, stavby, uchádzači, bazár ---------- */
-function clientName(city) { return pick(D.CLIENT_PREFIX) + ' ' + cn(city).split(' ')[0] + ' ' + pick(D.CLIENT_SUFFIX); }
+function clientName(city) { const k = CITY[city] && CITY[city].kraj; if (k && D.COUNTRIES[k] && k !== 'SK' && !SK_KRAJE.includes(k)) return pick(INTL_PREFIX) + ' ' + cn(city).split(' ')[0] + ' ' + pick(D.COUNTRIES[k].suf); return pick(D.CLIENT_PREFIX) + ' ' + cn(city).split(' ')[0] + ' ' + pick(D.CLIENT_SUFFIX); }
+const INTL_PREFIX = ['Euro', 'Trans', 'Logistik', 'Agro', 'Auto', 'Food', 'Metal', 'Pack', 'Chem', 'Bau', 'Retail', 'Pharma', 'Paper', 'Steel'];
+const countryOf = id => { const k = CITY[id] && CITY[id].kraj; return SK_KRAJE.includes(k) ? 'SK' : k; };
+function genIntlOrder() {
+  const pool = D.CARGO.filter(c => ['express', 'dry', 'curtain', 'reefer'].includes(c.eq) && !c.winter);
+  const cargo = pick(pool);
+  const fw = c => Math.pow(c[5], 0.55);
+  const pickForeign = near => { const list = FOREIGN_CITIES.map(c => [c, fw(c) / (1 + hv([CITY[near].lon, CITY[near].lat], [c[2], c[3]]) / (cargo.eq === 'express' ? 180 : 420))]); let tot = list.reduce((a, x) => a + x[1], 0), r = rnd() * tot; for (const [c, w] of list) { r -= w; if (r <= 0) return c[0]; } return list[0][0][0]; };
+  const abroad = S.vehicles.filter(v => v.city && isForeign(v.city)).map(v => v.city);
+  const mode = rnd();
+  let from, to;
+  if (abroad.length && rnd() < 0.35) { from = pick(abroad); to = rnd() < 0.85 || !S.company.euLicense ? wCity() : pickForeign(from); }
+  else if (mode < 0.47) { from = rnd() < 0.35 ? pick(baseCities()) : wCity(); to = pickForeign(from); }
+  else if (mode < 0.92) { to = rnd() < 0.3 ? pick(baseCities()) : wCity(); from = pickForeign(to); }
+  else { from = pickForeign('BA'); to = pickForeign(from); }
+  if (!from || !to || from === to) return;
+  const d = km(from, to);
+  if (d < 60 || d > (cargo.eq === 'express' ? 750 : 1300)) return;
+  if (cargo.maxKm && d > cargo.maxKm * 1.8) return;
+  let w = Math.round((cargo.w[0] + rnd() * (cargo.w[1] - cargo.w[0])) * 100) / 100;
+  if (cargo.eq !== 'express' && rnd() < 0.55) w = Math.round((Math.max(w, 12) + rnd() * 12) * 10) / 10; // plné kamiónové náklady
+  if (w >= 2) w = Math.round(Math.min(w, 24) * 10) / 10;
+  const cls = vehicleClassFor(cargo.eq, w);
+  const r = D.INTL_RATES[cls] || D.INTL_RATES.tractor;
+  let pay = (r[0] + d * r[1]) * (cargo.eq === 'reefer' ? 1.15 : 1) * (0.92 + rnd() * 0.22) * repMult();
+  if (cargo.adr) pay *= 1.3;
+  const spd = (D.CATS[cls] || D.CATS.tractor).spd, h = d / spd;
+  const dh = Math.ceil(h * 1.3 + 6 + Math.floor(h / 9) * 11);
+  S.market.orders.push({ id: nid(), cargo: cargo.id, title: cargo.n, eq: cargo.eq, w, from, to, km: Math.round(d), pay: round(pay, 5), cls, dh, exp: S.t + rint(240, 1200), client: clientName(isForeign(from) ? from : to), adr: !!cargo.adr, intl: true, cc: [countryOf(from), countryOf(to)] });
+}
+function buyEuLicense() {
+  if (S.company.euLicense) return 'Licenciu už máte.';
+  if (S.company.euLicensePending) return 'Žiadosť sa vybavuje.';
+  if (S.money < D.EU_LICENSE.price) return 'Nedostatok peňazí.';
+  post('ostatne', 'Licencia Spoločenstva – správny poplatok, odborná spôsobilosť a finančná spoľahlivosť', -D.EU_LICENSE.price);
+  S.company.euLicensePending = S.t + D.EU_LICENSE.days * 1440;
+  emit('info', `Žiadosť o licenciu Spoločenstva podaná. Vydanie do ${fmtDate(S.company.euLicensePending)}.`);
+  return '';
+}
 function vehicleClassFor(eq, w) {
   if (eq === 'express') return w <= 0.5 ? 'car' : 'van';
   if (eq === 'tipper') return 'tipper';
@@ -238,7 +291,7 @@ function genOrder() {
   if (cargo.winter && !isWinter(S.t)) return;
   if (isWinter(S.t) && rnd() < 0.1) cargo = pick(D.CARGO.filter(c => c.winter));
   let from;
-  const own = S.vehicles.filter(v => v.city).map(v => v.city).concat(baseCities(), baseCities());
+  const own = S.vehicles.filter(v => v.city && !isForeign(v.city)).map(v => v.city).concat(baseCities(), baseCities());
   if (cargo.hubs && rnd() < 0.6) from = pick(cargo.hubs);
   else if (rnd() < 0.4) from = pick(own); else from = wCity();
   let to, d, n = 0;
@@ -373,8 +426,9 @@ function estimate(v, p, o) {
   const r1 = v.city ? route(v.city, o.from) : null, r2 = route(o.from, o.to);
   const fuel = model(v).ev ? tot * model(v).f / 100 * 0.30 : (empty * fuelPerKm(v, false) + o.km * fuelPerKm(v, true)) * S.diesel;
   const toll = (r1 ? tollFor(v, r1) : 0) + tollFor(v, r2);
-  const c = fuel + toll + (p ? p.sal / 30 / 8 * time / 60 : 0);
-  return { empty, tot, time, cost: c, fuel, toll, profit: o.pay - c, late: time > o.dh * 60 };
+  const diets = o.intl ? Math.max(1, Math.ceil(time / 1440)) * D.DIET_ABROAD : 0;
+  const c = fuel + toll + diets + (p ? p.sal / 30 / 8 * time / 60 : 0);
+  return { empty, tot, time, cost: c, fuel, toll, diets, profit: o.pay - c, late: time > o.dh * 60 };
 }
 function runCostPerKm(v, loaded) {
   const m = model(v);
@@ -400,7 +454,7 @@ function enterStep(job) {
   if (s.k === 'drive') {
     s.r = route(s.from, s.to); s.len = s.r.len; s.toll = 0;
     const v = job.vid && V(job.vid);
-    s.tollKm = v ? s.r.byCls[1] + s.r.byCls[2] : 0;
+    s.tollKm = v ? tollKmOf(s.r) : 0;
     s.tollPerKm = v && s.len > 0 ? tollFor(v, s.r) / s.len : 0;
     if (s.len < 0.01) { job.si++; return enterStep(job); }
   }
@@ -534,7 +588,12 @@ function handleEvent(job, s) {
       S.stats.done++; if (late) { S.stats.late++; S.rep = Math.max(0, S.rep - 4); } else S.rep = Math.min(100, S.rep + 0.6);
       const st = S.stats; st.byEq = st.byEq || {}; st.byEq[o.eq] = (st.byEq[o.eq] || 0) + 1;
       st.maxKm = Math.max(st.maxKm || 0, o.km); st.kraje = st.kraje || [];
-      const kr = CITY[o.to].kraj; if (!st.kraje.includes(kr)) st.kraje.push(kr);
+      const kr = CITY[o.to].kraj; if (SK_KRAJE.includes(kr) && !st.kraje.includes(kr)) st.kraje.push(kr);
+      if (o.intl) {
+        st.intl = (st.intl || 0) + 1; st.countries = st.countries || []; for (const c of o.cc || []) if (c !== 'SK' && !st.countries.includes(c)) st.countries.push(c);
+        const days = Math.max(1, Math.ceil((S.t - job.start) / 1440));
+        if (job.did) { post('mzdy', `Zahraničné diéty – ${P(job.did) ? P(job.did).n : 'vodič'}, ${days} ${days === 1 ? 'deň' : days < 5 ? 'dni' : 'dní'}`, -D.DIET_ABROAD * days); if (v) logCost(v, 'ostatne', 'zahraničné diéty vodiča', D.DIET_ABROAD * days); }
+      }
       if (o.eq === 'lowbed') st.maxLowbed = Math.max(st.maxLowbed || 0, o.w);
       emit(late ? 'warn' : 'ok', `${v.plate}: doručené v meste ${cn(o.to)}. Fakturované ${pay.toLocaleString('sk-SK')} €${late ? ' (meškanie, zrážka 25 %)' : ''}.`);
       break;
@@ -565,6 +624,7 @@ function finishJob(job) {
 function acceptOrder(oid, vid, did) {
   const o = S.market.orders.find(x => x.id === oid), v = V(vid), p = P(did);
   if (!o) return 'Zákazka už nie je k dispozícii.';
+  if (o.intl && !S.company.euLicense) return 'Na medzinárodnú dopravu potrebujete licenciu Spoločenstva (Zákazky → Medzinárodná).';
   const f = orderFit(v, o); if (f) return f;
   const df = driverFit(p, v, o); if (df) return df;
   S.market.orders = S.market.orders.filter(x => x !== o);
@@ -860,6 +920,7 @@ function migrate(st) {
   st.market.rfq = st.market.rfq || []; st.rfqResults = st.rfqResults || [];
   st.market.rentals = st.market.rentals || []; st.market.winter = st.market.winter || []; st.winter = st.winter || [];
   if (!st.competitors) genCompetitors();
+  if (!st.market.orders.some(o => o.intl)) for (let i = 0; i < 40 && st.market.orders.filter(o => o.intl).length < 12; i++) genIntlOrder();
   if (st.guideStart == null) { st.guideStart = st.vehicles.length + st.machines.length; st.guideDone = st.stats.done > 3; }
   if (!st.weather) rollWeather();
   for (const p of st.staff) { if (p.mor == null) p.mor = 72; if (p.vac == null) p.vac = 25; if (p.wd == null) p.wd = 0; }
@@ -1707,7 +1768,9 @@ function step() {
   S.traffic = (S.traffic || []).filter(e => e.until > S.t);
   if (rnd() < 1 / 600 && S.traffic.length < 6) genTrafficEvent();
   S.market.sites = S.market.sites.filter(o => o.exp > S.t && o.startBy > S.t + 120);
-  if (S.t % 15 === 0 && S.market.orders.length < 26) genOrder();
+  if (S.t % 12 === 0 && S.market.orders.filter(o => !o.intl).length < 34) genOrder();
+  if (S.t % 20 === 0 && S.market.orders.filter(o => o.intl).length < 18) genIntlOrder();
+  if (S.company.euLicensePending && S.t >= S.company.euLicensePending) { S.company.euLicense = true; S.company.euLicensePending = null; emit('ok', 'Licencia Spoločenstva vydaná. Môžete vykonávať medzinárodnú kamiónovú dopravu.'); }
   if (S.t % 150 === 0 && S.market.sites.length < 8) genSite();
   tickProjects();
   // mzdy priebežne
@@ -1767,7 +1830,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

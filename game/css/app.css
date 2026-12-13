@@ -356,3 +356,13 @@ a.btn{text-decoration:none}
 .opt .grow > span{display:block;font-size:12.5px;color:var(--mute);margin-top:2px}
 .opt{align-items:center}
 .sub.ok{color:var(--ok)}.sub.bad{color:var(--bad)}
+/* 0.10 mapa Európy */
+.m-sea{fill:var(--map-other)}
+.m-roads .rl{display:none}
+.m-city.ext{fill:var(--mute)}
+.m-country.far{letter-spacing:.12em;font-style:normal;opacity:.55}
+.map-tools button{font-size:12px;font-weight:700}
+.cc{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:1px 4px;border-radius:4px;border:1px solid var(--line);color:var(--ink2);margin-right:2px;vertical-align:1px}
+.mkd-head{display:flex;gap:16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.mkd-head .grow{flex:1;min-width:0}.mkd-head b{display:block}.mkd-head span{font-size:12.5px;color:var(--mute)}
+@media (max-width:760px){.mkd-head{flex-direction:column;align-items:stretch}}

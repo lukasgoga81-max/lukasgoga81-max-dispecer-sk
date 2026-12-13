@@ -157,7 +157,12 @@ const CARGO = [
 const CI = {}; CARGO.forEach(c => { CI[c.id] = c; });
 
 /* Sadzby prepráv: základ + €/km podľa najmenšieho vhodného vozidla */
-const RATES = { car: [30, 0.85], van: [40, 1.05], c75: [60, 1.35], c12: [70, 1.6], tractor: [90, 1.5], tipper: [140, 2.6], lowbed: [280, 3.3] };
+const RATES = { car: [32, 0.92], van: [43, 1.13], c75: [65, 1.46], c12: [76, 1.73], tractor: [97, 1.62], tipper: [150, 2.8], lowbed: [300, 3.55] };
+/* Medzinárodná doprava: sadzby za km (celá trasa), mýto podľa štátu ako násobok slovenskej diaľničnej sadzby [diaľnice, cesty I. triedy] */
+const INTL_RATES = { car: [45, 0.78], van: [58, 0.95], c75: [78, 1.25], c12: [92, 1.45], tractor: [110, 1.3], lowbed: [380, 3.4] };
+const COUNTRIES = { SK: { n: 'Slovensko', f: 'Slovenska', suf: ['s.r.o.', 'a.s.'], toll: [1, 1] }, CZ: { n: 'Česko', f: 'Česka', suf: ['s.r.o.', 'a.s.'], toll: [1.2, 1.2] }, AT: { n: 'Rakúsko', f: 'Rakúska', suf: ['GmbH', 'AG'], toll: [2.0, 0.1] }, HU: { n: 'Maďarsko', f: 'Maďarska', suf: ['Kft.', 'Zrt.'], toll: [1.4, 1.0] }, PL: { n: 'Poľsko', f: 'Poľska', suf: ['Sp. z o.o.', 'S.A.'], toll: [0.85, 0.45] }, DE: { n: 'Nemecko', f: 'Nemecka', suf: ['GmbH', 'AG', 'GmbH & Co. KG'], toll: [1.65, 1.65] }, SI: { n: 'Slovinsko', f: 'Slovinska', suf: ['d.o.o.'], toll: [1.9, 0.1] }, HR: { n: 'Chorvátsko', f: 'Chorvátska', suf: ['d.o.o.'], toll: [1.3, 0] }, RO: { n: 'Rumunsko', f: 'Rumunska', suf: ['S.R.L.', 'S.A.'], toll: [0.6, 0.6] } };
+const EU_LICENSE = { price: 1200, days: 5 };
+const DIET_ABROAD = 52;
 
 const SITE_KINDS = [
   { n: 'Výkopové práce – rodinné domy', need: 'excavator', hours: [8, 8], days: [2, 5] },
@@ -261,5 +266,5 @@ const PROJECTS = {
   depo: { src: 'own', n: 'Pobočka s parkoviskom a čerpacou stanicou', land: 70000, phases: [['dig', [14, 20], 'excavator'], ['haul', [10, 16]], ['material', [2, 3], 'gravel'], ['material', [1, 2], 'asphalt'], ['build', [12, 16], 3800]], perk: 'depo' }
 };
 
-window.DATA = { NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();
