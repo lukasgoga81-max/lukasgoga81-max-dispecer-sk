@@ -1,5 +1,13 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.7.0', d: '2026-12-13', items: [
+    'Počasie po krajoch: dážď, hmla, sneženie, poľadovica a búrky. Zlé počasie spomaľuje jazdu, na horách je v zime častejšie.',
+    'Dopravné udalosti: nehody, uzávierky, kolóny a kontroly na D1, R1 a cestách I. triedy. Sú vyznačené aj na mape.',
+    'Dopravné nehody: riziko rastie v snehu, na poľadovici, s letnými pneumatikami a s unaveným vodičom. Platí sa spoluúčasť poistenia.',
+    'Daň z príjmov sa platí štvrťročne zo zisku po odpisoch, strata sa prenáša do ďalšieho obdobia.',
+    'Výkaz ziskov a strát po mesiacoch vo Financiách: výnosy, prevádzkové náklady, odpisy, výsledok a daň.',
+    'Sprievodca Prvé kroky na Prehľade pre nových hráčov.'
+  ] },
   { v: '0.6.0', d: '2026-12-13', items: [
     'Rámcové zmluvy: pravidelné prepravy za lepšiu cenu. So stálym vozidlom a vodičom sa jazdy vypravia samy.',
     'Nebezpečný tovar ADR: lepšie platené zákazky, treba ADR výbavu vozidla a vodiča s osvedčením ADR.',

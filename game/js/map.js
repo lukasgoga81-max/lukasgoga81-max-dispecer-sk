@@ -40,7 +40,7 @@ function MapView(el, opts = {}) {
   const svg = el.querySelector('svg');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
   let vb = [0, 0, W, H];
-  let data = { units: [], routes: [], sites: [] };
+  let data = { units: [], routes: [], sites: [], events: [] };
   const scale = () => vb[2] / (svg.clientWidth || W);
   function apply() {
     svg.setAttribute('viewBox', vb.map(f1).join(' '));
@@ -87,6 +87,7 @@ function MapView(el, opts = {}) {
     const s = scale();
     gR.innerHTML = data.routes.map(r => `<path class="m-route ${r.cls || ''}" d="${path(r.pts)}"/>`).join('');
     gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = 6.5 * s; return `<g class="m-site ${t.cls || ''}" data-kind="site" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/><path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/><title>${esc(t.title)}</title></g>`; }).join('');
+    gS.innerHTML += (data.events || []).map(t => { const [x, y] = px(t.p); const r = 6 * s; return `<g class="m-evt ${t.cls || ''}" transform="translate(${f1(x + 9 * s)},${f1(y - 9 * s)})"><path d="M0,${f1(-r)}L${f1(r)},${f1(r * 0.8)}L${f1(-r)},${f1(r * 0.8)}Z"/><text y="${f1(r * 0.55)}" text-anchor="middle" font-size="${f1(7 * s)}">!</text><title>${esc(t.title)}</title></g>`; }).join('');
     gU.innerHTML = data.units.map(u => { const [x, y] = px(u.p); const r = (u.sel ? 9 : 7.5) * s; return `<g class="m-unit ${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><circle r="${f1(r)}"/><text y="${f1(3.4 * s)}" font-size="${f1(9 * s)}">${esc(u.label)}</text><title>${esc(u.title)}</title></g>`; }).join('');
   }
   // ovládanie

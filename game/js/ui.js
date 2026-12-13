@@ -421,7 +421,7 @@ function mapData() {
   for (const st of s.sites) if (st.status === 'accepted' || st.status === 'running') { const c = E.CITY[st.city]; sites.push({ id: st.id, p: [c.lon + 0.03, c.lat - 0.02], title: `${st.kind} – ${cn(st.city)}`, cls: '' }); }
   for (const pr of s.projects || []) if (pr.status === 'active') { const c = E.CITY[pr.city]; sites.push({ id: pr.id, p: [c.lon - 0.03, c.lat - 0.025], title: `${pr.n} – ${cn(pr.city)}`, cls: 'proj' }); }
   if (filters.mapF === 'offers' || view !== 'mapa') { /* nič */ }
-  return { units: filters.mapF === 'machines' ? units.filter(u => u.kind === 'machine') : filters.mapF === 'vehicles' ? units.filter(u => u.kind === 'vehicle') : units, routes, sites };
+  return { units: filters.mapF === 'machines' ? units.filter(u => u.kind === 'machine') : filters.mapF === 'vehicles' ? units.filter(u => u.kind === 'vehicle') : units, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
 }
 function sumLedger(days) {
   const s = S(), from = s.t - days * 1440, by = {};
@@ -436,6 +436,23 @@ function monthRevenue() {
 }
 
 /* ---------- pohľady ---------- */
+const WICON = { jasno: '☀', oblacno: '☁', dazd: '🌧', hmla: '🌫', sneh: '❄', polado: '⚠', burka: '⛈' };
+const KRAJ_N = { BA: 'Bratislavský', TT: 'Trnavský', NR: 'Nitriansky', TN: 'Trenčiansky', ZA: 'Žilinský', BB: 'Banskobystrický', PO: 'Prešovský', KE: 'Košický' };
+function weatherCard() {
+  const s = S(), tr = (s.traffic || []).filter(e => e.until > s.t);
+  return `<section class="card"><div class="hd"><h2>Počasie a doprava</h2><span class="mute">${tr.length} obmedzení</span></div><div class="bd">
+   <div class="wgrid">${E.KRAJE.map(k => { const w = E.WEATHER[(s.weather || {})[k] || 'jasno']; const f = E.roadFactor(k); return `<div class="wcell ${w.risk >= 3 ? 'bad' : w.risk > 1 ? 'warn' : ''}"><b>${KRAJ_N[k]}</b><span><i aria-hidden="true">${WICON[(s.weather || {})[k] || 'jasno']}</i> ${w.n}</span><small>${f.spd < 0.99 ? 'rýchlosť ' + Math.round(f.spd * 100) + ' %' : 'bez obmedzení'}</small></div>`; }).join('')}</div>
+   ${tr.length ? `<ul class="alerts" style="margin-top:12px">${tr.map(e => `<li><span class="dot ${e.type === 'uzavierka' || e.type === 'nehoda' ? 'bad' : 'warn'}"></span><div>${esc(e.txt)}<small class="mute" style="display:block">do ${E.fmtT(e.until)}</small></div></li>`).join('')}</ul>` : ''}
+   <p class="hint" style="margin-top:10px">Sneh a poľadovica spomaľujú jazdu a zvyšujú riziko nehody, najmä s letnými pneumatikami. Unavený vodič (viac ako 8 h jazdy) jazdí rizikovejšie.</p></div></section>`;
+}
+function guideCard() {
+  const s = S(); if (s.guideDone) return '';
+  const st = E.GUIDE.map(g => ({ g, ok: !!g[4](s) })), done = st.filter(x => x.ok).length;
+  if (done === st.length) { s.guideDone = true; return ''; }
+  return `<section class="card guide"><div class="hd"><h2>Prvé kroky</h2><span class="mute">${done} / ${st.length}</span></div><div class="bd np"><div style="padding:0 16px">${bar(done / st.length * 100)}</div>
+   <ol class="steps">${st.map(({ g, ok }) => `<li class="${ok ? 'ok' : ''}"><span class="chk" aria-hidden="true">${ok ? '✓' : ''}</span><div class="grow"><b>${g[1]}</b><span>${g[2]}</span></div>${ok ? '' : `<a class="btn sm" href="#${g[3]}"${g[0] === 'bank' ? ' data-a="guidebank"' : ''}>Otvoriť</a>`}</li>`).join('')}</ol>
+   <div style="padding:8px 16px 14px"><button class="btn sm ghost" data-a="guidehide">Skryť sprievodcu</button></div></div></section>`;
+}
 function vPrehlad() {
   const s = S(), al = alerts();
   const onRoad = s.vehicles.filter(v => v.status === 'job').length;
@@ -453,11 +470,13 @@ function vPrehlad() {
    <section class="card"><div class="hd"><h2>Mapa prevádzky</h2><a class="btn sm" href="#mapa">Otvoriť mapu</a></div><div class="bd np"><div id="mapHost" data-keep style="height:380px"></div>${legend()}</div></section>
    <section class="card"><div class="hd"><h2>Aktívne jazdy</h2><span class="mute">${rows.length}</span></div><div class="bd np">${table(JOB_COLS, rows, { empty: 'Žiadne vozidlo nie je na trase. Prijmite zákazku v module Zákazky.' })}</div></section>
   </div><div class="stackv">
+   ${guideCard()}
    <section class="card"><div class="hd"><h2>Upozornenia</h2>${al.length ? badge(al.length, al.some(a => a[0] === 'bad') ? 'bad' : 'warn') : badge('V poriadku', 'ok')}</div><div class="bd np">${al.length ? `<ul class="alerts">${al.slice(0, 12).map(a => `<li><span class="dot ${a[0]}"></span><span>${esc(a[1])}</span></li>`).join('')}</ul>` : '<div class="empty">Všetko je v poriadku.</div>'}</div></section>
+   ${weatherCard()}
    <section class="card"><div class="hd"><h2>Udalosti</h2></div><div class="bd np"><ul class="log">${s.log.slice(0, 40).map(l => `<li><time>${E.fmtT(l.t, false)}</time><span class="${l.type === 'bad' ? 'bad' : l.type === 'warn' ? 'warn' : ''}">${esc(l.msg)}</span></li>`).join('')}</ul></div></section>
   </div></div>`;
 }
-const legend = () => `<div class="map-legend"><span><i style="background:#15803d"></i>Voľné</span><span><i style="background:var(--pri)"></i>Na trase</span><span><i style="background:#7c3aed"></i>Stavba / stroj</span><span><i style="background:#b45309"></i>Servis / dodávka</span><span><i style="background:#b91c1c"></i>Problém</span><span><i style="background:#f59e0b;border-radius:2px"></i>Stavenisko</span></div>`;
+const legend = () => `<div class="map-legend"><span><i style="background:#15803d"></i>Voľné</span><span><i style="background:var(--pri)"></i>Na trase</span><span><i style="background:#7c3aed"></i>Stavba / stroj</span><span><i style="background:#f59e0b;border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)"></i>Doprava</span><span><i style="background:#b45309"></i>Servis / dodávka</span><span><i style="background:#b91c1c"></i>Problém</span><span><i style="background:#f59e0b;border-radius:2px"></i>Stavenisko</span></div>`;
 const JOB_COLS = [{ h: 'Vozidlo', k: 'veh' }, { h: 'Vodič', k: 'drv' }, { h: 'Zákazka', k: 'what' }, { h: 'Stav', k: 'st' }, { h: 'Priebeh', k: 'prog' }, { h: 'Príchod', k: 'eta' }, { h: 'Termín', k: 'due' }];
 function jobRow(j) {
   const v = E.V(j.vid), p = E.P(j.did), eta = E.jobEta(j);
@@ -647,7 +666,18 @@ function vFinancie() {
   <div class="cols"><section class="card"><div class="hd"><h2>Vývoj zostatku</h2><span class="mute">posledných ${s.hist.length} dní</span></div><div class="bd chart" id="chart" data-keep></div></section>
   <section class="card"><div class="hd"><h2>Členenie – 30 dní</h2></div><div class="bd np">${table([{ h: 'Položka', k: 'n' }, { h: 'Suma', k: 'a', num: true }], cats.map(k => ({ n: esc(E.LEDGER_CAT[k] || k), a: `<span class="${m.by[k] < 0 ? '' : 'ok'}">${eur(m.by[k])}</span>` })), { empty: 'Zatiaľ žiadne pohyby.' })}</div></section></div>
   ${s.leases.length ? `<section class="card" style="margin-top:16px"><div class="hd"><h2>Leasingy</h2></div><div class="bd np">${table([{ h: 'Predmet', k: 't' }, { h: 'Mesačná splátka', k: 'm', num: true }, { h: 'Zostáva splátok', k: 'l', num: true }, { h: 'Zostatok', k: 'z', num: true }], s.leases.map(l => ({ t: esc(l.txt), m: eur2(l.monthly), l: l.left + ' / 48', z: eur(l.monthly * l.left) })))}</div></section>` : ''}
+  ${plCard()}
   <section class="card" style="margin-top:16px"><div class="hd"><h2>Pohyby na účte</h2><select id="fled" style="width:auto;min-height:32px"><option value="">Všetky</option>${Object.entries(E.LEDGER_CAT).map(([k, n]) => `<option value="${k}" ${filters.ledger === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div><div class="bd np">${table([{ h: 'Dátum', k: 'd' }, { h: 'Popis', k: 't' }, { h: 'Kategória', k: 'c' }, { h: 'Suma', k: 'a', num: true }], led.map(l => ({ d: E.fmtT(l.t), t: esc(l.txt), c: esc(E.LEDGER_CAT[l.cat] || l.cat), a: `<span class="${l.amt < 0 ? '' : 'ok'}">${eur2(l.amt)}</span>` })), { empty: 'Žiadne pohyby.' })}</div></section>`;
+}
+const MES = ['január', 'február', 'marec', 'apríl', 'máj', 'jún', 'júl', 'august', 'september', 'október', 'november', 'december'];
+function plCard() {
+  const s = S(), keys = Object.keys(s.monthly || {}).sort().reverse().slice(0, 6);
+  if (!keys.length) return '';
+  const cur = E.monthKey(s.t);
+  const rows = keys.map(k => { const r = E.monthResult(k), dep = k === cur ? E.depreciationMonth() * (E.date(s.t).getUTCDate() / 30) : r.dep; const ebit = r.rev - r.opex - dep; return { m: MES[+k.slice(5) - 1] + ' ' + k.slice(0, 4) + (k === cur ? ' <span class="mute">(priebežne)</span>' : ''), rev: eur(r.rev), opex: eur(-r.opex), dep: eur(-dep), eb: `<b class="${ebit < 0 ? 'bad' : 'ok'}">${eur(ebit)}</b>`, tax: r.tax ? eur(-r.tax) : '–' }; });
+  const d = E.date(s.t), nq = new Date(Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3 + 3, 1));
+  return `<section class="card" style="margin-top:16px"><div class="hd"><h2>Výkaz ziskov a strát</h2><span class="mute">po mesiacoch</span></div><div class="bd np">${table([{ h: 'Mesiac', k: 'm' }, { h: 'Výnosy', k: 'rev', num: true }, { h: 'Prevádzkové náklady', k: 'opex', num: true }, { h: 'Odpisy', k: 'dep', num: true }, { h: 'Výsledok', k: 'eb', num: true }, { h: 'Daň', k: 'tax', num: true }], rows)}
+   <p class="hint" style="padding:12px 16px">Daň z príjmov sa platí štvrťročne zo zisku po odpisoch: 10 % pri ročných výnosoch do 100 000 €, inak 21 %. Strata sa prenáša do ďalšieho obdobia${s.taxLoss ? ` (teraz ${eur(s.taxLoss)})` : ''}. Najbližšie zúčtovanie: ${nq.toLocaleDateString('sk-SK')}. Nákup majetku, úvery a splátky istiny nie sú náklad – vozidlá sa odpisujú 4 roky, stroje 6 rokov.</p></div></section>`;
 }
 function drawChart() {
   const host = $('#chart'); if (!host) return;
@@ -1263,6 +1293,8 @@ document.addEventListener('click', e => {
     case 'mapfocus': { const v = E.V(id); mapSel = { k: 'vehicle', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus(E.posOf('vehicle', v), 3), 30); break; }
     case 'mapsel': mapSel = { k: b.dataset.k, id }; { const a2 = mapSel.k === 'vehicle' ? E.V(id) : E.MA(id); mapView.focus(E.posOf(mapSel.k, a2), 3); } render(); break;
     case 'mapclear': mapSel = null; render(); break;
+    case 'guidehide': S().guideDone = true; saveGame(); render(); break;
+    case 'guidebank': S().guideBank = true; break;
     case 'theme': S().settings.theme = b.dataset.v; LS.set(K_THEME, b.dataset.v); applyTheme(b.dataset.v); saveGame(); render(); break;
     case 'export': exportSave(); break;
     case 'upd-check': checkUpdates(false); break;

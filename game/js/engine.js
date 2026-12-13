@@ -117,6 +117,9 @@ function newState(user, company, pack) {
   for (let i = 0; i < 4; i++) genClientProject();
   for (let i = 0; i < 3; i++) genTender();
   S.contracts = []; S.market.contracts = [];
+  S.traffic = []; S.monthly = {}; rollWeather(); genTrafficEvent(); genTrafficEvent();
+  S.guideStart = S.vehicles.length + S.machines.length;
+  { const k = monthKey(0); S.monthly[k] = { vklad: pack.money }; }
   for (let i = 0; i < 3; i++) genContract();
   genCandidates(); genUsed();
   S.hist.push({ t: 0, bal: S.money });
@@ -186,19 +189,25 @@ function refuel(v, place, delta) {
   if (liters < 1) return 0;
   const price = Math.round((S.diesel + delta) * 1000) / 1000, amt = liters * price;
   S.money -= amt;
-  S.ledger.unshift({ t: S.t, cat: 'palivo', txt: `Tankovanie ${v.plate} – ${place}, ${Math.round(liters)} l × ${price.toFixed(3).replace('.', ',')} €`, amt: -Math.round(amt * 100) / 100 });
+  ledgerAdd({ t: S.t, cat: 'palivo', txt: `Tankovanie ${v.plate} – ${place}, ${Math.round(liters)} l × ${price.toFixed(3).replace('.', ',')} €`, amt: -Math.round(amt * 100) / 100 });
   logCost(v, 'palivo', place, amt, { l: Math.round(liters * 10) / 10, price });
   v.fuel = D.OPS[v.cat].tank;
   return amt;
 }
 
 /* ---------- financie ---------- */
-const LEDGER_CAT = { vklad: 'Vklad', 'trzby-preprava': 'Tržby – prepravy', 'trzby-stavby': 'Tržby – stavby', 'trzby-projekty': 'Tržby – projekty', najomne: 'Nájomné', subdodavky: 'Subdodávky', pozemky: 'Pozemky', uver: 'Úvery – čerpanie', splatka: 'Splátky úverov', uroky: 'Úroky', zabezpeka: 'Zábezpeky do súťaží', palivo: 'Palivo a energia', myto: 'Mýto', mzdy: 'Mzdy', servis: 'Servis a opravy', stk: 'STK a EK', poistenie: 'Poistenie', leasing: 'Leasing', nakup: 'Nákup majetku', predaj: 'Predaj majetku', pokuty: 'Zmluvné pokuty', ostatne: 'Ostatné' };
-function post(cat, txt, amt) { S.money += amt; S.ledger.unshift({ t: S.t, cat, txt, amt: Math.round(amt * 100) / 100 }); if (S.ledger.length > 600) S.ledger.length = 600; }
+const LEDGER_CAT = { dane: 'Dane', vklad: 'Vklad', 'trzby-preprava': 'Tržby – prepravy', 'trzby-stavby': 'Tržby – stavby', 'trzby-projekty': 'Tržby – projekty', najomne: 'Nájomné', subdodavky: 'Subdodávky', pozemky: 'Pozemky', uver: 'Úvery – čerpanie', splatka: 'Splátky úverov', uroky: 'Úroky', zabezpeka: 'Zábezpeky do súťaží', palivo: 'Palivo a energia', myto: 'Mýto', mzdy: 'Mzdy', servis: 'Servis a opravy', stk: 'STK a EK', poistenie: 'Poistenie', leasing: 'Leasing', nakup: 'Nákup majetku', predaj: 'Predaj majetku', pokuty: 'Zmluvné pokuty', ostatne: 'Ostatné' };
+const monthKey = t => { const d = date(t); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+function ledgerAdd(e) {
+  S.ledger.unshift(e); if (S.ledger.length > 600) S.ledger.length = 600;
+  S.monthly = S.monthly || {}; const k = monthKey(e.t); const m = S.monthly[k] = S.monthly[k] || {};
+  m[e.cat] = Math.round(((m[e.cat] || 0) + e.amt) * 100) / 100;
+}
+function post(cat, txt, amt) { S.money += amt; ledgerAdd({ t: S.t, cat, txt, amt: Math.round(amt * 100) / 100 }); }
 function cost(cat, amt) { S.money -= amt; S.acc[cat] = (S.acc[cat] || 0) + amt; }
 function flushAcc() {
   const names = { palivo: 'Palivo a energia – denný súhrn', myto: 'Mýto – denný súhrn', mzdy: 'Mzdy – denný podiel' };
-  for (const k in S.acc) if (S.acc[k] > 0.5) { S.ledger.unshift({ t: S.t, cat: k, txt: names[k] || k, amt: -Math.round(S.acc[k] * 100) / 100 }); }
+  for (const k in S.acc) if (S.acc[k] > 0.5) { ledgerAdd({ t: S.t - 1, cat: k, txt: names[k] || k, amt: -Math.round(S.acc[k] * 100) / 100 }); }
   S.acc = {};
 }
 const repMult = () => 0.9 + S.rep / 500;
@@ -450,7 +459,8 @@ function tickJob(job) {
     job.pause = { left: 50, label: 'Nabíjanie', charge: true }; cost('palivo', amt); logCost(v, 'palivo', 'rýchlonabíjačka na trase', amt, { kwh: Math.round(model(v).ev * 0.6 * model(v).f / 100) }); return;
   }
   if (v && !model(v).ev && v.fuel < D.OPS[v.cat].tank * 0.12) { job.pause = { left: 20, label: 'Tankovanie', refuel: true }; return; }
-  const spd = job.selfDrive ? model(mach).drive : speedOf(v);
+  const rf = roadFactor(krajOfJob(job));
+  const spd = (job.selfDrive ? model(mach).drive : speedOf(v)) * rf.spd;
   const k = Math.min(spd / 60, s.len - s.done);
   s.done += k;
   if (p) { p.day++; p.cont++; p.wd = (p.wd || 0) + 1; }
@@ -468,19 +478,21 @@ function tickJob(job) {
     const tw = Math.max(tyreWear(v), trl ? tyreWear(trl) : 0);
     if (tw > 105 && rnd() < (tw - 100) / 100 * 0.003 * k) {
       const r = v.cat === 'car' || v.cat === 'van' ? 180 : 620;
-      S.money -= r; S.ledger.unshift({ t: S.t, cat: 'servis', txt: `Defekt pneumatiky na ceste – ${v.plate}`, amt: -r });
+      S.money -= r; ledgerAdd({ t: S.t, cat: 'servis', txt: `Defekt pneumatiky na ceste – ${v.plate}`, amt: -r });
       logCost(tyreWear(v) >= tw ? v : trl, 'pneu', 'defekt opotrebovanej pneumatiky, odťah a oprava', r);
       job.pause = { left: 120, label: 'Defekt pneumatiky' };
       emit('bad', `${v.plate}: defekt opotrebovanej pneumatiky, ${r} €. Treba nové pneumatiky (Dielňa → Pneuservis).`);
     } else if (isWinter(S.t) && (!winterOk(v) || (trl && !winterOk(trl))) && rnd() < 0.0004 * k) {
-      S.money -= 60; S.ledger.unshift({ t: S.t, cat: 'pokuty', txt: `Pokuta – letné pneumatiky v zime, ${v.plate}`, amt: -60 });
+      S.money -= 60; ledgerAdd({ t: S.t, cat: 'pokuty', txt: `Pokuta – letné pneumatiky v zime, ${v.plate}`, amt: -60 });
       logCost(v, 'pokuta', 'cestná kontrola: letné pneumatiky v zime', 60);
       emit('warn', `${v.plate}: pokuta 60 € za letné pneumatiky v zimnom období. Prezujte vozidlo.`);
     }
     const w = wearOf(v);
+    const riskTyre = !winterOk(v) && ['sneh', 'polado'].includes((S.weather || {})[krajOfJob(job)]) ? 3 : 1;
+    if (rnd() < 0.000007 * k * rf.risk * riskTyre * (1.4 - (p ? p.sk : 3) * 0.12) * (p && p.day > 480 ? 1.6 : 1)) { accident(job, v, p, rf); return; }
     if (w > 95 && rnd() < (w - 95) / 100 * 0.004 * k) {
       const r = round(D.CATS[v.cat].svcCost * (0.8 + rnd()), 10);
-      S.money -= r; S.ledger.unshift({ t: S.t, cat: 'servis', txt: `Oprava poruchy na ceste – ${v.plate}`, amt: -r });
+      S.money -= r; ledgerAdd({ t: S.t, cat: 'servis', txt: `Oprava poruchy na ceste – ${v.plate}`, amt: -r });
       logCost(v, 'servis', 'oprava poruchy na ceste', r);
       job.pause = { left: 180, label: 'Porucha – oprava na mieste' };
       emit('bad', `${v.plate}: porucha na ceste, oprava ${Math.round(r)} €. Vozidlo potrebuje servis.`);
@@ -546,6 +558,7 @@ function acceptOrder(oid, vid, did) {
   const job = { kind: 'order', vid, did, order: o, origin: v.city, due: S.t + o.dh * 60,
     steps: [makeDrive(v.city, o.from, false, 'Jazda na nakládku'), makeWait(lm, 'Nakládka', 'loaded'), makeDrive(o.from, o.to, true), makeWait(lm, 'Vykládka', 'delivered')] };
   startJob(job);
+  S.stats.started = (S.stats.started || 0) + 1;
   emit('info', `${v.plate} (${p.n}) vypravený: ${o.title}, ${cn(o.from)} → ${cn(o.to)}, termín ${fmtT(job.due)}.`);
   return '';
 }
@@ -826,6 +839,9 @@ function migrate(st) {
   st.market.projects = st.market.projects || []; st.market.tenders = st.market.tenders || [];
   st.projects = st.projects || []; st.bank = st.bank || { loans: [] };
   st.contracts = st.contracts || []; st.market.contracts = st.market.contracts || [];
+  st.traffic = st.traffic || []; st.monthly = st.monthly || {};
+  if (st.guideStart == null) { st.guideStart = st.vehicles.length + st.machines.length; st.guideDone = st.stats.done > 3; }
+  if (!st.weather) { S = st; rollWeather(); S = prev; }
   for (const p of st.staff) { if (p.mor == null) p.mor = 72; if (p.vac == null) p.vac = 25; if (p.wd == null) p.wd = 0; }
   for (const v of st.vehicles) {
     const o = D.OPS[v.cat], m = D.MI[v.model];
@@ -875,6 +891,87 @@ function fire(pid) {
 }
 
 
+
+
+/* ---------- počasie, doprava, nehody ---------- */
+const WEATHER = { jasno: { n: 'Jasno', spd: 1, risk: 1 }, oblacno: { n: 'Zamračené', spd: 1, risk: 1 }, dazd: { n: 'Dážď', spd: 0.92, risk: 1.6 }, hmla: { n: 'Hmla', spd: 0.85, risk: 1.8 }, sneh: { n: 'Sneženie', spd: 0.72, risk: 3 }, polado: { n: 'Poľadovica', spd: 0.65, risk: 4 }, burka: { n: 'Búrka', spd: 0.88, risk: 2 } };
+const KRAJE = ['BA', 'TT', 'NR', 'TN', 'ZA', 'BB', 'PO', 'KE'];
+const MOUNT = { ZA: 1.5, BB: 1.3, PO: 1.4, KE: 1.1, TN: 1.1, NR: 0.7, TT: 0.6, BA: 0.6 };
+function rollWeather() {
+  const mo = date(S.t).getUTCMonth(), winter = [11, 0, 1].includes(mo), shoulder = [10, 2].includes(mo), summer = [5, 6, 7].includes(mo);
+  S.weather = S.weather || {};
+  for (const k of KRAJE) {
+    const m = MOUNT[k]; const r = rnd();
+    let w = 'jasno';
+    if (winter) w = r < 0.22 * m ? 'sneh' : r < 0.22 * m + 0.06 * m ? 'polado' : r < 0.45 ? 'hmla' : r < 0.6 ? 'oblacno' : 'jasno';
+    else if (shoulder) w = r < 0.08 * m ? 'sneh' : r < 0.25 ? 'dazd' : r < 0.38 ? 'hmla' : r < 0.6 ? 'oblacno' : 'jasno';
+    else if (summer) w = r < 0.1 ? 'burka' : r < 0.22 ? 'dazd' : r < 0.4 ? 'oblacno' : 'jasno';
+    else w = r < 0.28 ? 'dazd' : r < 0.36 ? 'hmla' : r < 0.6 ? 'oblacno' : 'jasno';
+    S.weather[k] = w;
+  }
+}
+const ROADS_BY_KRAJ = { BA: ['D1', 'D2', 'D4', 'I/61'], TT: ['D1', 'R1', 'I/51'], NR: ['R1', 'I/64', 'I/75'], TN: ['D1', 'I/61', 'I/50'], ZA: ['D1', 'D3', 'I/18', 'I/59'], BB: ['R1', 'R2', 'I/66'], PO: ['D1', 'I/18', 'I/68'], KE: ['D1', 'R4', 'I/16', 'I/19'] };
+function genTrafficEvent() {
+  const k = pick(KRAJE), road = pick(ROADS_BY_KRAJ[k]), cc = pick(G.cities.filter(c => c[4] === k)), city = cc[1];
+  const t = pick([['nehoda', 'Nehoda', 0.55, [60, 240]], ['uzavierka', 'Uzávierka – oprava vozovky', 0.7, [360, 2880]], ['kolona', 'Kolóna', 0.75, [60, 180]], ['kontrola', 'Kontrola nákladných vozidiel', 0.85, [120, 360]]]);
+  S.traffic = S.traffic || [];
+  S.traffic.push({ id: nid(), kraj: k, city: cc[0], type: t[0], txt: `${t[1]} na ${road} pri meste ${city}`, f: t[2], until: S.t + rint(t[3][0], t[3][1]) });
+}
+function krajOfJob(job) { const s = job.steps[job.si]; const c = s && (s.to || s.from); return c && CITY[c] ? CITY[c].kraj : null; }
+function roadFactor(kraj) {
+  if (!kraj) return { spd: 1, risk: 1 };
+  const w = WEATHER[(S.weather || {})[kraj] || 'jasno'];
+  let spd = w.spd; for (const e of S.traffic || []) if (e.kraj === kraj && e.until > S.t) spd *= e.f;
+  return { spd, risk: w.risk, w };
+}
+function accident(job, v, p, r) {
+  const dmg = round((D.CATS[v.cat].svcCost * 2 + rnd() * 2500), 10);
+  const own = 500 + round(dmg * 0.1, 10);
+  S.money -= own; ledgerAdd({ t: S.t, cat: 'servis', txt: `Dopravná nehoda ${v.plate} – spoluúčasť poistenia (škoda ${dmg.toLocaleString('sk-SK')} €)`, amt: -own });
+  logCost(v, 'servis', `dopravná nehoda – spoluúčasť (škoda ${dmg} €)`, own);
+  v.svcAt -= D.CATS[v.cat].svc * 0.25;
+  S.rep = Math.max(0, S.rep - 2);
+  job.pause = { left: rint(180, 360), label: 'Nehoda – polícia a odťah' };
+  emit('bad', `${v.plate}: dopravná nehoda${r.w && r.risk > 1 ? ' (' + r.w.n.toLowerCase() + ')' : ''}. Vodič ${p ? p.n : ''} je v poriadku, spoluúčasť ${own.toLocaleString('sk-SK')} €.`);
+}
+
+/* ---------- dane a výkaz ---------- */
+const REV = ['trzby-preprava', 'trzby-stavby', 'trzby-projekty', 'najomne'];
+const OPEX = ['palivo', 'myto', 'mzdy', 'servis', 'stk', 'poistenie', 'leasing', 'subdodavky', 'uroky', 'pokuty', 'ostatne'];
+function depreciationMonth() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + x.price / (x.cat === 'machine' ? 72 : 48), 0); }
+function monthResult(key) {
+  const m = (S.monthly || {})[key] || {};
+  const rev = REV.reduce((a, c) => a + (m[c] || 0), 0);
+  const opex = -OPEX.reduce((a, c) => a + (m[c] || 0), 0);
+  const sale = m.predaj || 0;
+  return { rev, opex, sale, dep: m._dep || 0, tax: -(m.dane || 0) };
+}
+function quarterTax() {
+  const d = date(S.t), y = d.getUTCFullYear(), q = Math.floor(d.getUTCMonth() / 3); // aktuálny kvartál (začína)
+  const pq = (q + 3) % 4, py = q === 0 ? y - 1 : y;
+  let base = 0;
+  for (let i = 0; i < 3; i++) { const key = py + '-' + String(pq * 3 + i + 1).padStart(2, '0'); const r = monthResult(key); base += r.rev - r.opex - r.dep; }
+  S.taxLoss = S.taxLoss || 0;
+  base -= S.taxLoss;
+  if (base <= 0) { S.taxLoss = -base; emit('info', `Daňové priznanie za ${pq + 1}. štvrťrok: strata, daň 0 €.`); return; }
+  S.taxLoss = 0;
+  const yrRev = Object.entries(S.monthly || {}).filter(([k]) => k.startsWith(py + '-')).reduce((a, [, m]) => a + REV.reduce((x, c) => x + (m[c] || 0), 0), 0);
+  const rate = yrRev <= 100000 ? 0.10 : 0.21;
+  const tax = round(base * rate, 1);
+  post('dane', `Daň z príjmov právnických osôb za ${pq + 1}. štvrťrok ${py} (${Math.round(rate * 100)} % zo ${Math.round(base).toLocaleString('sk-SK')} €)`, -tax);
+  emit('info', `Zaplatená daň z príjmov za ${pq + 1}. štvrťrok: ${tax.toLocaleString('sk-SK')} €.`);
+}
+
+/* ---------- sprievodca ---------- */
+const GUIDE = [
+  ['order', 'Prijmite prvú prepravu', 'Zákazky → Prepravy → Ponuka → Prijať a vypraviť.', 'zakazky', s => s.stats.started > 0 || s.stats.done > 0 || s.jobs.length > 0],
+  ['done', 'Doručte náklad a vystavte faktúru', 'Sledujte jazdu na mape. Platba príde po vykládke.', 'mapa', s => s.stats.done > 0],
+  ['shop', 'Rozšírte vozový park', 'Kúpte vozidlo u predajcu alebo v bazári, prípadne na leasing.', 'predajcovia', s => s.vehicles.length + s.machines.length > (s.guideStart || 0)],
+  ['workshop', 'Skontrolujte dielňu', 'Servis, pneumatiky a STK – v zime treba zimné pneumatiky.', 'dielna', s => (s.costLog || []).some(c => c.k === 'servis' || c.k === 'pneu')],
+  ['contract', 'Podpíšte rámcovú zmluvu', 'Pravidelné prepravy za lepšiu cenu: Zákazky → Rámcové zmluvy.', 'zakazky', s => (s.contracts || []).length > 0],
+  ['project', 'Začnite stavebný projekt', 'Ponuka klienta, verejná súťaž alebo vlastná stavba.', 'projekty', s => (s.projects || []).length > 0 || (s.tenderResults || []).length > 0],
+  ['bank', 'Pozrite si banku', 'Úver pomôže pri väčších investíciách.', 'banka', s => (s.bank && s.bank.loans || []).length > 0 || s.guideBank]
+];
 
 /* ---------- zamestnanci: školenia, spokojnosť, PN, dovolenky ---------- */
 function marketSalary(p) { const top = p.lic.includes('STROJ') && p.role === 'operator' ? 1600 : p.lic.includes('CE') ? 1750 : p.lic.includes('C') ? 1550 : p.lic.includes('C1') ? 1400 : 1250; return top + (p.sk - 3) * 70 + (p.lic.includes('ADR') ? 90 : 0); }
@@ -1333,6 +1430,9 @@ function step() {
   for (const o of S.market.orders) if (o.contractId && o.exp <= S.t) missedRun(o);
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
   tickContracts(); tickStaff();
+  if (S.t % 720 === 0) rollWeather();
+  S.traffic = (S.traffic || []).filter(e => e.until > S.t);
+  if (rnd() < 1 / 600 && S.traffic.length < 6) genTrafficEvent();
   S.market.sites = S.market.sites.filter(o => o.exp > S.t && o.startBy > S.t + 120);
   if (S.t % 15 === 0 && S.market.orders.length < 26) genOrder();
   if (S.t % 150 === 0 && S.market.sites.length < 8) genSite();
@@ -1344,6 +1444,7 @@ function step() {
 }
 function midnight() {
   flushAcc();
+  { const d = date(S.t); if (d.getUTCDate() === 1) { S.monthly = S.monthly || {}; const prev = monthKey(S.t - 1); const m = S.monthly[prev] = S.monthly[prev] || {}; m._dep = Math.round(depreciationMonth()); if ([0, 3, 6, 9].includes(d.getUTCMonth())) quarterTax(); } }
   dailyStaff();
   dailyBank();
   const d = date(S.t);
@@ -1388,7 +1489,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, speedOf, isOp, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();
