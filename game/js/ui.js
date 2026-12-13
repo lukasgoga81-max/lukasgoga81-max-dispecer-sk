@@ -98,6 +98,9 @@ const NAVI = {
   bazar: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   financie: '<path d="M3 20h18M6 16V9M11 16V5M16 16v-6M21 16V8"/>',
   projekty: '<path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-4h6v4M9 10h.01M15 10h.01M9 14h.01M15 14h.01"/>',
+  pobocky: '<path d="M3 21V9l9-5 9 5v12M8 21v-6h8v6M3 21h18"/>',
+  poistenie: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  trh: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   banka: '<path d="M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18"/>',
   dielna: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
   naklady: '<path d="M3 3h18v4H3zM5 7v13h14V7M9 11h6M9 15h4"/>',
@@ -305,9 +308,9 @@ function rnd8() { return 50000000 + Math.floor(Math.random() * 49999999); }
 /* ---------- aplikácia ---------- */
 const ROUTES = [
   ['Prevádzka', [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty']]],
-  ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci']]],
+  ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci'], ['pobocky', 'Pobočky']]],
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
-  ['Firma', [['financie', 'Financie'], ['banka', 'Banka'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['nastavenia', 'Nastavenia']]]
+  ['Firma', [['financie', 'Financie'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['nastavenia', 'Nastavenia']]]
 ];
 const TITLES = {}; ROUTES.forEach(g => g[1].forEach(r => { TITLES[r[0]] = r[1]; }));
 let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy', dielna: 'plan', naklady: 'vozidla', projekty: 'aktivne' };
@@ -540,9 +543,15 @@ function vDispecing() {
 }
 function vZakazky() {
   const s = S(), t = tabs.zakazky;
-  const tb = [['zmluvy', 'Rámcové zmluvy', (s.contracts || []).filter(c => c.status === 'active').length + '/' + (s.market.contracts || []).length], ['prepravy', 'Prepravy', s.market.orders.filter(o => o.eq !== 'lowbed').length], ['technika', 'Prevoz techniky', s.market.orders.filter(o => o.eq === 'lowbed').length], ['stavby', 'Stavby – hodinové', s.market.sites.length]];
+  const tb = [['vk', 'Výberové konania', (s.market.rfq || []).length], ['zmluvy', 'Rámcové zmluvy', (s.contracts || []).filter(c => c.status === 'active').length + '/' + (s.market.contracts || []).length], ['prepravy', 'Prepravy', s.market.orders.filter(o => o.eq !== 'lowbed').length], ['technika', 'Prevoz techniky', s.market.orders.filter(o => o.eq === 'lowbed').length], ['stavby', 'Stavby – hodinové', s.market.sites.length]];
   let body;
-  if (t === 'zmluvy') {
+  if (t === 'vk') {
+    const rq = s.market.rfq || [], res = s.rfqResults || [];
+    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Veľkí odberatelia hľadajú dopravcu na dlhodobé pravidelné linky. Ponúknete cenu za jazdu, po uzávierke vyhrá najlepší pomer ceny a spoľahlivosti. Výhra = rámcová zmluva na každú linku (každý pracovný deň).</p>` +
+      table([{ h: 'Odberateľ a náklad', k: 'n' }, { h: 'Trasa', k: 'r' }, { h: 'Rozsah', k: 'f' }, { h: 'Podmienky', k: 'c' }, { h: 'Odhad trhu', k: 'p', num: true }, { h: '', k: 'a', act: true }],
+        rq.map(q => ({ n: `<b>${esc(q.client)}</b><span class="sub">${esc(q.title)} · ${tf(q.w)}</span>`, r: `${cn(q.from)} → ${cn(q.to)}<span class="sub">${kmf(q.km)}</span>`, f: `${q.lanes} ${q.lanes === 1 ? 'linka' : 'linky'} · ${q.weeks} týždňov<span class="sub">každý pracovný deň, uzávierka ${E.fmtT(q.deadline)}</span>`, c: `${esc(D.CATS[q.cls] ? D.CATS[q.cls].s : q.cls)} × ${q.lanes}<span class="sub">${esc(D.EQUIP[q.eq].split(' (')[0])} · spoľahlivosť od ${q.minRep} %</span>`, p: `${eur(q.base)}<span class="sub">za jazdu · ~${eur(q.base * 5 * q.weeks * q.lanes)} spolu</span>`, a: q.myBid ? badge('Ponuka ' + eur(q.myBid), 'pri') + ` <button class="btn sm" data-a="rfq" data-id="${q.id}">Zmeniť</button>` : `<button class="btn sm pri" data-a="rfq" data-id="${q.id}">Ponúknuť</button>` })), { empty: 'Momentálne neprebieha žiadne výberové konanie. Nové sa vypisujú priebežne.' }) +
+      (res.length ? `<h3 style="padding:14px 16px 6px">Výsledky</h3>` + table([{ h: 'Odberateľ', k: 'n' }, { h: 'Vyhodnotené', k: 't' }, { h: 'Vaša ponuka', k: 'm', num: true }, { h: 'Víťaz', k: 'w' }, { h: '', k: 'r' }], res.slice(0, 10).map(r => ({ n: esc(r.client), t: E.fmtT(r.t), m: r.my ? eur(r.my) : '–', w: `${esc(r.won ? s.company.name : r.winner)}<span class="sub">${eur(r.won ? r.my : r.wprice)} · ${r.n} uchádzačov</span>`, r: r.won ? badge('Vyhrali ste', 'ok') : r.my ? badge('Neúspech', 'bad') : badge('Bez ponuky') }))) : '');
+  } else if (t === 'zmluvy') {
     const mine = (s.contracts || []).filter(c => c.status === 'active');
     const vehOpts = c => `<option value="">– ručne –</option>` + s.vehicles.map(v => { const f = E.orderFit(Object.assign({}, v, { status: 'idle', city: v.city || s.company.hq }), c); return `<option value="${v.id}" ${c.vid === v.id ? 'selected' : ''} ${f && f !== 'Mimo mesta' ? 'disabled' : ''}>${esc(v.plate)} – ${esc(D.CATS[v.cat].s)}${f && f !== 'Mimo mesta' ? ' (' + f + ')' : ''}</option>`; }).join('');
     const drvOpts = c => `<option value="">– ručne –</option>` + s.staff.filter(p => p.role === 'driver' || p.lic.includes('C1')).map(p => `<option value="${p.id}" ${c.did === p.id ? 'selected' : ''}>${esc(p.n)} (${p.lic.join(', ')})</option>`).join('');
@@ -709,6 +718,9 @@ function vNastavenia() {
 
 /* ---------- úspechy ---------- */
 const ACH = [
+  ['branch', 'Celoslovenská firma', 'Otvor prvú pobočku.', s => (s.company.branches || []).length >= 1, s => `${Math.min(1, (s.company.branches || []).length)} / 1`],
+  ['rfqwin', 'Kľúčový dodávateľ', 'Vyhraj výberové konanie veľkého odberateľa.', s => (s.rfqResults || []).some(r => r.won), s => (s.rfqResults || []).some(r => r.won) ? '1 / 1' : '0 / 1'],
+  ['top3', 'Na stupňoch víťazov', 'Dostaň sa medzi 3 najväčších dopravcov v rebríčku.', s => E.ranking().find(r => r.me).pos <= 3, s => `${E.ranking().find(r => r.me).pos}. miesto`],
   ['first', 'Prvá preprava', 'Doruč prvú zákazku.', s => s.stats.done >= 1, s => `${Math.min(1, s.stats.done)} / 1`],
   ['ten', 'Rozbehnutá firma', 'Doruč 10 zákaziek.', s => s.stats.done >= 10, s => `${Math.min(10, s.stats.done)} / 10`],
   ['hundred', 'Stovka', 'Doruč 100 zákaziek.', s => s.stats.done >= 100, s => `${Math.min(100, s.stats.done)} / 100`],
@@ -942,6 +954,50 @@ function bidModal(id) {
   });
 }
 const round100 = v => Math.round(v / 100) * 100;
+function rfqModal(id) {
+  const q = (S().market.rfq || []).find(x => x.id === id); if (!q) return;
+  const st = { price: q.myBid || Math.round(q.base * 0.95) };
+  const fit = S().vehicles.filter(v => !E.orderFit(v, q)).length;
+  openModal({ wide: true, title: `Výberové konanie – ${esc(q.client)}`, sub: `${esc(q.title)} · ${cn(q.from)} → ${cn(q.to)} · ${kmf(q.km)}`,
+    body: () => `<div class="sum"><div><span>Linky</span><b>${q.lanes} × ${esc(D.CATS[q.cls] ? D.CATS[q.cls].s : q.cls)}</b><small class="mute" style="display:block">${esc(D.EQUIP[q.eq].split(' (')[0])}</small></div><div><span>Trvanie</span><b>${q.weeks} týždňov</b></div><div><span>Vhodné vozidlá</span><b class="${fit < q.lanes ? 'bad' : 'ok'}">${fit}</b></div><div><span>Uzávierka</span><b>${E.fmtT(q.deadline)}</b></div></div>
+      <div class="grid2" style="margin-top:16px"><div><label class="f" for="rfqp">Vaša cena za jazdu (€)</label><input id="rfqp" type="number" min="${Math.round(q.base * 0.6)}" max="${Math.round(q.base * 1.6)}" step="5" value="${st.price}"></div>
+      <div><label class="f">Hodnota zmluvy</label><p style="font-size:20px;font-weight:700;margin:4px 0">${eur(st.price * 5 * q.weeks * q.lanes)}</p><span class="hint">${Math.round(st.price / q.km * 100) / 100} €/km · ${st.price < q.base ? '−' : '+'}${Math.abs(Math.round((st.price / q.base - 1) * 100))} % oproti trhu</span></div></div>
+      <p class="hint" style="margin-top:10px">Konkurencia ponúka zvyčajne 84 až 106 % odhadu trhu. Vyššia spoľahlivosť vašej firmy (teraz ${Math.round(S().rep)} %) vám dovolí byť o niečo drahší. Nevypravené jazdy znamenajú pokuty.</p>`,
+    foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="rq-go">${q.myBid ? 'Zmeniť ponuku' : 'Podať ponuku'}</button>`,
+    change(t) { if (t.id === 'rfqp') { st.price = +t.value || 0; drawModal(); } },
+    act(a) { if (a === 'rq-go') { const v = +($('#rfqp').value || 0); modalAct(() => E.rfqBid(id, v)); } }
+  });
+}
+function vPobocky() {
+  const s = S(), br = s.company.branches || [];
+  const atCity = c => s.vehicles.filter(v => v.city === c && v.status === 'idle').length;
+  const away = s.vehicles.filter(v => v.status === 'idle' && v.city && !E.isBase(v.city) && v.cat !== 'car');
+  const rows = [{ n: `<b>${cn(s.company.hq)}</b><span class="sub">Sídlo firmy</span>`, t: 'Sídlo – parkovanie, čerpacia stanica', v: atCity(s.company.hq), r: '–', a: '' }]
+    .concat((s.company.depots || []).map(c => ({ n: `<b>${cn(c)}</b><span class="sub">Vlastné depo</span>`, t: 'Depo – parkovanie, čerpacia stanica', v: atCity(c), r: '–', a: '' })))
+    .concat(br.map(b => ({ n: `<b>${cn(b.city)}</b><span class="sub">od ${E.fmtDate(b.since)}</span>`, t: esc(E.BRANCH_TYPES[b.type].n), v: atCity(b.city), r: eur(b.rent) + '/mes.', a: `${b.type === 'parkovisko' ? `<button class="btn sm" data-a="br-up" data-id="${b.id}">Rozšíriť (${eur(E.branchSetup('pobocka', b.city) - E.branchSetup('parkovisko', b.city))})</button> ` : ''}<button class="btn sm danger" data-a="br-close" data-id="${b.id}">Zrušiť</button>` })));
+  const city = filters.brCity || '';
+  return `<div class="vh"><div><h1>Pobočky</h1><p>Základne firmy po Slovensku. Na základni vozidlá parkujú zadarmo a v okolí dostanete viac zákaziek a zmlúv. Mimo základne sa platí parkovné 6 € (dodávka) až 14 € (nákladné) za noc.</p></div></div>
+  <div class="kpis"><div class="kpi"><span>Základne</span><b>${1 + (s.company.depots || []).length + br.length}</b></div><div class="kpi"><span>Nájomné mesačne</span><b>${eur(br.reduce((a, b) => a + b.rent, 0))}</b></div><div class="kpi"><span>Voľné vozidlá mimo základne</span><b class="${away.length ? 'warn' : ''}">${away.length}</b><small>${away.length ? 'platia parkovné ' + eur(away.reduce((a, v) => a + (v.cat === 'van' ? 6 : 14), 0)) + ' za noc' : 'bez parkovného'}</small></div></div>
+  <div class="cols"><section class="card"><div class="hd"><h2>Moje základne</h2></div><div class="bd np">${table([{ h: 'Mesto', k: 'n' }, { h: 'Typ', k: 't' }, { h: 'Voľné vozidlá', k: 'v', num: true }, { h: 'Nájom', k: 'r', num: true }, { h: '', k: 'a', act: true }], rows)}</div></section>
+  <section class="card"><div class="hd"><h2>Otvoriť pobočku</h2></div><div class="bd"><label class="f" for="brc">Mesto</label><select id="brc"><option value="">– vyberte mesto –</option>${G.cities.filter(c => !E.isBase(c[0])).sort((a, b) => a[1].localeCompare(b[1], 'sk')).map(c => `<option value="${c[0]}" ${city === c[0] ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select>
+   ${city ? `<div class="dealers" style="margin-top:12px">${Object.entries(E.BRANCH_TYPES).map(([k, b]) => `<div class="opt"><div class="grow"><b>${esc(b.n)}</b><span>${esc(b.d)}</span><span>Zriadenie ${eur(E.branchSetup(k, city))} · nájom ${eur(E.branchRent(k, city))} mesačne</span></div><button class="btn sm pri" data-a="br-open" data-id="${k}">Otvoriť</button></div>`).join('')}</div>` : '<p class="hint" style="margin-top:10px">Pobočka sa oplatí tam, kde vaše vozidlá často končia jazdy – napríklad na druhom konci Slovenska.</p>'}
+  </div></section></div>`;
+}
+function vPoistenie() {
+  const s = S(), cur = (s.insurance || {}).plan || 'standard', mal = E.insMalus(), claims = ((s.insurance || {}).claims || []).filter(t => s.t - t < 365 * 1440).length;
+  const base = [...s.vehicles, ...s.trailers, ...s.machines].reduce((a, x) => a + D.CATS[x.cat].ins, 0);
+  return `<div class="vh"><div><h1>Poistenie</h1><p>Poistenie vozového parku a strojov. Platí sa mesačne, zmena programu platí od najbližšej platby.</p></div></div>
+  <div class="kpis"><div class="kpi"><span>Poistné mesačne</span><b>${eur(E.insMonthly())}</b><small>${s.vehicles.length + s.trailers.length + s.machines.length} poistených položiek</small></div><div class="kpi"><span>Poistné udalosti za 12 mesiacov</span><b>${claims}</b></div><div class="kpi"><span>Bonus / malus</span><b class="${mal > 1 ? 'bad' : 'ok'}">${mal > 1 ? '+' + Math.round((mal - 1) * 100) + ' %' : 'bez prirážky'}</b><small>+12 % za každú nehodu, najviac +60 %</small></div></div>
+  <section class="card"><div class="hd"><h2>Poistný program</h2></div><div class="bd"><div class="dealers">${Object.entries(E.INS_PLANS).map(([k, p]) => `<div class="opt ${k === cur ? 'sel' : ''}"><div class="grow"><b>${esc(p.n)}</b><span>${esc(p.d)}</span><span>${eur(base * p.mult * mal)} mesačne</span></div>${k === cur ? badge('Aktívny', 'ok') : `<button class="btn sm" data-a="ins-set" data-id="${k}">Zvoliť</button>`}</div>`).join('')}</div>
+  <p class="hint" style="margin-top:12px">Pri nehode platíte spoluúčasť, zvyšok hradí poisťovňa. Bez havarijného poistenia platíte celú škodu (bežne 1 000 až 5 000 €), ale nehody nezvyšujú poistné.</p></div></section>`;
+}
+function vTrh() {
+  const s = S(), rk = E.ranking(), me = rk.find(r => r.me);
+  return `<div class="vh"><div><h1>Trh a konkurencia</h1><p>Rebríček dopravcov podľa tržieb za posledných 30 dní. Konkurenti súperia o výberové konania a súťaže.</p></div></div>
+  <div class="kpis"><div class="kpi"><span>Vaše poradie</span><b>${me.pos}. z ${rk.length}</b></div><div class="kpi"><span>Podiel na trhu</span><b>${(me.share * 100).toFixed(1).replace('.', ',')} %</b></div><div class="kpi"><span>Tržby 30 dní</span><b>${eur(me.rev)}</b></div><div class="kpi"><span>Na ďalšie miesto</span><b>${me.pos > 1 ? eur(rk[me.pos - 2].rev - me.rev) : '–'}</b><small>${me.pos > 1 ? esc(rk[me.pos - 2].n) : 'ste jednotka na trhu'}</small></div></div>
+  <section class="card"><div class="hd"><h2>Rebríček</h2></div><div class="bd np">${table([{ h: '#', k: 'p' }, { h: 'Firma', k: 'n' }, { h: 'Sídlo', k: 'c' }, { h: 'Vozidlá', k: 'f', num: true }, { h: 'Spoľahlivosť', k: 'r', num: true }, { h: 'Tržby 30 dní', k: 'v', num: true }, { h: 'Podiel', k: 's' }],
+    rk.map(r => ({ p: `<b>${r.pos}.</b>`, n: r.me ? `<b>${esc(r.n)}</b> ${badge('Vy', 'pri')}` : `${esc(r.n)}${r.trend ? `<span class="sub ${r.trend > 0 ? 'ok' : 'bad'}">${r.trend > 0 ? '▲' : '▼'} ${Math.abs(Math.round(r.trend * 100))} % za mesiac</span>` : ''}`, c: cn(r.hq), f: r.fleet, r: Math.round(r.rep) + ' %', v: eur(r.rev), s: `<div style="min-width:90px">${bar(r.share * 100 / Math.max(rk[0].share, 0.01))}<span class="sub">${(r.share * 100).toFixed(1).replace('.', ',')} %</span></div>` })))}</div></section>`;
+}
 function phaseModal(pid, i) {
   const s = S(), p = E.P_(pid), ph = p.phases[i];
   if (ph.k === 'material') {
@@ -1026,7 +1082,7 @@ function trainModal(pid) {
     act(a) { if (a === 'trn-go') modalAct(() => E.train(pid, st.k)); } });
 }
 
-const VIEWS = { projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
+const VIEWS = { pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
 /* Prekresľovanie bez výmeny prvkov: zachová tlačidlá pod kurzorom, fokus aj posun stránky,
    aby klik fungoval vždy na prvý raz. Prvky s data-keep sa nemenia (mapa, graf). */
 function morph(el, html) {
@@ -1301,6 +1357,11 @@ document.addEventListener('click', e => {
     case 'd-svc': { const r = E.service(b.dataset.k, id); toast(r || 'Vozidlo je v servise.', r ? 'warn' : 'ok'); saveGame(); render(); break; }
     case 'd-stk': { const r = E.stk(b.dataset.k, id); toast(r || 'Vozidlo je na STK.', r ? 'warn' : 'ok'); saveGame(); render(); break; }
     case 'd-tyre': tyreModal(b.dataset.k, id); break;
+    case 'rfq': rfqModal(id); break;
+    case 'br-open': { const c = filters.brCity; const t = b.dataset.id; confirmModal(`Otvoriť ${E.BRANCH_TYPES[t].n.toLowerCase()} – ${cn(c)}?`, `Zriadenie ${eur(E.branchSetup(t, c))}, nájom ${eur(E.branchRent(t, c))} mesačne.`, 'Otvoriť', () => E.openBranch(c, t)); break; }
+    case 'br-up': { const b = S().company.branches.find(x => x.id === id); const r = E.openBranch(b.city, 'pobocka'); if (r) toast(r, 'warn'); saveGame(); render(); break; }
+    case 'br-close': { const b = S().company.branches.find(x => x.id === id); confirmModal(`Zrušiť pobočku ${cn(b.city)}?`, 'Investícia do zriadenia sa nevracia. Nájom sa prestane platiť.', 'Zrušiť pobočku', () => E.closeBranch(id)); break; }
+    case 'ins-set': { const r = E.setInsurance(b.dataset.id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'c-accept': { const r = E.acceptContract(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'c-cancel': { const c = S().contracts.find(x => x.id === id); confirmModal('Vypovedať zmluvu?', `Zaplatíte odstupné ${eur(c.pay * 3)} a klesne spoľahlivosť.`, 'Vypovedať', () => E.cancelContract(id)); break; }
     case 'st-train': trainModal(id); break;
@@ -1334,6 +1395,7 @@ document.addEventListener('change', e => {
   if (t.id === 'fsort') { filters.sort = t.value; render(); }
   if (t.id === 'fled') { filters.ledger = t.value; render(); }
   if (t.id === 'mapF') { filters.mapF = t.value; render(); }
+  if (t.id === 'brc') { filters.brCity = t.value; render(); }
   if (t.dataset.cv) { const c = S().contracts.find(x => x.id === +t.dataset.cv); E.assignContract(c.id, +t.value || null, c.did); saveGame(); return; }
   if (t.dataset.cd) { const c = S().contracts.find(x => x.id === +t.dataset.cd); E.assignContract(c.id, c.vid, +t.value || null); saveGame(); return; }
   if (t.id === 'owncity') { filters.ownCity = t.value; render(); }

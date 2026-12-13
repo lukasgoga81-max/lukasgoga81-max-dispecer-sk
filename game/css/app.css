@@ -351,3 +351,8 @@ a.btn{text-decoration:none}
 .m-evt path{fill:#f59e0b;stroke:#fff;stroke-width:1.2;stroke-linejoin:round}
 .m-evt.nehoda path,.m-evt.uzavierka path{fill:#dc2626}
 .m-evt text{fill:#fff;font-weight:800;pointer-events:none}
+/* 0.8 */
+.opt.sel{border-color:var(--pri);background:var(--pri-soft)}
+.opt .grow > span{display:block;font-size:12.5px;color:var(--mute);margin-top:2px}
+.opt{align-items:center}
+.sub.ok{color:var(--ok)}.sub.bad{color:var(--bad)}

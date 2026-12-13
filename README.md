@@ -82,6 +82,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
 - [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
+- [x] 0.8 – pobočky a parkovné, výberové konania veľkých odberateľov, konkurencia a rebríček, poistenie
 - [x] 0.7 – počasie, dopravné udalosti a nehody, daň z príjmov, výkaz ziskov a strát, sprievodca
 - [x] 0.6 – rámcové zmluvy, ADR, školenia, spokojnosť zamestnancov, dovolenky a PN
 - [x] 0.5 – banka, stavebné projekty (klienti, verejné obstarávanie, vlastné stavby), subdodávky

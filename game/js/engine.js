@@ -117,6 +117,8 @@ function newState(user, company, pack) {
   for (let i = 0; i < 4; i++) genClientProject();
   for (let i = 0; i < 3; i++) genTender();
   S.contracts = []; S.market.contracts = [];
+  S.company.branches = []; S.insurance = { plan: 'standard', claims: [] }; S.market.rfq = []; S.rfqResults = [];
+  genCompetitors(); genRfq();
   S.traffic = []; S.monthly = {}; rollWeather(); genTrafficEvent(); genTrafficEvent();
   S.guideStart = S.vehicles.length + S.machines.length;
   { const k = monthKey(0); S.monthly[k] = { vklad: pack.money }; }
@@ -196,7 +198,7 @@ function refuel(v, place, delta) {
 }
 
 /* ---------- financie ---------- */
-const LEDGER_CAT = { dane: 'Dane', vklad: 'Vklad', 'trzby-preprava': 'Tržby – prepravy', 'trzby-stavby': 'Tržby – stavby', 'trzby-projekty': 'Tržby – projekty', najomne: 'Nájomné', subdodavky: 'Subdodávky', pozemky: 'Pozemky', uver: 'Úvery – čerpanie', splatka: 'Splátky úverov', uroky: 'Úroky', zabezpeka: 'Zábezpeky do súťaží', palivo: 'Palivo a energia', myto: 'Mýto', mzdy: 'Mzdy', servis: 'Servis a opravy', stk: 'STK a EK', poistenie: 'Poistenie', leasing: 'Leasing', nakup: 'Nákup majetku', predaj: 'Predaj majetku', pokuty: 'Zmluvné pokuty', ostatne: 'Ostatné' };
+const LEDGER_CAT = { prenajom: 'Prenájom a parkovné', dane: 'Dane', vklad: 'Vklad', 'trzby-preprava': 'Tržby – prepravy', 'trzby-stavby': 'Tržby – stavby', 'trzby-projekty': 'Tržby – projekty', najomne: 'Nájomné', subdodavky: 'Subdodávky', pozemky: 'Pozemky', uver: 'Úvery – čerpanie', splatka: 'Splátky úverov', uroky: 'Úroky', zabezpeka: 'Zábezpeky do súťaží', palivo: 'Palivo a energia', myto: 'Mýto', mzdy: 'Mzdy', servis: 'Servis a opravy', stk: 'STK a EK', poistenie: 'Poistenie', leasing: 'Leasing', nakup: 'Nákup majetku', predaj: 'Predaj majetku', pokuty: 'Zmluvné pokuty', ostatne: 'Ostatné' };
 const monthKey = t => { const d = date(t); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
 function ledgerAdd(e) {
   S.ledger.unshift(e); if (S.ledger.length > 600) S.ledger.length = 600;
@@ -227,7 +229,7 @@ const LOWBED_ITEMS = [['Rýpadlo CAT 336', 36], ['Rýpadlo Komatsu PC290', 30], 
 function genOrder() {
   const cargo = pick(D.CARGO);
   let from;
-  const own = S.vehicles.filter(v => v.city).map(v => v.city).concat(S.company.hq);
+  const own = S.vehicles.filter(v => v.city).map(v => v.city).concat(baseCities(), baseCities());
   if (cargo.hubs && rnd() < 0.6) from = pick(cargo.hubs);
   else if (rnd() < 0.4) from = pick(own); else from = wCity();
   let to, d, n = 0;
@@ -491,10 +493,11 @@ function tickJob(job) {
     const riskTyre = !winterOk(v) && ['sneh', 'polado'].includes((S.weather || {})[krajOfJob(job)]) ? 3 : 1;
     if (rnd() < 0.000007 * k * rf.risk * riskTyre * (1.4 - (p ? p.sk : 3) * 0.12) * (p && p.day > 480 ? 1.6 : 1)) { accident(job, v, p, rf); return; }
     if (w > 95 && rnd() < (w - 95) / 100 * 0.004 * k) {
-      const r = round(D.CATS[v.cat].svcCost * (0.8 + rnd()), 10);
+      const assist = INS_PLANS[(S.insurance || {}).plan || 'standard'].assist;
+      const r = round(D.CATS[v.cat].svcCost * (0.8 + rnd()) * (assist ? 0.6 : 1), 10);
       S.money -= r; ledgerAdd({ t: S.t, cat: 'servis', txt: `Oprava poruchy na ceste – ${v.plate}`, amt: -r });
       logCost(v, 'servis', 'oprava poruchy na ceste', r);
-      job.pause = { left: 180, label: 'Porucha – oprava na mieste' };
+      job.pause = { left: assist ? 100 : 180, label: assist ? 'Porucha – asistenčná služba' : 'Porucha – oprava na mieste' };
       emit('bad', `${v.plate}: porucha na ceste, oprava ${Math.round(r)} €. Vozidlo potrebuje servis.`);
     }
   }
@@ -781,7 +784,7 @@ function service(kind, id) {
   const a = list.find(x => x.id === id);
   if (!a || a.status !== 'idle' || !a.city) return 'Servis je možný len pri voľnom majetku v meste.';
   const c = D.CATS[a.cat];
-  const price = round(c.svcCost * (0.75 + wearOf(a) / 200) * (S.company.perks && S.company.perks.dielna ? 0.75 : 1), 10);
+  const price = round(c.svcCost * (0.75 + wearOf(a) / 200) * (S.company.perks && S.company.perks.dielna ? 0.75 : 1) * (baseHasSvc(a.city) ? 0.85 : 1), 10);
   post('servis', `Servis – ${assetName(a)}${a.plate ? ' ' + a.plate : ''}`, -price);
   logCost(a, 'servis', `pravidelný servis (${Math.round(wearOf(a))} % intervalu)`, price);
   a.status = 'service'; a.until = S.t + c.svcH * 60; a.svcKind = 'svc';
@@ -829,7 +832,7 @@ function refuelNow(vid) {
   const v = V(vid);
   if (!v || v.status !== 'idle' || !v.city) return 'Tankovať možno len voľné vozidlo v meste.';
   if (model(v).ev) return 'Elektrické vozidlo sa nabíja samo počas jazdy.';
-  const own = v.city === S.company.hq || (S.company.depots || []).includes(v.city);
+  const own = baseHasFuel(v.city);
   const amt = refuel(v, own ? 'vlastná čerpacia stanica' : 'čerpacia stanica ' + cn(v.city), own ? -0.06 : 0.03);
   return amt ? '' : 'Nádrž je plná.';
 }
@@ -840,8 +843,11 @@ function migrate(st) {
   st.projects = st.projects || []; st.bank = st.bank || { loans: [] };
   st.contracts = st.contracts || []; st.market.contracts = st.market.contracts || [];
   st.traffic = st.traffic || []; st.monthly = st.monthly || {};
+  st.company.branches = st.company.branches || []; st.insurance = st.insurance || { plan: 'standard', claims: [] };
+  st.market.rfq = st.market.rfq || []; st.rfqResults = st.rfqResults || [];
+  if (!st.competitors) genCompetitors();
   if (st.guideStart == null) { st.guideStart = st.vehicles.length + st.machines.length; st.guideDone = st.stats.done > 3; }
-  if (!st.weather) { S = st; rollWeather(); S = prev; }
+  if (!st.weather) rollWeather();
   for (const p of st.staff) { if (p.mor == null) p.mor = 72; if (p.vac == null) p.vac = 25; if (p.wd == null) p.wd = 0; }
   for (const v of st.vehicles) {
     const o = D.OPS[v.cat], m = D.MI[v.model];
@@ -893,6 +899,131 @@ function fire(pid) {
 
 
 
+
+/* ---------- pobočky ---------- */
+const BRANCH_TYPES = {
+  parkovisko: { n: 'Odstavná plocha', d: 'Strážené parkovanie a základňa vodičov. Vozidlá tu neplatia parkovné.', setup: 2500, rent: 380 },
+  pobocka: { n: 'Pobočka s dielňou', d: 'Parkovanie, vlastná čerpacia stanica (nafta o 6 centov lacnejšia) a servisný bod (servis o 15 % lacnejší).', setup: 18000, rent: 1450, fuel: true, svc: true }
+};
+const isBase = c => c === S.company.hq || (S.company.depots || []).includes(c) || (S.company.branches || []).some(b => b.city === c);
+const baseHasFuel = c => c === S.company.hq || (S.company.depots || []).includes(c) || (S.company.branches || []).some(b => b.city === c && BRANCH_TYPES[b.type].fuel);
+const baseHasSvc = c => (S.company.branches || []).some(b => b.city === c && BRANCH_TYPES[b.type].svc);
+const baseCities = () => [S.company.hq, ...(S.company.depots || []), ...(S.company.branches || []).map(b => b.city)];
+function branchRent(type, city) { return round(BRANCH_TYPES[type].rent * (0.75 + Math.min(CITY[city].pop, 450000) / 450000 * 0.6), 10); }
+function branchSetup(type, city) { return round(BRANCH_TYPES[type].setup * (0.8 + Math.min(CITY[city].pop, 450000) / 450000 * 0.5), 100); }
+function openBranch(city, type) {
+  if (!CITY[city] || !BRANCH_TYPES[type]) return 'Neplatná voľba.';
+  S.company.branches = S.company.branches || [];
+  const ex = S.company.branches.find(b => b.city === city);
+  if (city === S.company.hq) return 'V sídle firmy už základňu máte.';
+  if (ex && (ex.type === type || type === 'parkovisko')) return 'V tomto meste už pobočku máte.';
+  const price = branchSetup(type, city) - (ex ? branchSetup(ex.type, city) : 0);
+  if (S.money < price) return 'Nedostatok peňazí na zriadenie.';
+  post('nakup', `${ex ? 'Rozšírenie' : 'Zriadenie'} – ${BRANCH_TYPES[type].n}, ${cn(city)}`, -price);
+  if (ex) { ex.type = type; ex.rent = branchRent(type, city); }
+  else S.company.branches.push({ id: nid(), city, type, since: S.t, rent: branchRent(type, city) });
+  emit('ok', `${BRANCH_TYPES[type].n} v meste ${cn(city)} je v prevádzke.`);
+  return '';
+}
+function closeBranch(id) {
+  const b = (S.company.branches || []).find(x => x.id === id); if (!b) return '';
+  S.company.branches = S.company.branches.filter(x => x !== b);
+  emit('info', `Pobočka ${cn(b.city)} bola zrušená.`);
+  return '';
+}
+function parkingFees() {
+  let sum = 0, n = 0;
+  for (const v of S.vehicles) {
+    if (v.status !== 'idle' || !v.city || isBase(v.city) || v.cat === 'car') continue;
+    const f = v.cat === 'van' ? 6 : 14; sum += f; n++;
+    logCost(v, 'ostatne', `parkovné mimo základne – ${cn(v.city)}`, f);
+  }
+  if (sum) post('prenajom', `Parkovné mimo základní – ${n} vozidiel`, -sum);
+}
+
+/* ---------- poistenie ---------- */
+const INS_PLANS = {
+  pzp: { n: 'Len povinné zmluvné (PZP)', d: 'Najlacnejšie. Škody na vlastných vozidlách pri nehode platíte celé.', mult: 0.42, ded: 1, min: 0 },
+  standard: { n: 'Havarijné – štandard', d: 'Spoluúčasť 10 %, najmenej 500 €.', mult: 1, ded: 0.1, min: 500 },
+  premium: { n: 'Havarijné – prémium', d: 'Spoluúčasť 5 %, najmenej 150 €, asistenčná služba: oprava poruchy na ceste o 40 % lacnejšia a rýchlejšia.', mult: 1.38, ded: 0.05, min: 150, assist: true }
+};
+function insMalus() { const n = ((S.insurance || {}).claims || []).filter(t => S.t - t < 365 * 1440).length; return Math.min(1.6, 1 + n * 0.12); }
+function insMonthly() { const pl = INS_PLANS[(S.insurance || {}).plan || 'standard']; return round([...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + D.CATS[x.cat].ins, 0) * pl.mult * insMalus(), 1); }
+function setInsurance(plan) { if (!INS_PLANS[plan]) return 'Neznámy program.'; S.insurance = S.insurance || { claims: [] }; S.insurance.plan = plan; emit('info', `Poistenie zmenené na „${INS_PLANS[plan].n}“. Nové poistné platí od najbližšieho mesiaca.`); return ''; }
+
+/* ---------- konkurencia ---------- */
+const COMP_NAMES = ['Tatra Trans', 'Váh Logistik', 'Karpaty Cargo', 'Danubia Freight', 'Hron Spedícia', 'Šariš Express', 'Záhorie Trucking', 'Gemer Transport', 'Orava Haul', 'Poprad Logistics'];
+function genCompetitors() {
+  const names = COMP_NAMES.slice().sort(() => rnd() - 0.5).slice(0, 7);
+  S.competitors = names.map((n, i) => { const fleet = [4, 7, 11, 16, 24, 35, 52][i]; return { id: nid(), n: n + ' ' + pick(['s.r.o.', 'a.s.', 'spol. s r.o.']), hq: pick(['BA', 'ZA', 'KE', 'BB', 'NR', 'PO', 'TT', 'TN'].filter(k => CITY[k]) || ['BA']), fleet, rev: round(fleet * (6800 + rnd() * 2600), 100), rep: rint(62, 92), trend: 0 }; });
+}
+function tickCompetitorsMonthly() {
+  for (const c of S.competitors || []) {
+    const g = -0.04 + rnd() * 0.11 + (c.fleet < 10 ? 0.02 : 0);
+    c.trend = g; c.rev = round(c.rev * (1 + g), 100);
+    c.fleet = Math.max(2, Math.round(c.rev / (7500 + rnd() * 1500)));
+    c.rep = Math.max(40, Math.min(98, c.rep + rint(-3, 3)));
+  }
+}
+function playerRev30() { return S.ledger.filter(l => S.t - l.t <= 30 * 1440 && REV.includes(l.cat)).reduce((a, l) => a + l.amt, 0); }
+function ranking() {
+  const me = { me: true, n: S.company.name, hq: S.company.hq, fleet: S.vehicles.length, rev: playerRev30(), rep: S.rep };
+  const all = [...(S.competitors || []), me].sort((a, b) => b.rev - a.rev);
+  const tot = all.reduce((a, x) => a + Math.max(0, x.rev), 0) || 1;
+  return all.map((x, i) => Object.assign({}, x, { pos: i + 1, share: Math.max(0, x.rev) / tot }));
+}
+
+/* ---------- výberové konania veľkých odberateľov ---------- */
+const BIG_CLIENTS = ['Potraviny Jednota Slovensko', 'Stavebniny Domov', 'Mliekareň Tatranská', 'Pivovar Šariš – distribúcia', 'Kaufpark retail', 'AutoParts Žilina', 'Papierne Ružomberok', 'Agro Podunajsko', 'Drogéria Kvet', 'Nábytok Lesník'];
+function genRfq() {
+  const pool = D.CARGO.filter(c => ['dry', 'curtain', 'reefer'].includes(c.eq) && !c.maxKm && !c.adr);
+  const cargo = pick(pool), lanes = rint(1, 3), from = cargo.hubs ? pick(cargo.hubs) : pick(['BA', 'ZA', 'KE', 'NR', 'BB', 'TT', 'TN', 'PO'].filter(k => CITY[k]));
+  let to, d, n = 0; do { to = wCity(); d = km(from, to); n++; } while ((to === from || d < 60 || d > 420) && n < 60);
+  if (to === from) return;
+  const w = Math.round((cargo.w[0] + rnd() * (cargo.w[1] - cargo.w[0])) * 10) / 10;
+  const cls = vehicleClassFor(cargo.eq, w), r = D.RATES[cls];
+  const base = round((r[0] + d * r[1]) * (cargo.eq === 'reefer' ? 1.18 : 1) * 1.08, 5);
+  const weeks = pick([13, 26, 39, 52]);
+  const f = FREQ[0];
+  const minRep = weeks >= 39 ? 75 : 65;
+  S.market.rfq = S.market.rfq || [];
+  S.market.rfq.push({ id: nid(), client: pick(BIG_CLIENTS), cargo: cargo.id, title: cargo.n, eq: cargo.eq, adr: false, w, from, to, km: Math.round(d), cls, base, lanes, days: f[0], freqN: f[1], hour: rint(5, 10), weeks, minRep, deadline: S.t + rint(3, 6) * 1440, spd: (D.CATS[cls] || D.CATS.tractor).spd });
+}
+function rfqBid(id, price) {
+  const q = (S.market.rfq || []).find(x => x.id === id); if (!q) return 'Výberové konanie už skončilo.';
+  if (S.rep < q.minRep) return `Odberateľ vyžaduje spoľahlivosť aspoň ${q.minRep} %.`;
+  const fit = S.vehicles.filter(v => !orderFit(v, q)).length;
+  if (fit < q.lanes) return `Na ${q.lanes} ${q.lanes === 1 ? 'linku' : 'linky'} potrebujete ${q.lanes === 1 ? 'vhodné vozidlo' : q.lanes + ' vhodné vozidlá'}: ${D.CATS[q.cls] ? D.CATS[q.cls].s.toLowerCase() : q.cls}, ${D.EQUIP[q.eq].split(' (')[0].toLowerCase()}, nosnosť aspoň ${String(q.w).replace('.', ',')} t.`;
+  price = Math.round(+price);
+  if (!(price >= q.base * 0.6 && price <= q.base * 1.6)) return `Cena musí byť medzi ${Math.round(q.base * 0.6)} € a ${Math.round(q.base * 1.6)} € za jazdu.`;
+  q.myBid = price; emit('info', `Ponuka do výberového konania ${q.client} odoslaná: ${price} € za jazdu.`);
+  return '';
+}
+function resolveRfq(q) {
+  const rivals = (S.competitors || []).filter(() => rnd() < 0.6).map(c => ({ n: c.n, price: round(q.base * (0.84 + rnd() * 0.22), 5), rep: c.rep }));
+  if (!rivals.length) rivals.push({ n: pick(S.competitors || [{ n: 'Konkurent' }]).n, price: round(q.base * 0.97, 5), rep: 80 });
+  const score = (p, rep) => p * (1 + (85 - rep) / 250);
+  const best = rivals.reduce((a, b) => score(a.price, a.rep) < score(b.price, b.rep) ? a : b);
+  const res = { id: q.id, client: q.client, t: S.t, my: q.myBid, winner: best.n, wprice: best.price, won: false, n: rivals.length + 1 };
+  if (q.myBid && score(q.myBid, S.rep) <= score(best.price, best.rep)) {
+    res.won = true;
+    S.contracts = S.contracts || [];
+    for (let i = 0; i < q.lanes; i++) {
+      const hour = q.hour + i;
+      S.contracts.push({ id: nid(), cargo: q.cargo, title: q.title, eq: q.eq, adr: false, w: q.w, from: q.from, to: q.to, km: q.km, cls: q.cls, pay: q.myBid, days: q.days, freqN: q.freqN, hour, weeks: q.weeks, dh: Math.ceil(3 + q.km / q.spd * 1.4 + 2), client: q.client, big: true, exp: S.t, status: 'active', start: S.t, until: S.t + q.weeks * 7 * 1440, vid: null, did: null, runs: 0, missed: 0 });
+    }
+    S.rep = Math.min(100, S.rep + 2);
+    emit('ok', `Vyhrali ste výberové konanie ${q.client}: ${q.lanes} ${q.lanes === 1 ? 'linka' : 'linky'} ${cn(q.from)} → ${cn(q.to)}, ${q.myBid} € za jazdu, ${q.weeks} týždňov. Priraďte vozidlá v Zákazky → Rámcové zmluvy.`, { kind: 'rfq' });
+  } else if (q.myBid) emit('warn', `Výberové konanie ${q.client} vyhrala firma ${best.n} s cenou ${best.price} € za jazdu (vaša ponuka ${q.myBid} €).`);
+  S.rfqResults = [res, ...(S.rfqResults || [])].slice(0, 20);
+}
+function tickRfq() {
+  S.market.rfq = S.market.rfq || [];
+  for (const q of S.market.rfq.filter(x => x.deadline <= S.t)) resolveRfq(q);
+  S.market.rfq = S.market.rfq.filter(x => x.deadline > S.t);
+  if (S.t % 1440 === 540 && S.market.rfq.length < 3 && rnd() < 0.45) genRfq();
+}
+
 /* ---------- počasie, doprava, nehody ---------- */
 const WEATHER = { jasno: { n: 'Jasno', spd: 1, risk: 1 }, oblacno: { n: 'Zamračené', spd: 1, risk: 1 }, dazd: { n: 'Dážď', spd: 0.92, risk: 1.6 }, hmla: { n: 'Hmla', spd: 0.85, risk: 1.8 }, sneh: { n: 'Sneženie', spd: 0.72, risk: 3 }, polado: { n: 'Poľadovica', spd: 0.65, risk: 4 }, burka: { n: 'Búrka', spd: 0.88, risk: 2 } };
 const KRAJE = ['BA', 'TT', 'NR', 'TN', 'ZA', 'BB', 'PO', 'KE'];
@@ -926,18 +1057,20 @@ function roadFactor(kraj) {
 }
 function accident(job, v, p, r) {
   const dmg = round((D.CATS[v.cat].svcCost * 2 + rnd() * 2500), 10);
-  const own = 500 + round(dmg * 0.1, 10);
-  S.money -= own; ledgerAdd({ t: S.t, cat: 'servis', txt: `Dopravná nehoda ${v.plate} – spoluúčasť poistenia (škoda ${dmg.toLocaleString('sk-SK')} €)`, amt: -own });
-  logCost(v, 'servis', `dopravná nehoda – spoluúčasť (škoda ${dmg} €)`, own);
+  const pl = INS_PLANS[(S.insurance || {}).plan || 'standard'];
+  const own = pl.ded >= 1 ? dmg : Math.min(dmg, Math.max(pl.min, round(dmg * pl.ded, 10)));
+  if (pl.ded < 1) { S.insurance = S.insurance || { plan: 'standard', claims: [] }; (S.insurance.claims = S.insurance.claims || []).push(S.t); }
+  S.money -= own; ledgerAdd({ t: S.t, cat: 'servis', txt: `Dopravná nehoda ${v.plate} – ${pl.ded >= 1 ? 'oprava bez havarijného poistenia' : 'spoluúčasť poistenia'} (škoda ${dmg.toLocaleString('sk-SK')} €)`, amt: -own });
+  logCost(v, 'servis', `dopravná nehoda – ${pl.ded >= 1 ? 'celá škoda' : 'spoluúčasť'} (škoda ${dmg} €)`, own);
   v.svcAt -= D.CATS[v.cat].svc * 0.25;
   S.rep = Math.max(0, S.rep - 2);
   job.pause = { left: rint(180, 360), label: 'Nehoda – polícia a odťah' };
-  emit('bad', `${v.plate}: dopravná nehoda${r.w && r.risk > 1 ? ' (' + r.w.n.toLowerCase() + ')' : ''}. Vodič ${p ? p.n : ''} je v poriadku, spoluúčasť ${own.toLocaleString('sk-SK')} €.`);
+  emit('bad', `${v.plate}: dopravná nehoda${r.w && r.risk > 1 ? ' (' + r.w.n.toLowerCase() + ')' : ''}. Vodič ${p ? p.n : ''} je v poriadku, ${pl.ded >= 1 ? 'oprava' : 'spoluúčasť'} ${own.toLocaleString('sk-SK')} €.`);
 }
 
 /* ---------- dane a výkaz ---------- */
 const REV = ['trzby-preprava', 'trzby-stavby', 'trzby-projekty', 'najomne'];
-const OPEX = ['palivo', 'myto', 'mzdy', 'servis', 'stk', 'poistenie', 'leasing', 'subdodavky', 'uroky', 'pokuty', 'ostatne'];
+const OPEX = ['palivo', 'myto', 'mzdy', 'servis', 'stk', 'poistenie', 'leasing', 'subdodavky', 'uroky', 'pokuty', 'ostatne', 'prenajom'];
 function depreciationMonth() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + x.price / (x.cat === 'machine' ? 72 : 48), 0); }
 function monthResult(key) {
   const m = (S.monthly || {})[key] || {};
@@ -1052,7 +1185,7 @@ const FREQ = [[[1, 2, 3, 4, 5], 'každý pracovný deň'], [[1, 3, 5], 'pondelok
 function genContract() {
   const pool = D.CARGO.filter(c => ['dry', 'curtain', 'reefer'].includes(c.eq) && !c.maxKm);
   const cargo = pick(pool);
-  const from = cargo.hubs ? pick(cargo.hubs) : wCity();
+  const from = cargo.hubs && rnd() < 0.6 ? pick(cargo.hubs) : rnd() < 0.4 ? pick(baseCities()) : wCity();
   let to, d, n = 0; do { to = wCity(); d = km(from, to); n++; } while ((to === from || d < 40 || d > 380) && n < 50);
   if (to === from) return;
   const w = Math.round((cargo.w[0] + rnd() * (cargo.w[1] - cargo.w[0])) * 10) / 10;
@@ -1429,7 +1562,7 @@ function step() {
   // trh
   for (const o of S.market.orders) if (o.contractId && o.exp <= S.t) missedRun(o);
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
-  tickContracts(); tickStaff();
+  tickContracts(); tickStaff(); tickRfq();
   if (S.t % 720 === 0) rollWeather();
   S.traffic = (S.traffic || []).filter(e => e.until > S.t);
   if (rnd() < 1 / 600 && S.traffic.length < 6) genTrafficEvent();
@@ -1447,12 +1580,16 @@ function midnight() {
   { const d = date(S.t); if (d.getUTCDate() === 1) { S.monthly = S.monthly || {}; const prev = monthKey(S.t - 1); const m = S.monthly[prev] = S.monthly[prev] || {}; m._dep = Math.round(depreciationMonth()); if ([0, 3, 6, 9].includes(d.getUTCMonth())) quarterTax(); } }
   dailyStaff();
   dailyBank();
+  parkingFees();
   const d = date(S.t);
   S.diesel = Math.round((1.49 + rnd() * 0.12) * 1000) / 1000;
   if (d.getUTCDate() === 1) {
-    const ins = [...S.vehicles, ...S.trailers, ...S.machines].reduce((s, a) => s + D.CATS[a.cat].ins, 0);
-    if (ins) post('poistenie', 'Poistenie PZP a havarijné – mesačné', -ins);
-    for (const a of [...S.vehicles, ...S.trailers, ...S.machines]) logCost(a, 'poistenie', 'PZP a havarijné poistenie – mesačne', D.CATS[a.cat].ins);
+    const ins = insMonthly(), pl = INS_PLANS[(S.insurance || {}).plan || 'standard'], mf = pl.mult * insMalus();
+    if (ins) post('poistenie', `Poistenie vozidiel – ${pl.n}${insMalus() > 1 ? ` (malus +${Math.round((insMalus() - 1) * 100)} %)` : ''}`, -ins);
+    for (const a of [...S.vehicles, ...S.trailers, ...S.machines]) logCost(a, 'poistenie', `${pl.n} – mesačne`, Math.round(D.CATS[a.cat].ins * mf * 100) / 100);
+    const rent = (S.company.branches || []).reduce((a, b) => a + b.rent, 0);
+    if (rent) post('prenajom', `Prenájom pobočiek (${S.company.branches.length})`, -rent);
+    tickCompetitorsMonthly();
     monthlyBank();
     for (const l of S.leases) if (l.left > 0) { post('leasing', `Leasingová splátka – ${l.txt} (${49 - l.left}/48)`, -l.monthly); l.left--; }
   }
@@ -1489,7 +1626,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

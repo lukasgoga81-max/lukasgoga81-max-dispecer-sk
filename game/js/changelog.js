@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.8.0', d: '2026-12-13', items: [
+    'Pobočky: odstavné plochy a pobočky s dielňou po celom Slovensku. Vlastná nafta, lacnejší servis a viac zákaziek v okolí.',
+    'Parkovné: nákladné vozidlá a dodávky stojace mimo základne platia parkovné za noc.',
+    'Výberové konania veľkých odberateľov: dlhodobé pravidelné linky na 3 až 12 mesiacov, súťažíte cenou a spoľahlivosťou.',
+    'Trh a konkurencia: rebríček 7 dopravcov podľa tržieb, podiel na trhu a vývoj konkurentov.',
+    'Poistenie: výber medzi PZP, havarijným štandard a prémium s asistenčnou službou. Bonus/malus podľa nehôd.'
+  ] },
   { v: '0.7.0', d: '2026-12-13', items: [
     'Počasie po krajoch: dážď, hmla, sneženie, poľadovica a búrky. Zlé počasie spomaľuje jazdu, na horách je v zime častejšie.',
     'Dopravné udalosti: nehody, uzávierky, kolóny a kontroly na D1, R1 a cestách I. triedy. Sú vyznačené aj na mape.',
