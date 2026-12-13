@@ -16,6 +16,19 @@ const CATS = {
   machine: { n: 'Stavebné stroje',         s: 'Stroj',         lic: 'STROJ', spd: 0, svc: 500, svcCost: 950, svcH: 8, ins: 125, toll: 0,   stk: 0 }
 };
 
+/* Nádrž (l), pneumatiky: životnosť sady (km), cena novej sady (€), prezutie (€), mýto €/km (diaľnice a rýchlostné cesty / cesty I. triedy).
+   Sadzby mýta sú orientačné, podľa počtu náprav a emisnej triedy EURO 6. */
+const OPS = {
+  car:     { tank: 55,  tyreLife: 45000,  tyreNew: 480,  tyreSwap: 45,  toll: [0, 0] },
+  van:     { tank: 75,  tyreLife: 55000,  tyreNew: 720,  tyreSwap: 70,  toll: [0, 0] },
+  c75:     { tank: 150, tyreLife: 90000,  tyreNew: 1450, tyreSwap: 120, toll: [0.094, 0.082] },
+  c12:     { tank: 200, tyreLife: 110000, tyreNew: 1950, tyreSwap: 150, toll: [0.134, 0.115] },
+  tractor: { tank: 600, tyreLife: 140000, tyreNew: 3300, tyreSwap: 220, toll: [0.134, 0.115], tollTrailer: [0.239, 0.205] },
+  tipper:  { tank: 400, tyreLife: 90000,  tyreNew: 4300, tyreSwap: 260, toll: [0.239, 0.205] },
+  trailer: { tank: 0,   tyreLife: 150000, tyreNew: 2500, tyreSwap: 180, toll: [0, 0] }
+};
+const TYRES = { letne: 'Letné', zimne: 'Zimné', celorocne: 'Celoročné' };
+
 /* Nadstavby nákladných vozidiel a dodávok → čo vedú (výbava) a príplatok k cene */
 const BODIES = {
   skrina:   { n: 'Skriňa',          eq: ['dry'] },
@@ -172,5 +185,5 @@ const START_PACKS = [
   { id: 'prazdna', n: 'Prázdna firma', txt: 'Len kapitál, všetko si nakúpiš sám', money: 420000, items: [], staff: [] }
 ];
 
-window.DATA = { CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();

@@ -1,5 +1,13 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.4.1', d: '2026-12-13', items: [
+    'Opravené klikanie: tlačidlá, menu aj riadky tabuliek reagujú vždy na prvý klik.',
+    'Tankovanie: vozidlá majú nádrž, tankujú na trase alebo lacnejšie na vlastnej čerpačke v sídle.',
+    'Mýto sa počíta podľa skutočnej trasy (diaľnice, rýchlostné cesty, cesty I. triedy) a počtu náprav.',
+    'Nový modul Dielňa a pneuservis: plán údržby, prezutie, nové pneumatiky, história servisu.',
+    'Zimné obdobie: letné pneumatiky v zime znamenajú riziko pokuty, zodraté pneumatiky riziko defektu.',
+    'Nový modul Náklady: náklady podľa vozidiel, záznamy tankovania a mýta, náklad na kilometer.'
+  ] },
   { v: '0.4.0', d: '2026-12-13', items: [
     'Aktualizácie bez reinštalácie: hra sama zistí novú verziu a po potvrdení ju nainštaluje.',
     'Aktualizáciu možno nainštalovať aj zo súboru .dsk (Nastavenia → Aktualizácie).',
