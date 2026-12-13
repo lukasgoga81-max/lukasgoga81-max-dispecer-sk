@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dispečer SK</title>
 <meta name="claude:search" content="Dispečerský systém pre dopravnú firmu na Slovensku ako manažérska simulácia: účet, založenie firmy, mapa Slovenska s cestami a vozidlami, burza prepráv, stavebné hodinové zákazky s bagrami a sklápačmi, vozový park, zamestnanci, predajcovia vozidiel a financie. Profesionálny vzhľad firemného softvéru so svetlou aj tmavou témou. Fleet manager, TMS, logistický tycoon.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self' data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co">
 <link href="fonts.css" rel="stylesheet">
 <link href="css/app.css" rel="stylesheet">
 </head>
@@ -13,6 +13,7 @@
 <div id="root"><div class="empty">Načítavam Dispečer SK…</div></div>
 <div id="modal" class="modal" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
 <div id="toasts" aria-live="polite"></div>
+<script src="js/cloud-config.js"></script>
 <script src="js/geo.js"></script>
 <script src="js/data.js"></script>
 <script src="js/engine.js"></script>

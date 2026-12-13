@@ -82,6 +82,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
 - [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
+- [x] 0.11 – mobilné rozhranie, online účet (Supabase) so synchronizáciou postupu PC ↔ mobil
 - [x] 0.10 – mapa strednej Európy, 76 slovenských miest, vlastná cestná sieť SK, medzinárodná kamiónová doprava, licencia Spoločenstva, diéty, mýto podľa štátov
 - [x] 0.9 – nakladače, buldozéry, valce, mobilné žeriavy, prenájom techniky, sezónnosť, zimná údržba ciest
 - [x] 0.8 – pobočky a parkovné, výberové konania veľkých odberateľov, konkurencia a rebríček, poistenie

@@ -45,6 +45,8 @@ function MapView(el, opts = {}) {
   const svg = el.querySelector('svg');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
   let vb = SKVB.slice();
+  const asp = () => (svg.clientWidth && svg.clientHeight) ? svg.clientHeight / svg.clientWidth : SKVB[3] / SKVB[2];
+  function fit(box) { const a = asp(); let w = box[2], h = box[3]; if (h / w > a) w = h / a; else h = w * a; vb = [box[0] + box[2] / 2 - w / 2, box[1] + box[3] / 2 - h / 2, w, h]; }
   let data = { units: [], routes: [], sites: [], events: [] };
   const scale = () => vb[2] / (svg.clientWidth || W);
   function apply() {
@@ -53,14 +55,14 @@ function MapView(el, opts = {}) {
   }
   function clampVb() {
     const minW = SKW / 14;
-    vb[2] = Math.max(minW, Math.min(W * 1.05, vb[2])); vb[3] = vb[2] * H / W;
+    vb[2] = Math.max(minW, Math.min(W * 1.05, vb[2])); vb[3] = vb[2] * asp();
     vb[0] = Math.max(-W * 0.1, Math.min(W * 1.1 - vb[2], vb[0]));
     vb[1] = Math.max(-H * 0.1, Math.min(H * 1.1 - vb[3], vb[1]));
   }
   function zoomAt(f, cx, cy) {
     const nw = vb[2] / f;
     vb[0] = cx - (cx - vb[0]) * (nw / vb[2]); vb[1] = cy - (cy - vb[1]) * (nw / vb[2]);
-    vb[2] = nw; vb[3] = nw * H / W; clampVb(); apply();
+    vb[2] = nw; vb[3] = nw * asp(); clampVb(); apply();
   }
   function toSvg(clientX, clientY) {
     const r = svg.getBoundingClientRect();
@@ -103,7 +105,7 @@ function MapView(el, opts = {}) {
   el.querySelector('.map-tools').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2;
-    if (b.dataset.z === 'in') zoomAt(1.6, cx, cy); else if (b.dataset.z === 'out') zoomAt(1 / 1.6, cx, cy); else if (b.dataset.z === 'eu') { vb = [0, 0, W, H]; clampVb(); apply(); } else { vb = SKVB.slice(); apply(); }
+    if (b.dataset.z === 'in') zoomAt(1.6, cx, cy); else if (b.dataset.z === 'out') zoomAt(1 / 1.6, cx, cy); else if (b.dataset.z === 'eu') { fit([0, 0, W, H]); apply(); } else { fit(SKVB); apply(); }
   });
   svg.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y); }, { passive: false });
   const ptrs = new Map(); let pinch = null, moved = false, downAt = null;
@@ -133,12 +135,13 @@ function MapView(el, opts = {}) {
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('dblclick', e => { const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(1.8, x, y); });
-  const ro = new ResizeObserver(() => { drawLabels(); drawDynamic(); }); ro.observe(svg);
+  let lastAsp = 0;
+  const ro = new ResizeObserver(() => { const a = asp(); if (Math.abs(a - lastAsp) > 0.01) { const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2; if (!lastAsp) fit(SKVB); else { vb[3] = vb[2] * a; vb[0] = cx - vb[2] / 2; vb[1] = cy - vb[3] / 2; } lastAsp = a; svg.setAttribute('viewBox', vb.map(f1).join(' ')); } drawLabels(); drawDynamic(); }); ro.observe(svg);
   apply();
   return {
     el,
     update(d) { data = d; drawDynamic(); },
-    focus(p, z = 3) { const [x, y] = px(p); const w = SKW / z; vb = [x - w / 2, y - w * H / W / 2, w, w * H / W]; clampVb(); apply(); },
+    focus(p, z = 3) { const [x, y] = px(p); const w = SKW / z; vb = [x - w / 2, y - w * asp() / 2, w, w * asp()]; clampVb(); apply(); },
     destroy() { ro.disconnect(); }
   };
 }

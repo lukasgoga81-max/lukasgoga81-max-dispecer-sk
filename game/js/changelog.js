@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.11.0', d: '2026-12-14', items: [
+    'Mobilné rozhranie: spodné menu (Prehľad, Mapa, Zákazky, Dispečing, Viac), prehľadnejšie karty zákaziek a vozidiel, posúvateľné záložky.',
+    'Kompaktná horná lišta na mobile, okná na celú šírku s tlačidlami pri palci, upozornenia hore.',
+    'Mapa sa prispôsobí výške obrazovky – na mobile vidno celé Slovensko aj okolie.',
+    'Pripravený online účet: rovnaký e-mail a heslo na počítači aj v mobile, postup sa ukladá online a hra upozorní, ak sa medzitým hralo na inom zariadení.'
+  ] },
   { v: '0.10.0', d: '2026-12-14', items: [
     'Nová mapa strednej Európy: Slovensko, Česko, Rakúsko, Maďarsko, Poľsko, Nemecko, Slovinsko, Chorvátsko a Rumunsko. Prepínanie SK / EU na mape.',
     'Na Slovensku 30 nových miest (spolu 76) a presnejšie vzdialenosti – opravené obchádzky napríklad Trenčín – Púchov.',
