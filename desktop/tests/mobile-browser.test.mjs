@@ -101,7 +101,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
     await ev("document.querySelector('#dlg [data-a=mclose]').click()");
     assert.equal(await ev("document.querySelector('#modal').hidden"),true);
   }
-  await resize(1366,800); await sleep(180);
+  await resize(1366,800); await until(()=>ev("innerWidth===1366 && !document.querySelector('#side').inert"));
   assert.equal(await ev("document.querySelector('#side').inert"),false);
   assert.equal(await ev("getComputedStyle(document.querySelector('#bnav')).display"),'none');
   await go('projekty');

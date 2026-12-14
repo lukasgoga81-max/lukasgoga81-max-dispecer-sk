@@ -226,8 +226,11 @@ function guards(G,x,r,track,wide=.55){
 function glassSeg(G, a, b, w, ox = 0, oy = 0) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
   let nx = dy / L, ny = -dx / L; if (ny < 0 && Math.abs(dx) > .001) { nx = -nx; ny = -ny; }
-  const o = box(L * .94, .035, w, M.glass(), ox + (a[0] + b[0]) / 2 + nx * .026, oy + (a[1] + b[1]) / 2 + ny * .026, 0);
-  o.rotation.z = Math.atan2(dy, dx); o.castShadow = false; G.add(o); return o;
+  const angle=Math.atan2(dy,dx),x=ox+(a[0]+b[0])/2,y=oy+(a[1]+b[1])/2;
+  const seal=box(L*.97,.035,w+.055,M.dark(),x+nx*.091,y+ny*.091,0);
+  seal.rotation.z=angle;seal.castShadow=false;G.add(seal);
+  const o=box(L*.90,.025,w,M.glass(),x+nx*.118,y+ny*.118,0);
+  o.rotation.z=angle;o.castShadow=false;G.add(o);return o;
 }
 // bočné sklo ako mnohouholník v rovine x-y na boku z = ±w/2
 function sideGlass(G, poly, w, ox = 0, oy = 0) {
@@ -306,7 +309,7 @@ function rigid(o, cat) {
   else if (body === 'chladiak') { G.add(cargoBox(o, blen, big ? 2.6 : 2.35, W, .3 + blen / 2, by + (big ? 1.3 : 1.18), '#fbfbfc')); G.add(box(.35, .8, 1.5, M.grey(), bx - .1, by + (big ? 2.2 : 2.0), 0)); }
   else G.add(cargoBox(o, blen, big ? 2.6 : 2.35, W, .3 + blen / 2, by + (big ? 1.3 : 1.18), '#f2f3f5'));
   axle(G, L - 1.25, r, track, .32); axle(G, 1.7, r, track, .32, true); if (big && body === 'sklapac') axle(G, 2.9, r, track, .32, true);
-  guards(G, 1.7, r, track);
+  guards(G, 1.7, r, track); guards(G,L-1.25,r,track,r+.06);
   for (const s of [1, -1]) { G.add(box(.05, .12, .3, M.tail(), .28, r * 2 + .1, s * (W / 2 - .25))); G.add(rot(cyl(.26, .26, .9, mat('#b8bec6', { r: .3, m: .7 }), L - 3, r * 2 - .05, s * (W / 2 - .45)), 'z', Math.PI / 2)); }
   return G;
 }
@@ -316,7 +319,7 @@ function tractor(o) {
   const L = 6.0;
   chassis(G, .1, L - .3, r * 2 + .02);
   truckCab(G, Object.assign({ roof: high ? 'high' : '' }, o), L - 2.35, r * 2 + .12, 2.25, 2.25, W);
-  axle(G, L - 1.35, r, W, .35); axle(G, 1.55, r, W, .35, true); guards(G, 1.55, r, W, .6);
+  axle(G, L - 1.35, r, W, .35); axle(G, 1.55, r, W, .35, true); guards(G, 1.55, r, W, .6); guards(G,L-1.35,r,W,r+.06);
   G.add(cyl(.45,.45,.12,M.dark(),1.45,r*2+.25,0,24)); // točnica
   G.add(box(.38,.09,.75,M.steel(),1.6,r*2+.15,0));
   for(const sign of [-1,1]){
@@ -377,7 +380,7 @@ function tipper(o) {
   chassis(G, .4, L - .3, r * 2 + .1);
   truckCab(G, o, L - 2.2, r * 2 + .22, 2.05, 2.0, W, 'site');
   axle(G, L - 1.3, r, W, .38); axle(G, L - 2.95, r, W, .38); axle(G, 1.0, r, W, .38, true); axle(G, 2.4, r, W, .38, true);
-  guards(G, 1.7, r, W, 1.2);
+  guards(G, 1.7, r, W, 1.2); guards(G,L-1.3,r,W,r+.06); guards(G,L-2.95,r,W,r+.06);
   const bed = new T.Group(); bed.position.set(.3, r * 2 + .4, 0); G.add(bed);
   const tb = tipBox(bed, o, 6.5, 1.45, W - .05, 0, 0, '#6f767e', true);
   G.userData.rig = { kind: 'tipper', bed, setLoad: tb.set };
@@ -517,9 +520,9 @@ function excavator(o, kind) {
   }
   const by = kind === 'wheeled' ? 1.25 : 1.0 * sc;
   const U = new T.Group(); U.position.set(0, by, 0); U.scale.setScalar(sc);
-  U.add(prof([[-2.2, 0], [1.6, 0], [1.6, 1.2], [-1.4, 1.2], [-2.2, .9]], 2.6, cm, .1));
+  U.add(prof([[-2.2,0],[1.6,0],[1.6,.53],[-.17,.53],[-.38,1.20],[-1.72,1.20],[-2.2,.9]],2.6,cm,.085));
   U.add(prof([[-2.6, 0], [-1.8, 0], [-1.8, 1.0], [-2.4, 1.0], [-2.65, .5]], 2.55, dk, .12));
-  opCab(U, 1.0, 1.2, .75, 1.0, 1.4, 1.75, col);
+  opCab(U,.77,.53,.74,1.06,1.56,1.80,col);
   // výložník -> násada -> lopata (kĺby pre animáciu)
   const boom = new T.Group(); boom.position.set(1.3, .7, -.3); U.add(boom);
   boom.add(prof([[-.1, -.25], [.45, -.25], [2.2, 1.8], [4.4, 1.95], [4.45, 2.4], [2.1, 2.3], [-.1, .35]], .55, cm, .03));
@@ -532,7 +535,7 @@ function excavator(o, kind) {
     for(let i=0;i<5;i++)U.add(box(.40,.042,.025,M.dark(),-1.42,.84+i*.065,sign*1.311));
     U.add(box(.52,.10,.26,M.steel(),.8,.14,sign*1.31));
   }
-  U.add(cyl(.09,.10,.26,M.amber(),.76,3.05,.65,12));
+  U.add(cyl(.09,.10,.26,M.amber(),.76,2.44,.65,12));
   const stick = new T.Group(); stick.position.set(4.3, 2.15, 0); boom.add(stick);
   stick.add(prof([[-.22, .3], [.22, .3], [.4, -2.75], [.05, -2.85], [-.22, 0]], .42, cm, .03));
   const bucket = new T.Group(); bucket.position.set(.22, -2.75, 0); stick.add(bucket);
@@ -566,9 +569,13 @@ function backhoe(o) {
 function loader(o) {
   const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 });
   axle(G, 1.6, .82, 2.6, .62); axle(G, -1.6, .82, 2.6, .62);
-  G.add(pos(prof([[-3.2, 0], [.3, 0], [.3, 1.5], [-2.6, 1.5], [-3.3, 1.1]], 2.0, cm, .12), 0, .85, 0));
+  G.add(pos(prof([[-3.2,0],[.45,0],[.45,1.0],[-.52,1.06],[-.85,1.52],[-2.56,1.43],[-3.3,1.03]],2.0,cm,.11),0,.85,0));
   G.add(box(1.5, .7, 1.5, cm, 1.4, 1.2, 0));
-  opCab(G, -.2, 2.35, 0, 1.5, 1.5, 1.6, col);
+  opCab(G,-.18,1.94,0,1.55,1.64,1.73,col);
+  for(const sign of [-1,1]){
+    G.add(box(.34,.075,.29,M.steel(),-.45,1.00,sign*1.12));G.add(box(.34,.075,.29,M.steel(),-.45,1.30,sign*1.12));
+    G.add(box(.34,.075,.29,M.steel(),-.45,1.60,sign*1.12));
+  }
   G.add(box(.25, .5, 1.8, mat('#3a3e44'), -3.3, 2.1, 0)); G.add(cyl(.07, .07, .7, M.dark(), -2.3, 2.7, .5));
   const arms = new T.Group(); arms.position.set(1.2, 1.9, 0); G.add(arms);
   for (const s of [1, -1]) arms.add(pos(prof([[0, 0], [2.4, -.9], [2.6, -.6], [.2, .35]], .26, cm, .03), 0, 0, s * .75));
