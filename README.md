@@ -82,6 +82,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
 - [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
+- [x] 0.18 – body vodičov, pracovné úrazy, odmeny, 13. plat, firemná akcia, školiace stredisko
 - [x] 0.17 – dvojposádka, sezónne špičky, sklad a zberná služba, železnica, elektrické a LNG ťahače
 - [x] 0.16 – splatnosť faktúr, faktoring, vymáhanie, vyjednávanie ceny, palivové karty, fixácia nafty
 - [x] 0.15 – kariéra: 5 úrovní firmy, ciele, postupné odomykanie, voľná hra

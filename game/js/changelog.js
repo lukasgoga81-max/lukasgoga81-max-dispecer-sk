@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.18.0', d: '2026-12-14', items: [
+    'Body vodičov: za prekročenie rýchlosti a porušenie tachografu dostávajú vodiči body, pri tachografe platí pokutu firma. Pri 12 bodoch zákaz činnosti na 3 mesiace. Body časom ubúdajú.',
+    'Pracovné úrazy pri vykládke a na stavbách: PN a náhrada príjmu. Kurz bezpečnej jazdy riziko znižuje.',
+    'Starostlivosť o ľudí: mimoriadne odmeny jednotlivcom, 13. plat a firemná akcia – zvýšia spokojnosť na niekoľko týždňov.',
+    'Vlastné školiace stredisko (od úrovne 3): školenia o 40 % lacnejšie a o 30 % kratšie, príjem z kurzov pre iné firmy.'
+  ] },
   { v: '0.17.0', d: '2026-12-14', items: [
     'Dvojposádka: pri dlhej preprave pridáte druhého vodiča – striedajú sa za volantom a jazdia bez nočného odpočinku. Platíte dve mzdy a diéty.',
     'Sezónne špičky: pred Vianocami balíky z e-shopov, na jar stavebný materiál, v lete ovocie, zelenina a nápoje, na jeseň a v zime štiepka – viac zákaziek a lepšie ceny (štítok Sezóna).',
