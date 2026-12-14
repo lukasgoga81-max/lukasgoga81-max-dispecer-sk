@@ -82,6 +82,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
 - [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
+- [x] 0.21 – 3D modely techniky (menu, detail, mapa)
 - [x] 0.20 – reálna (OpenStreetMap) a satelitná (Sentinel-2) mapa
 - [x] 0.19 – systémové upozornenia (PC aj Android), polep vozidiel, príručka
 - [x] 0.18 – body vodičov, pracovné úrazy, odmeny, 13. plat, firemná akcia, školiace stredisko

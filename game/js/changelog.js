@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.21.0', d: '2026-12-14', items: [
+    '3D modely techniky: osobné autá, dodávky, 7,5 t a 12 t nákladiaky so skriňou, plachtou, chladiarenskou nadstavbou aj sklápačom, ťahače vrátane elektrických a LNG, sklápače 8x4, návesy a podvalníky, rýpadlá, nakladače, buldozéry, valce a autožeriavy.',
+    'Vozidlá nesú farbu a iniciály vašej firmy – polep vidíte na kabínach, skriniach aj návesoch.',
+    'V detaile vozidla, stroja aj u predajcu je 3D model, ktorý ťahaním otočíte. V zoznamoch sú 3D náhľady.',
+    'Na mape sa vozidlá a stroje zobrazujú ako 3D modely natočené v smere jazdy.'
+  ] },
   { v: '0.20.0', d: '2026-12-14', items: [
     'Reálna mapa: prepínač Herná / Mapa / Satelit vľavo hore na mape. Skutočné cesty, obce, rieky a lesy z OpenStreetMap s názvami po slovensky, priblíženie až na ulice.',
     'Satelitná mapa: snímky Sentinel-2 (EOX) celej strednej Európy s cestami a názvami miest.',

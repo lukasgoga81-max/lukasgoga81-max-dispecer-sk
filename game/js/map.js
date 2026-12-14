@@ -141,7 +141,15 @@ function MapView(el, opts = {}) {
     gR.innerHTML = data.routes.map(r => `<path class="m-route ${r.cls || ''}" d="${path(r.pts)}"/>`).join('');
     gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = 6.5 * s; return `<g class="m-site ${t.cls || ''}" data-kind="site" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/><path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/><title>${esc(t.title)}</title></g>`; }).join('');
     gS.innerHTML += (data.events || []).map(t => { const [x, y] = px(t.p); const r = 6 * s; return `<g class="m-evt ${t.cls || ''}" transform="translate(${f1(x + 9 * s)},${f1(y - 9 * s)})"><path d="M0,${f1(-r)}L${f1(r)},${f1(r * 0.8)}L${f1(-r)},${f1(r * 0.8)}Z"/><text y="${f1(r * 0.55)}" text-anchor="middle" font-size="${f1(7 * s)}">!</text><title>${esc(t.title)}</title></g>`; }).join('');
-    gU.innerHTML = data.units.map(u => { const [x, y] = px(u.p); const r = (u.sel ? 9 : 7.5) * s; return `<g class="m-unit ${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><circle r="${f1(r)}"/><text y="${f1(3.4 * s)}" font-size="${f1(9 * s)}">${esc(u.label)}</text><title>${esc(u.title)}</title></g>`; }).join('');
+    const M3 = window.M3D && window.M3D.ok() ? window.M3D : null;
+    gU.innerHTML = data.units.map(u => {
+      const [x, y] = px(u.p);
+      const spr = M3 && u.sp ? M3.sprite(u.sp, u.dir == null ? -1 : u.dir / (Math.PI / 4)) : null;
+      if (spr) {
+        const w = (u.sel ? 58 : 46) * s, h = w * .8, br = 6 * s;
+        return `<g class="m-unit m3 ${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><ellipse class="ring" rx="${f1(w * .34)}" ry="${f1(w * .2)}" cy="${f1(h * .08)}"/><image href="${spr}" x="${f1(-w / 2)}" y="${f1(-h * .62)}" width="${f1(w)}" height="${f1(h)}"/><g transform="translate(${f1(w * .3)},${f1(-h * .5)})"><circle r="${f1(br)}"/><text y="${f1(2.6 * s)}" font-size="${f1(7 * s)}">${esc(u.label)}</text></g><title>${esc(u.title)}</title></g>`;
+      }
+      const r = (u.sel ? 9 : 7.5) * s; return `<g class="m-unit ${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><circle r="${f1(r)}"/><text y="${f1(3.4 * s)}" font-size="${f1(9 * s)}">${esc(u.label)}</text><title>${esc(u.title)}</title></g>`; }).join('');
   }
   // ovládanie
   el.querySelector('.map-tools').addEventListener('click', e => {
