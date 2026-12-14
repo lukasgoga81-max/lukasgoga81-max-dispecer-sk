@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.16.0', d: '2026-12-14', items: [
+    'Faktúry so splatnosťou: za prepravy sa platí po 14 až 60 dňoch. Platitelia A (spoľahliví), B (bežní) a C (rizikoví, ale o 8 % lepšie platia). Niektorí meškajú, výnimočne niekto nezaplatí vôbec.',
+    'Pohľadávky vo Financiách: faktoring (peniaze hneď za poplatok, aj automaticky pre každú faktúru), vymáhanie cez advokáta a odpis nevymožiteľných pohľadávok.',
+    'Vyjednávanie ceny: pri zákazke môžete navrhnúť až o 30 % vyššiu cenu. Zákazník súhlasí, ponúkne kompromis, trvá na svojom alebo zákazku dá konkurencii.',
+    'Palivové karty TatraFuel Regio a EuroTank Business so zľavou podľa odobratého objemu a fixácia ceny nafty na 30 alebo 60 dní (Náklady).'
+  ] },
   { v: '0.15.0', d: '2026-12-14', items: [
     'Kariéra: 5 úrovní firmy – Živnostník, Malá firma, Regionálny dopravca, Celoslovenská spoločnosť, Medzinárodná spoločnosť. Každá má ciele (prepravy, vozidlá, tržby, spoľahlivosť, pobočky, poradie na trhu).',
     'Postupné odomykanie v novej hre: rámcové zmluvy a medzinárodná doprava od úrovne 2, veľkí odberatelia, pobočky s dielňou a menšie štátne zákazky od 3, mosty, obchvaty, žeriavy a zimná údržba od 4, diaľnice od 5. Banka požičia viac s každou úrovňou.',

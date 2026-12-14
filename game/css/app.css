@@ -490,3 +490,9 @@ a.btn{text-decoration:none}
 .lvls .grow{flex:1;min-width:0}.lvls b{display:block}.lvls span{display:block;font-size:12.5px;color:var(--ink2);margin-top:2px}.lvls .un{color:var(--ink)}
 .lvl-up{text-align:center}.unl{text-align:left;margin:0 auto;max-width:340px}
 @media(max-width:760px){.lvl-top{flex-wrap:wrap}.lvl-loan{text-align:left;width:100%}}
+/* 0.16 peniaze */
+.payer{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 3px;border-radius:4px;font-size:10.5px;font-weight:800;color:#fff;vertical-align:1px}
+.payer.pA{background:var(--ok)}.payer.pB{background:#a16207}.payer.pC{background:var(--bad)}
+.neg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;font-size:13.5px}
+.neg input{width:110px;min-height:34px}.neg .hint{flex:1 1 100%;margin:0}
+.note.okn{background:color-mix(in srgb,var(--ok) 10%,var(--surface));border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}
