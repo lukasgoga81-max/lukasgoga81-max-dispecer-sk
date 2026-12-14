@@ -82,6 +82,10 @@ const MODELS = [
   { id: 'man-tgx-510', cat: 'tractor', brand: 'MAN', model: 'TGX 18.510 4x2 BLS', spec: '375 kW, Euro 6', f: 27.5, price: 125000 },
   { id: 'daf-xg480', cat: 'tractor', brand: 'DAF', model: 'XG 480 FT', spec: '355 kW, Euro 6', f: 26.5, price: 127000 },
   { id: 'mb-actros-1848', cat: 'tractor', brand: 'Mercedes-Benz', model: 'Actros 1848 LS', spec: '350 kW, Euro 6', f: 26.5, price: 129000 },
+  { id: 'volvo-fh-electric', cat: 'tractor', brand: 'Volvo', model: 'FH Electric', spec: 'elektrický ťahač, 490 kW, 540 kWh, dojazd ~ 420 km', f: 115, ev: 420, tollF: 0.25, price: 365000 },
+  { id: 'mb-eactros600', cat: 'tractor', brand: 'Mercedes-Benz', model: 'eActros 600', spec: 'elektrický ťahač, 600 kWh, dojazd ~ 480 km', f: 110, ev: 480, tollF: 0.25, price: 395000 },
+  { id: 'iveco-sway-lng', cat: 'tractor', brand: 'Iveco', model: 'S-Way 460 LNG', spec: 'ťahač na skvapalnený zemný plyn, 338 kW', f: 26, lng: true, tollF: 0.6, price: 138000 },
+  { id: 'scania-r410-lng', cat: 'tractor', brand: 'Scania', model: 'R 410 LNG', spec: 'ťahač na LNG / bio-LNG, 302 kW', f: 25, lng: true, tollF: 0.6, price: 142000 },
   { id: 'iveco-sway-490', cat: 'tractor', brand: 'Iveco', model: 'S-Way 490 AS440S49T/P', spec: '360 kW, Euro 6', f: 27.5, price: 112000 },
   { id: 'renault-t480', cat: 'tractor', brand: 'Renault Trucks', model: 'T 480 4x2', spec: '353 kW, Euro 6', f: 27.5, price: 118000 },
   { id: 'man-tgx-640', cat: 'tractor', brand: 'MAN', model: 'TGX 33.640 6x4 BLS', spec: '471 kW, ťažká doprava', f: 36, price: 185000, heavy: true },
@@ -163,6 +167,10 @@ const INTL_RATES = { car: [45, 0.78], van: [58, 0.95], c75: [78, 1.25], c12: [92
 const COUNTRIES = { SK: { n: 'Slovensko', f: 'Slovenska', suf: ['s.r.o.', 'a.s.'], toll: [1, 1] }, CZ: { n: 'Česko', f: 'Česka', suf: ['s.r.o.', 'a.s.'], toll: [1.2, 1.2] }, AT: { n: 'Rakúsko', f: 'Rakúska', suf: ['GmbH', 'AG'], toll: [2.0, 0.1] }, HU: { n: 'Maďarsko', f: 'Maďarska', suf: ['Kft.', 'Zrt.'], toll: [1.4, 1.0] }, PL: { n: 'Poľsko', f: 'Poľska', suf: ['Sp. z o.o.', 'S.A.'], toll: [0.85, 0.45] }, DE: { n: 'Nemecko', f: 'Nemecka', suf: ['GmbH', 'AG', 'GmbH & Co. KG'], toll: [1.65, 1.65] }, SI: { n: 'Slovinsko', f: 'Slovinska', suf: ['d.o.o.'], toll: [1.9, 0.1] }, HR: { n: 'Chorvátsko', f: 'Chorvátska', suf: ['d.o.o.'], toll: [1.3, 0] }, RO: { n: 'Rumunsko', f: 'Rumunska', suf: ['S.R.L.', 'S.A.'], toll: [0.6, 0.6] } };
 const EU_LICENSE = { price: 1200, days: 5 };
 const DIET_ABROAD = 52;
+/* sezónne špičky: náklad → [mesiace (0 = január), váha výberu, cenový koeficient] */
+const PEAKS = { parcels: [[10, 11], 3, 1.12], 'parts-exp': [[11], 1.6, 1.08], docs: [[11], 1.6, 1.05], 'build-mat': [[2, 3, 4, 5], 1.8, 1.06], gravel: [[3, 4, 5, 6], 1.6, 1.05], sand: [[3, 4, 5, 6], 1.6, 1.05], veg: [[5, 6, 7, 8], 2.6, 1.1], drinks: [[5, 6, 7], 2, 1.06], chips: [[9, 10, 11, 0, 1], 1.7, 1.05] };
+const WAREHOUSE = { price: 65000, monthly: 950, income: 1400 };
+const RAIL = { perKm: 0.62, terminal: 220, lastMile: 150, kmh: 40, wait: 30 };
 
 const SITE_KINDS = [
   { n: 'Výkopové práce – rodinné domy', need: 'excavator', hours: [8, 8], days: [2, 5] },
@@ -266,5 +274,5 @@ const PROJECTS = {
   depo: { src: 'own', n: 'Pobočka s parkoviskom a čerpacou stanicou', land: 70000, phases: [['dig', [14, 20], 'excavator'], ['haul', [10, 16]], ['material', [2, 3], 'gravel'], ['material', [1, 2], 'asphalt'], ['build', [12, 16], 3800]], perk: 'depo' }
 };
 
-window.DATA = { INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();

@@ -496,3 +496,7 @@ a.btn{text-decoration:none}
 .neg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;font-size:13.5px}
 .neg input{width:110px;min-height:34px}.neg .hint{flex:1 1 100%;margin:0}
 .note.okn{background:color-mix(in srgb,var(--ok) 10%,var(--surface));border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}
+/* 0.17 doprava */
+.rail{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);font-size:13.5px}
+.rail > b{display:block}.rail > span{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+.sum span.payer{display:inline-grid;font-size:10.5px;color:#fff}

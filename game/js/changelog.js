@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.17.0', d: '2026-12-14', items: [
+    'Dvojposádka: pri dlhej preprave pridáte druhého vodiča – striedajú sa za volantom a jazdia bez nočného odpočinku. Platíte dve mzdy a diéty.',
+    'Sezónne špičky: pred Vianocami balíky z e-shopov, na jar stavebný materiál, v lete ovocie, zelenina a nápoje, na jeseň a v zime štiepka – viac zákaziek a lepšie ceny (štítok Sezóna).',
+    'Sklad a zberná služba (od úrovne 3): dodávky zvážajú kusové zásielky z okolia, po 10 t sa pripraví linková preprava pre kamión. Skladné od zákazníkov.',
+    'Preprava po železnici (od úrovne 3): pri zahraničných zákazkách s flexibilným termínom pošlete len náves vlakom – ťahač a vodič zostávajú voľní.',
+    'Elektrické ťahače Volvo FH Electric a Mercedes-Benz eActros 600 (mýto −75 %) a ťahače na LNG Iveco S-Way LNG a Scania R 410 LNG (palivo o 28 % lacnejšie, mýto −40 %). Elektrické vozidlá sa cez noc nabíjajú, na základni lacnejšie.'
+  ] },
   { v: '0.16.0', d: '2026-12-14', items: [
     'Faktúry so splatnosťou: za prepravy sa platí po 14 až 60 dňoch. Platitelia A (spoľahliví), B (bežní) a C (rizikoví, ale o 8 % lepšie platia). Niektorí meškajú, výnimočne niekto nezaplatí vôbec.',
     'Pohľadávky vo Financiách: faktoring (peniaze hneď za poplatok, aj automaticky pre každú faktúru), vymáhanie cez advokáta a odpis nevymožiteľných pohľadávok.',
