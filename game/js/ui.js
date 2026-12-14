@@ -1093,7 +1093,11 @@ function vZamestnanci() {
   } else if (t === 'nabor') {
     body = table([{ h: 'Uchádzač', k: 'n' }, { h: 'Pozícia', k: 'r' }, { h: 'Oprávnenia', k: 'l' }, { h: 'Hodnotenie', k: 's' }, { h: 'Mzda', k: 'w', num: true }, { h: '', k: 'a', act: true }],
       s.market.cand.map(p => ({ n: `<b>${esc(p.n)}</b> ${trB(p)}<span class="sub">${p.age} rokov${p.tr ? ' · ' + esc(E.TRAITS[p.tr].d) : ''}</span>`, r: p.role === 'office' ? esc(E.OFFICE[p.job].n) : p.role === 'driver' ? 'Vodič' : 'Strojník', l: p.role === 'office' ? '<span class="mute">–</span>' : lics(p), s: `<span class="warn">${stars(p.sk)}</span>`, w: `${eur(p.sal)}<span class="sub">mesačne</span>`, a: `<button class="btn sm pri" data-a="hire" data-id="${p.id}">Prijať</button>` })), { empty: 'Noví uchádzači prídu v pondelok.' });
-    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Nová ponuka uchádzačov prichádza každý pondelok. Vyšší vodičský preukaz zahŕňa nižšie (CE ⊃ C ⊃ C1).</p>` + body;
+    const adB = (k, n) => { const busy = (s.ads || {})[k] > s.t; return `<button class="btn sm" data-a="advert" data-id="${k}" ${busy ? 'disabled title="Inzerát beží"' : ''}>${esc(n)}${busy ? ' ✓' : ''}</button>`; };
+    const ads = `<div class="adbox"><b>Podať inzerát</b> <span class="mute">– ${eur(E.adFee())}, hneď prinesie ${3 + Math.min(2, E.officeN('personalista'))} uchádzačov na zvolenú pozíciu${E.officeN('personalista') ? ' (zľava vďaka personalistovi)' : ''}</span>
+      <div class="adrow"><span class="mute">Vodiči a strojníci:</span>${Object.entries(E.HIRE_POS).map(([k, p]) => adB(k, p[2])).join('')}</div>
+      <div class="adrow"><span class="mute">Kancelária a dielňa:</span>${Object.entries(E.OFFICE).map(([k, o]) => adB(k, o.n)).join('')}</div></div>`;
+    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Nová ponuka uchádzačov prichádza každý pondelok. Ak potrebujete konkrétneho človeka hneď, podajte inzerát. Vyšší vodičský preukaz zahŕňa nižšie (CE ⊃ C ⊃ C1).</p>` + ads + body;
   } else {
     const role = t === 'vodici' ? 'driver' : 'operator';
     body = table([{ h: 'Meno', k: 'n' }, { h: 'Oprávnenia', k: 'l' }, { h: 'Hodnotenie', k: 's' }, { h: 'Spokojnosť', k: 'm' }, { h: 'Nasadenie', k: 'd' }, { h: 'Jazda', k: 'h' }, { h: 'Mzda', k: 'w', num: true }, { h: '', k: 'a', act: true }],
@@ -2106,6 +2110,7 @@ document.addEventListener('click', e => {
     case 'trldet': trlModal(id); break;
     case 'machdet': machModal(id); break;
     case 'relocate': relocModal(id); break;
+    case 'advert': { const r = E.advertise(b.dataset.id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'hire': { const r = E.hire(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'fire': { const p = E.P(id); confirmModal(`Prepustiť ${p.n}?`, `Odstupné vo výške mesačnej mzdy ${eur(p.sal)} sa uhradí ihneď.`, 'Prepustiť', () => E.fire(id)); break; }
     case 'sitecancel': { const st = E.SITE(id); confirmModal('Zrušiť stavebnú zákazku?', `Zmluvná pokuta ${eur(st.value * 0.15)} a pokles spoľahlivosti. Technika ostane na mieste.`, 'Zrušiť zákazku', () => { E.cancelSite(id); return ''; }); break; }

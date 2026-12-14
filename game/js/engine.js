@@ -594,7 +594,22 @@ function genCandidates() {
   const pool = [['driver', ['B']], ['driver', ['B', 'C1']], ['driver', ['B', 'C1', 'C']], ['driver', ['B', 'C1', 'C', 'CE']], ['driver', ['B', 'C1', 'C', 'CE']], ['driver', ['B', 'C1', 'C']], ['operator', ['B', 'STROJ']], ['operator', ['B', 'C1', 'C', 'STROJ']], ['operator', ['B', 'C1', 'C', 'STROJ', 'ZER']]];
   const hr = Math.min(2, officeN('personalista'));
   for (let i = 0; i < 8 + hr * 3; i++) { const p = pick(pool); const c = genPerson(p[0], p[1]); if (hr && c.sk < 5 && rnd() < .35 * hr) { c.sk++; c.sal = round(c.sal + 70, 10); } S.market.cand.push(c); }
-  const jobs = Object.keys(OFFICE); for (let i = 0; i < 2 + hr; i++) S.market.cand.push(genOffice(pick(jobs)));
+  const jobs = Object.keys(OFFICE); for (const j of jobs) if (rnd() < .6 + hr * .2) S.market.cand.push(genOffice(j));
+}
+// inzerát: okamžite privedie uchádzačov na zvolenú pozíciu
+const HIRE_POS = { b: ['driver', ['B'], 'Vodič B'], c1: ['driver', ['B', 'C1'], 'Vodič C1'], c: ['driver', ['B', 'C1', 'C'], 'Vodič C'], ce: ['driver', ['B', 'C1', 'C', 'CE'], 'Vodič CE'], stroj: ['operator', ['B', 'STROJ'], 'Strojník'], strojc: ['operator', ['B', 'C1', 'C', 'STROJ'], 'Strojník + vodič C'] };
+const adFee = () => officeN('personalista') ? 150 : 300;
+function advertise(k) {
+  const off = OFFICE[k], pos = HIRE_POS[k]; if (!off && !pos) return 'Neznáma pozícia.';
+  S.ads = S.ads || {};
+  if ((S.ads[k] || 0) > S.t) return `Inzerát na túto pozíciu už beží. Ďalší môžete podať ${fmtT(S.ads[k])}.`;
+  const fee = adFee(); if (S.money < fee) return `Inzerát stojí ${fee} € – nemáte dosť peňazí.`;
+  post('ostatne', `Inzerát na pozíciu ${off ? off.n : pos[2]}`, -fee);
+  const hr = Math.min(2, officeN('personalista')), n = 3 + hr;
+  for (let i = 0; i < n; i++) { const c = off ? genOffice(k) : genPerson(pos[0], pos[1]); if (!off && hr && c.sk < 5 && rnd() < .35 * hr) { c.sk++; c.sal = round(c.sal + 70, 10); } S.market.cand.unshift(c); }
+  S.ads[k] = S.t + 2 * 1440;
+  emit('ok', `Inzerát zverejnený: ${n} nových uchádzačov na pozíciu ${off ? off.n.toLowerCase() : pos[2]}.`);
+  return '';
 }
 function genUsed() {
   S.market.used = [];
@@ -2799,7 +2814,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, ctDrv, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

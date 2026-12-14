@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.29.2', d: '2026-12-14', items: [
+    'Nábor: inzerát na ľubovoľnú pozíciu – vodič B, C1, C, CE, strojník, dispečer, účtovníčka, mechanik, údržbár areálu aj personalista. Za 300 € (s personalistom 150 €) hneď prídu 3–5 uchádzači.',
+    'Každý pondelok je v ponuke viac ľudí do kancelárie a dielne.'
+  ] },
   { v: '0.29.1', d: '2026-12-14', items: [
     'Rámcová zmluva: vodiča už netreba vyberať. Jazdí stály vodič priradeného auta; iného vyberiete len ak chcete.'
   ] },
