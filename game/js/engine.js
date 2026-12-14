@@ -1867,9 +1867,16 @@ function bestAssign(o, opt = {}) {
   return best;
 }
 const winterBound = v => (S.winter || []).some(w => w.status === 'active' && w.vids.includes(v.id));
-const autoList = () => S.vehicles.filter(v => !(S.auto.off || []).includes(v.id) && !winterBound(v)).sort((a, b) => a.id - b.id).slice(0, autoCap()).map(v => v.id);
+const autoList = () => S.vehicles.filter(v => !(S.auto.off || []).includes(v.id) && !winterBound(v)).sort((a, b) => { const pr = S.auto.pri || [], ia = pr.indexOf(a.id), ib = pr.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || a.id - b.id; }).slice(0, autoCap()).map(v => v.id);
 const isAuto = v => !!(S.auto && S.auto.on && autoList().includes(v.id));
 function setAuto(patch) { S.auto = Object.assign({ on: false, minProfit: 80, maxEmpty: 150, intl: true, maint: true, off: [] }, S.auto || {}, patch); return ''; }
+function autoPick(vid) {
+  setAuto({}); const a = S.auto; a.off = a.off.filter(x => x !== vid);
+  if (isAuto(V(vid))) { a.off.push(vid); a.pri = (a.pri || []).filter(x => x !== vid); return ''; }
+  a.pri = [vid, ...(a.pri || []).filter(x => x !== vid)];
+  if (!autoCap()) return 'Autodispečing potrebuje dispečera – prijmite ho v Nábore.';
+  return '';
+}
 function toggleAutoVehicle(vid) { setAuto({}); const off = S.auto.off; const i = off.indexOf(vid); if (i >= 0) off.splice(i, 1); else off.push(vid); return ''; }
 function autoMaint(v) {
   const soon = S.t + 3 * 1440, tr = v.trl ? T(v.trl) : null;
@@ -1904,6 +1911,25 @@ function autoDispatch() {
     const r = acceptOrder(o.id, b.vid, b.did);
     if (!r) { usedV.add(b.vid); taken.add(b.did); S.stats.auto = (S.stats.auto || 0) + 1; emit('info', `Autodispečer: ${V(b.vid).plate} berie ${o.title.toLowerCase()} ${cn(o.from)} → ${cn(o.to)} za ${o.pay} € (odhad zisku ${Math.round(b.est.profit)} €).`); }
     if (usedV.size >= idle.length) break;
+  }
+  // vozidlá v zahraničí: hľadaj ďalej (aj s nižším ziskom), inak po 4 h bez práce domov
+  a.idle = a.idle || {};
+  for (const v of idle) {
+    if (usedV.has(v.id) || v.status !== 'idle') { delete a.idle[v.id]; continue; }
+    if (!isForeign(v.city)) { delete a.idle[v.id]; continue; }
+    a.idle[v.id] = a.idle[v.id] || S.t;
+    let best = null;
+    for (const o of S.market.orders) {
+      if (o.eq === 'lowbed' || o.projectId || (o.intl && !S.company.euLicense)) continue;
+      const b = bestAssign(o, { vids: [v.id], maxEmpty: Math.max(450, a.maxEmpty * 3), perHour: true, taken, margin: 1.2 });
+      if (b && b.est.profit >= Math.min(0, a.minProfit) && (!best || b.score > best[0])) best = [b.score, o, b];
+    }
+    if (best && !acceptOrder(best[1].id, best[2].vid, best[2].did)) { usedV.add(v.id); taken.add(best[2].did); delete a.idle[v.id]; S.stats.auto = (S.stats.auto || 0) + 1; emit('info', `Autodispečer: ${v.plate} zo zahraničia berie ${best[1].title.toLowerCase()} ${cn(best[1].from)} → ${cn(best[1].to)} za ${best[1].pay} €.`); continue; }
+    if (S.t - a.idle[v.id] >= 240) {
+      const home = baseCities().slice().sort((x, y) => km(v.city, x) - km(v.city, y))[0];
+      const p = v.drv && P(v.drv), d = p && !p.busy && !driverFit(p, v) ? p : S.staff.find(q => !q.busy && !taken.has(q.id) && !driverFit(q, v) && !S.vehicles.some(x => x.drv === q.id && x.id !== v.id));
+      if (home && d && !relocate(v.id, d.id, home)) { taken.add(d.id); delete a.idle[v.id]; emit('warn', `Autodispečer: ${v.plate} nemá v zahraničí prácu – vracia sa prázdny na základňu ${cn(home)}.`); }
+    }
   }
 }
 
@@ -2814,7 +2840,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

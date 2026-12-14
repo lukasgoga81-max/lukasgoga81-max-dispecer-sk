@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.29.3', d: '2026-12-14', items: [
+    'Autodispečer: vozidlo v zahraničí hľadá prácu ďalej (až 450 km prázdnej jazdy, aj s nižším ziskom). Ak 4 hodiny nič nenájde, samo sa vráti na najbližšiu základňu.',
+    'Pri voľných vozidlách je tlačidlo Auto / Ručne – vyberiete, ktoré autá riadia vaši dispečeri (každý 5 áut).'
+  ] },
   { v: '0.29.2', d: '2026-12-14', items: [
     'Nábor: inzerát na ľubovoľnú pozíciu – vodič B, C1, C, CE, strojník, dispečer, účtovníčka, mechanik, údržbár areálu aj personalista. Za 300 € (s personalistom 150 €) hneď prídu 3–5 uchádzači.',
     'Každý pondelok je v ponuke viac ľudí do kancelárie a dielne.'
