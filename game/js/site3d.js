@@ -355,6 +355,7 @@ function syncActors(R, st) {
     tw.slice(0, 4).forEach((t, i) => { const obj = window.M3D.build(t.spec); if (!obj) return; S.add(obj); R.trucks.push({ obj, rig: obj.userData.rig || {}, s: -i * 22, st: 'in', load: t.mode === 'deliver' ? 1 : 0, wait: i * 6, mode: t.mode || 'haul' }); });
     R.tkey = tk;
   }
+  R.trucks.forEach((t,i)=>{t.sim=tw[i]?.cycle || null;if(t.sim)t.st=t.sim.stage;});
   R.truckOn = !!want.tipOn;
   // robotníci
   const nW = want.workers || 0;
@@ -384,6 +385,7 @@ function update(R, st, dt, time) {
   let heapV = arch === 'earth' && st.haulOnly ? 1 - haul : Math.max(0, dig - haul) * (arch === 'house' ? .6 : 1);
   if (arch === 'garden') heapV = dig * .5;
   if (arch === 'trench' || arch === 'road' || arch === 'parking' || arch === 'bridge' || arch === 'quarry' || arch === 'grading') heapV = arch === 'trench' ? 0 : Math.max(0, dig - haul) * .5;
+  if (st.soilStock != null) heapV=clamp(st.soilStock);
   setHeap(P.heap, heapV, hp[0], hp[1], arch === 'block' || arch === 'hall' || arch === 'earth' ? 7 : 5);
   // materiál
   const mt = st.mats || {};
@@ -512,6 +514,17 @@ function animateActors(R, st, dt, time) {
   // sklápače
   for (const t of R.trucks) {
     const rig = t.rig;
+    if(t.sim){
+      const c=t.sim, i=R.trucks.indexOf(t);
+      t.obj.visible=c.attached && ['waiting','loading'].includes(c.stage);
+      if(c.stage==='out' && c.routeKm-c.remaining < 1.0)t.obj.visible=true;
+      if(c.stage==='return' && c.remaining < 1.0)t.obj.visible=true;
+      const s=c.stage==='loading'?S_LOAD:c.stage==='out'?S_LOAD+(TLEN-S_LOAD)*clamp((c.routeKm-c.remaining)):c.stage==='return'?TCUM[3]*clamp(1-c.remaining):Math.max(0,S_LOAD-13*(i+1));
+      const [x,z,yw]=atPath(s);place(t.obj,x,z,yw);
+      if(rig.setLoad)rig.setLoad(c.stage==='loading'?clamp((8-c.remaining)/8)*c.load/c.capacity:c.load/c.capacity);
+      if(rig.bed)rig.bed.rotation.z=0;
+      continue;
+    }
     if (!R.truckOn) { const [x, z, yw] = atPath(TCUM[3] + 6 + R.trucks.indexOf(t) * 11); place(t.obj, x, z, yw); if (rig.setLoad) rig.setLoad(t.load); if (rig.bed) rig.bed.rotation.z = 0; continue; }
     if (t.st === 'away') { t.wait -= dt; t.obj.visible = !!(false); if (t.wait <= 0) { t.st = 'in'; t.s = 0; t.obj.visible = !!(true); t.load = t.mode === 'deliver' ? 1 : 0; } continue; }
     t.obj.visible = !!(true);
