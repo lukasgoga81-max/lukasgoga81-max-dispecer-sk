@@ -160,6 +160,21 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=cal-save]').click()");
       assert.ok(await ev("document.querySelector('#modal').hidden"));
       await until(()=>ev("location.hash==='#kalendar' && !!document.querySelector('.cal-event.planned')"));
+      await go('predajcovia');
+      assert.equal(await ev("document.querySelectorAll('.dealer').length"),20);
+      assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("(()=>{const s=document.querySelector('#dealer-cat');s.value='machine';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.ok(await ev("document.querySelectorAll('.dealer').length>=6 && document.querySelectorAll('.dealer').length<20"));
+      await ev("document.querySelector('[data-a=dealer][data-id=d-mach-he]').click()");
+      assert.ok(await ev("document.body.innerText.includes('Horný Zemplín StavTech') && !!document.querySelector('[data-a=buy]')"));
+      await ev("document.querySelector('[data-a=buy]').click()");
+      assert.ok(await ev("!document.querySelector('#modal').hidden && document.body.innerText.includes('Dodanie do sídla')"));
+      await ev("document.querySelector('[data-a=mclose]').click()");
+      await go('ekonomika');
+      assert.ok(await ev("document.body.innerText.includes('Ekonomika zákaziek') && !!document.querySelector('#eco-kind') && document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('[data-a=eco-detail]').click()");
+      assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#modal').innerText.includes('Kalkulácia zákazky')"));
+      await ev("document.querySelector('[data-a=mclose]').click()");
       await go('projekty');
 
     }

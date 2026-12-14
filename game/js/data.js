@@ -130,7 +130,21 @@ const DEALERS = [
   { id: 'd-truck-za', n: 'Truck Centrum Žilina', city: 'ZA', cats: ['c75', 'c12', 'tractor'], txt: 'Nákladné vozidlá a ťahače, servis a financovanie' },
   { id: 'd-truck-ke', n: 'Nákladné vozidlá Východ', city: 'KE', cats: ['tractor', 'tipper'], txt: 'Ťahače, sklápače 8x4, ťažká doprava' },
   { id: 'd-navesy', n: 'Návesy a prívesy Nitra', city: 'NR', cats: ['trailer'], txt: 'Plachtové, chladiarenské, sklápacie a podvalníky' },
-  { id: 'd-stroje', n: 'Stavebné stroje Zvolen', city: 'ZV', cats: ['machine'], txt: 'Rýpadlá, nakladače, buldozéry, valce a mobilné žeriavy' }
+  { id: 'd-stroje', n: 'Stavebné stroje Zvolen', city: 'ZV', cats: ['machine'], txt: 'Rýpadlá, nakladače, buldozéry, valce a mobilné žeriavy' },
+  { id:'d-truck-sc', n:'Diaľničné úžitkové centrum Senec',city:'SC',cats:['tractor','c12','c75'],brands:['Volvo','DAF','Mercedes-Benz'],priceFactor:1.025,leadHours:8,txt:'Diaľkové súpravy, elektrické ťahače a distribučné vozidlá' },
+  { id:'d-truck-tn', n:'Považský TruckPoint',city:'TN',cats:['tractor','c75','c12','tipper'],brands:['MAN','Iveco','Renault Trucks'],priceFactor:.98,leadHours:24,txt:'Ťahače, komunálne a stavebné nákladné vozidlá' },
+  { id:'d-truck-po', n:'Šariš Truck & Construction',city:'PO',cats:['tractor','tipper'],brands:['Scania','Tatra','MAN','Mercedes-Benz'],priceFactor:1.01,leadHours:12,txt:'Ťažká stavebná doprava, sklápače a ťahače' },
+  { id:'d-truck-bb', n:'Hron Fleet Centrum',city:'BB',cats:['tractor','tipper','c12'],brands:['Volvo','Iveco','MAN'],priceFactor:.99,leadHours:20,txt:'Regionálna doprava, lesné a stavebné prevádzky' },
+  { id:'d-van-mi', n:'Zemplín VanPark',city:'MI',cats:['van','car'],brands:['Volkswagen','Renault','Ford','Dacia','Škoda'],priceFactor:.985,leadHours:24,txt:'Úžitkové dodávky a služobné vozidlá' },
+  { id:'d-van-pp', n:'Tatry Auto & Van',city:'PP',cats:['van','car'],brands:['Mercedes-Benz','Volkswagen','Toyota','Peugeot'],priceFactor:1.015,leadHours:10,txt:'Dodávky, elektrické vozidlá a pick-upy' },
+  { id:'d-trailer-tt',n:'Trailer Hub Trnava',city:'TT',cats:['trailer'],brands:['Krone','Kögel','Schmitz Cargobull'],priceFactor:.975,leadHours:24,txt:'Plachtové a chladiarenské návesy' },
+  { id:'d-trailer-ke',n:'SteelRoad Návesy Košice',city:'KE',cats:['trailer'],brands:['Schwarzmüller','Faymonville','Goldhofer'],priceFactor:1.02,leadHours:12,txt:'Sklápacie návesy a podvalníky pre nadrozmernú techniku' },
+  { id:'d-mach-nr',n:'AgroStav Technik Nitra',city:'NR',cats:['machine'],classes:['mini','backhoe','wheeled','loader'],priceFactor:.985,leadHours:22,txt:'Mini- a kolesové rýpadlá, rýpadlo-nakladače a nakladače' },
+  { id:'d-mach-ke',n:'Východ Mechanizácia Košice',city:'KE',cats:['machine'],classes:['excavator','dozer','loader'],priceFactor:1.01,leadHours:12,txt:'Pásové rýpadlá, buldozéry a veľké nakladače' },
+  { id:'d-mach-pp',n:'Tatry Kompakt Technik',city:'PP',cats:['machine'],classes:['mini','backhoe','roller','wheeled'],priceFactor:1.015,leadHours:10,txt:'Kompaktné stavebné stroje a zhutňovacia technika' },
+  { id:'d-mach-za',n:'Sever Heavy Lift Žilina',city:'ZA',cats:['machine'],classes:['crane','excavator','loader'],priceFactor:1.025,leadHours:36,txt:'Mobilné žeriavy, ťažké rýpadlá a nakladače' },
+  { id:'d-mach-lc',n:'Novohrad Zemné Stroje',city:'LC',cats:['machine'],classes:['excavator','roller','dozer'],priceFactor:.97,leadHours:36,txt:'Zemné práce a zhutňovanie, úsporná obstarávacia cena' },
+  { id:'d-mach-he',n:'Horný Zemplín StavTech',city:'HE',cats:['machine'],classes:['mini','backhoe','loader','excavator'],priceFactor:.99,leadHours:18,txt:'Rýpadlá a nakladače pre regionálne stavby' }
 ];
 
 /* Druhy nákladu: eq = potrebná výbava, w = rozsah hmotnosti (t), maxKm = max. vzdialenosť, rate = €/km na triedu */

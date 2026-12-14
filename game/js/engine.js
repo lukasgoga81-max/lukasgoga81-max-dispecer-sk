@@ -625,13 +625,13 @@ function replaceComponent(a,key,life=1,supplier='local'){
   ensureComponents(a)[key]={at:meterOf(a),used:0,life,supplier};
 }
 // Núdzová oprava v teréne po prekročení životnosti. Nerezervuje ani nevydáva fiktívny skladový diel.
-function fieldRepair(a,p=null,job=null){
+function fieldRepair(a,p=null,job=null,site=null){
   if(a.fieldUntil>S.t)return true;
   const c=criticalComponent(a);if(!c)return false;
   const d=COMP_DEFS[c.key],price=money2(D.CATS[a.cat].svcCost*d.price*1.40),minutes=d.h*60;
   post('servis','Núdzová oprava – '+(a.plate||assetName(a))+': '+c.n,-price);
   logCost(a,'servis','núdzová výmena – '+c.n,price);
-  if(p)p.cost+=price;if(job)job.cost+=price;
+  if(p)p.cost+=price;if(job){job.cost+=price;ecoData(job).other+=price;}if(site)ecoData(site).other+=price;
   replaceComponent(a,c.key);a.fieldUntil=S.t+minutes;
   const w=workshopState(),row={id:nid(),aid:a.id,a:a.plate||assetName(a),task:'Núdzová výmena – '+c.n,partner:'local',start:S.t,end:a.fieldUntil,price,cash:price,status:'field'};
   w.history.unshift(row);if(w.history.length>400)w.history=w.history.filter((x,i)=>i<400||x.status==='running');
@@ -934,6 +934,83 @@ function driverFit(p, v, o) {
 }
 function loadMin(v) { return { car: 10, van: 20, c75: 40, c12: 45, tractor: 60, tipper: 15 }[v.cat] || 30; }
 function speedOf(v) { let s = D.CATS[v.cat].spd; if (v.cat === 'tractor' && v.trl && model(T(v.trl)).eq.includes('lowbed')) s = 55; return s; }
+/* Manažérske kalkulácie – iba atribúcia, nikdy ďalší pohyb na účte. */
+const ECO_KEYS=['fuel','toll','material','other','wage','wear','capital','empty','loaded','hours'];
+function ecoNew(legacy=false){return {legacy,...Object.fromEntries(ECO_KEYS.map(k=>[k,0]))};}
+function ecoState(){const x=S.economy||(S.economy={});x.rows=x.rows||[];return x;}
+function ecoData(a){return a.economy||(a.economy=ecoNew(true));}
+function ecoWear(a,units){
+  if(!a||units<=0)return 0;
+  const c=D.CATS[a.cat],routine=c.svcCost/(c.svc*(a.svcLife||1));
+  const parts=componentKeys(a.cat).reduce((sum,k)=>sum+c.svcCost*COMP_DEFS[k].price/(c.svc*COMP_DEFS[k].life*(a.components?.[k]?.life||1)),0);
+  const tyres=a.tyres?D.OPS[a.cat].tyreNew/(D.OPS[a.cat].tyreLife*(a.tyres.life||1)):0;
+  return (routine+parts+tyres)*units;
+}
+function ecoCapital(a,minutes){return a?((a.price||model(a).price)/(a.cat==='machine'?72:48)+D.CATS[a.cat].ins)/(30*1440)*minutes:0;}
+function ecoWage(p,minutes){return p?(p.sal||0)/(30*480)*minutes:0;}
+function ecoDirect(q){return (q.fuel||0)+(q.toll||0)+(q.material||0)+(q.other||0);}
+function ecoAlloc(q){return (q.wage||0)+(q.wear||0)+(q.capital||0);}
+function ecoTotal(q){return ecoDirect(q)+ecoAlloc(q);}
+function ecoUse(q,a,person,minutes,units=0,loaded=false){
+  q.wage+=ecoWage(person,minutes);q.capital+=ecoCapital(a,minutes);q.wear+=ecoWear(a,units);q.hours+=minutes/60;
+  if(a?.cat!=='machine')q[loaded?'loaded':'empty']+=units;
+}
+function ecoMerge(target,q,skipDirect=false){
+  for(const k of ECO_KEYS)if(!skipDirect||!['fuel','toll','material','other'].includes(k))target[k]+=(q[k]||0);
+  if(q.legacy)target.legacy=true;
+}
+function ecoJobRef(job,v,m){
+  if(job.order?.projectId)return {kind:'project',id:job.order.projectId,material:true};
+  const a=m||v;
+  if(a?.proj)return {kind:'project',id:a.proj};
+  if(a?.siteId)return {kind:'site',id:a.siteId};
+  return null;
+}
+function ecoStore(row){
+  const w=ecoState();
+  if(w.rows.some(x=>x.key===row.key))return;
+  w.rows.unshift(row);w.rows=w.rows.slice(0,1000);
+  if(row.kind==='order'&&row.revenue<row.cost)emit('warn','Stratová jazda: '+row.name+' · výsledok '+Math.round(row.revenue-row.cost)+' €.');
+}
+function ecoInvoice(inv){
+  if(!inv?.ecoKey)return;
+  const record=ecoState().rows.find(x=>x.key===inv.ecoKey);
+  if(record){record.invoice={id:inv.id,no:inv.no,due:inv.due,status:inv.status,fee:inv.fee||0,collectionFee:inv.collectionFee||0};record.finance=(inv.fee||0)+(inv.collectionFee||0);record.cash=inv.status==='paid'||inv.status==='factored'?inv.amt:0;}
+}
+function ecoJobRow(job){
+  const q=ecoData(job),o=job.order,v=V(job.vid),m=MA(job.mid),inv=job.ecoInvoice&&S.recv.find(x=>x.id===job.ecoInvoice);
+  const revenue=job.ecoRevenue||0,plan=job.ecoPlan;
+  return {key:'j:'+job.id,kind:o?'order':'move',name:o?o.title+' · '+cn(o.from)+' → '+cn(o.to):'Presun '+(v?.plate||m?.serial||''),asset:v?.plate||m?.serial||'',aid:v?.id||m?.id||null,client:o?.client||'',start:job.start,end:job.ecoDone||null,status:job.ecoDone?'done':'active',planRevenue:plan?.revenue??null,planCost:plan?.cost??null,revenue,cost:ecoTotal(q),direct:ecoDirect(q),allocated:ecoAlloc(q),detail:{...q},legacy:!!q.legacy,finance:(inv?.fee||0)+(inv?.collectionFee||0),cash:inv&&['paid','factored'].includes(inv.status)?inv.amt:0,invoice:inv?{id:inv.id,no:inv.no,due:inv.due,status:inv.status,fee:inv.fee||0,collectionFee:inv.collectionFee||0}:null};
+}
+function ecoFinishJob(job){
+  const v=V(job.vid),m=MA(job.mid),ref=job.ecoRef||ecoJobRef(job,v,m),q=ecoData(job);
+  if(ref){const target=ref.kind==='project'?P_(ref.id):SITE(ref.id);if(target){if(!job.ecoMerged)ecoMerge(ecoData(target),q,!!ref.material);if(ref.kind==='site'&&target.status!=='accepted'&&target.status!=='running')saveSiteEconomy(target,true);return;}}
+  if(job.kind!=='order'&&job.kind!=='move'&&job.kind!=='machine')return;
+  job.ecoDone=S.t;const row=ecoJobRow(job);ecoStore(row);
+}
+function projectEconomy(p){
+  const q=p.economy||ecoNew(true),committed=p.status==='active'?projectSubDue(p):0;
+  // Zostávajúce nezazmluvnené práce sa oceňujú rozpočtovou sadzbou; záväzky sa nepripočítajú druhýkrát.
+  const remaining=p.status==='active'?p.phases.reduce((sum,ph)=>sum+ph.subPrice*Math.max(0,ph.qty-ph.done-(ph.subQty||0))/Math.max(1,ph.qty),0):0;
+  const direct=(p.cost||0)+ecoDirect(q),allocated=ecoAlloc(q),cost=direct+allocated;
+  const revenue=p.billed||0,expected=p.src==='own'?null:p.price;
+  const forecast=p.status==='active'?cost+committed+remaining:cost;
+  return {key:'p:'+p.id,kind:p.src==='own'?'investment':'project',name:p.n+' · '+cn(p.city),client:p.client||'',start:p.accepted??null,end:p.done??null,status:p.status,asset:'',planRevenue:expected,planCost:p.est+(p.land||0),revenue,cost,direct,allocated,commitments:committed,forecast,detail:{...q},finance:0,cash:revenue,legacy:!!q.legacy};
+}
+function siteEconomy(site){
+  const q=site.economy||ecoNew(true);
+  return {key:'s:'+site.id,kind:'site',name:site.kind+' · '+cn(site.city),client:site.client||'',start:site.accepted,end:site.done??null,status:site.status==='done'?'done':site.status==='cancelled'?'failed':'active',asset:'',planRevenue:site.value,planCost:site.ecoPlanCost??null,revenue:site.earned||0,cost:ecoTotal(q),direct:ecoDirect(q),allocated:ecoAlloc(q),detail:{...q},finance:0,cash:site.earned||0,legacy:!!q.legacy};
+}
+function saveSiteEconomy(site,refresh=false){
+  const row=siteEconomy(site);
+  if(refresh){const w=ecoState(),i=w.rows.findIndex(x=>x.key===row.key);if(i>=0){w.rows[i]=row;return;}}
+  ecoStore(row);
+}
+function economyRows(){
+  const rows=[...ecoState().rows,...S.jobs.filter(j=>!j.ecoRef&&!j.order?.projectId&&['order','move','machine'].includes(j.kind)).map(ecoJobRow),...(S.projects||[]).map(projectEconomy),...(S.sites||[]).filter(s=>!['done','cancelled'].includes(s.status)).map(siteEconomy)];
+  return rows.sort((a,b)=>(b.end??b.start??0)-(a.end??a.start??0));
+}
+function economyProfit(r){return (r.revenue||0)-(r.invoice?.status==='bad'?r.revenue:0)-r.cost-(r.finance||0);}
 function estimate(v, p, o, p2) {
   const empty = v.city ? km(v.city, o.from) : 0, tot = empty + o.km, spd = speedOf(v);
   const drive = tot / spd * 60;
@@ -946,8 +1023,11 @@ function estimate(v, p, o, p2) {
   const fuel = model(v).ev ? tot * model(v).f / 100 * 0.30 : (empty * fuelPerKm(v, false) + o.km * fuelPerKm(v, true)) * S.diesel;
   const toll = (r1 ? tollFor(v, r1) : 0) + tollFor(v, r2);
   const diets = o.intl ? Math.max(1, Math.ceil(time / 1440)) * D.DIET_ABROAD * (p2 ? 2 : 1) : 0;
-  const c = fuel + toll + diets + (p ? p.sal / 30 / 8 * time / 60 : 0);
-  return { empty, tot, time, cost: c, fuel, toll, diets, profit: o.pay - c, late: time > o.dh * 60 };
+  const wage=ecoWage(p,time-rest-breaks)+ecoWage(p2,time-rest-breaks),tr=v.trl&&T(v.trl);
+  const wear=ecoWear(v,tot)+ecoWear(tr,tot),capital=ecoCapital(v,time)+ecoCapital(tr,time);
+  const material=o.materialSiteId&&!o.transportOnly&&!materialSite(o.materialSiteId)?.own?o.w*(o.materialPrice||0):0;
+  const c=fuel+toll+diets+wage+wear+capital+material;
+  return { empty, tot, time, cost:c, fuel,toll,diets,wage,wear,capital,material,profit:o.pay-c,late:time>o.dh*60 };
 }
 function runCostPerKm(v, loaded) {
   const m = model(v);
@@ -961,6 +1041,8 @@ function startJob(job) {
   job.id = nid(); job.si = 0; job.start = S.t; job.cost = 0;
   S.jobs.push(job);
   const v = job.vid && V(job.vid), m = job.mid && MA(job.mid), p = job.did && P(job.did);
+  job.economy=ecoNew();job.ecoRef=ecoJobRef(job,v,m);
+  if(job.order&&v){const e=estimate(v,p,job.order,P(job.did2));job.ecoPlan={cost:e.cost,revenue:job.order.pay};}
   if (v) { v.status = 'job'; v.job = job.id; }
   if (m && job.selfDrive) { m.status = 'transport'; m.job = job.id; }
   if (p) p.busy = 'job:' + job.id;
@@ -1019,6 +1101,9 @@ function tickJob(job) {
   const s = job.steps[job.si];
   if (!s) return finishJob(job);
   const v = job.vid && V(job.vid), p = job.did && P(job.did), mach = job.mid && MA(job.mid);
+  const eq=ecoData(job),tr=v?.trl&&T(v.trl);
+  eq.capital+=ecoCapital(v||mach,1)+ecoCapital(tr,1);
+  if(!job.pause?.reset){eq.wage+=ecoWage(p,1)+ecoWage(P(job.did2),1);eq.hours+=1/60;}
   if (job.pause) {
     if (--job.pause.left <= 0) {
       if (job.pause.reset === 'day' && p) { p.day = 0; p.cont = 0; }
@@ -1069,6 +1154,9 @@ function tickJob(job) {
     if (p) { p.vkm = p.vkm || {}; p.vkm[v.id] = (p.vkm[v.id] || 0) + k; }
     if (tl > 0) { cost('myto', tl); s.toll += tl; }
     job.cost += runCostPerKm(v, s.loaded) * k + tl;
+    const fuelM=model(v),litres=fuelM.ev?0:fuelPerKm(v,s.loaded)*k*(p?trF(p,'fuel')*favF(p,v):1);
+    eq.fuel+=fuelM.ev?runCostPerKm(v,s.loaded)*k:litres*fuelPrice()*(fuelM.lng?.72:1);
+    eq.toll+=tl;eq.wear+=ecoWear(v,k)+ecoWear(tr,k);eq[s.loaded?'loaded':'empty']+=k;
     advanceTyres(v,k);
     const trl = v.trl && T(v.trl);
     if (trl) { trl.odo += k; advanceTyres(trl,k); }
@@ -1076,12 +1164,12 @@ function tickJob(job) {
     const tw = Math.max(tyreWear(v), trl ? tyreWear(trl) : 0);
     if (tw > 105 && rnd() < (tw - 100) / 100 * 0.003 * k) {
       const r = v.cat === 'car' || v.cat === 'van' ? 180 : 620;
-      S.money -= r; ledgerAdd({ t: S.t, cat: 'servis', txt: `Defekt pneumatiky na ceste – ${v.plate}`, amt: -r });
+      job.cost+=r;eq.other+=r;S.money -= r; ledgerAdd({ t: S.t, cat: 'servis', txt: `Defekt pneumatiky na ceste – ${v.plate}`, amt: -r });
       logCost(tyreWear(v) >= tw ? v : trl, 'pneu', 'defekt opotrebovanej pneumatiky, odťah a oprava', r);
       job.pause = { left: 120, label: 'Defekt pneumatiky' };
       emit('bad', `${v.plate}: defekt opotrebovanej pneumatiky, ${r} €. Treba nové pneumatiky (Dielňa → Pneuservis).`);
     } else if (isWinter(S.t) && (!winterOk(v) || (trl && !winterOk(trl))) && rnd() < 0.0004 * k) {
-      S.money -= 60; ledgerAdd({ t: S.t, cat: 'pokuty', txt: `Pokuta – letné pneumatiky v zime, ${v.plate}`, amt: -60 });
+      job.cost+=60;eq.other+=60;S.money -= 60; ledgerAdd({ t: S.t, cat: 'pokuty', txt: `Pokuta – letné pneumatiky v zime, ${v.plate}`, amt: -60 });
       logCost(v, 'pokuta', 'cestná kontrola: letné pneumatiky v zime', 60);
       emit('warn', `${v.plate}: pokuta 60 € za letné pneumatiky v zimnom období. Prezujte vozidlo.`);
     }
@@ -1093,13 +1181,13 @@ function tickJob(job) {
     if (w > 95 && rnd() < (w - 95) / 100 * 0.004 * k * (1 - .1 * mechF()) * (S.diff ? diff().risk : 1) * (v.recall ? 3 : 1)) {
       const assist = INS_PLANS[(S.insurance || {}).plan || 'standard'].assist;
       const r = round(D.CATS[v.cat].svcCost * (0.8 + rnd()) * (assist ? 0.6 : 1), 10);
-      S.money -= r; ledgerAdd({ t: S.t, cat: 'servis', txt: `Oprava poruchy na ceste – ${v.plate}`, amt: -r });
+      job.cost+=r;eq.other+=r;S.money -= r; ledgerAdd({ t: S.t, cat: 'servis', txt: `Oprava poruchy na ceste – ${v.plate}`, amt: -r });
       logCost(v, 'servis', 'oprava poruchy na ceste', r);
       job.pause = { left: assist ? 100 : 180, label: assist ? 'Porucha – asistenčná služba' : 'Porucha – oprava na mieste' };
       emit('bad', `${v.plate}: porucha na ceste, oprava ${Math.round(r)} €. Vozidlo potrebuje servis.`);
     }
   }
-  if (mach && job.selfDrive) { mach.mth += k / spd; cost('palivo', model(mach).fh * k / spd * S.diesel); if(!job.pause&&fieldRepair(mach,null,job))return; }
+  if (mach && job.selfDrive) { mach.mth += k / spd; const amount=model(mach).fh*k/spd*S.diesel;cost('palivo',amount);eq.fuel+=amount;eq.wear+=ecoWear(mach,k/spd);job.cost+=amount; if(!job.pause&&fieldRepair(mach,null,job))return; }
   if (s.done >= s.len - 1e-6) {
     const city = s.to;
     if (v && s.toll > 0.05) logCost(v, 'myto', `${cn(s.from)} → ${cn(s.to)}`, s.toll, { km: Math.round(s.tollKm) });
@@ -1117,7 +1205,7 @@ function handleEvent(job, s) {
         const f=materialSite(o.materialSiteId),a=f&&siteData(f);
         if(a){a.stock[o.grade]=Math.max(0,(a.stock[o.grade]||0)-o.w);a.sold+=o.w;o.materialLoaded=true;
           const price=f.own||o.transportOnly?0:o.w*o.materialPrice;
-          if(price){post('materialy','Nákup '+D.MATERIAL_PRODUCTS[o.grade].n+' – '+f.name,-price);job.cost+=price;a.income+=price;}
+          if(price){post('materialy','Nákup '+D.MATERIAL_PRODUCTS[o.grade].n+' – '+f.name,-price);job.cost+=price;ecoData(job).material+=price;a.income+=price;}
           siteRecord(f,'Výdaj '+D.MATERIAL_PRODUCTS[o.grade].n+(o.transportOnly?' na prepravu':' na stavbu'),o.w,-price);
         }
       }
@@ -1130,6 +1218,7 @@ function handleEvent(job, s) {
       const late = S.t > job.due;
       const pay = round(o.pay * (late ? 0.75 : 1), 1);
       const inv = invoiceIssue(o, pay, `${o.title}, ${cn(o.from)} → ${cn(o.to)}`);
+      job.ecoRevenue=pay;job.ecoInvoice=inv.id;inv.ecoKey='j:'+job.id;
       { const kind = o.intl ? 'mkd' : o.eq === 'lowbed' ? 'technika' : o.contractId ? (o.big ? 'vk' : 'zmluvy') : 'preprava';
         if (v) { perfAdd('v', v.id, 0, pay); perfAdd('v', v.id, 3, 1); if (late) perfAdd('v', v.id, 4, 1); }
         if (job.did) { perfAdd('p', job.did, 0, pay); perfAdd('p', job.did, 1, 1); if (late) perfAdd('p', job.did, 2, 1); }
@@ -1142,6 +1231,7 @@ function handleEvent(job, s) {
       if (o.intl) {
         st.intl = (st.intl || 0) + 1; st.countries = st.countries || []; for (const c of o.cc || []) if (c !== 'SK' && !st.countries.includes(c)) st.countries.push(c);
         const days = Math.max(1, Math.ceil((S.t - job.start) / 1440));
+        ecoData(job).other+=D.DIET_ABROAD*days*((job.did?1:0)+(job.did2?1:0));
         if (job.did2) post('mzdy', `Zahraničné diéty – ${P(job.did2) ? P(job.did2).n : 'druhý vodič'} (dvojposádka)`, -D.DIET_ABROAD * days);
         if (job.did) { post('mzdy', `Zahraničné diéty – ${P(job.did) ? P(job.did).n : 'vodič'}, ${days} ${days === 1 ? 'deň' : days < 5 ? 'dni' : 'dní'}`, -D.DIET_ABROAD * days); if (v) logCost(v, 'ostatne', 'zahraničné diéty vodiča', D.DIET_ABROAD * days); }
       }
@@ -1163,6 +1253,7 @@ function machineArrived(m, city) {
   emit('ok', `${assetName(m)} je na mieste: ${cn(city)}${m.siteId ? ' (stavba)' : ''}.`);
 }
 function finishJob(job) {
+  ecoFinishJob(job);
   S.jobs = S.jobs.filter(j => j !== job);
   const v = job.vid && V(job.vid), p = job.did && P(job.did), m = job.mid && MA(job.mid);
   if (v) { v.job = null; if (v.status === 'job') v.status = 'idle'; }
@@ -1230,6 +1321,7 @@ function moveMachine(mid, to, opt) {
   if (opt.method === 'external') {
     const price = externalPrice(from, to, model(m).w);
     post('ostatne', `Externá preprava stroja ${assetName(m)} ${cn(from)} → ${cn(to)}`, -price);
+    const target=m.proj?P_(m.proj):m.siteId?SITE(m.siteId):null;if(target)ecoData(target).other+=price;
     const dur = Math.round(km(from, to) / 55 * 60 + 240);
     m.status = 'transport'; m.city = null;
     S.deliveries.push({ id: nid(), kind: 'machine', aid: m.id, from, to, start: S.t, eta: S.t + dur, txt: 'Externá preprava' });
@@ -1279,8 +1371,19 @@ function acceptSite(sid, plan) {
   const cGuard=calendarGuard(calKeys0,S.t+Math.ceil((s.days*7/5+2)*1440));if(cGuard)return cGuard;
   if(s.need==='tipper'&&(new Set(plan.tippers.map(u=>u.vid)).size!==s.units||new Set(plan.tippers.map(u=>u.did)).size!==s.units))return 'Každá jednotka potrebuje vlastného vodiča a vozidlo.';
   S.market.sites = S.market.sites.filter(x => x !== s);
-  const site = Object.assign(s, { status: 'accepted', accepted: S.t, workedDays: 0, dayMin: 0, earned: 0, hoursTotal: 0, res: {} });
+  const site = Object.assign(s, { status: 'accepted', accepted: S.t, workedDays: 0, dayMin: 0, earned: 0, hoursTotal: 0,res:{},economy:ecoNew() });
   S.sites.push(site);
+  const plannedHours=site.days*site.hours;
+  if(site.need==='tipper'){
+    site.ecoPlanCost=plan.tippers.reduce((sum,u)=>{
+      const v=V(u.vid),d=P(u.did),distance=plannedHours*27,access=km(v.city,site.city);
+      const haul=estimate(v,d,{from:v.city,to:site.city,km:access,pay:0,dh:96});
+      return sum+haul.cost+plannedHours*(model(v).f/100*27*S.diesel+18)+ecoWage(d,plannedHours*60)+ecoWear(v,distance)+ecoCapital(v,plannedHours*60);
+    },0);
+  }else{
+    const m=MA(plan.mid),op=P(plan.opId),access=m.city===site.city?0:plan.transport.method==='external'?externalPrice(m.city,site.city,model(m).w):plan.transport.method==='self'?(km(m.city,site.city)/Math.max(1,model(m).drive||1))*(model(m).fh*S.diesel+ecoWage(op,60)+ecoWear(m,1)+ecoCapital(m,60)):plan.transport.vid&&V(plan.transport.vid)?estimate(V(plan.transport.vid),P(plan.transport.did),{from:m.city,to:site.city,km:km(m.city,site.city),pay:0,dh:96}).cost:0;
+    site.ecoPlanCost=access+plannedHours*(model(m).fh*S.diesel+ecoWear(m,1)+ecoWage(op,60)+ecoCapital(m,60));
+  }
   if (s.need === 'tipper') {
     site.res.tippers = plan.tippers.map(u => u.vid); site.res.drivers = plan.tippers.map(u => u.did);
     for (const u of plan.tippers) {
@@ -1315,11 +1418,11 @@ function releaseSite(site) {
   }
 }
 function cancelSite(id) {
-  const site = SITE(id); if (!site || site.status === 'done') return;
+  const site = SITE(id); if (!site || site.status === 'done'||site.status==='cancelled') return;
   const pen = round(site.value * 0.15, 10);
   post('pokuty', `Zmluvná pokuta – zrušená stavba ${site.kind}, ${cn(site.city)}`, -pen);
   S.rep = Math.max(0, S.rep - 8);
-  releaseSite(site); site.status = 'cancelled';
+  releaseSite(site); site.status = 'cancelled';site.done=S.t;ecoData(site).other+=pen;saveSiteEconomy(site);
   emit('bad', `Stavba ${site.kind} (${cn(site.city)}) zrušená, pokuta ${pen} €.`);
 }
 function tickSites() {
@@ -1330,19 +1433,19 @@ function tickSites() {
     if (site.status === 'accepted' && S.t > site.startBy + 600 && site.hoursTotal === 0) {
       const pen = round(site.value * 0.15, 10);
       post('pokuty', `Zmluvná pokuta – nenastúpenie na stavbu ${site.kind}, ${cn(site.city)}`, -pen);
-      S.rep = Math.max(0, S.rep - 10); releaseSite(site); site.status = 'cancelled';
+      S.rep = Math.max(0, S.rep - 10); releaseSite(site); site.status = 'cancelled';site.done=S.t;ecoData(site).other+=pen;saveSiteEconomy(site);
       emit('bad', `Na stavbu ${site.kind} (${cn(site.city)}) sme nenastúpili včas. Zákazka zrušená, pokuta ${pen} €.`);
       continue;
     }
     if (wd && mod >= 420 && mod < end && !(mod >= 660 && mod < 690 && site.hours > 6) && siteReady(site)) {
       const units=site.need==='tipper'?site.res.tippers.map(V):[MA(site.res.mid)];
-      if(units.map(a=>fieldRepair(a)).some(Boolean))continue;
+      if(units.map(a=>fieldRepair(a,null,null,site)).some(Boolean))continue;
       if (site.status === 'accepted') { site.status = 'running'; emit('ok', `Stavba ${site.kind} (${cn(site.city)}) – práce sa začali.`); }
       site.dayMin++;
       if (site.need === 'tipper') {
-        site.res.tippers.forEach(id => { const v = V(id); v.odo += 0.45; advanceTyres(v,0.45,true); const c = model(v).f / 100 * 0.45 * S.diesel + 0.3; cost('palivo', c); });
+        site.res.tippers.forEach((id,i)=>{const v=V(id);v.odo+=.45;advanceTyres(v,.45,true);const c=model(v).f/100*.45*S.diesel+.3;cost('palivo',c);const q=ecoData(site);q.fuel+=c;ecoUse(q,v,P(site.res.drivers[i]),1,.45,true);});
       } else {
-        const m = MA(site.res.mid); m.mth += 1 / 60; cost('palivo', model(m).fh / 60 * S.diesel);
+        const m=MA(site.res.mid);m.mth+=1/60;const c=model(m).fh/60*S.diesel;cost('palivo',c);const q=ecoData(site);q.fuel+=c;ecoUse(q,m,P(site.res.op),1,1/60);
       }
     }
     if (mod === end && site.dayMin > 0) {
@@ -1358,7 +1461,7 @@ function tickSites() {
       if (h >= site.hours * 0.6) site.workedDays++;
       site.dayMin = 0;
       if (site.workedDays >= site.days) {
-        site.status = 'done'; site.done = S.t; releaseSite(site); S.rep = Math.min(100, S.rep + 2); S.stats.sitesDone = (S.stats.sitesDone || 0) + 1;
+        site.status = 'done'; site.done = S.t;saveSiteEconomy(site); releaseSite(site); S.rep = Math.min(100, S.rep + 2); S.stats.sitesDone = (S.stats.sitesDone || 0) + 1;
         emit('ok', `Stavba ${site.kind} (${cn(site.city)}) dokončená. Spolu fakturované ${Math.round(site.earned).toLocaleString('sk-SK')} €.`);
       }
     }
@@ -1366,10 +1469,24 @@ function tickSites() {
 }
 
 /* ---------- majetok: nákup, predaj, servis, STK, návesy ---------- */
-function buy(modelId, body, finance, dealerCity) {
-  const m = D.MI[modelId];
-  if (m && m.cls === 'crane' && !unlocked('crane')) return lockMsg('crane');
-  const price = m.price + (body && m.bodies ? m.bodies[body] || 0 : 0);
+function dealerModels(id){
+  const d=D.DEALERS.find(x=>x.id===id);if(!d)return [];
+  return D.MODELS.filter(m=>!m.used&&d.cats.includes(m.cat)&&(!d.brands||d.brands.includes(m.brand))&&(!d.classes||d.classes.includes(m.cls)));
+}
+function dealerQuote(id,modelId,body=null){
+  const d=D.DEALERS.find(x=>x.id===id),m=D.MI[modelId];
+  if(!d||!m||!dealerModels(id).includes(m))return {error:'Predajca tento model neponúka.'};
+  if(body&&(!m.bodies||!Object.hasOwn(m.bodies,body)))return {error:'Nevhodná nadstavba.'};
+  const b=body||(m.bodies?Object.keys(m.bodies)[0]:null);
+  const price=money2((m.price+(b?m.bodies[b]:0))*(d.priceFactor||1));
+  return {price,body:b,city:d.city,dealer:d.id,name:d.n,minutes:Math.round(km(d.city,S.company.hq)+(d.leadHours||18)*60)};
+}
+function buy(modelId, body, finance, dealerId) {
+  const m = D.MI[modelId],q=dealerQuote(dealerId,modelId,body);
+  if(q.error)return q.error;
+  if(!['cash','lease'].includes(finance))return 'Neplatný spôsob financovania.';
+  if (m.cls === 'crane' && !unlocked('crane')) return lockMsg('crane');
+  const price=q.price;body=q.body;
   if (finance === 'lease') {
     const down = round(price * 0.2, 1);
     if (S.money < down) return 'Nedostatok peňazí na akontáciu.';
@@ -1380,7 +1497,7 @@ function buy(modelId, body, finance, dealerCity) {
   }
   const a = addAsset(m, body, null, { price });
   if (finance === 'lease') S.leases.push({ id: nid(), aid: a.id, cat: a.cat, txt: `${m.brand} ${m.model}`, monthly: round(price * 0.8 * 1.065 / 48, 0.01), left: 48 });
-  delivery(a, dealerCity, S.company.hq, 'Dodanie od predajcu');
+  a.dealer=q.dealer;delivery(a,q.city,S.company.hq,'Dodanie – '+q.name,q.minutes);
   return '';
 }
 function buyUsed(uid) {
@@ -1394,8 +1511,8 @@ function buyUsed(uid) {
   delivery(a, u.city, S.company.hq, 'Prevoz z bazáru');
   return '';
 }
-function delivery(a, from, to, txt) {
-  const dur = Math.round(km(from, to) / 60 * 60 + 18 * 60);
+function delivery(a, from, to, txt,minutes=null) {
+  const dur = minutes??Math.round(km(from, to) / 60 * 60 + 18 * 60);
   a.status = 'delivery'; a.city = null;
   S.deliveries.push({ id: nid(), kind: a.cat === 'machine' ? 'machine' : a.cat === 'trailer' ? 'trailer' : 'vehicle', aid: a.id, from, to, start: S.t, eta: S.t + dur, txt });
   emit('info', `${assetName(a)}: ${txt.toLowerCase()} do mesta ${cn(to)}, príchod ${fmtT(S.t + dur)}.`);
@@ -1520,7 +1637,8 @@ function refuelNow(vid) {
 function migrate(st) {
   const prev = S; S = st;
   st.costLog = st.costLog || [];
-  workshopState();
+  workshopState();ecoState();
+  for(const j of st.jobs||[])if(!j.economy){j.economy=ecoNew(true);j.economy.other=j.cost||0;j.ecoRef=ecoJobRef(j,V(j.vid),MA(j.mid));}
   for (const p of [...(st.staff || []), ...((st.market && st.market.cand) || [])]) { if (!p.tr) p.tr = pickTrait(p.age || 35); if (p.age == null) p.age = 35; }
   if (st.auto && st.auto.on && !(st.staff || []).some(p => p.role === 'office' && p.job === 'dispecer')) { const d = genOffice('dispecer'); d.hired = st.t; st.staff.push(d); (st.log = st.log || []).unshift({ t: st.t, type: 'info', msg: `Autodispečer teraz potrebuje dispečerov (každý riadi 5 vozidiel). Prijali sme dispečera ${d.n}.` }); }
   st.market.projects = st.market.projects || []; st.market.tenders = st.market.tenders || [];
@@ -1640,7 +1758,7 @@ function factorInv(inv, silent) {
   const fee = factorFee(inv);
   post('trzby-preprava', `Faktoring ${inv.no} – ${inv.client}`, inv.amt);
   post('uroky', `Poplatok za faktoring ${inv.no}`, -fee);
-  inv.status = 'factored'; inv.closed = S.t;
+  inv.status = 'factored'; inv.closed = S.t;inv.fee=fee;ecoInvoice(inv);
   if (!silent) emit('info', `Faktúra ${inv.no} postúpená faktoringovej spoločnosti: prijaté ${Math.round(inv.amt - fee).toLocaleString('sk-SK')} € (poplatok ${fee.toLocaleString('sk-SK')} €).`);
   return '';
 }
@@ -1650,7 +1768,7 @@ function collect(id) {
   if (inv.collect) return 'Vymáhanie už prebieha.';
   const fee = Math.max(80, round(inv.amt * 0.05, 1));
   post('ostatne', `Vymáhanie pohľadávky ${inv.no} – advokátska kancelária`, -fee);
-  inv.collect = { at: S.t, ok: rnd() < 0.75 }; inv.payAt = inv.collect.ok ? S.t + rint(5, 15) * 1440 : null;
+  inv.collectionFee=fee;ecoInvoice(inv);inv.collect = { at: S.t, ok: rnd() < 0.75 }; inv.payAt = inv.collect.ok ? S.t + rint(5, 15) * 1440 : null;
   emit('info', `Pohľadávka ${inv.no} (${inv.client}) odovzdaná na vymáhanie.`);
   return '';
 }
@@ -1659,9 +1777,9 @@ function tickRecv() {
     if (inv.status !== 'open') continue;
     if (inv.payAt != null && S.t >= inv.payAt) {
       post('trzby-preprava', `Úhrada faktúry ${inv.no} – ${inv.client}${S.t > inv.due + 1440 ? ` (${Math.round((S.t - inv.due) / 1440)} dní po splatnosti)` : ''}`, inv.amt);
-      inv.status = 'paid'; inv.closed = S.t;
+      inv.status = 'paid'; inv.closed = S.t;ecoInvoice(inv);
     } else if (S.t > inv.due + (inv.collect ? 120 : 100) * 1440) {
-      inv.status = 'bad'; inv.closed = S.t; S.stats.badDebt = (S.stats.badDebt || 0) + inv.amt;
+      inv.status = 'bad'; inv.closed = S.t;ecoInvoice(inv); S.stats.badDebt = (S.stats.badDebt || 0) + inv.amt;
       emit('bad', `Pohľadávka ${inv.no} voči ${inv.client} (${Math.round(inv.amt).toLocaleString('sk-SK')} €) je nevymožiteľná a bola odpísaná.`);
     } else if (inv.collect && !inv.collect.ok && S.t > inv.collect.at + 20 * 1440 && !inv.collect.told) {
       inv.collect.told = true; emit('warn', `Vymáhanie pohľadávky ${inv.no} zatiaľ neúspešné – dlžník neplatí.`);
@@ -1807,7 +1925,7 @@ function violation(job, p, v) {
   const pts = tacho ? 3 : rint(2, 4);
   p.pts = (p.pts || 0) + pts; p.ptsAt = S.t; S.stats.violations = (S.stats.violations || 0) + 1;
   let txt;
-  if (tacho) { const f = round(rint(200, 650), 10); post('pokuty', `Pokuta – porušenie režimu práce a odpočinku (tachograf), ${p.n}`, -f); txt = `${p.n}: kontrola tachografu zistila porušenie doby jazdy. Pokuta pre firmu ${f} €, vodič +${pts} body.`; }
+  if (tacho) { const f = round(rint(200, 650), 10);job.cost+=f;ecoData(job).other+=f; post('pokuty', `Pokuta – porušenie režimu práce a odpočinku (tachograf), ${p.n}`, -f); txt = `${p.n}: kontrola tachografu zistila porušenie doby jazdy. Pokuta pre firmu ${f} €, vodič +${pts} body.`; }
   else { p.mor = Math.max(0, (p.mor || 70) - 4); txt = `${p.n} (${v.plate}) prekročil rýchlosť – pokutu zaplatil sám, +${pts} body (spolu ${p.pts}/12).`; }
   emit('warn', txt);
   if (p.pts >= 12) {
@@ -2578,7 +2696,7 @@ function accident(job, v, p, r) {
   const pl = INS_PLANS[(S.insurance || {}).plan || 'standard'];
   const own = pl.ded >= 1 ? dmg : Math.min(dmg, Math.max(pl.min, round(dmg * pl.ded, 10)));
   if (pl.ded < 1) { S.insurance = S.insurance || { plan: 'standard', claims: [] }; (S.insurance.claims = S.insurance.claims || []).push(S.t); }
-  S.money -= own; ledgerAdd({ t: S.t, cat: 'servis', txt: `Dopravná nehoda ${v.plate} – ${pl.ded >= 1 ? 'oprava bez havarijného poistenia' : 'spoluúčasť poistenia'} (škoda ${dmg.toLocaleString('sk-SK')} €)`, amt: -own });
+  job.cost+=own;ecoData(job).other+=own;S.money -= own; ledgerAdd({ t: S.t, cat: 'servis', txt: `Dopravná nehoda ${v.plate} – ${pl.ded >= 1 ? 'oprava bez havarijného poistenia' : 'spoluúčasť poistenia'} (škoda ${dmg.toLocaleString('sk-SK')} €)`, amt: -own });
   logCost(v, 'servis', `dopravná nehoda – ${pl.ded >= 1 ? 'celá škoda' : 'spoluúčasť'} (škoda ${dmg} €)`, own);
   v.svcAt -= D.CATS[v.cat].svc * 0.25;
   S.rep = Math.max(0, S.rep - 2);
@@ -2884,7 +3002,7 @@ function acceptProject(id) {
 }
 function activate(p, price) {
   S.projects = S.projects || [];
-  p.status = 'active'; p.price = price; p.accepted = S.t;
+  p.status = 'active'; p.price = price; p.accepted = S.t;p.economy=ecoNew();
   p.deadline = p.days ? S.t + p.days * 1440 : null;
   S.projects.push(p);
 }
@@ -3361,7 +3479,7 @@ function projectDelivered(o, job) {
   const p = P_(o.projectId); if (!p) return;
   const ph = p.phases[o.phase];
   ph.transit = Math.max(0, ph.transit - 1);
-  p.cost += job.cost || 0;
+  p.cost += job.cost || 0;ecoMerge(ecoData(p),ecoData(job),true);job.ecoMerged=true;
   if (p.status !== 'active') return;
   ph.done = Math.min(ph.qty, ph.done + 1);
   emit('info', `${p.n}: dovezený materiál (${ph.done}/${ph.qty}).`);
@@ -3407,6 +3525,7 @@ function finishProject(p) {
     perfAdd('k', 'projekty', 0, rest); post('trzby-projekty', `${p.src === 'state' ? 'Záverečná faktúra a zádržné' : 'Doplatok'} – ${p.no ? p.no + ' ' : ''}${p.n}${pen ? ` (pokuta za omeškanie ${pen.toLocaleString('sk-SK')} €)` : ''}`, rest);
     p.billed += rest;
     settleProjectSubs(p);
+    if(projectEconomy(p).cost>p.billed)emit('warn','Stratový projekt: '+p.n+' – náklady po priradení prevádzky prekročili výnos.');
     S.rep = Math.max(0, Math.min(100, S.rep + (ld ? -3 : p.src === 'state' ? 4 : 2)));
     emit(ld ? 'warn' : 'ok', `Projekt ${p.n} (${cn(p.city)}) odovzdaný${ld ? ` s omeškaním ${ld} dní` : ' načas'}. Spolu fakturované ${Math.round(p.billed).toLocaleString('sk-SK')} €, náklady ${Math.round(p.cost).toLocaleString('sk-SK')} €.`);
     return;
@@ -3439,7 +3558,7 @@ function failProject(p) {
   p.phases.forEach(ph => releasePhase(p, ph));
   if (p.src !== 'own') {
     const pen = round(p.price * 0.2, 10);
-    post('pokuty', `Odstúpenie od zmluvy – ${p.n} (${cn(p.city)})`, -pen);
+    post('pokuty', `Odstúpenie od zmluvy – ${p.n} (${cn(p.city)})`, -pen);ecoData(p).other+=pen;
     S.rep = Math.max(0, S.rep - 15);
     emit('bad', `Objednávateľ odstúpil od projektu ${p.n} pre veľké omeškanie. Pokuta ${pen.toLocaleString('sk-SK')} €.`);
   }
@@ -3476,7 +3595,7 @@ function tickVolumeDig(p, ph, work) {
     if (amount <= EARTH_EPS) break;
     const h = amount/rate;
     ph.done += amount; m.mth += h; op.wd=(op.wd||0)+h*60;
-    const c=model(m).fh*h*S.diesel; cost('palivo',c);p.cost+=c;projectPremium(p,op,h*60);
+    const c=model(m).fh*h*S.diesel; cost('palivo',c);p.cost+=c;ecoUse(ecoData(p),m,op,h*60,h);projectPremium(p,op,h*60);
   }
   if (ph.qty-ph.done <= EARTH_EPS) phaseDone(p,ph);
 }
@@ -3494,6 +3613,7 @@ function tickVolumeHaul(p, ph, work) {
     // 45-min odpočinok po súvislej jazde sa započítava aj mimo zmeny.
     if(c.rest>0){c.rest--;if(!c.rest)c.continuous=0;continue;}
     if(!work || !d || d.absent || d.busy!=='proj:'+p.id||fieldRepair(v,p))continue;
+    ecoUse(ecoData(p),v,d,1,0);
     if(c.stage==='waiting'){
       const st=earthworkStock(p),capacity=tipperCapacity(v),remaining=Math.max(0,ph.qty-ph.done-st.onTruck);
       const load=Math.min(capacity,remaining,st.stock,dest?freeSoil(dest)/soilDensity:Infinity);
@@ -3517,7 +3637,7 @@ function tickVolumeHaul(p, ph, work) {
       if(c.continuous>=270){c.rest=45;continue;}
       const k=Math.min(EARTH_SPEED/60,c.remaining);
       const litres=k*fuelPerKm(v,c.stage==='out')*(c.stage==='out'?1:.86);
-      const fuel=litres*S.diesel;cost('palivo',fuel);p.cost+=fuel;stats.litres+=litres;stats.km+=k;
+      const fuel=litres*S.diesel;cost('palivo',fuel);p.cost+=fuel;stats.litres+=litres;stats.km+=k;const q=ecoData(p);q.wear+=ecoWear(v,k);q[c.stage==='out'?'loaded':'empty']+=k;
       v.odo+=k;advanceTyres(v,k,true);S.stats.km+=k;d.vkm=d.vkm||{};d.vkm[v.id]=(d.vkm[v.id]||0)+k;
       d.wd=(d.wd||0)+1;c.driven++;c.continuous++;d.day=c.driven;d.cont=c.continuous;
       projectPremium(p,d);
@@ -3561,7 +3681,7 @@ function tickProjects() {
         if(fieldRepair(m,p))continue;
         const h = Math.min(1 / 60, ph.qty - ph.done);
         if (h <= 0) break;
-        ph.done += h; m.mth += h; const c = model(m).fh * h * S.diesel; cost('palivo', c); p.cost += c;
+        ph.done += h; m.mth += h; const c = model(m).fh * h * S.diesel; cost('palivo', c); p.cost += c;ecoUse(ecoData(p),m,op,h*60,h);
       }
       if (ph.res.tippers) {
         for (const id of ph.res.tippers) {
@@ -3571,7 +3691,7 @@ function tickProjects() {
           const h = Math.min(1 / 60, ph.qty - ph.done);
           if (h <= 0) break;
           const distance = 27 * h;
-          ph.done += h; v.odo += distance; advanceTyres(v,distance,true); const c = model(v).f / 100 * distance * S.diesel; cost('palivo', c); p.cost += c;
+          ph.done += h; v.odo += distance; advanceTyres(v,distance,true); const c = model(v).f / 100 * distance * S.diesel; cost('palivo', c); p.cost += c;ecoUse(ecoData(p),v,P(ph.res.drivers[ph.res.tippers.indexOf(id)]),h*60,distance,true);
         }
       }
       if (ph.qty - ph.done < 1e-8) phaseDone(p, ph);
@@ -4008,9 +4128,9 @@ window.ENGINE = {
   CITY, CITY_IDS, cn, km, route, along, fmtT, fmtDate, date, minOfDay, isWorkday,
   newState, step, catchUp, on, emit, post,
   V, T, MA, P, J, SITE, model, assetName, equipOf, wearOf, stkOk, statusText, vehicleIssue, orderFit, driverFit, estimate, hasLic,
-  jobLabel, jobEta, jobProgress, jobPos, posOf,
+  jobLabel, jobEta, jobProgress, jobPos, posOf, economyRows, economyProfit, projectEconomy,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
-  buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
+  buy, dealerModels, dealerQuote, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
