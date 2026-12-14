@@ -274,5 +274,56 @@ const PROJECTS = {
   depo: { src: 'own', n: 'Pobočka s parkoviskom a čerpacou stanicou', land: 70000, phases: [['dig', [14, 20], 'excavator'], ['haul', [10, 16]], ['material', [2, 3], 'gravel'], ['material', [1, 2], 'asphalt'], ['build', [12, 16], 3800]], perk: 'depo' }
 };
 
-window.DATA = { PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+// Referenčné lokality; napojenie na cestnú sieť a všetky ceny/kapacity sú herné odhady.
+const MATERIAL_PRODUCTS = {
+  stone32:{n:'Drvené kamenivo 0/32',price:14},
+  stone63:{n:'Drvené kamenivo 0/63',price:12},
+  gravel:{n:'Prírodné kamenivo',price:15},
+  sand:{n:'Piesok 0/4',price:16},
+  recycled:{n:'Stavebný recyklát',price:8},
+  asphalt:{n:'Asfaltová zmes',price:78},
+  soil:{n:'Čistá výkopová zemina',price:3},
+  rubble:{n:'Triedená minerálna suť',price:4}
+};
+const SITE_TYPES={quarry:'Kameňolom',gravel:'Štrkovňa',recycle:'Recyklačný dvor',soil:'Úložisko zeminy',asphalt:'Obaľovňa'};
+const MATERIAL_SITES = [
+  // id, názov, druh, cestný uzol, modelový miestny príjazd v km, herná odchýlka ceny
+  [-101,'Dubná Skala (Vrútky)','quarry','MT',8,1.04],
+  [-102,'Malužiná (Liptovský Hrádok)','quarry','LM',22,1.03],
+  [-103,'Hradová (Košice)','quarry','KE',6,1.08],
+  [-104,'Dubina (Poprad)','quarry','PP',8,1.03],
+  [-105,'Sedlice (Prešov)','quarry','PO',20,.98],
+  [-106,'Hanišberg (Krupina)','quarry','KA',5,.96],
+  [-107,'Vígľaš (Detva)','quarry','DT',10,.97],
+  [-108,'Juskova Voľa','quarry','VT',12,.95],
+  [-109,'Brehov','quarry','TV',22,.93],
+  [-110,'Lom Čachtice','quarry','NM',8,1.08],
+  [-111,'Lom Hubina','quarry','PN',10,1.05],
+  [-112,'Lom Jablonica','quarry','SE',10,1.00],
+  [-113,'Lom Mníchova Lehota','quarry','TN',12,1.02],
+  [-114,'Štrkovňa Geča','gravel','KE',14,.96],
+  [-115,'Štrkovňa Veľké Úľany','gravel','GA',14,1.01],
+  [-116,'Štrkovňa Vinodol','gravel','NR',18,.99],
+  [-117,'Štrkovňa Kočovce','gravel','NM',8,1.05],
+  [-118,'Štrkovňa Čakany','gravel','DS',20,1.02],
+  [-119,'Štrkovňa Čierny Brod','gravel','GA',8,.97],
+  [-120,'Štrkovňa Šoporňa','gravel','GA',15,1.01],
+  [-121,'Štrkovňa Udiča','gravel','PB',10,.95],
+  [-122,'Štrkovňa Bytča','gravel','ZA',18,1.00],
+  [-123,'Úložisko Podunajské Biskupice','soil','BA',10,1.15],
+  [-124,'Úložisko Čachtice','soil','NM',8,1.00],
+  [-125,'Úložisko Geča','soil','KE',14,.95],
+  [-126,'Úložisko Jablonica','soil','SE',10,.96],
+  [-127,'Recyklácia Kamenná (Žilina)','recycle','ZA',5,1.0],
+  [-128,'Recyklácia Stará tehelňa (Beluša)','recycle','PU',8,.95],
+  [-129,'Obaľovňa Bratislava','asphalt','BA',10,1.06],
+  [-130,'Obaľovňa Šemša','asphalt','KE',18,1.0]
+].map(([id,name,type,city,local,m])=>({id,name,type,city,local,m,node:'mat'+id,own:false}));
+const FACILITY_TYPES={
+  quarry:{n:'Vlastný kameňolom',price:480000,capacity:8000,rate:60,cost:5.5},
+  recycle:{n:'Vlastný recyklačný dvor',price:220000,capacity:4000,rate:35,cost:4},
+  soil:{n:'Vlastné úložisko zeminy',price:95000,capacity:6500,rate:0,cost:1.2}
+};
+
+window.DATA = { MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();

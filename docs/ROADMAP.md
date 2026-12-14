@@ -10,7 +10,7 @@ Priorita: realistické riadenie stavebnej dopravy, funkčná mobilná verzia, ko
 - Rozpracované staré projekty zachovávajú pôvodný postup.
 
 ## v0.33 – Kameňolomy a materiálové hospodárstvo
-- Kameňolomy, štrkovne, betonárne, skládky zeminy a recyklačné dvory na mape.
+- Kameňolomy, štrkovne, obaľovne, úložiská zeminy a recyklačné dvory na mape; betonárne po zavedení domiešavačov.
 - Výber zdroja a cieľa, sortiment a herné ceny, vzdialenosti, kapacita nakládky, váženie a fronty.
 - Vlastná prevádzka: skladové zásoby, príjem, spracovanie, výdaj, predaj a náklady.
 - Prepojenie nákupu/dovozu materiálu a vývozu zeminy s projektmi; zachovanie starých zmlúv.

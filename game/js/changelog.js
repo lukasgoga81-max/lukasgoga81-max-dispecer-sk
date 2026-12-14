@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.33.0', d: '2026-12-14', items: [
+    'Kameňolomy a materiál: 30 lokalít na Slovensku, herný sortiment, skladové zásoby, ceny, otváracie hodiny, váženie a fronty.',
+    'Výber dodávateľa a úložiska pri stavebných projektoch. Materiál sa rezervuje pri nasadení a odpisuje pri výdaji; vývoz zeminy rešpektuje poplatky a kapacitu cieľa.',
+    'Vlastný kameňolom, recyklačný dvor alebo úložisko – investícia, výroba, náklady, zásoby, predaj a evidencia pohybov.',
+    'Nové prepravy štrku a piesku z konkrétnych prevádzok. Rozpracované zmluvy zachovávajú pôvodný postup; polohy, ceny a kapacity sú modelové.'
+  ] },
   { v: '0.32.0', d: '2026-12-14', items: [
     'Stavebné projekty 2.0: reálna bilancia herných objemov zeminy v m³, výkon podľa typu rýpadla a zásoba na nakládku.',
     'Sklápače rešpektujú objem korby aj nosnosť. Nakládka, jazda na modelovú skládku, vykládka a návrat spotrebujú čas, palivo a kilometre.',
