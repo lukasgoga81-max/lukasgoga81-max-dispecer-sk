@@ -902,7 +902,7 @@ function handleEvent(job, s) {
     case 'machineOff': machineArrived(m, job.dest); job.carryMachine = false; break;
     case 'selfArrived': machineArrived(m, job.dest); break;
     case 'winterDone': winterDone(job); break;
-    case 'siteArrived': { v.status = 'site'; emit('info', `${v.plate} dorazil na stavbu v meste ${cn(job.dest)}.`); break; }
+    case 'siteArrived': { if (v.siteId) { v.status = 'site'; emit('info', `${v.plate} dorazil na stavbu v meste ${cn(job.dest)}.`); } break; }
   }
 }
 function machineArrived(m, city) {
@@ -2595,7 +2595,7 @@ function startOwn(type, city) {
   return '';
 }
 function phaseAvailable(p, ph) {
-  if (ph.done >= ph.qty) return false;
+  if (p.status !== 'active' || ph.done >= ph.qty) return false;
   const before = p.phases.slice(0, ph.i);
   if (ph.k === 'build') return before.every(x => x.done >= x.qty);
   return before.filter(x => x.k === 'dig').every(x => x.done >= x.qty);
@@ -2663,7 +2663,7 @@ function cancelPend(id) { const q = (S.pend || []).find(x => x.id === id); if (!
 function tickPend() {
   for (const q of (S.pend || []).slice()) {
     const p = P_(q.pid), ph = p && p.phases[q.i], v = V(q.vid);
-    if (!p || !ph || !v || ph.done >= ph.qty || (ph.mode && ph.mode !== 'own')) { cancelPend(q.id); continue; }
+    if (!p || !ph || !v || !phaseAvailable(p, ph) || (ph.mode && ph.mode !== 'own') || (q.kind === 'haul' && !ph.res)) { cancelPend(q.id); continue; }
     if (v.status !== 'idle' || !v.city) continue;
     let d = P(q.did); if (!d || d.busy || driverFit(d, v)) { const alt = [v.drv && P(v.drv), ...S.staff].find(x => x && !x.busy && !driverFit(x, v)); if (!alt) continue; d = alt; q.did = d.id; }
     if (km(v.city, p.city) > 150) {
@@ -2695,13 +2695,20 @@ function materialRun(pid, i, vid, did) {
 function projectDelivered(o, job) {
   const p = P_(o.projectId); if (!p) return;
   const ph = p.phases[o.phase];
-  ph.transit = Math.max(0, ph.transit - 1); ph.done = Math.min(ph.qty, ph.done + 1);
+  ph.transit = Math.max(0, ph.transit - 1);
   p.cost += job.cost || 0;
+  if (p.status !== 'active') return;
+  ph.done = Math.min(ph.qty, ph.done + 1);
   emit('info', `${p.n}: dovezený materiál (${ph.done}/${ph.qty}).`);
   if (ph.done >= ph.qty) phaseDone(p, ph);
 }
 function releasePhase(p, ph) {
+  for (const q of (S.pend || []).filter(q => q.pid === p.id && q.i === ph.i)) cancelPend(q.id);
   if (!ph.res) return;
+  // Rozbehnutý presun už dojazdí, ale nesmie znovu obsadiť uvoľneného vodiča/strojníka.
+  for (const job of S.jobs) {
+    if (job.keepDriver === 'proj:' + p.id && ((ph.res.mid && job.mid === ph.res.mid) || (ph.res.tippers || []).includes(job.vid))) job.keepDriver = null;
+  }
   if (ph.res.mid) { const m = MA(ph.res.mid), op = P(ph.res.op); if (m) { m.siteId = null; m.proj = null; if (m.status === 'site') m.status = 'idle'; } if (op && op.busy === 'proj:' + p.id) op.busy = null; }
   if (ph.res.tippers) {
     ph.res.tippers.forEach(id => { const v = V(id); if (v && v.proj === p.id) { v.siteId = null; v.proj = null; if (v.status === 'site') v.status = 'idle'; } });
