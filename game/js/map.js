@@ -35,9 +35,15 @@ function staticSvg() {
   // označenia diaľnic
   const shields = [['D1', 17.55, 48.42], ['D1', 18.30, 49.06], ['D1', 19.90, 49.05], ['D1', 20.95, 48.98], ['D2', 17.08, 48.40], ['R1', 18.55, 48.37], ['R1', 19.05, 48.65], ['D4', 17.13, 48.08], ['R2', 19.40, 48.47]];
   s += `<g class="m-shields">${shields.map(([t, lo, la]) => { const q = px([lo, la]); return `<g transform="translate(${f1(q[0])},${f1(q[1])})"><rect x="-9" y="-6" width="18" height="12" rx="2"/><text y="3.6">${t}</text></g>`; }).join('')}</g>`;
+  for (const k of G.kraje) KRAJ_PATH[k.id] = k.r.map(r => path(r, true)).join('');
   STATIC = s;
   return s;
 }
+// počasie na mape: animované vzory dažďa, snehu a hmly nad krajmi
+const WXDEFS = `<pattern id="wx-dazd" patternUnits="userSpaceOnUse" width="14" height="14"><g><path d="M3 -12l-2 6M10 -5l-2 6M6 2l-2 6M13 9l-2 6M3 2l-2 6M10 9l-2 6" stroke="#3b82f6" stroke-width="1.1" stroke-linecap="round" opacity=".75"/><animateTransform attributeName="transform" type="translate" from="0 0" to="0 14" dur=".55s" repeatCount="indefinite"/></g></pattern>
+<pattern id="wx-sneh" patternUnits="userSpaceOnUse" width="16" height="16"><g fill="#fff" stroke="#94a3b8" stroke-width=".4"><circle cx="3" cy="-12" r="1.5"/><circle cx="11" cy="-6" r="1.2"/><circle cx="7" cy="2" r="1.5"/><circle cx="14" cy="9" r="1.1"/><circle cx="3" cy="4" r="1.5"/><circle cx="11" cy="10" r="1.2"/><animateTransform attributeName="transform" type="translate" from="0 0" to="0 16" dur="2.6s" repeatCount="indefinite"/></g></pattern>
+<pattern id="wx-polado" patternUnits="userSpaceOnUse" width="18" height="18"><path d="M4 4l3 3M7 4l-3 3M13 12l3 3M16 12l-3 3" stroke="#0ea5e9" stroke-width="1" opacity=".7"/></pattern>`;
+const KRAJ_PATH = {};
 const COUNTRY_LABELS = [['Česko', 17.35, 49.55, 1], ['Poľsko', 20.0, 49.62, 1], ['Maďarsko', 19.4, 47.75, 1], ['Rakúsko', 16.75, 47.9, 1], ['Ukrajina', 22.62, 48.55, 1],
   ['ČESKO', 15.2, 49.85, 0], ['POĽSKO', 19.3, 51.7, 0], ['MAĎARSKO', 19.8, 46.95, 0], ['RAKÚSKO', 14.0, 47.45, 0], ['NEMECKO', 10.8, 50.9, 0], ['SLOVINSKO', 14.6, 46.3, 0], ['CHORVÁTSKO', 16.6, 45.9, 0], ['RUMUNSKO', 22.6, 46.6, 0], ['UKRAJINA', 22.9, 49.2, 0], ['SLOVENSKO', 19.6, 48.75, 0]];
 
@@ -81,9 +87,10 @@ function styleFor(ml, kind) {
 
 function MapView(el, opts = {}) {
   el.classList.add('mapview');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska a strednej Európy">${staticSvg()}<g class="m-labels"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska a strednej Európy">${staticSvg()}<defs>${WXDEFS}</defs><g class="m-wx"></g><rect class="m-night" x="${-W}" y="${-H}" width="${W * 3}" height="${H * 3}" opacity="0"/><g class="m-labels"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
   <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Stredná Európa" title="Stredná Európa">EU</button></div>${opts.layers ? `<div class="map-layers" role="group" aria-label="Typ mapy">${LAYERS.map(([k, n]) => `<button type="button" data-ly="${k}">${n}</button>`).join('')}</div><div class="map-note" hidden></div>` : ''}`;
   const svg = el.querySelector('svg');
+  const gW = svg.querySelector('.m-wx'), night = svg.querySelector('.m-night');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
   let vb = SKVB.slice();
   const asp = () => (svg.clientWidth && svg.clientHeight) ? svg.clientHeight / svg.clientWidth : SKVB[3] / SKVB[2];
@@ -136,8 +143,19 @@ function MapView(el, opts = {}) {
       g.style.display = z > 1.2 && z < 30 ? '' : 'none';
     });
   }
+  let wxKey = '';
+  function drawWx() {
+    const w = data.weather || {}, hr = data.hour == null ? 12 : data.hour;
+    const nt = Math.max(0, Math.min(1, Math.max((hr < 12 ? 6.5 - hr : hr - 19.5) / 1.5, 0)));
+    night.setAttribute('opacity', (nt * .42).toFixed(2)); svg.classList.toggle('night', nt > .5);
+    const s = scale(), k = JSON.stringify(w) + '|' + f1(s);
+    if (k === wxKey) return; wxKey = k;
+    svg.querySelectorAll('pattern[id^="wx-"]').forEach(p => p.setAttribute('patternTransform', `scale(${f1(s * 100) / 100})`));
+    gW.innerHTML = Object.entries(w).filter(([, v]) => v === 'dazd' || v === 'sneh' || v === 'hmla' || v === 'polado').map(([kr, v]) => KRAJ_PATH[kr] ? `<path class="wx-${v}" d="${KRAJ_PATH[kr]}"${v === 'hmla' ? '' : ` fill="url(#wx-${v})"`}/>` : '').join('');
+  }
   function drawDynamic() {
     const s = scale();
+    drawWx();
     gR.innerHTML = data.routes.map(r => `<path class="m-route ${r.cls || ''}" d="${path(r.pts)}"/>`).join('');
     gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = 6.5 * s; return `<g class="m-site ${t.cls || ''}" data-kind="site" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/><path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/><title>${esc(t.title)}</title></g>`; }).join('');
     gS.innerHTML += (data.events || []).map(t => { const [x, y] = px(t.p); const r = 6 * s; return `<g class="m-evt ${t.cls || ''}" transform="translate(${f1(x + 9 * s)},${f1(y - 9 * s)})"><path d="M0,${f1(-r)}L${f1(r)},${f1(r * 0.8)}L${f1(-r)},${f1(r * 0.8)}Z"/><text y="${f1(r * 0.55)}" text-anchor="middle" font-size="${f1(7 * s)}">!</text><title>${esc(t.title)}</title></g>`; }).join('');

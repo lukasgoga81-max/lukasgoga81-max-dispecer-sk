@@ -48,13 +48,57 @@ function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; return t;
 }
+const NIGHT_MATS = new Set();
 function winMat(base, cols, rows) {
-  const t = canvasTex(256, 128, (x, w, h) => {
-    x.fillStyle = base; x.fillRect(0, 0, w, h);
+  const draw = (lit) => (x, w, h) => {
+    x.fillStyle = lit ? '#000' : base; x.fillRect(0, 0, w, h);
     const cw = w / cols, rh = h / rows;
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { x.fillStyle = '#2b3a4a'; x.fillRect(i * cw + cw * .25, j * rh + rh * .22, cw * .5, rh * .5); x.fillStyle = '#e8e4da'; x.fillRect(i * cw + cw * .22, j * rh + rh * .72, cw * .56, rh * .05); }
-  });
-  return new T.MeshStandardMaterial({ map: t, roughness: .8, metalness: 0 });
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const on = ((i * 7 + j * 13) % 5) < 3;
+      x.fillStyle = lit ? (on ? '#ffcf7a' : '#000') : '#2b3a4a'; x.fillRect(i * cw + cw * .25, j * rh + rh * .22, cw * .5, rh * .5);
+      if (!lit) { x.fillStyle = '#e8e4da'; x.fillRect(i * cw + cw * .22, j * rh + rh * .72, cw * .56, rh * .05); }
+    }
+  };
+  const m = new T.MeshStandardMaterial({ map: canvasTex(256, 128, draw(false)), emissiveMap: canvasTex(256, 128, draw(true)), emissive: new T.Color(0xffffff), emissiveIntensity: 0, roughness: .8, metalness: 0 });
+  NIGHT_MATS.add(m); return m;
+}
+let LAMP = null;
+function lampMat() { if (!LAMP) { LAMP = new T.MeshStandardMaterial({ color: 0xfff7d6, emissive: new T.Color(0xffd27a), emissiveIntensity: .2, roughness: .3 }); NIGHT_MATS.add(LAMP); } return LAMP; }
+function setNight(n) { for (const m of NIGHT_MATS) m.emissiveIntensity = m === LAMP ? .15 + n * 1.6 : n * 1.1; }
+// počasie v 3D: dážď, sneh, hmla
+const WXF = { jasno: 1, oblacno: .72, dazd: .5, hmla: .6, sneh: .62, polado: .68 };
+function weather3d(R, kind, dt, time) {
+  if (R.wxKind !== kind) {
+    if (R.wxObj) { R.S.remove(R.wxObj); R.wxObj.geometry.dispose(); R.wxObj = null; }
+    R.wxKind = kind;
+    if (kind === 'dazd' || kind === 'sneh') {
+      const n = kind === 'dazd' ? 2600 : 2200, pos = new Float32Array(n * (kind === 'dazd' ? 6 : 3)), g = new T.BufferGeometry();
+      for (let i = 0; i < n; i++) { const x = (Math.random() - .5) * 180, y = Math.random() * 60, z = (Math.random() - .5) * 140; if (kind === 'dazd') pos.set([x, y, z, x - .15, y - 1.1, z], i * 6); else pos.set([x, y, z], i * 3); }
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      R.wxObj = kind === 'dazd' ? new T.LineSegments(g, new T.LineBasicMaterial({ color: 0x9fb4c8, transparent: true, opacity: .55 })) : new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: .32, transparent: true, opacity: .9 }));
+      R.wxObj.frustumCulled = false; R.S.add(R.wxObj);
+    }
+  }
+  if (R.wxObj) {
+    const a = R.wxObj.geometry.attributes.position, arr = a.array, rain = R.wxKind === 'dazd', st = rain ? 6 : 3, sp = rain ? 34 : 2.4;
+    for (let i = 0; i < arr.length; i += st) {
+      const dy = sp * dt; arr[i + 1] -= dy; if (rain) arr[i + 4] -= dy; else arr[i] += Math.sin(time * .8 + i) * .01;
+      if (arr[i + 1] < 0) { arr[i + 1] += 60; if (rain) arr[i + 4] += 60; }
+    }
+    a.needsUpdate = true;
+  }
+}
+function atmosphere(R, st, dt, time) {
+  const h = st.hour == null ? 12 : st.hour, day = clamp(Math.min((h - 5) / 2.5, (21 - h) / 2.5)), wf = WXF[st.wx] || 1;
+  const grey = 1 - wf;
+  const sky = new T.Color().setRGB(lerp(.05, lerp(.8, .68, grey), day), lerp(.07, lerp(.86, .7, grey), day), lerp(.14, lerp(.92, .72, grey), day));
+  R.S.background = sky; R.S.fog.color.copy(sky);
+  const fb = R.fogBase || [90, 230];
+  const fogF = st.wx === 'hmla' ? [12, fb[1] * .45] : st.wx === 'dazd' || st.wx === 'sneh' ? [fb[0] * .5, fb[1] * .9] : fb;
+  R.S.fog.near = fogF[0]; R.S.fog.far = fogF[1];
+  R.sun.intensity = (.2 + 2 * day) * (.35 + .65 * wf); R.hemi.intensity = .3 + .75 * day;
+  setNight(1 - day);
+  weather3d(R, st.wx || 'jasno', dt, time);
 }
 function worker(col) {
   const g = new T.Group();
@@ -102,6 +146,8 @@ function buildScene(st) {
   S.add(H.box(1.2, 2.3, 1.2, H.mat('#2563eb', { r: .5 }), -27, 1.15, 7));
   const sign = H.box(4.2, 2.2, .1, new T.MeshStandardMaterial({ map: canvasTex(256, 134, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = st.color; x.fillRect(0, 0, w, 30); x.fillStyle = '#fff'; x.font = '800 20px Inter,Arial'; x.fillText('STAVENISKO', 10, 22); x.fillStyle = '#111'; x.font = '800 40px Inter,Arial'; x.fillText(st.ini || '', 10, 76); x.font = '600 13px Inter,Arial'; x.fillStyle = '#333'; const n = (st.name || '').slice(0, 34); x.fillText(n, 10, 104); x.fillText('Vstup na stavenisko zakázaný', 10, 124); }), roughness: .6 }), -10, 2.4, 22.3);
   S.add(sign); S.add(H.box(.12, 1.4, .12, fp, -11.8, .7, 22.3)); S.add(H.box(.12, 1.4, .12, fp, -8.2, .7, 22.3));
+  // osvetľovacie stožiare
+  for (const [x, z] of [[-28, -18], [28, -18], [28, 20]]) { S.add(H.cyl(.12, .16, 10, H.mat('#6b7280', { m: .5 }), x, 5, z, 6)); const l = H.box(1.6, .5, .8, lampMat(), x - Math.sign(x) * .6, 10, z - Math.sign(z) * .4); l.castShadow = false; S.add(l); }
   // stromy a domy v okolí
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   for (let i = 0; i < 46; i++) { const a = rnd(i) * Math.PI * 2, r = 42 + rnd(i + 99) * 70; const x = Math.cos(a) * r, z = Math.sin(a) * r * .8; if (Math.abs(z - 31) < 7) continue; tree(S, x, z, .8 + rnd(i + 7) * .6); }
@@ -264,11 +310,7 @@ function digPose(f) { let i = 1; while (i < DIG_T.length - 1 && DIG_T[i] < f) i+
 function update(R, st, dt, time) {
   const P = R.parts, A = R.A, arch = R.arch;
   // obloha podľa hodiny
-  const h = st.hour == null ? 12 : st.hour, day = clamp(Math.min((h - 5) / 2.5, (21 - h) / 2.5));
-  const sky = new T.Color().setRGB(lerp(.06, .8, day), lerp(.08, .86, day), lerp(.16, .92, day));
-  R.S.background = sky; R.S.fog.color.copy(sky);
-  R.sun.intensity = .25 + 2 * day; R.hemi.intensity = .35 + .75 * day;
-  R.sun.position.set(40 * Math.cos((h - 6) / 12 * Math.PI) + 10, 30 + 50 * Math.max(.1, day), 30);
+  atmosphere(R, st, dt, time);
   const dig = clamp(st.dig), haul = clamp(st.haul), build = clamp(st.build), gravel = clamp(st.gravel), asphalt = clamp(st.asphalt);
   // jama
   if (P.pitWalls) {
@@ -370,7 +412,7 @@ function animateActors(R, st, dt, time) {
     }
     // vysypanie lopaty do sklápača
     const prev = a.f || 0; a.f = f;
-    if (a.on && prev < .7 && f >= .7) { const t = R.trucks.find(x => x.st === 'loading'); if (t) t.load = Math.min(1, t.load + .25); dirtFx(R, o, rig, truckHere); }
+    if (a.on && prev < .7 && f >= .7) { const t = R.trucks.find(x => x.st === 'loading'); if (t) t.load = Math.min(1, t.load + .25); dirtFx(R, o, rig, truckHere); if (window.AUDIO) AUDIO.play('dig', 400); }
   }
   // nakladač
   if (A.loader) {
@@ -411,10 +453,10 @@ function animateActors(R, st, dt, time) {
       const ahead = R.trucks.filter(q => q !== t && (q.st === 'in' || q.st === 'loading' || q.st === 'dump') && q.s > t.s).reduce((m, q) => Math.min(m, q.s), Infinity);
       const stopAt = Math.min(S_LOAD, ahead - 12);
       t.s = Math.min(stopAt, t.s + v * dt * (t.s > S_LOAD - 30 ? .45 : 1));
-      if (t.s >= S_LOAD - .01) { t.st = t.mode === 'deliver' ? 'dump' : 'loading'; t.tt = 0; }
+      if (t.s >= S_LOAD - .01) { t.st = t.mode === 'deliver' ? 'dump' : 'loading'; t.tt = 0; if (t.mode === 'deliver' && window.AUDIO) AUDIO.play('hydraulic', 1500); }
     } else if (t.st === 'loading') {
       if (!A.dig && !A.loader) t.load = Math.min(1, t.load + dt * .08);
-      if (t.load >= 1) { t.st = 'out'; }
+      if (t.load >= 1) { t.st = 'out'; if (window.AUDIO) AUDIO.play('horn', 3000); }
     } else if (t.st === 'dump') {
       t.tt += dt; const g = t.tt < 3 ? ease(t.tt / 3) : t.tt < 5 ? 1 : 1 - ease((t.tt - 5) / 2.5);
       if (rig.bed) rig.bed.rotation.z = g * .75; if (t.tt > 3.5) t.load = Math.max(0, t.load - dt * .6);
@@ -476,7 +518,7 @@ function viewer(el, getState, imp) {
     if (!alive) return;
     if (!el.isConnected) { api.destroy(); return; }
     const dt = last ? Math.min(.1, (t - last) / 1000) : 0; last = t;
-    poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns) { const nk = imp.key ? imp.key(ns) : ns.arch; if (nk !== key) { dispose(); R = imp.build(ns); key = nk; } st = ns; imp.sync(R, st); } }
+    poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns) { const nk = imp.key ? imp.key(ns) : ns.arch; if (nk !== key) { dispose(); R = imp.build(ns); key = nk; } st = ns; imp.sync(R, st); } if (imp.amb && window.AUDIO) { const lv = st.paused ? 0 : imp.amb(R, st); AUDIO.ambient(imp.ambName, lv * clamp(70 / dist, .25, 1)); } }
     const sdt = st.paused ? 0 : dt; time += sdt;
     if (!auto && !ptr.size && idle && t - idle > 6000) auto = true;
     if (auto && !reduce) yaw += dt * .05;
@@ -486,10 +528,11 @@ function viewer(el, getState, imp) {
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
-  const api = { destroy() { if (!alive) return; alive = false; ro.disconnect(); dispose(); rr.dispose(); if (rr.forceContextLoss) rr.forceContextLoss(); cv.remove(); } };
+  const api = { destroy() { if (!alive) return; alive = false; if (imp.ambName && window.AUDIO) AUDIO.ambientStop(imp.ambName); ro.disconnect(); dispose(); rr.dispose(); if (rr.forceContextLoss) rr.forceContextLoss(); cv.remove(); } };
   return api;
 }
-const mount = (el, g) => viewer(el, g, { build: buildScene, sync: syncActors, update });
+const siteAmb = (R, st) => { const a = st.actors || {}; return ((a.dig && a.dig.on) || (a.loader && a.loader.on) || (a.dozer && a.dozer.on) || (a.roller && a.roller.on) || (a.crane && a.crane.on) ? 1 : 0) + (a.tipOn ? .4 : 0) + (a.workOn ? .2 : 0); };
+const mount = (el, g) => viewer(el, g, { build: buildScene, sync: syncActors, update, amb: siteAmb, ambName: 'site' });
 // ================= 3D areál firmy =================
 const CPOS = { admin: [-68, -20], skola: [-66, 16], cerpacia: [-32, 27], dielna: [-16, -22], sklad: [58, -20] };
 function roofSign(text, color, w, h) {
@@ -563,7 +606,7 @@ function buildCampus(st) {
   const pl = st.lv.park || 0, pb = (st.build || []).find(b => b.k === 'park');
   const surf = H.box(74, .03, 32, pl >= 1 ? asph : H.mat('#a8a29e', { r: .95 }), 27, .02, 19); surf.castShadow = false; S.add(surf);
   if (pl >= 1) for (let i = 0; i <= 16; i++) for (const z of [12, 30]) S.add(H.box(.12, .02, 5.5, H.mat('#f5f5f5'), -8 + i * 4.4, .045, z - 2.8 + (z === 30 ? 5.6 : 0)));
-  if (pl >= 2) { for (let x = -6; x <= 62; x += 17) { S.add(H.cyl(.1, .12, 8, H.mat('#6b7280', { m: .5 }), x, 4, 21, 6)); S.add(H.box(1.2, .2, .5, H.mat('#f8fafc', { e: '#fff6d0' }), x + .5, 8, 21)); } for (let i = 0; i < 4; i++) S.add(H.box(.6, 1.6, .5, H.mat('#16a34a'), 60 + (i % 2) * 1.2, .8, 8 + Math.floor(i / 2) * 2)); const gh = new T.Group(); gh.position.set(14, 0, 36); gh.add(H.box(3, 2.8, 3, H.mat('#f2f3f5'), 0, 1.4, 0)); gh.add(H.box(3.05, .4, 3.05, H.mat(st.color), 0, 2.4, 0)); gh.add(H.box(1.6, .9, .05, H.M.glass(), 0, 1.6, 1.52)); gh.add(H.box(6, .15, .15, H.mat('#dc2626'), -4.5, 1.1, 2.5)); S.add(gh); }
+  if (pl >= 2) { for (let x = -6; x <= 62; x += 17) { S.add(H.cyl(.1, .12, 8, H.mat('#6b7280', { m: .5 }), x, 4, 21, 6)); S.add(H.box(1.2, .2, .5, lampMat(), x + .5, 8, 21)); } for (let i = 0; i < 4; i++) S.add(H.box(.6, 1.6, .5, H.mat('#16a34a'), 60 + (i % 2) * 1.2, .8, 8 + Math.floor(i / 2) * 2)); const gh = new T.Group(); gh.position.set(14, 0, 36); gh.add(H.box(3, 2.8, 3, H.mat('#f2f3f5'), 0, 1.4, 0)); gh.add(H.box(3.05, .4, 3.05, H.mat(st.color), 0, 2.4, 0)); gh.add(H.box(1.6, .9, .05, H.M.glass(), 0, 1.6, 1.52)); gh.add(H.box(6, .15, .15, H.mat('#dc2626'), -4.5, 1.1, 2.5)); S.add(gh); }
   // budovy
   for (const k of Object.keys(CPOS)) {
     const cur = st.lv[k] || 0, bb = (st.build || []).find(b => b.k === k);
@@ -587,9 +630,7 @@ function buildCampus(st) {
   return R;
 }
 function updateCampus(R, st, dt, time) {
-  const h = st.hour == null ? 12 : st.hour, day = clamp(Math.min((h - 5) / 2.5, (21 - h) / 2.5));
-  const sky = new T.Color().setRGB(lerp(.06, .8, day), lerp(.08, .86, day), lerp(.16, .92, day));
-  R.S.background = sky; R.S.fog.color.copy(sky); R.sun.intensity = .25 + 2 * day; R.hemi.intensity = .35 + .75 * day;
+  R.fogBase = [120, 320]; atmosphere(R, st, dt, time);
   for (const c of R.cons) { const b = (st.build || []).find(x => x.k === c.b.k); const pr = b ? clamp(b.prog) : 1; c.g.scale.y = Math.max(.04, pr); c.sc.visible = pr < 1; }
   for (const c of R.cranes) { c.t += dt; const r = c.rig; if (!r || !r.upper) continue; r.upper.rotation.y = Math.sin(c.t * .25) * 1.2; r.boom.rotation.z = .7; r.hook.rotation.z = -.7; r.setCable(3 + Math.sin(c.t * .5) * 2); }
   for (const b of R.brushes) b.rotation.y += dt * 6;
@@ -603,6 +644,6 @@ function updateCampus(R, st, dt, time) {
   }
 }
 const campusKey = st => JSON.stringify([st.lv, (st.build || []).map(b => b.k + b.to), (st.parked || []).length, st.color, st.ini, st.whHere]);
-const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, dist: 140, pitch: .55, yaw: .9, target: [4, 0, 2], dmin: 30, dmax: 260 });
+const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, amb: (R) => (R.cons.length ? .8 : .25), ambName: 'yard', dist: 140, pitch: .55, yaw: .9, target: [4, 0, 2], dmin: 30, dmax: 260 });
 window.SITE3D = { mount, campus: mountCampus };
 })();

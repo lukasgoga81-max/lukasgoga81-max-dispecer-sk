@@ -177,6 +177,8 @@ const ICON = {
 const icon = (cat, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 44 26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[cat] || ICON.van}</svg>`;
 // ---- 3D modely (models3d.js) ----
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+function sndIcon() { const b = document.getElementById('sndbtn'); if (b && window.AUDIO) b.classList.toggle('muted', !AUDIO.cfg().on); }
+if (E.acceptOrder) { const ao = E.acceptOrder; E.acceptOrder = function () { const r = ao.apply(this, arguments); if (!r && window.AUDIO) AUDIO.play('engine', 800); return r; }; }
 const SP3 = new Map(); const q3 = []; let busy3 = false;
 const m3ok = () => !!(window.M3D && window.M3D.ok());
 function coIni(s) { return s.company.ini || s.company.name.replace(/[^A-Za-zÁ-ž ]/g, '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); }
@@ -231,7 +233,7 @@ const SITE_ARCH = ['house', 'block', 'hall', 'trench', 'trench', 'garden', 'road
 const PROJ_ARCH = { plocha: 'parking', pripojka: 'trench', mur: 'wall', parkovisko: 'parking', garaz: 'house', chodnik: 'road', cesta3: 'road', most: 'bridge', obchvat: 'road', dialnica: 'road', rd: 'house', bytovy: 'block', hala: 'hall', dielna: 'hall', depo: 'hall' };
 const subSpec = (cat, cls) => cat === 'machine' ? { cat, id: 'sub-' + cls, cls, color: '#cfd5db', ini: '' } : { cat, id: 'sub', color: '#e5e7eb', ini: '', body: 'sklapac' };
 function workNow(t) { const mod = E.minOfDay(t); return E.isWorkday(t) && mod >= 420 && mod < 960 && !(mod >= 660 && mod < 690); }
-function s3dBase() { const s = S(); return { hour: E.minOfDay(s.t) / 60, paused: !s.speed, color: s.company.color || '#1d4ed8', ini: coIni(s) }; }
+function s3dBase(city) { const s = S(), c = E.CITY[city || s.company.hq]; return { wx: (s.weather || {})[c ? c.kraj : 'BA'] || 'jasno', hour: E.minOfDay(s.t) / 60, paused: !s.speed, color: s.company.color || '#1d4ed8', ini: coIni(s) }; }
 function siteState(id) {
   const s = S(), st = E.SITE(id); if (!st) return null;
   const idx = D.SITE_KINDS.findIndex(k => k.n === st.kind), arch = SITE_ARCH[idx] || 'earth';
@@ -240,7 +242,7 @@ function siteState(id) {
   const ready = st.need === 'tipper' ? (st.res.tippers || []).every(i => atSite(E.V(i))) : atSite(E.MA(st.res.mid));
   const on = st.status === 'running' && E.isWorkday(s.t) && mod >= 420 && mod < end && !(mod >= 660 && mod < 690 && st.hours > 6) && ready;
   const p = st.status === 'done' ? 1 : Math.min(1, (st.workedDays + (st.dayMin || 0) / (st.hours * 60)) / st.days);
-  const o = Object.assign(s3dBase(), { arch, name: st.kind, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: {}, done: st.status === 'done' });
+  const o = Object.assign(s3dBase(st.city), { arch, name: st.kind, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: {}, done: st.status === 'done' });
   const own = st.need !== 'tipper' && E.MA(st.res.mid) ? { spec: spec3(E.MA(st.res.mid)), on } : null;
   const n = st.need;
   if (['excavator', 'wheeled', 'mini', 'backhoe'].includes(n)) { o.dig = p; o.actors.dig = own; if (arch === 'road') o.oldSurface = true; if (arch === 'garden') o.build = Math.max(0, (p - .6) / .4); }
@@ -263,7 +265,7 @@ function siteState(id) {
 function projState(id) {
   const s = S(), pr = E.P_(id); if (!pr) return null;
   const arch = PROJ_ARCH[pr.type] || 'house', w = workNow(s.t);
-  const o = Object.assign(s3dBase(), { arch, name: pr.n, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: { tippers: [] }, done: pr.status === 'done' });
+  const o = Object.assign(s3dBase(pr.city), { arch, name: pr.n, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: { tippers: [] }, done: pr.status === 'done' });
   if (pr.type === 'cesta3' || pr.type === 'chodnik') o.oldSurface = pr.type === 'cesta3';
   const fr = ph => ph.qty ? Math.min(1, ph.done / ph.qty) : 0;
   const subOn = ph => !!(ph.subQty && s.t < ph.subEnd);
@@ -620,6 +622,7 @@ function startApp() {
      <div class="clock"><b id="clk"></b><span id="clk2"></span></div>
      <div class="seg" id="spd" aria-label="Rýchlosť simulácie">${[[0, 'II'], [1, '1×'], [5, '5×'], [20, '20×'], [60, '60×']].map(([v, l]) => `<button type="button" data-a="speed" data-v="${v}" title="${v ? v + ' min za sekundu' : 'Pozastaviť'}">${l}</button>`).join('')}</div>
      <span class="bal" id="bal"></span>
+     <button class="btn sm ghost fsbtn" type="button" data-a="snd-mute" id="sndbtn" title="Zvuk zapnúť / vypnúť" aria-label="Zvuk"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path class="w1" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></button>
      <button class="btn sm ghost fsbtn" type="button" data-a="fs" title="Celá obrazovka" aria-label="Celá obrazovka"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
      <div class="user"><button type="button" data-a="umenu" aria-haspopup="true"><span class="avatar">${esc(initials(USER.name))}</span><span class="nm">${esc(USER.name.split(' ')[0])}</span></button><div class="dd" id="udd" hidden>
        <div class="who"><b>${esc(USER.name)}</b><span>${esc(USER.email)}</span></div>
@@ -628,7 +631,7 @@ function startApp() {
    <nav class="bnav" id="bnav" aria-label="Hlavné menu">${[['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['zakazky', 'Zákazky'], ['dispecing', 'Dispečing']].map(([k, n]) => `<a href="#${k}" data-bn="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg><span>${n}</span><i class="bdg" data-bnb="${k}"></i></a>`).join('')}<button type="button" data-a="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Viac</span></button></nav></div>`;
   const mh = document.createElement('div'); mh.style.height = '100%';
   mapView = window.MapView(mh, { layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
-  route(); startLoop();
+  route(); startLoop(); if (window.AUDIO) AUDIO.mode('game'); sndIcon();
   if (USER.cloud) setTimeout(() => Sync.push(true), 1500);
   if (ND && ND.update && ND.update.onBeforeReload) ND.update.onBeforeReload(() => { saveGame(); stopLoop(); });
   const st0 = S().settings;
@@ -724,7 +727,7 @@ function mapData() {
   for (const st of s.sites) if (st.status === 'accepted' || st.status === 'running') { const c = E.CITY[st.city]; sites.push({ id: st.id, p: [c.lon + 0.03, c.lat - 0.02], title: `${st.kind} – ${cn(st.city)}`, cls: '' }); }
   for (const pr of s.projects || []) if (pr.status === 'active') { const c = E.CITY[pr.city]; sites.push({ id: pr.id, p: [c.lon - 0.03, c.lat - 0.025], title: `${pr.n} – ${cn(pr.city)}`, cls: 'proj' }); }
   if (filters.mapF === 'offers' || view !== 'mapa') { /* nič */ }
-  return { units: filters.mapF === 'machines' ? units.filter(u => u.kind === 'machine') : filters.mapF === 'vehicles' ? units.filter(u => u.kind === 'vehicle') : units, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
+  return { weather: s.weather, hour: E.minOfDay(s.t) / 60, units: filters.mapF === 'machines' ? units.filter(u => u.kind === 'machine') : filters.mapF === 'vehicles' ? units.filter(u => u.kind === 'vehicle') : units, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
 }
 function sumLedger(days) {
   const s = S(), from = s.t - days * 1440, by = {};
@@ -1220,6 +1223,27 @@ function liveryCard() {
    <label class="f" for="liv-ini" style="margin-top:10px">Iniciály na vozidlách (max. 3 znaky)</label><input id="liv-ini" maxlength="3" value="${esc(ini)}" style="max-width:120px">
    <p class="hint" style="margin-top:8px">Farba firmy sa použije na ikonách vozidiel, na okraji značiek vozidiel na mape a v logu v bočnom paneli.</p></div></section>`;
 }
+function soundCard() {
+  if (!window.AUDIO || !AUDIO.supported()) return '';
+  const c = AUDIO.cfg(), pc = v => Math.round(v * 100);
+  const sl = (id, n, v) => `<div><label class="f" for="${id}">${n} <span class="mute">${pc(v)} %</span></label><input type="range" id="${id}" min="0" max="100" step="5" value="${pc(v)}" class="rng"></div>`;
+  return `<section class="card"><div class="hd"><h2>Zvuk a hudba</h2><span class="badge ${c.on ? 'ok' : ''}">${c.on ? 'Zapnuté' : 'Vypnuté'}</span></div><div class="bd">
+    <p class="hint">Zvuky aj hudba sa tvoria priamo v hre. Hudba sa mení a neopakuje sa dokola.</p>
+    <label class="chk"><input type="checkbox" data-a="snd-on" ${c.on ? 'checked' : ''}> <b>Zvuk zapnutý</b></label>
+    <div class="snd-grid">${sl('snd-master', 'Celková hlasitosť', c.master)}${sl('snd-music', 'Hudba', c.music)}${sl('snd-sfx', 'Efekty a stavenisko', c.sfx)}</div>
+    <label class="chk"><input type="checkbox" data-a="snd-click" ${c.click ? 'checked' : ''}> Zvuk pri kliknutí na tlačidlá</label>
+    <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">${[['coin', 'Faktúra'], ['engine', 'Motor'], ['horn', 'Klaksón'], ['achievement', 'Úspech']].map(([k, n]) => `<button class="btn sm ghost" data-a="snd-test" data-v="${k}">▶ ${n}</button>`).join('')}</div>
+  </div></section>`;
+}
+function soundFor(type, msg) {
+  if (!window.AUDIO) return;
+  if (/Povýšenie!/.test(msg)) return AUDIO.play('levelup');
+  if (/nehod/i.test(msg) && type === 'bad') return AUDIO.play('crash', 1500);
+  if (/doručené|uhradil|zaplatil faktúru|predaný za|Prijatá platba|Faktúra .* na /i.test(msg) && type !== 'bad') return AUDIO.play('coin', 700);
+  if (type === 'ok') return AUDIO.play('ok', 900);
+  if (type === 'warn') return AUDIO.play('warn', 1500);
+  if (type === 'bad') return AUDIO.play('bad', 1500);
+}
 function notifyCard() {
   const c = notifyCfg(), ok = notifyPermitted(), sup = canNotify();
   return `<section class="card"><div class="hd"><h2>Upozornenia</h2>${c.on && ok ? badge('Zapnuté', 'ok') : badge('Vypnuté')}</div><div class="bd">
@@ -1242,6 +1266,7 @@ function vNastavenia() {
   return `<div class="vh"><div><h1>Nastavenia</h1><p>Firma, účet, vzhľad a záloha.</p></div></div>
   <div class="cols"><div class="stackv">
   <section class="card"><div class="hd"><h2>Firma</h2></div><div class="bd"><form id="cof"><div class="grid2"><div class="field"><label class="f" for="c-n">Obchodné meno</label><input id="c-n" type="text" value="${esc(s.company.name)}" maxlength="70"></div><div class="field"><label class="f">Sídlo</label><input type="text" value="${esc(cn(s.company.hq))}" disabled></div><div class="field"><label class="f">IČO</label><input type="text" value="${esc(s.company.ico)}" disabled></div><div class="field"><label class="f">DIČ</label><input type="text" value="${esc(s.company.dic)}" disabled></div></div><button class="btn pri" type="submit">Uložiť</button></form></div></section>
+  ${soundCard()}
   ${notifyCard()}
   ${liveryCard()}
   <section class="card"><div class="hd"><h2>Udalosti</h2></div><div class="bd"><p class="hint" style="margin-bottom:10px">Náhodné situácie, pri ktorých sa rozhodujete – expresné zákazky, kontroly, žiadosti zamestnancov, zmeny cien nafty a podobne.</p>
@@ -1291,7 +1316,7 @@ function checkAch() {
   const s = S(); if (!s) return; s.ach = s.ach || {};
   for (const [id, n, , ok] of ACH) if (!s.ach[id] && ok(s)) {
     s.ach[id] = s.t;
-    toast('Úspech odomknutý: ' + n, 'ok');
+    toast('Úspech odomknutý: ' + n, 'ok'); if (window.AUDIO) AUDIO.play('achievement', 1500);
     if (ND && ND.achievement) ND.achievement(id);
   }
 }
@@ -1926,6 +1951,11 @@ document.addEventListener('click', e => {
   if (!b) { if (userMenu && !e.target.closest('.user')) { userMenu = false; $('#udd').hidden = true; } return; }
   const a = b.dataset.a, id = +b.dataset.id;
   if (b.tagName === 'SELECT' || (b.tagName === 'INPUT' && b.type !== 'checkbox')) return;
+  if (window.AUDIO && b.tagName !== 'INPUT' && AUDIO.cfg().click) AUDIO.play('click', 40);
+  if (a === 'snd-on') { AUDIO.set({ on: b.checked }); render(); sndIcon(); return; }
+  if (a === 'snd-click') { AUDIO.set({ click: b.checked }); return; }
+  if (a === 'snd-test') { AUDIO.play(b.dataset.v); return; }
+  if (a === 'snd-mute') { AUDIO.set({ on: !AUDIO.cfg().on }); sndIcon(); if (view === 'nastavenia') render(); return; }
   if (MOD && b.closest('#modal')) {
     if (a === 'mclose') return MOD.noClose ? undefined : closeModal();
     if (MOD.act) MOD.act(a, b);
@@ -2044,7 +2074,7 @@ document.addEventListener('change', e => {
   if (t.id === 'loanM') { filters.loan.months = +t.value; render(); }
   if (t.id === 'imp') importSave(t.files[0]);
 });
-document.addEventListener('input', e => { if (e.target.id === 'help-q') { filters.helpQ = e.target.value; clearTimeout(window.__hq); window.__hq = setTimeout(() => { render(); const f = $('#help-q'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); return; } if (e.target.id === 'fq') { filters.q = e.target.value; clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const f = $('#fq'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); } });
+document.addEventListener('input', e => { if (/^snd-(master|music|sfx)$/.test(e.target.id) && window.AUDIO) { AUDIO.set({ [e.target.id.slice(4)]: +e.target.value / 100 }); const l = e.target.previousElementSibling && e.target.previousElementSibling.querySelector('.mute'); if (l) l.textContent = e.target.value + ' %'; return; } if (e.target.id === 'help-q') { filters.helpQ = e.target.value; clearTimeout(window.__hq); window.__hq = setTimeout(() => { render(); const f = $('#help-q'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); return; } if (e.target.id === 'fq') { filters.q = e.target.value; clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const f = $('#fq'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); } });
 document.addEventListener('submit', e => {
   if (e.target.id === 'cof') { e.preventDefault(); const n = $('#c-n').value.trim(); if (n.length > 1) { S().company.name = n; saveGame(); render(); toast('Údaje firmy sú uložené.', 'ok'); } }
 });
@@ -2096,7 +2126,7 @@ function startLoop() {
 }
 function stopLoop() { if (timer) clearInterval(timer); timer = null; }
 let quiet = false;
-E.on((type, msg) => { if (!quiet && (type === 'ok' || type === 'warn' || type === 'bad')) toast(msg, type); if (!quiet) sysNotify(type, msg); });
+E.on((type, msg) => { if (!quiet && (type === 'ok' || type === 'warn' || type === 'bad')) toast(msg, type); if (!quiet) { sysNotify(type, msg); soundFor(type, msg); } });
 /* ---------- systémové upozornenia ---------- */
 const NOTIFY_CATS = { arrive: ['Doručenia a voľné vozidlá', /doručené v meste|dorazil vlakom/], events: ['Udalosti a rozhodnutia', /Nová udalosť|Povýšenie|závierka/], problems: ['Problémy (nehody, poruchy, úrazy, zákazy, výpovede)', /nehoda|porucha|Porucha|úraz|zákaz činnosti|výpoveď|nevymožiteľná|odpísaná|nenastúpili/], money: ['Peniaze (faktúry po splatnosti, záporný zostatok)', /po splatnosti|Záporný zostatok/] };
 function notifyCfg() { const s = S(); s.settings.notify = s.settings.notify || { on: false, arrive: true, events: true, problems: true, money: true }; return s.settings.notify; }

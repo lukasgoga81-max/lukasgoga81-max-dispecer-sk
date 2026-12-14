@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.24.0', d: '2026-12-14', items: [
+    'Zvuk a hudba: zvuky motora pri vyrazení, faktúry, upozornení, nehôd, úspechov a povýšenia. Na stavenisku počuť bager, sklápače a stroje.',
+    'Hudba sa tvorí priamo v hre a neopakuje sa dokola – pokojnejšia v menu, živšia počas hry.',
+    'Nastavenia → Zvuk a hudba: celková hlasitosť, hudba, efekty, zvuk klikania. Tlačidlo s reproduktorom v hornej lište zvuk rýchlo vypne.',
+    'Atmosféra: noc na mape aj v 3D (rozsvietené mestá, okná a osvetlenie), dážď, sneh, poľadovica a hmla podľa počasia v kraji.'
+  ] },
   { v: '0.23.0', d: '2026-12-14', items: [
     'Areál firmy (menu Firma): sídlo v 3D, ktoré budujete po stupňoch – administratívna budova, dielňa, parkovisko, čerpacia stanica, sklad a logistika, školiace stredisko.',
     'Každá úroveň má účinok: lepšie zaplatené zákazky, lacnejší a rýchlejší servis, lacnejšia nafta, väčšie parkovisko, viac zberných zásielok, lacnejšie školenia, spokojnejší ľudia.',
