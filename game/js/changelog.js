@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.22.0', d: '2026-12-14', items: [
+    '3D stavenisko: pri každej stavbe a projekte tlačidlo 3D – živá scéna staveniska s oplotením, bunkou, materiálom a robotníkmi.',
+    'Animácie podľa skutočného stavu prác: bager kope a sype do sklápačov, sklápače 8x4 prichádzajú, nakladajú a odvážajú zeminu, nakladač nakladá, buldozér rozhŕňa, valec hutní a žeriav osádza konštrukcie.',
+    'Stavba rastie podľa fáz: výkop jamy, základy, poschodia, strecha, oceľová konštrukcia haly, štrk a asfalt na cestách a parkoviskách, ryha s potrubím, oporný múr aj nový most.',
+    'Stroje a sklápače vašej firmy sú vo vašej farbe, subdodávatelia sú sivo-bieli. Mimo pracovného času a cez víkend stavenisko stojí, deň a noc podľa herného času.'
+  ] },
   { v: '0.21.0', d: '2026-12-14', items: [
     '3D modely techniky: osobné autá, dodávky, 7,5 t a 12 t nákladiaky so skriňou, plachtou, chladiarenskou nadstavbou aj sklápačom, ťahače vrátane elektrických a LNG, sklápače 8x4, návesy a podvalníky, rýpadlá, nakladače, buldozéry, valce a autožeriavy.',
     'Vozidlá nesú farbu a iniciály vašej firmy – polep vidíte na kabínach, skriniach aj návesoch.',

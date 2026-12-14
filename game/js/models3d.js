@@ -257,7 +257,8 @@ function tipBox(G, o, len, h, w, x, y, col, canopy) {
   G.add(box(t, h + .15, w, m, x + len + .1, y + (h + .15) / 2, 0));
   if (canopy) G.add(box(.8, .07, w, m, x + len + .5, y + h + .12, 0));
   G.add(box(t, h, w, m, x - .1, y + h / 2, 0));
-  G.add(box(len - .1, .04, w - .2, mat('#8a7a62', { r: .95, m: 0 }), x + len / 2, y + h * .72, 0));
+  const load = box(len - .1, h * .8, w - .2, mat('#8a7a62', { r: .95, m: 0 }), x + len / 2, y + h * .45, 0); G.add(load);
+  return { load, set(f) { load.visible = f > .02; load.scale.y = Math.max(.02, f); load.position.y = y + .05 + h * .8 * Math.max(.02, f) / 2; } };
 }
 function tipper(o) {
   const G = new T.Group(), r = .55, W = 2.5, L = 9.6;
@@ -265,7 +266,9 @@ function tipper(o) {
   truckCab(G, o, L - 2.2, r * 2 + .22, 2.05, 2.0, W, 'site');
   axle(G, L - 1.3, r, W, .38); axle(G, L - 2.95, r, W, .38); axle(G, 1.0, r, W, .38, true); axle(G, 2.4, r, W, .38, true);
   guards(G, 1.7, r, W, 1.2);
-  tipBox(G, o, 6.5, 1.45, W - .05, .3, r * 2 + .4, '#6f767e', true);
+  const bed = new T.Group(); bed.position.set(.3, r * 2 + .4, 0); G.add(bed);
+  const tb = tipBox(bed, o, 6.5, 1.45, W - .05, 0, 0, '#6f767e', true);
+  G.userData.rig = { kind: 'tipper', bed, setLoad: tb.set };
   return G;
 }
 function trailer(o) {
@@ -298,7 +301,7 @@ function trailer(o) {
 }
 
 // ---------- stroje ----------
-const MCOL = { cat: '#f2b100', komatsu: '#f5c400', volvo: '#f0b400', jcb: '#f4ae10', kubota: '#ee6a1c', hamm: '#c7d0d6', bomag: '#f2b100', liebherr: '#f0c419', tadano: '#e8eaed' };
+const MCOL = { sub: '#cfd5db', cat: '#f2b100', komatsu: '#f5c400', volvo: '#f0b400', jcb: '#f4ae10', kubota: '#ee6a1c', hamm: '#c7d0d6', bomag: '#f2b100', liebherr: '#f0c419', tadano: '#e8eaed' };
 function mcolor(o) { return MCOL[(o.id || '').split('-')[0]] || '#f2b100'; }
 function opCab(G, x, y, z, w, d, h, col, rops) {
   const c = mat(col, { r: .45, m: .2 });
@@ -316,8 +319,7 @@ function tracks(G, len, h, w, gauge, y = 0) {
 }
 function arm(G, pts, w, m, x, y, z) { const a = prof(pts, w, m, .03); a.position.set(x, y, z); G.add(a); return a; }
 function excavator(o, kind) {
-  const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 }), mini = kind === 'mini', sc = mini ? .55 : 1;
-  const U = new T.Group();
+  const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 }), dk = mat('#3a3e44', { r: .55, m: .4 }), mini = kind === 'mini', sc = mini ? .55 : 1;
   if (kind === 'wheeled') {
     G.add(box(4.2, .55, 2.2, M.frame(), 0, .95, 0));
     axle(G, 1.3, .55, 2.5, .4, true); axle(G, -1.3, .55, 2.5, .4, true);
@@ -328,33 +330,37 @@ function excavator(o, kind) {
     if (mini) G.add(box(.18, .45, 1.9, cm, 1.65, .35, 0));
   }
   const by = kind === 'wheeled' ? 1.25 : 1.0 * sc;
-  U.add(pos(prof([[-2.2, 0], [1.6, 0], [1.6, 1.2], [-1.4, 1.2], [-2.2, .9]], 2.6, cm, .1), 0, by, 0));
-  U.add(pos(prof([[-2.6, 0], [-1.8, 0], [-1.8, 1.0], [-2.4, 1.0], [-2.65, .5]], 2.55, mat('#3a3e44', { r: .6, m: .2 }), .12), 0, by, 0));
-  opCab(U, 1.0, by + 1.2, .75, 1.0, 1.4, 1.75, col);
-  U.add(box(.05, .1, 1.0, M.dark(), 1.0, by + 2.4, .75));
-  // výložník, násada, lopata
-  const bmc = cm;
-  arm(U, [[0, 0], [.6, 0], [2.4, 2.6], [4.6, 2.9], [4.6, 3.35], [2.2, 3.15], [.1, .7]], .55, bmc, 1.3, by + .7, -.3);
-  arm(U, [[0, 0], [.45, 0], [.65, 3.1], [.25, 3.3], [0, 3.1]], .42, bmc, 5.1, by + .7, -.3).rotation.z = 0;
-  U.children[U.children.length - 1].position.set(5.75, by + .5, -.3);
-  U.children[U.children.length - 1].rotation.z = -.15;
-  arm(U, [[0, 0], [1.0, -.1], [1.15, .55], [.55, 1.0], [0, .75]], 1.0, mat('#3a3e44', { r: .55, m: .4 }), 5.4, by - .65, -.3);
-  for (const zz of [-.15, .15]) { const h = cyl(.08, .08, 2.2, M.chrome(), 2.4, by + 1.9, -.3 + zz, 8); h.rotation.z = -.95; U.add(h); }
-  U.scale.setScalar(sc); if (mini) U.position.y = -by * (1 - sc) + 0;
+  const U = new T.Group(); U.position.set(0, by, 0); U.scale.setScalar(sc);
+  U.add(prof([[-2.2, 0], [1.6, 0], [1.6, 1.2], [-1.4, 1.2], [-2.2, .9]], 2.6, cm, .1));
+  U.add(prof([[-2.6, 0], [-1.8, 0], [-1.8, 1.0], [-2.4, 1.0], [-2.65, .5]], 2.55, dk, .12));
+  opCab(U, 1.0, 1.2, .75, 1.0, 1.4, 1.75, col);
+  // výložník -> násada -> lopata (kĺby pre animáciu)
+  const boom = new T.Group(); boom.position.set(1.3, .7, -.3); U.add(boom);
+  boom.add(prof([[-.1, -.25], [.45, -.25], [2.2, 1.8], [4.4, 1.95], [4.45, 2.4], [2.1, 2.3], [-.1, .35]], .55, cm, .03));
+  for (const zz of [-.17, .17]) { const h = cyl(.08, .08, 2.0, M.chrome(), 1.0, .75, zz, 8); h.rotation.z = -.85; boom.add(h); }
+  const stick = new T.Group(); stick.position.set(4.3, 2.15, 0); boom.add(stick);
+  stick.add(prof([[-.22, .3], [.22, .3], [.4, -2.75], [.05, -2.85], [-.22, 0]], .42, cm, .03));
+  const bucket = new T.Group(); bucket.position.set(.22, -2.75, 0); stick.add(bucket);
+  bucket.add(prof([[-.25, .15], [.3, .15], [.8, -.4], [.6, -.95], [0, -.85], [-.3, -.3]], 1.0, dk, .03));
   G.add(U);
+  G.userData.rig = { kind: 'dig', upper: U, boom, stick, bucket };
   return G;
 }
 function backhoe(o) {
-  const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 });
+  const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 }), dk = mat('#3a3e44', { r: .5, m: .4 });
   axle(G, 1.3, .55, 2.2, .45); axle(G, -1.05, .78, 2.2, .5);
   G.add(pos(prof([[-1.6, 0], [2.4, 0], [2.6, .45], [2.4, 1.05], [.6, 1.1], [-1.6, 1.1]], 1.6, cm, .08), 0, .7, 0));
   opCab(G, -.55, 1.75, 0, 1.6, 1.6, 1.4, col);
   arm(G, [[0, 0], [2.4, -.8], [2.6, -.5], [.2, .4]], .25, cm, 1.8, 1.8, .9); arm(G, [[0, 0], [2.4, -.8], [2.6, -.5], [.2, .4]], .25, cm, 1.8, 1.8, -.9);
-  G.add(box(.55, .7, 2.4, mat('#3a3e44', { r: .5, m: .4 }), 4.45, .45, 0));
-  arm(G, [[0, 0], [-.4, 0], [-2.1, 2.2], [-1.7, 2.4]], .3, cm, -1.7, 1.1, 0);
-  arm(G, [[0, 0], [-.3, .1], [-.7, -1.9], [-.35, -2.0]], .26, cm, -3.6, 3.3, 0);
-  G.add(box(.55, .5, .7, mat('#3a3e44'), -4.3, 1.4, 0));
+  G.add(box(.55, .7, 2.4, dk, 4.45, .45, 0));
+  const boom = new T.Group(); boom.position.set(-1.7, 1.1, 0); G.add(boom);
+  boom.add(prof([[0, 0], [-.4, 0], [-2.1, 2.2], [-1.7, 2.4]], .3, cm, .03));
+  const stick = new T.Group(); stick.position.set(-1.9, 2.2, 0); boom.add(stick);
+  stick.add(prof([[0, 0], [-.3, .1], [-.7, -1.9], [-.35, -2.0]], .26, cm, .03));
+  const bucket = new T.Group(); bucket.position.set(-.55, -1.95, 0); stick.add(bucket);
+  bucket.add(box(.55, .5, .7, dk, -.15, 0, 0));
   for (const s of [1, -1]) G.add(box(.25, 1.1, .25, M.dark(), -1.85, .6, s * 1.25));
+  G.userData.rig = { kind: 'backhoe', boom, stick, bucket };
   return G;
 }
 function loader(o) {
@@ -364,8 +370,11 @@ function loader(o) {
   G.add(box(1.5, .7, 1.5, cm, 1.4, 1.2, 0));
   opCab(G, -.2, 2.35, 0, 1.5, 1.5, 1.6, col);
   G.add(box(.25, .5, 1.8, mat('#3a3e44'), -3.3, 2.1, 0)); G.add(cyl(.07, .07, .7, M.dark(), -2.3, 2.7, .5));
-  for (const s of [1, -1]) arm(G, [[0, 0], [2.4, -.9], [2.6, -.6], [.2, .35]], .26, cm, 1.2, 1.9, s * .75);
-  G.add(pos(prof([[0, 0], [1.25, 0], [1.25, .2], [.2, 1.25], [-.05, 1.1], [0, .4]], 3.0, mat('#3a3e44', { r: .5, m: .45 }), .04), 3.35, .15, 0));
+  const arms = new T.Group(); arms.position.set(1.2, 1.9, 0); G.add(arms);
+  for (const s of [1, -1]) arms.add(pos(prof([[0, 0], [2.4, -.9], [2.6, -.6], [.2, .35]], .26, cm, .03), 0, 0, s * .75));
+  const bucket = new T.Group(); bucket.position.set(2.45, -.8, 0); arms.add(bucket);
+  bucket.add(pos(prof([[0, 0], [1.25, 0], [1.25, .2], [.2, 1.25], [-.05, 1.1], [0, .4]], 3.0, mat('#3a3e44', { r: .5, m: .45 }), .04), -.3, -.95, 0));
+  G.userData.rig = { kind: 'loader', arms, bucket };
   return G;
 }
 function dozer(o) {
@@ -395,19 +404,23 @@ function crane(o) {
   for (let i = 0; i < n; i++) axle(G, 1.2 + i * 1.65 + (i >= n / 2 ? .6 : 0), .6, W, .42);
   G.add(box(L - .2, .7, W - .1, cm, L / 2, 1.45, 0));
   G.add(box(L - .4, .12, W, M.dark(), L / 2, 1.85, 0));
-  // vodičova kabína vľavo vpredu
   G.add(pos(prof([[0, 0], [1.4, 0], [1.6, .9], [1.4, 1.5], [0, 1.5]], 1.05, cm, .06), L - 1.5, 1.15, -W / 2 + .55));
   G.add(panel(.05, .55, M.glass(), L + .02, 2.25, -W / 2 + .55, -.2, .9));
-  // otočná nadstavba, kabína žeriavnika, výložník
-  G.add(cyl(1.0, 1.0, .35, M.dark(), 2.4, 2.05, 0, 24));
-  G.add(pos(prof([[-1.3, 0], [2.0, 0], [2.0, 1.1], [-1.3, 1.3]], 2.4, cm, .08), 2.4, 2.2, 0));
-  G.add(box(1.0, 1.0, 1.6, mat('#3a3e44'), .9, 2.9, 0));
-  G.add(pos(prof([[0, 0], [1.3, 0], [1.3, 1.25], [.2, 1.25]], .85, cm, .05), 3.6, 2.2, W / 2 - .45));
-  G.add(box(1.0, .9, .03, M.glass(), 4.2, 2.95, W / 2 - .02));
-  G.add(pos(prof([[0, 0], [L - 2.4, 0], [L - 2.1, .25], [L - 2.4, .7], [0, .95]], .9, cm, .05), 2.6, 3.0, -.15));
-  G.add(box(.5, .3, .5, M.dark(), L + .2, 3.3, -.15));
-  const hook = cyl(.02, .02, 1.2, M.dark(), L + .15, 2.6, -.15, 6); G.add(hook); G.add(box(.25, .3, .2, mat('#f59e0b'), L + .15, 2.0, -.15));
+  const U = new T.Group(); U.position.set(2.4, 2.05, 0); G.add(U);
+  U.add(cyl(1.0, 1.0, .35, M.dark(), 0, 0, 0, 24));
+  U.add(pos(prof([[-1.3, 0], [2.0, 0], [2.0, 1.1], [-1.3, 1.3]], 2.4, cm, .08), 0, .15, 0));
+  U.add(box(1.0, 1.0, 1.6, mat('#3a3e44'), -1.5, .85, 0));
+  U.add(pos(prof([[0, 0], [1.3, 0], [1.3, 1.25], [.2, 1.25]], .85, cm, .05), 1.2, .15, W / 2 - .45));
+  U.add(box(1.0, .9, .03, M.glass(), 1.8, .9, W / 2 - .02));
+  const boom = new T.Group(); boom.position.set(.2, .95, -.15); U.add(boom);
+  const bl = L - 2.4;
+  boom.add(prof([[0, 0], [bl, 0], [bl + .3, .25], [bl, .7], [0, .95]], .9, cm, .05));
+  boom.add(box(.5, .3, .5, M.dark(), bl + .4, .3, 0));
+  const hook = new T.Group(); hook.position.set(bl + .4, .15, 0); boom.add(hook);
+  const cable = cyl(.025, .025, 1, M.dark(), 0, -.5, 0, 6); hook.add(cable);
+  const hb = box(.3, .35, .25, mat('#f59e0b'), 0, -1.15, 0); hook.add(hb);
   for (const x of [1.0, L - 2.3]) for (const s of [1, -1]) G.add(box(.4, .35, .35, M.dark(), x, 1.25, s * (W / 2 + .1)));
+  G.userData.rig = { kind: 'crane', upper: U, boom, hook, cable, hb, setCable(len) { cable.scale.y = len; cable.position.y = -len / 2; hb.position.y = -len - .15; } };
   return G;
 }
 
@@ -434,7 +447,7 @@ function build(spec) {
   // vycentrovať na zem
   const b = new T.Box3().setFromObject(G), c = new T.Vector3(); b.getCenter(c);
   const P = new T.Group(); G.position.x -= c.x; G.position.z -= c.z; G.position.y -= b.min.y; P.add(G);
-  P.userData.size = b.getSize(new T.Vector3());
+  P.userData.size = b.getSize(new T.Vector3()); P.userData.rig = G.userData.rig;
   return P;
 }
 function dispose(o) {
@@ -535,5 +548,5 @@ function viewer(el, spec) {
   };
   return api;
 }
-window.M3D = { load, ok: () => !!OK, thumb, peek: (spec, w = 360, h = 220) => CACHE.get('t|' + key(spec) + '|' + w + 'x' + h) || null, sprite, viewer, build: s => (OK ? build(s) : null) };
+window.M3D = { h: () => ({ T, mat, M, box, cyl, prof, pos, wheel, livTex, shade, stage, dispose }), load, ok: () => !!OK, thumb, peek: (spec, w = 360, h = 220) => CACHE.get('t|' + key(spec) + '|' + w + 'x' + h) || null, sprite, viewer, build: s => (OK ? build(s) : null) };
 })();

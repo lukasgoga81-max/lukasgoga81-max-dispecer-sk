@@ -225,6 +225,92 @@ function mount3() {
   });
 }
 new MutationObserver(() => { if (document.querySelector('.m3dv:not([data-on])')) requestAnimationFrame(mount3); }).observe(document.documentElement, { childList: true, subtree: true });
+// ---- 3D stavenisko (site3d.js) ----
+const SITE_ARCH = ['house', 'block', 'hall', 'trench', 'trench', 'garden', 'road', 'earth', 'road', 'quarry', 'earth', 'grading', 'parking', 'road', 'hall', 'block', 'hall'];
+const PROJ_ARCH = { plocha: 'parking', pripojka: 'trench', mur: 'wall', parkovisko: 'parking', garaz: 'house', chodnik: 'road', cesta3: 'road', most: 'bridge', obchvat: 'road', dialnica: 'road', rd: 'house', bytovy: 'block', hala: 'hall', dielna: 'hall', depo: 'hall' };
+const subSpec = (cat, cls) => cat === 'machine' ? { cat, id: 'sub-' + cls, cls, color: '#cfd5db', ini: '' } : { cat, id: 'sub', color: '#e5e7eb', ini: '', body: 'sklapac' };
+function workNow(t) { const mod = E.minOfDay(t); return E.isWorkday(t) && mod >= 420 && mod < 960 && !(mod >= 660 && mod < 690); }
+function s3dBase() { const s = S(); return { hour: E.minOfDay(s.t) / 60, paused: !s.speed, color: s.company.color || '#1d4ed8', ini: coIni(s) }; }
+function siteState(id) {
+  const s = S(), st = E.SITE(id); if (!st) return null;
+  const idx = D.SITE_KINDS.findIndex(k => k.n === st.kind), arch = SITE_ARCH[idx] || 'earth';
+  const end = 420 + st.hours * 60, mod = E.minOfDay(s.t);
+  const atSite = x => x && x.status === 'site' && x.city === st.city;
+  const ready = st.need === 'tipper' ? (st.res.tippers || []).every(i => atSite(E.V(i))) : atSite(E.MA(st.res.mid));
+  const on = st.status === 'running' && E.isWorkday(s.t) && mod >= 420 && mod < end && !(mod >= 660 && mod < 690 && st.hours > 6) && ready;
+  const p = st.status === 'done' ? 1 : Math.min(1, (st.workedDays + (st.dayMin || 0) / (st.hours * 60)) / st.days);
+  const o = Object.assign(s3dBase(), { arch, name: st.kind, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: {}, done: st.status === 'done' });
+  const own = st.need !== 'tipper' && E.MA(st.res.mid) ? { spec: spec3(E.MA(st.res.mid)), on } : null;
+  const n = st.need;
+  if (['excavator', 'wheeled', 'mini', 'backhoe'].includes(n)) { o.dig = p; o.actors.dig = own; if (arch === 'road') o.oldSurface = true; if (arch === 'garden') o.build = Math.max(0, (p - .6) / .4); }
+  else if (n === 'tipper') {
+    o.actors.tippers = (st.res.tippers || []).map(i => E.V(i)).filter(Boolean).map(v => ({ spec: spec3(v), mode: idx === 8 ? 'deliver' : 'haul' }));
+    o.actors.tipOn = on;
+    if (idx === 8) { o.dig = 1; o.gravel = p; o.mats.gravel = .5; } else { o.dig = 1; o.haul = p; o.haulOnly = true; o.actors.dig = { spec: subSpec('machine', 'excavator'), on }; }
+  } else if (n === 'loader') {
+    o.actors.loader = own; o.actors.tippers = [0, 1].map(() => ({ spec: subSpec('tipper'), mode: 'haul' })); o.actors.tipOn = on;
+    if (arch === 'earth') { o.dig = 1; o.haul = p; o.haulOnly = true; }
+  } else if (n === 'dozer') { o.dig = p; o.actors.dozer = own; }
+  else if (n === 'roller') { o.rollerOnly = true; o.build = p; o.gravel = 1; o.actors.roller = own; }
+  else if (n === 'crane') {
+    o.dig = 1; o.actors.crane = own; o.actors.workers = 4; o.actors.workOn = on; o.slabEarly = true;
+    o.build = idx === 14 ? .02 + .58 * p : idx === 16 ? .35 + .3 * p : .15 + .6 * p;
+    o.mats = idx === 15 ? { concrete: 1 - p * .8 } : { steel: 1 - p * .8 };
+  }
+  return o;
+}
+function projState(id) {
+  const s = S(), pr = E.P_(id); if (!pr) return null;
+  const arch = PROJ_ARCH[pr.type] || 'house', w = workNow(s.t);
+  const o = Object.assign(s3dBase(), { arch, name: pr.n, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: { tippers: [] }, done: pr.status === 'done' });
+  if (pr.type === 'cesta3' || pr.type === 'chodnik') o.oldSurface = pr.type === 'cesta3';
+  const fr = ph => ph.qty ? Math.min(1, ph.done / ph.qty) : 0;
+  const subOn = ph => !!(ph.subQty && s.t < ph.subEnd);
+  const atSite = x => x && x.status === 'site' && x.city === pr.city;
+  let buildF = 0;
+  for (const ph of pr.phases) {
+    const f = o.done ? 1 : fr(ph), active = !o.done && f < 1;
+    if (ph.k === 'dig') {
+      o.dig = f;
+      if (active) { const m = ph.res && ph.res.mid && E.MA(ph.res.mid); if (m) o.actors.dig = { spec: spec3(m), on: w && atSite(m) }; else if (subOn(ph)) o.actors.dig = { spec: subSpec('machine', ph.need || 'excavator'), on: w }; }
+    } else if (ph.k === 'haul') {
+      o.haul = f;
+      if (active) {
+        const own = ph.res && ph.res.tippers ? ph.res.tippers.map(i => E.V(i)).filter(Boolean) : [];
+        if (own.length) { o.actors.tippers = own.map(v => ({ spec: spec3(v), mode: 'haul' })); o.actors.tipOn = w && own.some(atSite); }
+        else if (subOn(ph)) { o.actors.tippers = [0, 1].map(() => ({ spec: subSpec('tipper'), mode: 'haul' })); o.actors.tipOn = w; }
+        if (o.actors.tipOn && !o.actors.dig) o.actors.loader = { spec: subSpec('machine', 'loader'), on: true };
+      }
+    } else if (ph.k === 'material') {
+      const k = ph.mat === 'gravel' ? 'gravel' : ph.mat === 'asphalt' ? 'asphalt' : ph.mat;
+      if ((arch === 'road' || arch === 'parking') && (k === 'gravel' || k === 'asphalt')) o[k] = f;
+      else o.mats[k] = Math.max(o.mats[k] || 0, f);
+    } else if (ph.k === 'build') {
+      buildF = f; o.build = f;
+      if (active && (subOn(ph) || ph.mode === 'own')) { o.actors.workers = arch === 'block' ? 8 : 5; o.actors.workOn = w; if (arch === 'hall' || arch === 'bridge') o.actors.crane = { spec: subSpec('machine', 'crane'), on: w }; if ((arch === 'road' || arch === 'parking') && w) o.actors.roller = { spec: subSpec('machine', 'roller'), on: true }; }
+    }
+  }
+  for (const k of ['pallets', 'steel', 'concrete', 'pipes', 'gravel', 'asphalt']) if (o.mats[k]) o.mats[k] *= (1 - buildF * .9);
+  if (o.done) { o.build = 1; o.mats = {}; }
+  return o;
+}
+function s3dModal(kind, id) {
+  const get = () => kind === 'site' ? siteState(id) : projState(id);
+  const st0 = get(); if (!st0) return;
+  if (!m3ok()) { toast('3D zobrazenie nie je na tomto zariadení dostupné (chýba WebGL).', 'warn'); return; }
+  openModal({ wide: true, full: true, title: esc(st0.name), sub: 'Stavenisko v 3D – ťahaním otočíte, kolieskom alebo dvoma prstami priblížite',
+    body: () => `<div class="s3d" id="s3d-${kind}-${id}"></div><div class="s3d-info" id="s3di-${kind}-${id}">${s3dInfo(get())}</div>`,
+    foot: () => `<button class="btn" data-a="mclose">Zavrieť</button>` });
+  requestAnimationFrame(() => { const el = document.getElementById(`s3d-${kind}-${id}`); if (el && !el.dataset.on && window.SITE3D) { el.dataset.on = '1'; window.SITE3D.mount(el, () => get() || st0); } });
+  const iv = setInterval(() => { const el = document.getElementById(`s3di-${kind}-${id}`); if (!el) { clearInterval(iv); return; } const h = s3dInfo(get()); if (el.innerHTML !== h) el.innerHTML = h; }, 1000);
+}
+function s3dInfo(o) {
+  if (!o) return '';
+  const act = o.actors || {}, on = (act.dig && act.dig.on) || act.tipOn || (act.loader && act.loader.on) || (act.dozer && act.dozer.on) || (act.roller && act.roller.on) || (act.crane && act.crane.on) || act.workOn;
+  const pc = v => Math.round(v * 100) + ' %';
+  const st = o.done ? 'Dokončené' : on ? 'Práce prebiehajú' : !E.isWorkday(S().t) ? 'Víkend – na stavbe sa nepracuje' : workNow(S().t) ? 'Čaká sa na techniku alebo ďalšiu fázu' : 'Mimo pracovného času (7:00 – 16:00)';
+  return `<span class="badge ${on ? 'ok' : o.done ? 'pri' : ''}">${st}</span>${o.dig ? `<span>Výkop ${pc(o.dig)}</span>` : ''}${o.haul ? `<span>Odvoz ${pc(o.haul)}</span>` : ''}${o.gravel && !o.rollerOnly ? `<span>Štrk ${pc(o.gravel)}</span>` : ''}${o.asphalt ? `<span>Asfalt ${pc(o.asphalt)}</span>` : ''}${o.build ? `<span>${o.rollerOnly ? 'Zhutnené' : 'Stavba'} ${pc(o.build)}</span>` : ''}`;
+}
 const NAVI = {
   prehlad: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   mapa: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
@@ -749,11 +835,11 @@ function selDetail() {
   }
   if (k === 'site' && E.P_(mapSel.id)) {
     const pr = E.P_(mapSel.id);
-    return `<b>${esc(pr.n)}</b><p class="mute">${cn(pr.city)} · ${esc(pr.client)}</p><dl class="dl" style="margin-top:8px"><dt>Postup</dt><dd>${Math.round(projProgress(pr) * 100)} %</dd>${pr.deadline ? `<dt>Termín</dt><dd>${E.fmtT(pr.deadline)}</dd>` : ''}</dl><div class="row" style="margin-top:10px"><button class="btn sm" data-a="projdet" data-id="${pr.id}">Detail projektu</button><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>`;
+    return `<b>${esc(pr.n)}</b><p class="mute">${cn(pr.city)} · ${esc(pr.client)}</p><dl class="dl" style="margin-top:8px"><dt>Postup</dt><dd>${Math.round(projProgress(pr) * 100)} %</dd>${pr.deadline ? `<dt>Termín</dt><dd>${E.fmtT(pr.deadline)}</dd>` : ''}</dl><div class="row" style="margin-top:10px"><button class="btn sm" data-a="projdet" data-id="${pr.id}">Detail projektu</button><button class="btn sm" data-a="s3d" data-k="proj" data-id="${pr.id}">3D</button><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>`;
   }
   if (k === 'site') {
     const st = E.SITE(mapSel.id); if (!st) return '';
-    return `<b>${esc(st.kind)}</b><p class="mute">${cn(st.city)} · ${esc(st.client)}</p><dl class="dl" style="margin-top:8px"><dt>Stav</dt><dd>${siteStatus(st)}</dd><dt>Odpracované</dt><dd>${st.workedDays} / ${dni(st.days)}</dd><dt>Fakturované</dt><dd>${eur(st.earned)}</dd></dl><div class="row" style="margin-top:10px"><a class="btn sm" href="#stavby">Stavby</a><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>`;
+    return `<b>${esc(st.kind)}</b><p class="mute">${cn(st.city)} · ${esc(st.client)}</p><dl class="dl" style="margin-top:8px"><dt>Stav</dt><dd>${siteStatus(st)}</dd><dt>Odpracované</dt><dd>${st.workedDays} / ${dni(st.days)}</dd><dt>Fakturované</dt><dd>${eur(st.earned)}</dd></dl><div class="row" style="margin-top:10px"><button class="btn sm" data-a="s3d" data-k="site" data-id="${st.id}">3D stavenisko</button><a class="btn sm" href="#stavby">Stavby</a><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>`;
   }
   return '';
 }
@@ -863,7 +949,7 @@ function vStavby() {
     let res = '';
     if (st.need === 'tipper') res = st.res.tippers.map(id => { const v = E.V(id); return v ? plateH(v.plate) : ''; }).join(' ');
     else { const m = E.MA(st.res.mid), o = E.P(st.res.op); res = `${m ? esc(E.assetName(m)) : '–'}<span class="sub">${o ? esc(o.n) : ''}</span>`; }
-    return { w: `<b>${esc(st.kind)}</b><span class="sub">${esc(st.client)}</span>`, c: cn(st.city), r: res, st: siteStatus(st), d: `${st.workedDays} / ${st.days}<span class="sub">${nf1.format(st.hoursTotal)} h</span>`, e: eur(st.earned), a: (st.status === 'accepted' || st.status === 'running') ? `<button class="btn sm" data-a="sitefocus" data-id="${st.id}">Na mape</button> <button class="btn sm danger" data-a="sitecancel" data-id="${st.id}">Zrušiť</button>` : '' };
+    return { w: `<b>${esc(st.kind)}</b><span class="sub">${esc(st.client)}</span>`, c: cn(st.city), r: res, st: siteStatus(st), d: `${st.workedDays} / ${st.days}<span class="sub">${nf1.format(st.hoursTotal)} h</span>`, e: eur(st.earned), a: (st.status === 'accepted' || st.status === 'running') ? `<button class="btn sm" data-a="s3d" data-k="site" data-id="${st.id}">3D</button> <button class="btn sm" data-a="sitefocus" data-id="${st.id}">Na mape</button> <button class="btn sm danger" data-a="sitecancel" data-id="${st.id}">Zrušiť</button>` : '' };
   });
   return `<div class="vh"><div><h1>Stavby</h1><p>Hodinové zákazky: pracuje sa v pracovné dni od 7:00. Fakturuje sa každý deň podľa odpracovaných hodín.</p></div><a class="btn pri" href="#zakazky" data-a="tab" data-g="zakazky" data-v="stavby">Nové stavby</a></div>
   <section class="card"><div class="bd np">${table([{ h: 'Stavba', k: 'w' }, { h: 'Miesto', k: 'c' }, { h: 'Nasadenie', k: 'r' }, { h: 'Stav', k: 'st' }, { h: 'Dni', k: 'd' }, { h: 'Fakturované', k: 'e', num: true }, { h: '', k: 'a', act: true }], rows, { empty: 'Zatiaľ nemáte žiadnu stavebnú zákazku. Nájdete ich v module Zákazky → Stavby.' })}</div></section>`;
@@ -1012,7 +1098,7 @@ const HELP = [
   ['Dane, odpisy a závierka', 'dane', `<p>Daň z príjmov sa platí štvrťročne zo zisku po <b>odpisoch</b> (vozidlá 4 roky, stroje 6 rokov): 10 % pri ročných výnosoch do 100 000 €, inak 21 %. Strata sa prenáša. Nákup majetku a splátky istiny nie sú náklad. Na konci roka sa zostaví <b>ročná účtovná závierka</b>.</p>`],
   ['Servis, STK a pneumatiky', 'servis', `<p>Každé vozidlo má servisný interval – po jeho prekročení rastie riziko poruchy. STK je povinná. Pneumatiky sa opotrebúvajú; v zime (november – marec) treba zimné alebo celoročné, inak je riziko nehody na snehu vyššie. Všetko nájdete v <b>Dielni</b>.</p>`],
   ['Počasie, doprava a nehody', 'pocasie', `<p>Počasie sa mení po krajoch. Sneh a poľadovica spomaľujú a zvyšujú riziko nehody. Uzávierky a kolóny sú na mape. Pri nehode platíte spoluúčasť podľa <b>poistenia</b> – bez havarijného poistenia celú škodu.</p>`],
-  ['Stavby a projekty', 'stavby', `<p><b>Hodinové stavby</b>: stroj so strojníkom (alebo sklápače) pracujú na stavbe za hodinovú sadzbu. <b>Stavebné projekty</b>: klientske zákazky, verejné súťaže štátu a vlastné stavby – fázy robíte vlastnými strojmi a autami, alebo ich zadáte subdodávateľovi.</p>`],
+  ['Stavby a projekty', 'stavby', `<p><b>Hodinové stavby</b>: stroj so strojníkom (alebo sklápače) pracujú na stavbe za hodinovú sadzbu. <b>Stavebné projekty</b>: klientske zákazky, verejné súťaže štátu a vlastné stavby – fázy robíte vlastnými strojmi a autami, alebo ich zadáte subdodávateľovi.</p><p><b>3D stavenisko</b>: tlačidlom 3D pri stavbe alebo projekte otvoríte živú scénu. Bager kope, sklápače odvážajú zeminu a stavba rastie podľa skutočného postupu. Práce prebiehajú v pracovné dni od 7:00 do 16:00.</p>`],
   ['Pobočky, sklad a parkovanie', 'pobocky', `<p>Vozidlá stojace mimo základne platia parkovné. <b>Pobočky</b> v iných mestách to riešia a prinášajú viac zákaziek v okolí; pobočka s dielňou má vlastnú naftu a lacnejší servis. <b>Sklad</b> so zbernou službou dáva prácu dodávkam a linkové prepravy kamiónom.</p>`],
   ['Kariéra a úrovne', 'kariera', `<p>Firma rastie od živnostníka po medzinárodnú spoločnosť. Za splnené ciele sa odomykajú ďalšie možnosti a banka požičia viac. Vo voľnej hre je všetko odomknuté hneď.</p>`],
   ['Udalosti', 'udalosti', `<p>Občas príde situácia na rozhodnutie – expresná zákazka, kontrola, žiadosť vodiča, zmena ceny nafty… Hra sa pozastaví a počká. Frekvenciu nastavíte v <b>Nastaveniach</b>.</p>`],
@@ -1361,7 +1447,7 @@ function phaseRows(p) {
 function projectCard(p) {
   const late = E.lateDays(p), prog = projProgress(p);
   const head = p.src === 'own' ? `Náklady ${eur(p.cost)}` : `Cena ${eur(p.price)} · fakturované ${eur(p.billed)} · náklady ${eur(p.cost)}`;
-  return `<section class="card" style="margin-bottom:14px"><div class="hd"><div><h2>${esc(p.n)} – ${cn(p.city)}</h2><p class="mute" style="margin:2px 0 0">${SRC[p.src]}${p.no ? ' ' + esc(p.no) : ''} · ${esc(p.client)} · ${head}</p></div><div class="row">${p.deadline ? `<span class="badge ${late ? 'bad' : (p.deadline - S().t) / 1440 < 3 ? 'warn' : ''}">${late ? 'Mešká ' + dni(late) : 'Termín ' + E.fmtT(p.deadline)}</span>` : ''}<span class="badge pri">${Math.round(prog * 100)} %</span><button class="btn sm ghost" data-a="projfocus" data-id="${p.id}">Na mape</button><button class="btn sm danger" data-a="p-cancel" data-id="${p.id}">${p.src === 'own' ? 'Zastaviť' : 'Odstúpiť'}</button></div></div>
+  return `<section class="card" style="margin-bottom:14px"><div class="hd"><div><h2>${esc(p.n)} – ${cn(p.city)}</h2><p class="mute" style="margin:2px 0 0">${SRC[p.src]}${p.no ? ' ' + esc(p.no) : ''} · ${esc(p.client)} · ${head}</p></div><div class="row">${p.deadline ? `<span class="badge ${late ? 'bad' : (p.deadline - S().t) / 1440 < 3 ? 'warn' : ''}">${late ? 'Mešká ' + dni(late) : 'Termín ' + E.fmtT(p.deadline)}</span>` : ''}<span class="badge pri">${Math.round(prog * 100)} %</span><button class="btn sm" data-a="s3d" data-k="proj" data-id="${p.id}">3D stavenisko</button><button class="btn sm ghost" data-a="projfocus" data-id="${p.id}">Na mape</button><button class="btn sm danger" data-a="p-cancel" data-id="${p.id}">${p.src === 'own' ? 'Zastaviť' : 'Odstúpiť'}</button></div></div>
   <div class="bd np">${table([{ h: 'Fáza', k: 'n' }, { h: 'Postup', k: 'q' }, { h: 'Stav', k: 's' }, { h: '', k: 'a', act: true }], phaseRows(p))}</div></section>`;
 }
 function vProjekty() {
@@ -1597,7 +1683,7 @@ let MOD = null;
 function openModal(m) { MOD = m; $('#modal').hidden = false; drawModal(); }
 function drawModal() {
   if (!MOD) return;
-  const dlg = $('#dlg'); dlg.className = 'dlg' + (MOD.wide ? ' wide' : '');
+  const dlg = $('#dlg'); dlg.className = 'dlg' + (MOD.wide ? ' wide' : '') + (MOD.full ? ' full' : '');
   dlg.innerHTML = `<div class="hd"><div><h2>${MOD.title}</h2>${MOD.sub ? `<p>${MOD.sub}</p>` : ''}</div>${MOD.noClose ? '' : '<button class="btn sm ghost" data-a="mclose" aria-label="Zavrieť">✕</button>'}</div><div class="bd">${MOD.body()}</div><div class="ft"><p class="err" id="merr">${esc(MOD.err || '')}</p>${MOD.foot ? MOD.foot() : ''}</div>`;
 }
 function closeModal() { MOD = null; $('#modal').hidden = true; }
@@ -1833,6 +1919,7 @@ document.addEventListener('click', e => {
     case 'hire': { const r = E.hire(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'fire': { const p = E.P(id); confirmModal(`Prepustiť ${p.n}?`, `Odstupné vo výške mesačnej mzdy ${eur(p.sal)} sa uhradí ihneď.`, 'Prepustiť', () => E.fire(id)); break; }
     case 'sitecancel': { const st = E.SITE(id); confirmModal('Zrušiť stavebnú zákazku?', `Zmluvná pokuta ${eur(st.value * 0.15)} a pokles spoľahlivosti. Technika ostane na mieste.`, 'Zrušiť zákazku', () => { E.cancelSite(id); return ''; }); break; }
+    case 's3d': s3dModal(b.dataset.k, id); break;
     case 'sitefocus': { const st = E.SITE(id); mapSel = { k: 'site', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus([E.CITY[st.city].lon, E.CITY[st.city].lat], 4), 30); break; }
     case 'mapfocus': { const v = E.V(id); mapSel = { k: 'vehicle', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus(E.posOf('vehicle', v), 3), 30); break; }
     case 'mapsel': mapSel = { k: b.dataset.k, id }; { const a2 = mapSel.k === 'vehicle' ? E.V(id) : E.MA(id); mapView.focus(E.posOf(mapSel.k, a2), 3); } render(); break;
