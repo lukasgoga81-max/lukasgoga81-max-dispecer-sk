@@ -54,3 +54,25 @@ V histórii vidno dodávateľa, termíny, cenu a stav úkonu.
 Pri migrácii existujúcej hry sa doplní prázdny sklad a konzervatívny
 odhad opotrebenia komponentov (najviac 70 %); pôvodný nájazd, pravidelný
 interval, pneumatiky a prebiehajúca údržba zostanú zachované.
+
+## Diagnostika a plán návratu (v0.35.1)
+V Dielni > Diagnostika vidieť všetky jednotky, jednotlivé komponenty, zostávajúce
+kilometre/motohodiny, STK, pneumatiky, orientačnú cenu a čas práce. Ide o simulovaný
+stav podľa opotrebenia, nie OBD kódy skutočných vozidiel. Tlačidlá otvoria objednávku
+správnej sady a plán konkrétneho úkonu. STK a výmena pneumatík sú tiež plánovateľné.
+Zdroj **Iba vlastný sklad** rezervuje jednu kompatibilnú sadu na centrále.
+Fyzické sady sa rozdeľujú podľa najbližšieho termínu; budúca rezervácia chráni
+zásobu pred neplánovanou spotrebou. Zrušenie plánu uvoľní rezerváciu. Nákup a
+doručenie zostávajú samostatnou operáciou; bez sady plán čaká.
+
+Plán servisu má miesto: centrála alebo mesto dostupnosti techniky. Staré plány
+ostávajú bez pevného cieľa. Pre vozidlá zaradené do autodispečingu (potrebný
+dispečer, aktívne automatické prideľovanie) je centrála kotvou. Nasledujúcich
+48 herných hodín preferuje platené jazdy znižujúce vzdialenosť k sídlu bez
+neprimeraného prázdneho nájazdu, aj s nižšou nezápornou maržou. Pri výpočte
+počítame s jazdou, nakládkou/vykládkou, odpočinkom a rezervou na presun.
+Ak vhodný náklad nie je, vozidlo čaká do odhadnutého času odchodu a potom sa
+vráti naprázdno. Ručné zadanie tiež kontroluje návrat pri preprave. Prípadné
+omeškanie, porucha, neprítomný vodič, iné rezervácie a zmena súpravy môžu termín
+posunúť; servis sa nikdy nespustí mimo plánovanej centrály. Samostatný presun
+stroja či odpojeného návesu je potrebné naplánovať ručne.

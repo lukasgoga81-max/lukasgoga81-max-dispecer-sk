@@ -102,3 +102,65 @@ test('migrácia staršej hry zachová nájazd, interval, sezónne sady a existuj
   assert.equal(a.tyres.km,12345);assert.equal(a.stored.zimne,6789);assert.equal(machine.mth,m.mth);
   assert.equal(E.workshopState().stock.length,0);assert.equal(E.componentRows(a).length,3);steps(E,5);assert.equal(a.status,'idle');assert.equal(a.svcAt,a.odo);
 });
+test('diagnostika ukáže konkrétny diel, stav, rezerváciu a plánovanú STK aj pneumatiky',()=>{
+  const {E,D,S,v}=fixture();
+  v.components.brakes.used=D.CATS[v.cat].svc*E.COMP_DEFS.brakes.life*1.11;
+  v.stk=30;
+  const rows=E.diagnostic('vehicle',v.id),brake=rows.find(x=>x.task==='brakes');
+  assert.equal(brake.level,'critical');assert.equal(brake.sku,sku(v,'brakes'));
+  assert.equal(rows.find(x=>x.task==='stk').level,'soon');assert.ok(rows.some(x=>x.task.startsWith('tyre:')));
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'stock',start:100,end:500}),'');
+  const plan=E.calendarPlans()[0];assert.equal(plan.serviceCity,'PO');
+  assert.equal(E.diagnostic('vehicle',v.id).find(x=>x.task==='brakes').plan.id,plan.id);
+  assert.equal(E.stockReserved(sku(v,'brakes')),1);
+});
+test('rezervované sady nemôže minúť iné vozidlo; skoršia rezervácia dostane prvú a zrušenie uvoľní sklad',()=>{
+  const {E,S,v,w}=fixture(),k=sku(v,'brakes');
+  assert.equal(E.orderWorkshop('part-pro',k,1),'');steps(E,E.partnerQuote('part-pro',k).lead);
+  assert.equal(E.stockCount(k),1);
+  const t=S.t;
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+w.id,task:'brakes',source:'stock',start:t+500,end:t+900}),'');
+  const late=E.calendarPlans()[0];
+  assert.equal(E.stockAvailable(k),0);
+  assert.match(E.service('vehicle',v.id,'brakes','stock'),/voľná/);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'stock',start:t+1,end:t+400}),'');
+  steps(E,1);assert.equal(v.status,'service');assert.equal(E.stockCount(k),0);
+  assert.equal(E.cancelCalendar(late.id),'');assert.equal(E.stockReserved(k),0);
+});
+function roadOffer(E,S,from,to,pay=1000){
+  const o={id:S.nid++,title:'Náklad – test',cargo:'gravel',eq:'tipper',w:10,from,to,km:Math.round(E.km(from,to)),pay,cls:'tipper',dh:18,exp:S.t+500,client:'Test'};
+  S.market.orders.push(o);return o;
+}
+function autoOnly(E,S,v){
+  E.setAuto({on:true,minProfit:80,maint:false,off:S.vehicles.filter(w=>w.id!==v.id).map(w=>w.id)});
+  E.S=E.migrate(S);
+}
+test('autodispečing uprednostní platený návrat do centrály pred výnosnejšou jazdou opačným smerom',()=>{
+  const {E,S,v}=fixture();v.city='KE';autoOnly(E,S,v);
+  const away=roadOffer(E,S,'KE','BA',100000),back=roadOffer(E,S,'KE','PO',400);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,serviceCity:'PO',start:600,end:900,source:'local'}),'');
+  steps(E,30);assert.equal(S.jobs.find(j=>j.vid===v.id)?.order.id,back.id);
+  assert.ok(S.market.orders.some(o=>o.id===away.id));
+  for(let i=0;i<570;i++)E.step();
+  const x=E.calendarPlans()[0];assert.equal(x.status,'running');assert.equal(x.actualStart,600);assert.equal(v.city,'PO');
+  assert.equal(S.jobs.some(j=>j.vid===v.id),false);
+});
+test('bez nákladu dispečer čaká a presunie vozidlo až pred termínom; po omeškaní sa neopravuje na zlom mieste',()=>{
+  const {E,S,v}=fixture();v.city='KE';autoOnly(E,S,v);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,serviceCity:'PO',start:360,end:640,source:'local'}),'');
+  steps(E,30);assert.equal(v.city,'KE');assert.equal(S.jobs.length,0);
+  // Izolovaný trh: odstrániť priebežne generované náklady.
+  for(let i=0;i<330;i++){S.market.orders=[];E.step();}
+  assert.equal(v.city,'PO');assert.equal(E.calendarPlans()[0].status,'running');
+  const f=fixture();f.v.city='KE';assert.equal(f.E.saveCalendar({kind:'service',resource:'v:'+f.v.id,serviceCity:'PO',start:30,end:300,source:'local'}),'');
+  steps(f.E,30);const plan=f.E.calendarPlans()[0];assert.equal(plan.status,'waiting');assert.match(plan.reason,/návrat/);assert.notEqual(f.v.status,'service');
+  assert.equal(f.E.relocate(f.v.id,f.v.drv,'PO'),'');steps(f.E,240);assert.equal(f.v.city,'PO');assert.ok(['running','done'].includes(plan.status));
+});
+test('kalendár skutočne vykoná plánovanú STK a pneuservis, aj po načítaní uloženia',()=>{
+  let {E,S,v}=fixture();v.stk=60;
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,serviceCity:'PO',task:'stk',start:30,end:120,source:'local'}),'');
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,serviceCity:'PO',task:'tyre:zimne',start:150,end:300,source:'local'}),'');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));v=E.V(v.id);
+  steps(E,150);assert.ok(v.stk>150);assert.equal(v.svcKind,'pneu');steps(E,180);assert.equal(v.tyres.type,'zimne');assert.equal(v.tyres.km,0);
+  assert.ok(E.calendarPlans().every(x=>x.status==='done'));
+});
