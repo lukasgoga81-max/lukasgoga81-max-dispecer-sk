@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.29.5', d: '2026-12-14', items: [
+    'Stavebné projekty: pri dovoze materiálu a sklápačoch sa ponúkajú len vozidlá daného typu.',
+    'Na stavbu môžete zadať aj vozidlo, ktoré práve vezie zákazku: dokončí jazdu a príde. Ak skončí ďalej ako 150 km od stavby, max. 2 hodiny hľadá zákazku do okolia 50 km od stavby, potom ide pracovať na stavbu.',
+    'K bežiacej fáze odvozu zeminy môžete pridať ďalšie sklápače. Naplánované vozidlá vidno pri fáze a dajú sa zrušiť (×).'
+  ] },
   { v: '0.29.4', d: '2026-12-14', items: ['Oprava: vozidlo prepnuté na „Ručne“ sa dalo vrátiť späť na „Auto“ len ťažko – tlačidlo teraz prepína oboma smermi.'] },
   { v: '0.29.3', d: '2026-12-14', items: [
     'Autodispečer: vozidlo v zahraničí hľadá prácu ďalej (až 450 km prázdnej jazdy, aj s nižším ziskom). Ak 4 hodiny nič nenájde, samo sa vráti na najbližšiu základňu.',

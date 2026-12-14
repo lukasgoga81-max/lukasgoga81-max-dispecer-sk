@@ -1893,7 +1893,7 @@ function autoDispatch() {
   if (!S.auto || !S.auto.on) return;
   const a = S.auto, taken = new Set();
   if (a.maint !== false) for (const v of S.vehicles) if (isAuto(v) && v.status === 'idle' && v.city) autoMaint(v);
-  const idle = S.vehicles.filter(v => isAuto(v) && v.status === 'idle' && v.city && !vehicleIssue(v));
+  const idle = S.vehicles.filter(v => isAuto(v) && v.status === 'idle' && v.city && !vehicleIssue(v) && !pendOf(v.id));
   if (!idle.length) return;
   const cand = [];
   for (const o of S.market.orders) {
@@ -2629,20 +2629,62 @@ function ownDig(pid, i, plan) {
 }
 function ownHaul(pid, i, units) {
   const p = P_(pid), ph = p && p.phases[i];
-  if (!ph || ph.k !== 'haul' || !phaseAvailable(p, ph) || ph.mode) return 'Fázu teraz nemožno zadať.';
+  if (!ph || ph.k !== 'haul' || !phaseAvailable(p, ph) || (ph.mode && ph.mode !== 'own')) return 'Fázu teraz nemožno zadať.';
   if (!units.length) return 'Vyberte aspoň jeden sklápač.';
-  for (const u of units) { const v = V(u.vid), d = P(u.did); if (!v || v.cat !== 'tipper') return 'Vyberte sklápač 8x4.'; const iss = vehicleIssue(v); if (iss) return `${v.plate}: ${iss}`; const df = driverFit(d, v); if (df) return `${d ? d.n : 'Vodič'}: ${df}`; }
+  const now = [], later = [];
   for (const u of units) {
-    const v = V(u.vid); v.siteId = p.id; v.proj = p.id;
-    startJob({ kind: 'site', vid: v.id, did: u.did, dest: p.city, origin: v.city, keepDriver: 'proj:' + p.id, steps: [makeDrive(v.city, p.city, false, 'Jazda na stavbu'), { k: 'evt', e: 'siteArrived' }] });
+    const v = V(u.vid), d = P(u.did); if (!v || v.cat !== 'tipper') return 'Vyberte sklápač 8x4.';
+    if ((ph.res && ph.res.tippers || []).includes(v.id) || pendOf(v.id)) return `${v.plate} už je na túto stavbu zadaný.`;
+    if (busyForQueue(v)) { later.push(u); continue; }
+    const iss = vehicleIssue(v); if (iss) return `${v.plate}: ${iss}`; const df = driverFit(d, v); if (df) return `${d ? d.n : 'Vodič'}: ${df}`; now.push(u);
   }
-  ph.mode = 'own'; ph.res = { tippers: units.map(u => u.vid), drivers: units.map(u => u.did) };
+  ph.mode = 'own'; ph.res = ph.res || { tippers: [], drivers: [] };
+  for (const u of now) haulGo(p, ph, u.vid, u.did);
+  for (const u of later) queueProj('haul', p, ph, u.vid, u.did);
   return '';
+}
+function haulGo(p, ph, vid, did) {
+  const v = V(vid); v.siteId = p.id; v.proj = p.id;
+  ph.res.tippers.push(vid); ph.res.drivers.push(did);
+  startJob({ kind: 'site', vid: v.id, did, dest: p.city, origin: v.city, keepDriver: 'proj:' + p.id, steps: [makeDrive(v.city, p.city, false, 'Jazda na stavbu'), { k: 'evt', e: 'siteArrived' }] });
+}
+/* ---------- žiadosť o nasadenie na projekt počas jazdy ----------
+   Vozidlo dokončí aktuálnu prepravu. Ak je ďalej ako 150 km od stavby, max. 2 h hľadá zákazku končiacu do 50 km od stavby, potom ide na stavbu. */
+const pendOf = vid => (S.pend || []).find(q => q.vid === vid);
+const busyForQueue = v => ['job', 'rail', 'delivery'].includes(v.status);
+function queueProj(kind, p, ph, vid, did) {
+  S.pend = S.pend || [];
+  S.pend.push({ id: nid(), kind, pid: p.id, i: ph.i, vid, did, wait: null, t: S.t });
+  if (kind === 'material') ph.queued = (ph.queued || 0) + 1;
+  emit('info', `${V(vid).plate}: po dokončení jazdy pôjde na stavbu ${p.n} (${cn(p.city)}).`);
+  return '';
+}
+function cancelPend(id) { const q = (S.pend || []).find(x => x.id === id); if (!q) return ''; const p = P_(q.pid), ph = p && p.phases[q.i]; if (ph && q.kind === 'material') ph.queued = Math.max(0, (ph.queued || 0) - 1); S.pend = S.pend.filter(x => x !== q); return ''; }
+function tickPend() {
+  for (const q of (S.pend || []).slice()) {
+    const p = P_(q.pid), ph = p && p.phases[q.i], v = V(q.vid);
+    if (!p || !ph || !v || ph.done >= ph.qty || (ph.mode && ph.mode !== 'own')) { cancelPend(q.id); continue; }
+    if (v.status !== 'idle' || !v.city) continue;
+    let d = P(q.did); if (!d || d.busy || driverFit(d, v)) { const alt = [v.drv && P(v.drv), ...S.staff].find(x => x && !x.busy && !driverFit(x, v)); if (!alt) continue; d = alt; q.did = d.id; }
+    if (km(v.city, p.city) > 150) {
+      if (q.wait == null) q.wait = S.t;
+      if (S.t - q.wait < 120) {
+        const o = S.market.orders.filter(o => !o.projectId && !o.contractId && o.eq !== 'lowbed' && km(o.to, p.city) <= 50 && km(v.city, o.from) <= 120 && !orderFit(v, o) && !driverFit(d, v, o)).sort((a, b) => b.pay - a.pay)[0];
+        if (o && !acceptOrder(o.id, v.id, d.id)) { q.wait = null; emit('info', `${v.plate}: cestou na stavbu ${p.n} berie ${o.title.toLowerCase()} ${cn(o.from)} → ${cn(o.to)} za ${o.pay} €.`); }
+        continue;
+      }
+    }
+    if (vehicleIssue(v)) continue;
+    S.pend = S.pend.filter(x => x !== q);
+    if (q.kind === 'haul') { haulGo(p, ph, v.id, d.id); emit('info', `${v.plate}: ide pracovať na stavbu ${p.n}.`); }
+    else { ph.queued = Math.max(0, (ph.queued || 0) - 1); const r = materialRun(p.id, q.i, v.id, d.id); if (r) emit('warn', `${v.plate}: dovoz materiálu pre ${p.n} sa nepodarilo vypraviť (${r}).`); }
+  }
 }
 function materialRun(pid, i, vid, did) {
   const p = P_(pid), ph = p && p.phases[i];
   if (!ph || ph.k !== 'material' || !phaseAvailable(p, ph)) return 'Fázu teraz nemožno zadať.';
-  if (ph.done + ph.transit + (ph.subQty && S.t < ph.subEnd ? ph.subQty : 0) >= ph.qty) return 'Všetky jazdy už sú zadané.';
+  if (ph.done + ph.transit + (ph.queued || 0) + (ph.subQty && S.t < ph.subEnd ? ph.subQty : 0) >= ph.qty) return 'Všetky jazdy už sú zadané.';
+  { const v = V(vid); if (v && busyForQueue(v)) { if (pendOf(vid)) return `${v.plate} už má naplánovanú stavbu.`; return queueProj('material', p, ph, vid, did); } }
   const o = { id: nid(), cargo: 'project', title: D.MATERIALS[ph.mat][0] + ' – ' + p.n, eq: ph.eq, w: ph.w, from: ph.from, to: p.city, km: Math.round(km(ph.from, p.city)), pay: 0, cls: ph.eq === 'tipper' ? 'tipper' : 'tractor', dh: 96, exp: S.t + 60, client: p.client, projectId: p.id, phase: i };
   S.market.orders.push(o);
   const r = acceptOrder(o.id, vid, did);
@@ -2762,6 +2804,7 @@ function step() {
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
   tickContracts(); tickStaff(); tickRfq();
   if (S.t % 30 === 0) autoDispatch();
+  if (S.t % 5 === 0 && S.pend && S.pend.length) tickPend();
   tickEvents();
   if (S.t % 60 === 30) tickCareer();
   if (S.t % 60 === 0) tickRecv();
@@ -2840,7 +2883,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

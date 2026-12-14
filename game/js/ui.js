@@ -1573,11 +1573,13 @@ function phaseRows(p) {
     let act = '';
     if (avail && !ph.subQty) {
       if (ph.k === 'dig' && !ph.mode) act = `<button class="btn sm pri" data-a="p-own" data-p="${p.id}" data-i="${ph.i}">Vlastný stroj</button> `;
-      if (ph.k === 'haul' && !ph.mode) act = `<button class="btn sm pri" data-a="p-own" data-p="${p.id}" data-i="${ph.i}">Vlastné sklápače</button> `;
-      if (ph.k === 'material' && ph.done + ph.transit < ph.qty) act = `<button class="btn sm pri" data-a="p-own" data-p="${p.id}" data-i="${ph.i}">Vypraviť vozidlo</button> `;
+      if (ph.k === 'haul' && (!ph.mode || ph.mode === 'own')) act = `<button class="btn sm pri" data-a="p-own" data-p="${p.id}" data-i="${ph.i}">${ph.mode ? 'Pridať sklápač' : 'Vlastné sklápače'}</button> `;
+      if (ph.k === 'material' && ph.done + ph.transit + (ph.queued || 0) < ph.qty) act = `<button class="btn sm pri" data-a="p-own" data-p="${p.id}" data-i="${ph.i}">Vypraviť vozidlo</button> `;
       if (!(ph.mode === 'own' && ph.k !== 'material') && ph.qty - ph.done - ph.transit > 0) act += `<button class="btn sm" data-a="p-sub" data-p="${p.id}" data-i="${ph.i}">Subdodávka ${eur(ph.unitSub * (ph.qty - ph.done - ph.transit) + (ph.k === 'dig' && ph.done === 0 ? 350 : 0))}</button>`;
     }
-    return { n: `<b>${esc(ph.n)}</b><span class="sub">${esc(D.PHASE[ph.k].n)}${ph.k === 'dig' ? ' · ' + (D.NEED_N[ph.need] || '').toLowerCase() : ph.k === 'material' ? ' · ' + tf(ph.w) + ', ' + D.EQUIP[ph.eq].split(' (')[0].toLowerCase() : ''}</span>`, q: `${bar(ph.done / ph.qty * 100, ph.done >= ph.qty ? 'ok' : '')}<span class="sub">${unitTxt(ph, Math.min(ph.qty, Math.round(ph.done * 10) / 10))} z ${unitTxt(ph, ph.qty)}</span>`, s: st, a: act };
+    const pq = (S().pend || []).filter(q => q.pid === p.id && q.i === ph.i);
+    const pqTxt = pq.length ? `<span class="sub">Po jazde príde: ${pq.map(q => { const v = E.V(q.vid); return v ? `${esc(v.plate)} <button class="lnk" data-a="pend-x" data-id="${q.id}" title="Zrušiť">×</button>` : ''; }).join(', ')}</span>` : '';
+    return { n: `<b>${esc(ph.n)}</b><span class="sub">${esc(D.PHASE[ph.k].n)}${ph.k === 'dig' ? ' · ' + (D.NEED_N[ph.need] || '').toLowerCase() : ph.k === 'material' ? ' · ' + tf(ph.w) + ', ' + D.EQUIP[ph.eq].split(' (')[0].toLowerCase() : ''}</span>`, q: `${bar(ph.done / ph.qty * 100, ph.done >= ph.qty ? 'ok' : '')}<span class="sub">${unitTxt(ph, Math.min(ph.qty, Math.round(ph.done * 10) / 10))} z ${unitTxt(ph, ph.qty)}</span>`, s: st + pqTxt, a: act };
   });
 }
 function projectCard(p) {
@@ -1747,26 +1749,31 @@ function phaseModal(pid, i) {
   if (ph.k === 'material') {
     const st = { vid: null, did: null };
     const o = { eq: ph.eq, w: ph.w, from: ph.from, to: p.city, km: E.km(ph.from, p.city), pay: 0, dh: 96 };
-    const vs = s.vehicles.map(v => ({ v, fit: E.orderFit(v, o) })).sort((a, b) => (a.fit ? 1 : 0) - (b.fit ? 1 : 0));
-    const first = vs.find(x => !x.fit); if (first) { st.vid = first.v.id; const d = E.P(first.v.drv); st.did = d && !E.driverFit(d, first.v) ? d.id : ((s.staff.find(q => !E.driverFit(q, first.v)) || {}).id || null); }
+    // len vozidlá vhodného typu; obsadené sa dajú zadať „po dokončení jazdy“
+    const vs = s.vehicles.filter(v => E.equipOf(v).eq.includes(ph.eq)).map(v => { const tf0 = E.orderFit(Object.assign({}, v, { status: 'idle', city: v.city || s.company.hq }), o), bq = E.busyForQueue(v); return { v, q: bq && !tf0 && !E.pendOf(v.id), fit: tf0 || (bq ? (E.pendOf(v.id) ? 'Už má naplánovanú stavbu' : '') : E.orderFit(v, o)) }; }).sort((a, b) => (a.fit ? 2 : a.q ? 1 : 0) - (b.fit ? 2 : b.q ? 1 : 0));
+    const pickD = v => { const d = E.P(v.drv); if (E.busyForQueue(v)) return d ? d.id : null; return d && !E.driverFit(d, v) ? d.id : ((s.staff.find(q => !E.driverFit(q, v)) || {}).id || null); };
+    const first = vs.find(x => !x.fit); if (first) { st.vid = first.v.id; st.did = pickD(first.v); }
     openModal({ wide: true, title: `Dovoz materiálu – ${esc(p.n)}`, sub: `${esc(ph.n)} → ${cn(p.city)} · ${tf(ph.w)} · ${kmf(o.km)}`,
-      body: () => `<div class="opts">${vs.map(({ v, fit }) => `<label class="opt ${fit ? 'dis' : ''}"><input type="radio" name="pveh" value="${v.id}" ${fit ? 'disabled' : ''} ${v.id === st.vid ? 'checked' : ''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${fit ? badge(fit, 'bad') : badge(kmf(E.km(v.city, ph.from)) + ' na nakládku', 'ok')}</div></div></label>`).join('') || '<div class="empty">Nemáte vozidlá.</div>'}</div>
-       ${st.vid ? `<h3 style="margin:14px 0 8px">Vodič</h3><select id="pdrv">${s.staff.map(q => { const f = E.driverFit(q, E.V(st.vid)); return `<option value="${q.id}" ${q.id === st.did ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(q.n)}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>` : ''}
+      body: () => `<div class="opts">${vs.map(({ v, fit, q }) => `<label class="opt ${fit ? 'dis' : ''}"><input type="radio" name="pveh" value="${v.id}" ${fit ? 'disabled' : ''} ${v.id === st.vid ? 'checked' : ''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${fit ? badge(fit, 'bad') : q ? badge('Na trase – pôjde po dokončení jazdy', 'warn') : badge(kmf(E.km(v.city, ph.from)) + ' na nakládku', 'ok')}</div></div></label>`).join('') || '<div class="empty">Nemáte vozidlo tohto typu (' + esc(D.EQUIP[ph.eq].split(' (')[0].toLowerCase()) + ').</div>'}</div>
+       ${st.vid && E.busyForQueue(E.V(st.vid)) ? `<p class="hint" style="margin-top:12px">Vozidlo dokončí aktuálnu prepravu. Ak bude ďalej ako 150 km od stavby, max. 2 hodiny hľadá zákazku do okolia 50 km od stavby a potom pôjde naložiť materiál. Jazdí stály vodič auta.</p>` : st.vid ? `<h3 style="margin:14px 0 8px">Vodič</h3><select id="pdrv">${s.staff.map(q => { const f = E.driverFit(q, E.V(st.vid)); return `<option value="${q.id}" ${q.id === st.did ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(q.n)}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>` : ''}
        <p class="hint" style="margin-top:10px">Subdodávka jednej jazdy stojí ${eur(ph.unitSub)}. Vlastným vozidlom zaplatíte len palivo, mýto a mzdu.</p>`,
-      foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="pm-go" ${st.vid && st.did ? '' : 'disabled'}>Vypraviť</button>`,
-      change(t) { if (t.name === 'pveh') { st.vid = +t.value; const v = E.V(st.vid), d = E.P(v.drv); st.did = d && !E.driverFit(d, v) ? d.id : ((s.staff.find(q => !E.driverFit(q, v)) || {}).id || null); } if (t.id === 'pdrv') st.did = +t.value; drawModal(); },
+      foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="pm-go" ${st.vid && (st.did || E.busyForQueue(E.V(st.vid))) ? '' : 'disabled'}>${st.vid && E.busyForQueue(E.V(st.vid)) ? 'Zaradiť po jazde' : 'Vypraviť'}</button>`,
+      change(t) { if (t.name === 'pveh') { st.vid = +t.value; st.did = pickD(E.V(st.vid)); } if (t.id === 'pdrv') st.did = +t.value; drawModal(); },
       act(a) { if (a === 'pm-go') modalAct(() => E.materialRun(pid, i, st.vid, st.did)); } });
     return;
   }
   if (ph.k === 'haul') {
     const st = { units: [] };
     const tippers = s.vehicles.filter(v => v.cat === 'tipper');
-    tippers.filter(v => !E.vehicleIssue(v)).slice(0, 2).forEach(v => { const d = E.P(v.drv); st.units.push({ vid: v.id, did: d && !E.driverFit(d, v) ? d.id : null }); });
+    const inPh = v => (ph.res && ph.res.tippers || []).includes(v.id) || !!E.pendOf(v.id);
+    const qOk = v => E.busyForQueue(v) && !inPh(v);
+    const tIss = v => inPh(v) ? 'Už je na tejto stavbe' : qOk(v) ? '' : E.vehicleIssue(v);
+    if (!ph.mode) tippers.filter(v => !E.vehicleIssue(v)).slice(0, 2).forEach(v => { const d = E.P(v.drv); st.units.push({ vid: v.id, did: d && !E.driverFit(d, v) ? d.id : null }); });
     openModal({ wide: true, title: `Vlastné sklápače – ${esc(p.n)}`, sub: `${esc(ph.n)} · ${unitTxt(ph, ph.qty - ph.done)} práce · ${cn(p.city)}`,
-      body: () => `<div class="opts">${tippers.map(v => { const iss = E.vehicleIssue(v), sel = st.units.find(u => u.vid === v.id); return `<label class="opt ${iss ? 'dis' : ''}"><input type="checkbox" name="ptip" value="${v.id}" ${iss ? 'disabled' : ''} ${sel ? 'checked' : ''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${iss ? badge(iss, 'bad') : badge(kmf(E.km(v.city, p.city)), 'ok')}</div>${sel ? `<select data-ptipdrv="${v.id}" style="margin-top:6px"><option value="">– vodič –</option>${s.staff.map(q => { const f = E.driverFit(q, v) || (st.units.some(u => u.did === q.id && u.vid !== v.id) ? 'vybraný inde' : ''); return `<option value="${q.id}" ${sel.did === q.id ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(q.n)}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>` : ''}</div></label>`; }).join('') || '<div class="empty">Nemáte sklápače 8x4. Objednajte subdodávku.</div>'}</div><p class="hint" style="margin-top:10px">Každý sklápač odpracuje na stavbe hodinu práce za hodinu pracovného času (7:00 – 16:00 v pracovné dni). Viac sklápačov = rýchlejšie.</p>`,
+      body: () => `<div class="opts">${tippers.map(v => { const iss = tIss(v), sel = st.units.find(u => u.vid === v.id); return `<label class="opt ${iss ? 'dis' : ''}"><input type="checkbox" name="ptip" value="${v.id}" ${iss ? 'disabled' : ''} ${sel ? 'checked' : ''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${iss ? badge(iss, 'bad') : qOk(v) ? badge('Na trase – príde po dokončení jazdy', 'warn') : badge(kmf(E.km(v.city, p.city)), 'ok')}</div>${sel && qOk(v) ? `<span class="sub">Jazdí stály vodič auta. Ak bude ďalej ako 150 km, max. 2 h hľadá zákazku do okolia stavby.</span>` : sel ? `<select data-ptipdrv="${v.id}" style="margin-top:6px"><option value="">– vodič –</option>${s.staff.map(q => { const f = E.driverFit(q, v) || (st.units.some(u => u.did === q.id && u.vid !== v.id) ? 'vybraný inde' : ''); return `<option value="${q.id}" ${sel.did === q.id ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(q.n)}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>` : ''}</div></label>`; }).join('') || '<div class="empty">Nemáte sklápače 8x4. Objednajte subdodávku.</div>'}</div><p class="hint" style="margin-top:10px">Každý sklápač odpracuje na stavbe hodinu práce za hodinu pracovného času (7:00 – 16:00 v pracovné dni). Viac sklápačov = rýchlejšie.</p>`,
       foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="pm-go">Nasadiť</button>`,
-      change(t) { if (t.name === 'ptip') { const vid = +t.value; if (t.checked) { const v = E.V(vid), d = E.P(v.drv); st.units.push({ vid, did: d && !E.driverFit(d, v) && !st.units.some(u => u.did === d.id) ? d.id : null }); } else st.units = st.units.filter(u => u.vid !== vid); } if (t.dataset.ptipdrv) { const u = st.units.find(z => z.vid === +t.dataset.ptipdrv); if (u) u.did = +t.value || null; } drawModal(); },
-      act(a) { if (a === 'pm-go') modalAct(() => st.units.some(u => !u.did) ? 'Každý sklápač potrebuje vodiča.' : E.ownHaul(pid, i, st.units)); } });
+      change(t) { if (t.name === 'ptip') { const vid = +t.value; if (t.checked) { const v = E.V(vid), d = E.P(v.drv); st.units.push({ vid, did: qOk(v) ? (v.drv || null) : d && !E.driverFit(d, v) && !st.units.some(u => u.did === d.id) ? d.id : null }); } else st.units = st.units.filter(u => u.vid !== vid); } if (t.dataset.ptipdrv) { const u = st.units.find(z => z.vid === +t.dataset.ptipdrv); if (u) u.did = +t.value || null; } drawModal(); },
+      act(a) { if (a === 'pm-go') modalAct(() => st.units.some(u => !u.did && !qOk(E.V(u.vid))) ? 'Každý sklápač potrebuje vodiča.' : E.ownHaul(pid, i, st.units)); } });
     return;
   }
   // výkopové práce vlastným strojom
@@ -2111,6 +2118,7 @@ document.addEventListener('click', e => {
     case 'machdet': machModal(id); break;
     case 'relocate': relocModal(id); break;
     case 'autoveh': { const r = E.autoPick(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
+    case 'pend-x': { E.cancelPend(id); saveGame(); render(); break; }
     case 'advert': { const r = E.advertise(b.dataset.id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'hire': { const r = E.hire(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'fire': { const p = E.P(id); confirmModal(`Prepustiť ${p.n}?`, `Odstupné vo výške mesačnej mzdy ${eur(p.sal)} sa uhradí ihneď.`, 'Prepustiť', () => E.fire(id)); break; }
