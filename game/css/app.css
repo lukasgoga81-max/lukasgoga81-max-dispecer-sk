@@ -597,3 +597,24 @@ img.m3d[src^="data:image/gif"]{background:linear-gradient(90deg,var(--surface2),
 .dotm{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .dotm-cup{font-size:30px;line-height:1}
 .dotm .grow{display:flex;flex-direction:column}
+/* 0.26 návod a kampaň */
+#tut-ring{position:fixed;z-index:2000;border:3px solid #facc15;border-radius:10px;pointer-events:none;box-shadow:0 0 0 3px rgba(250,204,21,.35),0 0 0 9999px rgba(2,6,23,.32);animation:tutp 1.4s ease-in-out infinite;transition:all .2s}
+@keyframes tutp{50%{box-shadow:0 0 0 8px rgba(250,204,21,.15),0 0 0 9999px rgba(2,6,23,.32)}}
+@media (prefers-reduced-motion:reduce){#tut-ring{animation:none}}
+#tut-bub{position:fixed;z-index:2001;background:var(--surface);color:var(--ink);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:14px}
+#tut-bub p{margin:8px 0 6px;line-height:1.45}
+#tut-bub .tb-h{display:flex;align-items:center;gap:8px}
+#tut-bub .tb-h b{flex:1;font-size:12.5px;color:var(--mute)}
+#tut-bub .tb-x{border:0;background:none;color:var(--mute);font-size:12px;cursor:pointer;text-decoration:underline}
+.av{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#b45309;color:#fff;font-weight:800;flex:none}
+.mentor{display:flex;gap:12px;align-items:flex-start}.mentor p{margin:0;line-height:1.5}
+ul.plain{margin:12px 0 0;padding-left:18px}
+.camp{margin-bottom:14px}.camp.locked{opacity:.6}
+.camp .story{font-style:italic;color:var(--ink2);margin:0 0 12px;line-height:1.5}
+.missions{display:flex;flex-direction:column;gap:8px}
+.mis{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.mis .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mis.ready{border-color:#16a34a;background:color-mix(in srgb,#16a34a 6%,transparent)}
+.mis.claimed{opacity:.65}
+.mis .rw{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:110px;text-align:right}
+@media(max-width:600px){.mis{flex-direction:column;align-items:stretch}.mis .rw{align-items:flex-start;text-align:left}}

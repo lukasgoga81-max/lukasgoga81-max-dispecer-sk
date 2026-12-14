@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.26.0', d: '2026-12-14', items: [
+    'Interaktívny návod pre novú hru: dispečer Jozef ťa prevedie prvou zákazkou – zvýrazní, kam kliknúť, od burzy cez vypravenie vozidla po faktúru. Dá sa preskočiť a v Kampani spustiť znova.',
+    'Kampaň (menu Firma): päť kapitol s príbehom od živnostníka po dopravné impérium, v každej 5 úloh s odmenami a bonus za celú kapitolu.',
+    'Kapitoly sa odomykajú s úrovňou kariéry, pri novej kapitole sa ukáže úvod s úlohami. Splnené úlohy hlási upozornenie, odmenu vyzdvihnete jedným klikom.',
+    'Na Prehľade karta s aktuálnou kapitolou a najbližšími úlohami.'
+  ] },
   { v: '0.25.0', d: '2026-12-14', items: [
     'Povahy vodičov a strojníkov: šetrný, rýchly, spoľahlivý, nespoľahlivý, skúsený, ambiciózny a pohodár. Ovplyvňujú spotrebu, rýchlosť, nehody, pokuty, PN, spokojnosť aj plat. Povahu vidíte už pri nábore.',
     'Obľúbené vozidlo: po 2 000 km na jednom vozidle si ho vodič obľúbi – ako stály vodič je spokojnejší a jazdí úspornejšie.',

@@ -330,6 +330,7 @@ const NAVI = {
   financie: '<path d="M3 20h18M6 16V9M11 16V5M16 16v-6M21 16V8"/>',
   projekty: '<path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-4h6v4M9 10h.01M15 10h.01M9 14h.01M15 14h.01"/>',
   pobocky: '<path d="M3 21V9l9-5 9 5v12M8 21v-6h8v6M3 21h18"/>',
+  kampan: '<path d="M4 21V4M4 4h12l-2 4 2 4H4"/>',
   areal: '<path d="M2 21h20M4 21V10h6v11M10 21V5h10v16M13 8h4M13 12h4M13 16h4M6 13h2M6 17h2"/>',
   poistenie: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   trh: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -592,6 +593,7 @@ function renderOnboard(msg) {
     const pack = D.START_PACKS.find(p => p.id === document.querySelector('input[name=pack]:checked').value);
     const company = { name: name + (form ? ' ' + form : ''), ico: icoV, dic: '20' + icoV.slice(0, 8), hq, color: '#1d4ed8', founded: Date.now() };
     E.newState(USER, company, pack, (document.querySelector('input[name=diff]:checked') || {}).value, (document.querySelector('input[name=mode]:checked') || {}).value);
+    if (!navigator.webdriver) E.S.tut = { i: 0 };
     saveGame(); startApp();
     toast('Firma je založená. Začnite v module Zákazky.', 'ok');
   });
@@ -603,7 +605,7 @@ const ROUTES = [
   ['Prevádzka', [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty']]],
   ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci'], ['pobocky', 'Pobočky']]],
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
-  ['Firma', [['areal', 'Areál firmy'], ['kariera', 'Kariéra'], ['financie', 'Financie'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['prirucka', 'Príručka'], ['nastavenia', 'Nastavenia']]]
+  ['Firma', [['kampan', 'Kampaň'], ['areal', 'Areál firmy'], ['kariera', 'Kariéra'], ['financie', 'Financie'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['prirucka', 'Príručka'], ['nastavenia', 'Nastavenia']]]
 ];
 const TITLES = {}; ROUTES.forEach(g => g[1].forEach(r => { TITLES[r[0]] = r[1]; }));
 let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy', dielna: 'plan', naklady: 'vozidla', projekty: 'aktivne' };
@@ -775,6 +777,87 @@ function eventsCard() {
    ${ev.length ? `<ul class="alerts">${ev.map(e => `<li><span class="dot warn"></span><div class="grow"><b>${esc(e.title)}</b><small class="mute" style="display:block">do ${E.fmtT(e.exp)}</small></div><button class="btn sm pri" data-a="ev-open" data-id="${e.id}">Rozhodnúť</button></li>`).join('')}</ul>` : ''}
    ${log.length ? `<ul class="evlog">${log.map(l => `<li><b>${esc(l.title)}</b><span>${esc(l.opt)}${l.auto ? ' (bez rozhodnutia)' : ''} – ${esc(l.res)}</span></li>`).join('')}</ul>` : ''}</div></section>`;
 }
+// ---- Kampaň ----
+function vKampan() {
+  const s = S(), c = E.camp();
+  const chs = E.CAMPAIGN.map((ch, i) => {
+    const open = E.chOpen(i), done = !!c.chDone[i];
+    const ms = ch.m.map(m => E.missionState(m[0]));
+    const nOk = ms.filter(x => x.claimed).length;
+    return `<section class="card camp ${open ? '' : 'locked'} ${done ? 'done' : ''}"><div class="hd"><h2>Kapitola ${i + 1}: ${esc(ch.n)}</h2><span class="badge ${done ? 'ok' : open ? 'pri' : ''}">${done ? 'Dokončená' : open ? `${nOk} / ${ch.m.length}` : `od úrovne ${ch.lvl}`}</span></div><div class="bd">
+      <p class="story">${esc(open ? ch.intro : 'Kapitola sa odomkne na úrovni ' + ch.lvl + ' – ' + E.LEVELS[ch.lvl - 1].n + '.')}</p>
+      ${open ? `<div class="missions">${ms.map(x => { const r = x.m[4], pct = Math.min(100, x.cur / x.max * 100); return `<div class="mis ${x.claimed ? 'claimed' : x.ok ? 'ready' : ''}"><div class="grow"><b>${x.claimed ? '✓ ' : ''}${esc(x.m[1])}</b><span class="mute">${esc(x.m[2])}</span>${x.claimed ? '' : `${bar(pct, x.ok ? 'ok' : 'pri')}<span class="sub">${nf0.format(Math.min(x.cur, x.max))} / ${nf0.format(x.max)}</span>`}</div><div class="rw"><span class="sub">Odmena</span><b>${r.money ? eur(r.money) : '+' + r.rep + ' % spoľahl.'}</b>${x.ok && !x.claimed ? `<button class="btn sm pri" data-a="claim" data-v="${x.m[0]}">Vyzdvihnúť</button>` : ''}</div></div>`; }).join('')}</div>
+      <p class="hint" style="margin-top:10px">Bonus za celú kapitolu: <b>${eur(ch.bonus)}</b>${done ? ` · ${esc(ch.outro)}` : ''}</p>` : ''}
+    </div></section>`;
+  }).join('');
+  return `<div class="vh"><div><h1>Kampaň</h1><p>Príbeh tvojej firmy od živnostníka po dopravné impérium. Každá kapitola má úlohy s odmenami a odomyká sa s úrovňou kariéry.</p></div><button class="btn sm" data-a="tut-restart">Spustiť návod znova</button></div>${chs}`;
+}
+function campaignCard() {
+  const c = E.camp(); let cur = -1;
+  E.CAMPAIGN.forEach((ch, i) => { if (cur < 0 && E.chOpen(i) && !c.chDone[i]) cur = i; });
+  if (cur < 0) return '';
+  const ch = E.CAMPAIGN[cur], ms = ch.m.map(m => E.missionState(m[0])), ready = ms.filter(x => x.ok && !x.claimed).length, left = ms.filter(x => !x.claimed);
+  return `<section class="card guide"><div class="hd"><h2>Kampaň – ${esc(ch.n)}</h2><a class="btn sm ${ready ? 'pri' : ''}" href="#kampan">${ready ? `Vyzdvihnúť odmeny (${ready})` : 'Kampaň'}</a></div><div class="bd np">
+    <ol class="steps">${left.slice(0, 3).map(x => `<li class="${x.ok ? 'ok' : ''}"><span class="chk" aria-hidden="true">${x.ok ? '✓' : ''}</span><div class="grow"><b>${esc(x.m[1])}</b><span>${x.ok ? 'Splnené – vyzdvihni odmenu.' : `${nf0.format(Math.min(x.cur, x.max))} / ${nf0.format(x.max)} · ${esc(x.m[2])}`}</span></div></li>`).join('')}</ol></div></section>`;
+}
+// ---- interaktívny návod ----
+const TUT = [
+  { k: 'intro' },
+  { sel: ['.side a[href="#zakazky"]', '#bnav a[href="#zakazky"]'], t: 'Najprv si nájdeme prácu. Otvor <b>Zákazky</b>.', done: () => view === 'zakazky', go: 'zakazky' },
+  { sel: ['[data-a="order"].pri', '[data-a="order"]'], t: 'Toto je burza prepráv – trasa, váha, cena a termín. Modré tlačidlo <b>Ponuka</b> znamená, že máte vhodné voľné vozidlo. <b>Klikni naň.</b>', done: () => !!document.querySelector('#modal:not([hidden]) [data-a="m-accept"]') || S().jobs.length > 0, go: 'zakazky' },
+  { sel: ['#modal:not([hidden]) [data-a="m-accept"]'], t: 'Hra navrhne vhodné vozidlo a vodiča a ukáže odhad zisku. Klikni <b>Prijať a vypraviť</b>. Ak je tlačidlo sivé, žiadne vozidlo sa nehodí – zavri okno a vyber inú zákazku.', done: () => S().jobs.length > 0 || (S().stats.started || 0) > 0, back: () => !document.querySelector('#modal:not([hidden]) [data-a="m-accept"]') },
+  { sel: ['#spd [data-v="20"]'], t: 'Čas môžeš zrýchliť. Skús <b>20×</b> – výsledok uvidíš skôr. Kedykoľvek môžeš hru pozastaviť.', done: () => S().speed >= 20 },
+  { sel: ['.side a[href="#mapa"]', '#bnav a[href="#mapa"]'], t: 'Na <b>Mape</b> sleduješ vozidlá, premávku aj počasie v krajoch.', done: () => view === 'mapa', go: 'mapa' },
+  { sel: [], t: 'Teraz počkaj, kým vodič náklad doručí. Medzitým si môžeš všetko poprezerať.', done: () => (S().stats.done || 0) > 0 },
+  { sel: ['.side a[href="#financie"]'], t: 'Doručené! Faktúra je vystavená, peniaze prídu podľa splatnosti. Pozri si <b>Financie</b>.', done: () => view === 'financie', go: 'financie' },
+  { sel: ['.side a[href="#kampan"]'], t: 'Ďalšie ciele a odmeny nájdeš v <b>Kampani</b>. Veľa šťastia, šéfe!', done: () => view === 'kampan', go: 'kampan' }
+];
+let tutEls = null;
+function tutUi() {
+  if (tutEls) return tutEls;
+  const ring = document.createElement('div'); ring.id = 'tut-ring'; ring.hidden = true;
+  const bub = document.createElement('div'); bub.id = 'tut-bub'; bub.hidden = true;
+  document.body.append(ring, bub); tutEls = { ring, bub }; return tutEls;
+}
+function tutHide() { if (tutEls) { tutEls.ring.hidden = true; tutEls.bub.hidden = true; } }
+function tutTick() {
+  const s = E.S; if (!s || !s.company) return tutHide();
+  // úvod novej kapitoly kampane
+  const c = E.camp(); c.seen = c.seen || {};
+  if (!MOD && (!s.tut || s.tut.done)) { const i = E.CAMPAIGN.findIndex((ch, k) => E.chOpen(k) && !c.seen[k]); if (i > 0 && !navigator.webdriver) { c.seen[i] = 1; const ch = E.CAMPAIGN[i]; openModal({ title: `Kapitola ${i + 1}: ${esc(ch.n)}`, sub: 'Kampaň', body: () => `<div class="mentor"><span class="av">J</span><p>${esc(ch.intro)}</p></div><ul class="plain">${ch.m.map(m => `<li>${esc(m[1])} – <span class="mute">${m[4].money ? eur(m[4].money) : '+' + m[4].rep + ' %'}</span></li>`).join('')}</ul>`, foot: () => `<a class="btn pri" href="#kampan" data-a="mclose">Do kampane</a>` }); } else if (i === 0) c.seen[0] = 1; }
+  const t = s.tut; if (!t || t.done) return tutHide();
+  const st = TUT[t.i]; if (!st) { t.done = true; saveGame(); return tutHide(); }
+  if (st.k === 'intro') {
+    tutHide();
+    if (!MOD) openModal({ title: 'Vitaj v Dispečer SK', sub: 'Návod – prvá zákazka', noClose: true,
+      body: () => `<div class="mentor"><span class="av">J</span><p>Ahoj, som <b>Jozef</b>. Tridsať rokov som robil dispečera a teraz ti pomôžem rozbehnúť tvoju firmu ${esc(s.company.name)}. Za pár minút ťa prevediem prvou zákazkou – od výberu prepravy cez vypravenie vozidla až po faktúru.</p></div>`,
+      foot: () => `<button class="btn ghost" data-a="tut-skip">Preskočiť návod</button><button class="btn pri" data-a="tut-next">Začať</button>`,
+      act(a) { if (a === 'tut-next') { t.i++; closeModal(); saveGame(); } if (a === 'tut-skip') { t.done = true; closeModal(); saveGame(); } } });
+    return;
+  }
+  if (st.done()) { t.i++; if (window.AUDIO) AUDIO.play('ok'); saveGame(); return; }
+  if (st.back && st.back()) { t.i--; return; }
+  const { ring, bub } = tutUi();
+  let el = null; for (const q of st.sel) { for (const e of document.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && e.offsetParent !== null) { el = e; break; } } if (el) break; }
+  const html = `<div class="tb-h"><span class="av">J</span><b>Krok ${t.i} z ${TUT.length - 1}</b><button type="button" class="tb-x" data-tut="skip" aria-label="Preskočiť návod">Preskočiť</button></div><p>${st.t}</p>${!el && st.go ? `<button type="button" class="btn sm pri" data-tut="go">Otvoriť</button>` : ''}`;
+  if (bub.dataset.h !== html) { bub.innerHTML = html; bub.dataset.h = html; }
+  bub.hidden = false;
+  const vw = innerWidth, vh = innerHeight, bw = Math.min(330, vw - 20);
+  bub.style.width = bw + 'px';
+  if (el) {
+    const r = el.getBoundingClientRect(); ring.hidden = false;
+    Object.assign(ring.style, { left: (r.left - 6) + 'px', top: (r.top - 6) + 'px', width: (r.width + 12) + 'px', height: (r.height + 12) + 'px' });
+    const bh = bub.offsetHeight || 120, below = r.bottom + 14 + bh < vh;
+    bub.style.left = Math.max(10, Math.min(vw - bw - 10, r.left + r.width / 2 - bw / 2)) + 'px';
+    bub.style.top = (below ? r.bottom + 14 : Math.max(10, r.top - bh - 14)) + 'px';
+  } else { ring.hidden = true; bub.style.left = (vw - bw) / 2 + 'px'; bub.style.top = (vh - (bub.offsetHeight || 120) - 90) + 'px'; }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-tut]'); if (!b || !E.S || !E.S.tut) return;
+  if (b.dataset.tut === 'skip') { E.S.tut.done = true; tutHide(); saveGame(); }
+  if (b.dataset.tut === 'go') { const st = TUT[E.S.tut.i]; if (st && st.go) location.hash = st.go; }
+});
+setInterval(() => { try { tutTick(); } catch (e) { /* */ } }, 300);
 function guideCard() {
   const s = S(); if (s.guideDone) return '';
   const st = E.GUIDE.map(g => ({ g, ok: !!g[4](s) })), done = st.filter(x => x.ok).length;
@@ -801,7 +884,7 @@ function vPrehlad() {
    <section class="card"><div class="hd"><h2>Aktívne jazdy</h2><span class="mute">${rows.length}</span></div><div class="bd np">${table(JOB_COLS, rows, { empty: 'Žiadne vozidlo nie je na trase. Prijmite zákazku v module Zákazky.' })}</div></section>
   </div><div class="stackv">
    ${eventsCard()}
-   ${guideCard()}
+   ${campaignCard()}
    <section class="card"><div class="hd"><h2>Upozornenia</h2>${al.length ? badge(al.length, al.some(a => a[0] === 'bad') ? 'bad' : 'warn') : badge('V poriadku', 'ok')}</div><div class="bd np">${al.length ? `<ul class="alerts">${al.slice(0, 12).map(a => `<li><span class="dot ${a[0]}"></span><span>${esc(a[1])}</span></li>`).join('')}</ul>` : '<div class="empty">Všetko je v poriadku.</div>'}</div></section>
    ${weatherCard()}
    <section class="card"><div class="hd"><h2>Udalosti</h2></div><div class="bd np"><ul class="log">${s.log.slice(0, 40).map(l => `<li><time>${E.fmtT(l.t, false)}</time><span class="${l.type === 'bad' ? 'bad' : l.type === 'warn' ? 'warn' : ''}">${esc(l.msg)}</span></li>`).join('')}</ul></div></section>
@@ -1709,7 +1792,7 @@ function trainModal(pid) {
     act(a) { if (a === 'trn-go') modalAct(() => E.train(pid, st.k)); } });
 }
 
-const VIEWS = { areal: vAreal, prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
+const VIEWS = { kampan: vKampan, areal: vAreal, prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
 /* Prekresľovanie bez výmeny prvkov: zachová tlačidlá pod kurzorom, fokus aj posun stránky,
    aby klik fungoval vždy na prvý raz. Prvky s data-keep sa nemenia (mapa, graf). */
 function morph(el, html) {
@@ -2035,6 +2118,8 @@ document.addEventListener('click', e => {
     case 'w-accept': { const r = E.acceptWinter(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'br-open': { const c = filters.brCity; const t = b.dataset.id; confirmModal(`Otvoriť ${E.BRANCH_TYPES[t].n.toLowerCase()} – ${cn(c)}?`, `Zriadenie ${eur(E.branchSetup(t, c))}, nájom ${eur(E.branchRent(t, c))} mesačne.`, 'Otvoriť', () => E.openBranch(c, t)); break; }
     case 'dotm': { const r = E.rewardDotm(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
+    case 'claim': { const r = E.claimMission(b.dataset.v); if (r) toast(r, 'warn'); else if (window.AUDIO) AUDIO.play('coin'); saveGame(); render(); break; }
+    case 'tut-restart': S().tut = { i: 0 }; location.hash = 'prehlad'; saveGame(); break;
     case 'cmp-up': { const r = E.campusUpgrade(b.dataset.v); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'br-c': { const b2 = S().company.branches.find(x => x.id === id); const r = E.openBranch(b2.city, 'centrum'); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'br-up': { const b = S().company.branches.find(x => x.id === id); const r = E.openBranch(b.city, 'pobocka'); if (r) toast(r, 'warn'); saveGame(); render(); break; }

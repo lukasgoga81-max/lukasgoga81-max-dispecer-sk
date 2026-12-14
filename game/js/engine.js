@@ -174,6 +174,92 @@ function addAsset(m, body, city, o = {}) {
   a.cost = {};
   S.vehicles.push(a); return a;
 }
+/* ---------- kampaň: kapitoly s príbehom, úlohami a odmenami ---------- */
+const fleetN = () => S.vehicles.length + S.machines.length;
+const campLvSum = () => Object.keys(CAMPUS).reduce((a, k) => a + cLv(k), 0), campLvMax = () => Object.values(CAMPUS).reduce((a, B) => a + B.lv.length - 1, 0);
+const projDone = f => (S.projects || []).some(p => p.status === 'done' && (!f || f(p)));
+const CAMPAIGN = [
+  { n: 'Prvé kroky', lvl: 1,
+    intro: 'Jozef, starý dispečer, ktorý ti prenechal prvé auto: „Na začiatku je každá zákazka dôležitá. Vozidlá nesmú stáť, vodiči musia byť spokojní a faktúry musia chodiť načas. Ukáž, čo vieš."',
+    outro: 'Jozef: „Prvé mesiace máš za sebou. Zákazníci si ťa začínajú pamätať – teraz to chce rásť s rozumom."', bonus: 5000,
+    m: [
+      ['c1a', 'Doruč prvých 5 zásielok', 'Prijmi prepravy na burze a doruč ich včas.', () => [S.stats.done || 0, 5], { money: 1500 }],
+      ['c1b', 'Odpracuj hodinovú stavbu', 'Prijmi stavebnú zákazku pre stroj alebo sklápač a dokonči ju.', () => [S.stats.sitesDone || 0, 1], { money: 2000 }],
+      ['c1c', 'Maj 3 vozidlá alebo stroje', 'Kúp vozidlo u predajcu, v bazári alebo na leasing.', () => [fleetN(), 3], { money: 2500 }],
+      ['c1d', 'Zamestnaj štvrtého človeka', 'V Zamestnancoch → Nábor si vyber vodiča alebo strojníka podľa povahy.', () => [S.staff.length, 4], { money: 1000 }],
+      ['c1e', 'Postav prvú budovu v areáli', 'Areál firmy – napríklad asfaltové parkovisko alebo garáž.', () => [campLvSum(), 1], { money: 3000 }]
+    ] },
+  { n: 'Malá firma', lvl: 2,
+    intro: 'Jozef: „Pravidelný príjem je základ. Podpíš rámcovú zmluvu, skús zahraničie a postav poriadnu kanceláriu – zákazníci chcú vidieť, s kým obchodujú."',
+    outro: 'Jozef: „Z garáže je firma. Teraz sa začni poobzerať po regiónoch."', bonus: 12000,
+    m: [
+      ['c2a', 'Podpíš rámcovú zmluvu', 'Zákazky → Rámcové zmluvy.', () => [(S.contracts || []).length, 1], { money: 4000 }],
+      ['c2b', 'Prvá medzinárodná preprava', 'Zákazky → MKD. Na zahraničné jazdy treba licenciu Spoločenstva.', () => [S.stats.intl || 0, 1], { money: 3000 }],
+      ['c2c', 'Doruč 100 zásielok', 'Udrž vozidlá v pohybe – pomôže aj autodispečer.', () => [S.stats.done || 0, 100], { money: 5000 }],
+      ['c2d', 'Kancelárska budova', 'Areál firmy → Administratívna budova.', () => [cLv('admin'), 1], { rep: 3 }],
+      ['c2e', 'Odmeň vodiča mesiaca', 'Zamestnanci → Vodič mesiaca.', () => [(S.dotm || []).some(d => d.rewarded) ? 1 : 0, 1], { money: 1500 }]
+    ] },
+  { n: 'Regionálny dopravca', lvl: 3,
+    intro: 'Jozef: „Jedno mesto ti už nestačí. Pobočky, sklad a vlastná dielňa – a hlavne dokonči prvú stavbu od začiatku do konca."',
+    outro: 'Jozef: „Si v kraji známe meno. Štát začína dávať väčšie súťaže – priprav sa."', bonus: 30000,
+    m: [
+      ['c3a', 'Otvor pobočku', 'Pobočky → Otvoriť pobočku v inom meste.', () => [(S.company.branches || []).length, 1], { money: 6000 }],
+      ['c3b', 'Dokonči stavebný projekt', 'Stavebné projekty – klient, súťaž alebo vlastná stavba.', () => [projDone() ? 1 : 0, 1], { money: 8000 }],
+      ['c3c', 'Sklad a zberná služba', 'Areál firmy → Sklad a logistika.', () => [S.company.wh ? 1 : 0, 1], { money: 6000 }],
+      ['c3d', 'Servisná hala', 'Areál firmy → Dielňa na úroveň 2.', () => [cLv('dielna'), 2], { money: 5000 }],
+      ['c3e', 'Maj 8 vozidiel a strojov', 'Rozšír vozový park.', () => [fleetN(), 8], { money: 5000 }]
+    ] },
+  { n: 'Celoslovenská spoločnosť', lvl: 4,
+    intro: 'Jozef: „Mosty, obchvaty, zimná údržba. Teraz hráš s veľkými – a tí neodpúšťajú meškanie."',
+    outro: 'Jozef: „Celé Slovensko ťa pozná. Ostáva posledný krok – stať sa jednotkou."', bonus: 80000,
+    m: [
+      ['c4a', 'Vyhraj štátnu súťaž', 'Stavebné projekty → Verejné súťaže.', () => [(S.tenderResults || []).some(r => r.won) ? 1 : 0, 1], { money: 15000 }],
+      ['c4b', 'Regionálne centrum', 'Pobočky → rozšír pobočku s dielňou na regionálne centrum.', () => [(S.company.branches || []).some(b => b.type === 'centrum') ? 1 : 0, 1], { money: 12000 }],
+      ['c4c', 'Zimná údržba ciest', 'Zákazky → Zimná údržba (sklápač so zimnou výbavou).', () => [Math.min(1, Math.floor(S.stats.winterH || 0)), 1], { money: 8000 }],
+      ['c4d', 'Sídlo firmy', 'Areál firmy → Administratívna budova na úroveň 2.', () => [cLv('admin'), 2], { rep: 5 }],
+      ['c4e', 'Maj 15 vozidiel a strojov', 'Bez veľkej flotily veľké zákazky nezvládneš.', () => [fleetN(), 15], { money: 10000 }]
+    ] },
+  { n: 'Dopravné impérium', lvl: 5,
+    intro: 'Jozef: „Kedysi som mal jedno auto a zošit. Ty máš impérium. Postav diaľnicu, distribučné centrum a vystúp na prvé miesto."',
+    outro: 'Jozef: „Toto je tvoja firma, tvoje impérium. Som na teba hrdý." – Kampaň je dokončená, ale tvoja firma môže rásť ďalej.', bonus: 200000,
+    m: [
+      ['c5a', 'Dokonči úsek diaľnice', 'Verejné súťaže – diaľnica.', () => [projDone(p => p.type === 'dialnica') ? 1 : 0, 1], { money: 50000 }],
+      ['c5b', 'Distribučné centrum', 'Areál firmy → Sklad a logistika na úroveň 3.', () => [cLv('sklad'), 3], { money: 30000 }],
+      ['c5c', '1. miesto na trhu', 'Trh a konkurencia – tržby za 30 dní.', () => [ranking().find(r => r.me).pos === 1 ? 1 : 0, 1], { money: 40000 }],
+      ['c5d', 'Maj 30 vozidiel a strojov', 'Najväčšia flotila v krajine.', () => [fleetN(), 30], { money: 30000 }],
+      ['c5e', 'Plne rozvinutý areál', 'Všetky budovy areálu na najvyššej úrovni.', () => [campLvSum(), campLvMax()], { money: 50000 }]
+    ] }
+];
+function camp() { S.camp = S.camp || { claimed: {}, chDone: {}, note: {} }; S.camp.note = S.camp.note || {}; S.camp.chDone = S.camp.chDone || {}; return S.camp; }
+const chOpen = i => level() >= CAMPAIGN[i].lvl || (i > 0 && !!camp().chDone[i - 1] && S.career && S.career.free);
+function missionState(id) {
+  for (let i = 0; i < CAMPAIGN.length; i++) for (const m of CAMPAIGN[i].m) if (m[0] === id) {
+    let p = [0, 1]; try { p = m[3](); } catch (e) { /* */ }
+    return { ch: i, m, cur: p[0], max: p[1], ok: p[0] >= p[1], claimed: !!camp().claimed[id], open: chOpen(i) };
+  }
+  return null;
+}
+function claimMission(id) {
+  const st = missionState(id); if (!st) return 'Neznáma úloha.';
+  if (!st.open) return 'Kapitola ešte nie je odomknutá.';
+  if (st.claimed) return 'Odmena už bola vyzdvihnutá.';
+  if (!st.ok) return 'Úloha ešte nie je splnená.';
+  const r = st.m[4]; camp().claimed[id] = S.t;
+  if (r.money) post('ostatne', `Kampaň – odmena za úlohu: ${st.m[1]}`, r.money);
+  if (r.rep) S.rep = Math.min(100, S.rep + r.rep);
+  emit('ok', `Kampaň: ${st.m[1]} – odmena ${r.money ? r.money.toLocaleString('sk-SK') + ' €' : '+' + r.rep + ' % spoľahlivosti'}.`);
+  const ch = CAMPAIGN[st.ch];
+  if (ch.m.every(m => camp().claimed[m[0]]) && !camp().chDone[st.ch]) {
+    camp().chDone[st.ch] = S.t; post('ostatne', `Kampaň – dokončená kapitola ${st.ch + 1}: ${ch.n}`, ch.bonus);
+    emit('ok', `Kapitola ${st.ch + 1} „${ch.n}“ dokončená! Bonus ${ch.bonus.toLocaleString('sk-SK')} €. ${ch.outro}`);
+  }
+  return '';
+}
+function tickCampaign() {
+  if (S.t % 60 !== 15) return;
+  const c = camp();
+  CAMPAIGN.forEach((ch, i) => { if (!chOpen(i)) return; for (const m of ch.m) { if (c.claimed[m[0]] || c.note[m[0]]) continue; const st = missionState(m[0]); if (st && st.ok) { c.note[m[0]] = S.t; emit('ok', `Kampaň: úloha „${m[1]}“ splnená. Vyzdvihnite si odmenu v menu Kampaň.`); } } });
+}
 /* ---------- povahy vodičov a strojníkov, obľúbené vozidlo, vek, vodič mesiaca ---------- */
 const TRAITS = {
   setrny: { n: 'Šetrný', d: 'Jazdí plynulo: spotreba o 8 % nižšia, jazda o 3 % pomalšia.', fuel: .92, spd: .97 },
@@ -2514,7 +2600,7 @@ function step() {
   tickEvents();
   if (S.t % 60 === 30) tickCareer();
   if (S.t % 60 === 0) tickRecv();
-  tickWarehouse(); tickRail(); tickCampus(); tickHubs();
+  tickWarehouse(); tickRail(); tickCampus(); tickHubs(); tickCampaign();
   if (S.t % 720 === 0) { const pw = Object.assign({}, S.weather); rollWeather(); winterWeatherCheck(pw); }
   tickWinter();
   S.market.rentals = (S.market.rentals || []).filter(x => x.exp > S.t);
@@ -2589,7 +2675,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();
