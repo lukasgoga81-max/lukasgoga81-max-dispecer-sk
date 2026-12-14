@@ -21,3 +21,17 @@ Program je pripravený na Steam: má samostatné zostavenie bez vlastných aktua
 ## Poznámky
 - Na Steame sa nepoužíva vlastný systém aktualizácií ani podpisy `.dsk`.
 - Pred verejným predajom preveriť použitie skutočných značiek vozidiel (ochranné známky).
+
+
+## Stav pred vydaním (verzia 0.28)
+- **Steamworks:** `steamworks.js` 0.4.0 je súčasťou verzie pre Steam (v bežnom inštalátore nie je). Pri štarte sa pripojí raz, zapne Steam overlay a odomyká úspechy. Stačí doplniť App ID do premennej `STEAM_APP_ID` (GitHub → Settings → Variables).
+- **Satelitná mapa** je vo verzii pre Steam vypnutá – zostáva herná a reálna mapa.
+- **Podklady na stránku hry:** `docs/STEAM_STRANKA.md` a balík obrázkov `Dispecer-SK-Steam-podklady.zip`.
+- **Podpisový kľúč aktualizácií:** balíky vedia niesť druhý podpis novým kľúčom (`UPDATE_SIGNING_KEY_2`). Prepnutie programov na nový kľúč sa spraví, keď bude tajomstvo `UPDATE_SIGNING_KEY_2` uložené v GitHube (pozri nižšie).
+
+## Výmena podpisového kľúča (rotácia)
+Starý kľúč bol omylom viditeľný na snímke obrazovky. Postup:
+1. Vytvoriť nový kľúč a uložiť ho ako tajomstvo `UPDATE_SIGNING_KEY_2` (GitHub → repozitár → Settings → Secrets and variables → Actions). Kľúč sa nikdy nefotí ani neposiela.
+2. Od ďalšieho vydania má každý balík dva podpisy – starý pre už nainštalované programy, nový pre nové.
+3. Nové inštalátory a APK budú overovať iba nový podpis.
+4. Keď hráči nainštalujú nový inštalátor / APK, starý kľúč sa prestane používať (zmaže sa tajomstvo `UPDATE_SIGNING_KEY`).

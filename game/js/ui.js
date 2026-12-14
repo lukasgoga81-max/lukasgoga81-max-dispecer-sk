@@ -632,7 +632,7 @@ function startApp() {
    </header><main class="view" id="view"></main></div>
    <nav class="bnav" id="bnav" aria-label="Hlavné menu">${[['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['zakazky', 'Zákazky'], ['dispecing', 'Dispečing']].map(([k, n]) => `<a href="#${k}" data-bn="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg><span>${n}</span><i class="bdg" data-bnb="${k}"></i></a>`).join('')}<button type="button" data-a="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Viac</span></button></nav></div>`;
   const mh = document.createElement('div'); mh.style.height = '100%';
-  mapView = window.MapView(mh, { layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
+  mapView = window.MapView(mh, { noSat: !!(ND && ND.info && ND.info.channel === 'steam'), layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
   route(); startLoop(); if (window.AUDIO) AUDIO.mode('game'); sndIcon();
   if (USER.cloud) setTimeout(() => Sync.push(true), 1500);
   if (ND && ND.update && ND.update.onBeforeReload) ND.update.onBeforeReload(() => { saveGame(); stopLoop(); });

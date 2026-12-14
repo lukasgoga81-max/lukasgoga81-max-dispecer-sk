@@ -41,6 +41,9 @@ const sha256 = createHash('sha256').update(payload).digest('hex');
 const msg = `dsk-update-1\n${version}\n${minShell}\n${sha256}`;
 const sig = sign('sha256', Buffer.from(msg), createPrivateKey(pem)).toString('base64');
 const header = { format: 'dsk-update-1', version, minShell, sha256, size: payload.length, sig };
+// Nový kľúč (rotácia): ak je k dispozícii UPDATE_SIGNING_KEY_2, balík dostane aj druhý podpis pre nové verzie programu.
+const pem2 = process.env.UPDATE_SIGNING_KEY_2 || (process.env.UPDATE_SIGNING_KEY_2_FILE && readFileSync(process.env.UPDATE_SIGNING_KEY_2_FILE, 'utf8'));
+if (pem2) header.sig2 = sign('sha256', Buffer.from(msg), createPrivateKey(pem2)).toString('base64');
 mkdirSync(out, { recursive: true });
 const file = `Dispecer-SK-aktualizacia-${version}.dsk`;
 writeFileSync(join(out, file), Buffer.concat([Buffer.from(JSON.stringify(header) + '\n'), payload]));

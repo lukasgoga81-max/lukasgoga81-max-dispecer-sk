@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.28.0', d: '2026-12-14', items: [
+    'Príprava na Steam: napojenie na Steamworks (úspechy, Steam overlay) vo verzii pre Steam, samostatné zostavenie bez vlastných aktualizácií.',
+    'Vo verzii pre Steam je satelitná mapa vypnutá kvôli licencii – herná a reálna mapa zostávajú.',
+    'Balíky aktualizácií sú pripravené na nový podpisový kľúč (dvojitý podpis počas prechodu).',
+    'Podklady na stránku hry: popis v slovenčine aj angličtine, požiadavky, snímky obrazovky a obrázky hry.'
+  ] },
   { v: '0.27.0', d: '2026-12-14', items: [
     'Trh s naftou: cena sa každý deň hýbe podľa trhu a sezóny (v zime drahšia), v Areáli vidíte graf vývoja za posledné dni.',
     'Firemná nádrž v sídle: naftu nakúpite vo veľkoodbere do zásoby (5 000 l, s čerpacou stanicou až 60 000 l). Vozidlá tankujúce v sídle berú najprv zo zásoby za nákupnú cenu.',

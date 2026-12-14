@@ -15,6 +15,11 @@ const UD = app.getPath('userData');
 const GAME_DIR = path.join(UD, 'game');
 const SAVE_DIR = path.join(UD, 'saves');
 const STEAM = CFG.channel === 'steam';
+// Steamworks: jedno pripojenie pri štarte (úspechy, overlay). Bez Steamu sa hra spustí normálne.
+let steam = null, steamworks = null;
+if (STEAM && CFG.steamAppId) {
+  try { steamworks = require('steamworks.js'); steamworks.electronEnableSteamOverlay(); steam = steamworks.init(CFG.steamAppId); } catch (err) { steam = null; }
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -142,7 +147,7 @@ async function installFromFile(file) {
 }
 
 /* ---------- IPC ---------- */
-ipcMain.on('dsk:info', e => { const g = activeGame(); e.returnValue = { platform: 'desktop', channel: CFG.channel, shell: CFG.shell, game: g.version, source: g.source }; });
+ipcMain.on('dsk:info', e => { const g = activeGame(); e.returnValue = { platform: 'desktop', channel: CFG.channel, shell: CFG.shell, game: g.version, source: g.source, steam: !!steam, steamName: steam ? (() => { try { return steam.localplayer.getName(); } catch (err) { return ''; } })() : '' }; });
 ipcMain.on('dsk:store-get', (e, k) => { try { e.returnValue = storeGet(k); } catch (err) { e.returnValue = null; } });
 ipcMain.on('dsk:store-set', (e, k, v) => { try { e.returnValue = storeSet(k, v); } catch (err) { e.returnValue = false; } });
 ipcMain.on('dsk:store-del', (e, k) => { try { e.returnValue = storeDel(k); } catch (err) { e.returnValue = false; } });
@@ -161,7 +166,7 @@ ipcMain.on('dsk:open-url', (e, url) => { if (/^https:\/\/github\.com\//.test(url
 ipcMain.on('dsk:achievement', (e, id) => {
   // Steam: úspech sa odomkne cez Steamworks, ak je k dispozícii (pozri docs/STEAM_SK.md).
   if (!STEAM) return;
-  try { const sw = require('steamworks.js'); const client = sw.init(CFG.steamAppId); client.achievement.activate(String(id)); } catch (err) { /* Steamworks nie je pripojený */ }
+  try { if (steam) steam.achievement.activate(String(id)); } catch (err) { /* Steamworks nie je pripojený */ }
 });
 
 app.on('second-instance', (e, argv) => {

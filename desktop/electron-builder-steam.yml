@@ -10,7 +10,11 @@ files:
   - app/**
   - build/icon.png
   - package.json
+  - "!node_modules/steamworks.js/dist/osx/**"
+  - "!node_modules/steamworks.js/dist/linux64/**"
 asar: true
+asarUnpack:
+  - "node_modules/steamworks.js/**"
 win:
   target:
     - target: dir

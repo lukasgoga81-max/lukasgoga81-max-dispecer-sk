@@ -88,7 +88,7 @@ function styleFor(ml, kind) {
 function MapView(el, opts = {}) {
   el.classList.add('mapview');
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska a strednej Európy">${staticSvg()}<defs>${WXDEFS}</defs><g class="m-wx"></g><rect class="m-night" x="${-W}" y="${-H}" width="${W * 3}" height="${H * 3}" opacity="0"/><g class="m-labels"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
-  <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Stredná Európa" title="Stredná Európa">EU</button></div>${opts.layers ? `<div class="map-layers" role="group" aria-label="Typ mapy">${LAYERS.map(([k, n]) => `<button type="button" data-ly="${k}">${n}</button>`).join('')}</div><div class="map-note" hidden></div>` : ''}`;
+  <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Stredná Európa" title="Stredná Európa">EU</button></div>${opts.layers ? `<div class="map-layers" role="group" aria-label="Typ mapy">${LAYERS.filter(([k]) => !(opts.noSat && k === 'sat')).map(([k, n]) => `<button type="button" data-ly="${k}">${n}</button>`).join('')}</div><div class="map-note" hidden></div>` : ''}`;
   const svg = el.querySelector('svg');
   const gW = svg.querySelector('.m-wx'), night = svg.querySelector('.m-night');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
@@ -208,7 +208,7 @@ function MapView(el, opts = {}) {
   let lastAsp = 0;
   const ro = new ResizeObserver(() => { if (want !== 'game' && !ml && !starting && !failed && svg.clientWidth) startMl(want); if (ml) { sync(); return; } const a = asp(); if (Math.abs(a - lastAsp) > 0.01) { const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2; if (!lastAsp) fit(SKVB); else { vb[3] = vb[2] * a; vb[0] = cx - vb[2] / 2; vb[1] = cy - vb[3] / 2; } lastAsp = a; svg.setAttribute('viewBox', vb.map(f1).join(' ')); } drawLabels(); drawDynamic(); }); ro.observe(svg);
   // --- reálna / satelitná mapa ---
-  let ml = null, want = opts.layers ? getLayer() : 'game', starting = false, failed = false, raf = 0;
+  let ml = null, want = opts.layers ? getLayer() : 'game'; if (opts.noSat && want === 'sat') want = 'real'; let starting = false, failed = false, raf = 0;
   const note = el.querySelector('.map-note');
   const showNote = t => { if (!note) return; note.textContent = t || ''; note.hidden = !t; };
   function markBtns() { el.querySelectorAll('[data-ly]').forEach(b => b.classList.toggle('on', b.dataset.ly === want)); }

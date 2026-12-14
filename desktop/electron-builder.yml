@@ -9,6 +9,7 @@ files:
   - app/**
   - build/icon.png
   - package.json
+  - "!node_modules/steamworks.js/**"
 asar: true
 fileAssociations:
   - ext: dsk

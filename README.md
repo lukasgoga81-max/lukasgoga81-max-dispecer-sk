@@ -82,6 +82,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
 - [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
+- [x] 0.28 – príprava na Steam (Steamworks, bez satelitu, podklady na stránku, rotácia kľúča)
 - [x] 0.27 – trh s naftou a firemná nádrž, výstavba vlastnými strojmi, kúpa konkurentov
 - [x] 0.26 – interaktívny návod, kampaň s 5 kapitolami a odmenami
 - [x] 0.25 – povahy vodičov, obľúbené vozidlo, dôchodok, vodič mesiaca
