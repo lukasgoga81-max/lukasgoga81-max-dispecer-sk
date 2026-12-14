@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.13.0', d: '2026-12-14', items: [
+    'Nová sekcia Štatistiky: výnosy, náklady a príspevok k zisku každého vozidla a stroja, výkon zamestnancov (výnos na 1 € mzdy, meškania), druhy zákaziek a najlepšie trasy. Graf výsledkov po mesiacoch a upozornenie na stratové vozidlá.',
+    'Vyváženie ekonomiky podľa simulácie 3 rokov hry: ťahače a nákladné autá zarábali približne dvojnásobok reality, sklápače ešte viac. Ceny domácich prepráv sú teraz realistickejšie, rast firmy je postupný.',
+    'Autodispečer sa stará aj o údržbu: servis, STK, nové pneumatiky a prezutie na zimu (dá sa vypnúť).',
+    'Konkurencia zodpovedá novým cenám.'
+  ] },
   { v: '0.12.0', d: '2026-12-14', items: [
     'Autodispečer (Dispečing): voľné vozidlá si samy berú najvýhodnejšie zákazky podľa zisku za hodinu a s rezervou na dodanie. Nastaviteľný minimálny zisk, prázdna jazda a medzinárodné prepravy, dá sa vypnúť pre jednotlivé vozidlá.',
     'Pri zákazke hra rovno vyberie najvýhodnejšie vozidlo a vodiča, tlačidlo „Vybrať najlepšie“.',

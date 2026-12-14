@@ -157,9 +157,9 @@ const CARGO = [
 const CI = {}; CARGO.forEach(c => { CI[c.id] = c; });
 
 /* Sadzby prepráv: základ + €/km podľa najmenšieho vhodného vozidla */
-const RATES = { car: [32, 0.92], van: [43, 1.13], c75: [65, 1.46], c12: [76, 1.73], tractor: [97, 1.62], tipper: [150, 2.8], lowbed: [300, 3.55] };
+const RATES = { car: [24, 0.64], van: [39, 1.02], c75: [62, 1.38], c12: [62, 1.4], tractor: [72, 1.2], tipper: [55, 1.6], lowbed: [300, 3.55] };
 /* Medzinárodná doprava: sadzby za km (celá trasa), mýto podľa štátu ako násobok slovenskej diaľničnej sadzby [diaľnice, cesty I. triedy] */
-const INTL_RATES = { car: [45, 0.78], van: [58, 0.95], c75: [78, 1.25], c12: [92, 1.45], tractor: [110, 1.3], lowbed: [380, 3.4] };
+const INTL_RATES = { car: [45, 0.78], van: [58, 0.95], c75: [78, 1.25], c12: [92, 1.45], tractor: [100, 1.22], lowbed: [380, 3.4] };
 const COUNTRIES = { SK: { n: 'Slovensko', f: 'Slovenska', suf: ['s.r.o.', 'a.s.'], toll: [1, 1] }, CZ: { n: 'Česko', f: 'Česka', suf: ['s.r.o.', 'a.s.'], toll: [1.2, 1.2] }, AT: { n: 'Rakúsko', f: 'Rakúska', suf: ['GmbH', 'AG'], toll: [2.0, 0.1] }, HU: { n: 'Maďarsko', f: 'Maďarska', suf: ['Kft.', 'Zrt.'], toll: [1.4, 1.0] }, PL: { n: 'Poľsko', f: 'Poľska', suf: ['Sp. z o.o.', 'S.A.'], toll: [0.85, 0.45] }, DE: { n: 'Nemecko', f: 'Nemecka', suf: ['GmbH', 'AG', 'GmbH & Co. KG'], toll: [1.65, 1.65] }, SI: { n: 'Slovinsko', f: 'Slovinska', suf: ['d.o.o.'], toll: [1.9, 0.1] }, HR: { n: 'Chorvátsko', f: 'Chorvátska', suf: ['d.o.o.'], toll: [1.3, 0] }, RO: { n: 'Rumunsko', f: 'Rumunska', suf: ['S.R.L.', 'S.A.'], toll: [0.6, 0.6] } };
 const EU_LICENSE = { price: 1200, days: 5 };
 const DIET_ABROAD = 52;
