@@ -157,7 +157,7 @@ function MapView(el, opts = {}) {
     const s = scale();
     drawWx();
     gR.innerHTML = data.routes.map(r => `<path class="m-route ${r.cls || ''}" d="${path(r.pts)}"/>`).join('');
-    gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = 6.5 * s; return `<g class="m-site ${t.cls || ''}" data-kind="site" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/><path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/><title>${esc(t.title)}</title></g>`; }).join('');
+    gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = 6.5 * s; return `<g class="m-site ${t.cls || ''}" data-kind="${t.kind||'site'}" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/><path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/><title>${esc(t.title)}</title></g>`; }).join('');
     gS.innerHTML += (data.events || []).map(t => { const [x, y] = px(t.p); const r = 6 * s; return `<g class="m-evt ${t.cls || ''}" transform="translate(${f1(x + 9 * s)},${f1(y - 9 * s)})"><path d="M0,${f1(-r)}L${f1(r)},${f1(r * 0.8)}L${f1(-r)},${f1(r * 0.8)}Z"/><text y="${f1(r * 0.55)}" text-anchor="middle" font-size="${f1(7 * s)}">!</text><title>${esc(t.title)}</title></g>`; }).join('');
     const M3 = window.M3D && window.M3D.ok() ? window.M3D : null;
     gU.innerHTML = data.units.map(u => {

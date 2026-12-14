@@ -89,6 +89,28 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=ps-save]').click()");
       assert.ok(await ev("document.querySelector('#modal').hidden"));
       assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('06:00 – 18:00') && document.querySelector('.earthwork').innerText.includes('22')"));
+      await ev("document.querySelector('[data-a=p-source]').click()");
+      assert.ok(await ev("!!document.querySelector('#source-choice')"));
+      await ev("(()=>{const s=document.querySelector('#source-choice');s.value='-105:stone32';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await ev("document.querySelector('[data-a=src-save]').click()");
+      assert.ok(await ev("document.querySelector('.project-card').innerText.includes('Sedlice') && document.querySelector('#modal').hidden"));
+      await ev("document.querySelector('[data-a=p-settings]').click()");
+      await ev("(()=>{const s=document.querySelector('#proj-dest');s.value='-127';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await ev("document.querySelector('[data-a=ps-save]').click()");
+      assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('Kamenná') && document.querySelector('#modal').hidden"));
+      await go('materialy');
+      assert.equal(await ev("document.querySelectorAll('.fac-card').length"),30);
+      assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("(()=>{const s=document.querySelector('#fac-type');s.value='quarry';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.equal(await ev("document.querySelectorAll('.fac-card').length"),13);
+      await ev("document.querySelector('.fac-card [data-a=fac-focus]').click()");
+      await until(()=>ev("location.hash==='#mapa' && document.querySelector('#mapF')?.value==='facilities'"));
+      assert.equal(await ev("document.querySelectorAll('.unitrow[data-k=facility]').length"),30);
+      assert.equal(await ev("document.querySelectorAll('.m-site.facility').length"),30);
+      await ev("document.querySelector('[data-a=mapclear]').click()");
+      await ev("(()=>{const s=document.querySelector('#mapF');s.value='all';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await go('projekty');
+
     }
     const old=await ev("document.querySelector('[data-a=p-weekend]').getAttribute('aria-pressed')");
     await ev("document.querySelector('[data-a=p-weekend]').click()");
