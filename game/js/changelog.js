@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.29.0', d: '2026-12-14', items: [
+    'Oprava: úver sa nedal zobrať – banka ponúkala sumu nad limitom vašej úrovne kariéry. Limit teraz zohľadňuje úroveň aj existujúce dlhy.',
+    'Rámcová zmluva: stále vozidlo je zmluvou zaviazané – pravidelná nakládka má prednosť. Vozidlo (aj cez autodispečera) berie len prepravy, po ktorých včas stihne nakládku, a keď sa uvoľní, jazdu prevezme samo.',
+    'Stály vodič môže byť len na jednom vozidle. Na iné vozidlo ho nasadíte, len keď je jeho auto v servise.',
+    'Kancelária a dielňa: dispečer (každý zvládne 5 vozidiel v autodispečingu – bez dispečera autodispečer nepracuje), účtovníčka (bez nej externé účtovníctvo, sama vymáha faktúry), mechanik, údržbár areálu a personalista. Prijímate ich v Nábore.'
+  ] },
   { v: '0.28.0', d: '2026-12-14', items: [
     'Príprava na Steam: napojenie na Steamworks (úspechy, Steam overlay) vo verzii pre Steam, samostatné zostavenie bez vlastných aktualizácií.',
     'Vo verzii pre Steam je satelitná mapa vypnutá kvôli licencii – herná a reálna mapa zostávajú.',
