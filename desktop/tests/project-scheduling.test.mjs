@@ -17,7 +17,7 @@ function fixture(type = 'plocha', city = 'PO') {
     staff: [['operator', ['B', 'STROJ']], ['operator', ['B', 'STROJ']], ['driver', ['B', 'C1', 'C']], ['driver', ['B', 'C1', 'C']]]
   };
   const S = E.newState({ id: 'test' }, { name: 'Stavby Test', hq: 'PO', ico: '12345678' }, pack, 'normalna', 'free');
-  const p = E.buildProject(type, city);
+  const p = E.buildProject(type, city, {legacy:true});
   p.status = 'active'; p.price = 100000; p.client = 'Testovací klient';
   S.projects.push(p);
   return { E, S, p, D, ctx, machines: S.machines, tippers: S.vehicles };

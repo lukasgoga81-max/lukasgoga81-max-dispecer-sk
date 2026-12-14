@@ -1,0 +1,36 @@
+# Dispečer SK – plán vývoja SP
+
+Priorita: realistické riadenie stavebnej dopravy, funkčná mobilná verzia, kompatibilita uložených hier.
+
+## v0.32 – Stavebné projekty 2.0
+- Výkon rýpadiel podľa typu, objemy voľne loženej zeminy, zásoba, kapacita a nosnosť sklápačov.
+- Nakládka, vývoz, vykládka, návrat, prestoje, odpočinok, kilometre a palivo.
+- Pracovné režimy a víkendy; odhad kapacity a termínu. Subdodávky bez úhrady pred dokončením projektu.
+- 3D zodpovedá bilancii a cyklom na stavbe; modelové vzdialenosti a sadzby.
+- Rozpracované staré projekty zachovávajú pôvodný postup.
+
+## v0.33 – Kameňolomy a materiálové hospodárstvo
+- Kameňolomy, štrkovne, betonárne, skládky zeminy a recyklačné dvory na mape.
+- Výber zdroja a cieľa, sortiment a herné ceny, vzdialenosti, kapacita nakládky, váženie a fronty.
+- Vlastná prevádzka: skladové zásoby, príjem, spracovanie, výdaj, predaj a náklady.
+- Prepojenie nákupu/dovozu materiálu a vývozu zeminy s projektmi; zachovanie starých zmlúv.
+
+## v0.34 – Dispečerský kalendár
+- Denné a týždenné plánovanie vodičov, súprav, strojov, stavieb a presunov.
+- Budúce rezervácie a konflikty, presun plánu pri poruche alebo omeškaní.
+- Prehľad dostupnosti a termínov, jednoduché mobilné ovládanie.
+
+## v0.35 – Servis a životný cyklus techniky
+- Plánovaná údržba podľa kilometrov/motohodín, komponenty a pneumatiky.
+- Poruchovosť, odstávky, plánovanie servisných kapacít a výmena strojov.
+- Náklady techniky a evidencia histórie.
+
+## v0.36 – Ekonomika zákaziek
+- Kalkulácia pred prijatím zákazky; náklady a výnosy vlastnej techniky aj subdodávok.
+- Ziskovosť zákazky, vozidla a firmy, cashflow, záväzky a pohľadávky.
+- Porovnanie plánu so skutočnosťou a upozornenia na stratové projekty.
+
+## Podmienky vydania
+Každú verziu samostatne otestovať: simulačné invarianty, migrácia uložených hier,
+mobilné/desktopové UI, regresné testy, Android/Windows build a kontrola podpísaného
+aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neoverené zmeny.

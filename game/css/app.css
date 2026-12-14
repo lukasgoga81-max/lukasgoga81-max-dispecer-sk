@@ -733,3 +733,15 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 }
 
 @media(max-width:760px){.dlg,.dlg.full{max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)))}}
+
+/* Stavebné projekty 2.0 – bilancia a kapacitné údaje */
+.earthwork{padding:14px 16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);display:grid;gap:12px}
+.earth-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.earth-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
+.earth-kpi{padding:10px 12px;border:1px solid var(--line);background:var(--surface);border-radius:8px;display:grid;gap:3px;min-width:0}
+.earth-kpi span,.earth-kpi small{font-size:12px;color:var(--mute)}
+.earth-kpi b{font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.earth-details{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--mute)}
+.earth-details b{color:var(--ink);font-weight:600}
+.earth-note{margin:0;font-size:12px;color:var(--mute)}
+@media(max-width:760px){.earthwork{padding:12px}.earth-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.earth-head .btn{width:100%}.earth-details{display:grid;grid-template-columns:1fr;gap:5px}}

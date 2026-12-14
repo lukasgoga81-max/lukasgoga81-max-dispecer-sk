@@ -17,7 +17,7 @@ const E = window.ENGINE, D = window.DATA;
 const s = E.newState(user, {name:'Stavebná doprava – test', hq:'ZA', ico:'12345678'}, D.START_PACKS[1], 'normalna', 'free');
 s.speed = 0; s.tut = {done:true}; s.settings.evPopup = false; s.events = [];
 s.settings.seenVer = null;
-const k = Object.keys(D.PROJECTS).find(k => D.PROJECTS[k].src === 'client');
+const k = 'plocha';
 const p = E.buildProject(k, 'ZA');
 p.price = p.est * 1.3; p.client = 'Testovací zákazník'; p.days = 20;
 s.market.projects.push(p); E.acceptProject(p.id);
@@ -81,6 +81,15 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
     await go('projekty');
     assert.equal(await ev("!!document.querySelector('.project-card')"),true);
     assert.ok(await ev("document.querySelector('.project-card').getBoundingClientRect().right <= innerWidth+1"));
+    assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('Bilancia zeminy')"));
+    if(w===390) {
+      await ev("document.querySelector('[data-a=p-settings]').click()");
+      assert.ok(await ev("document.querySelector('#proj-shift') && !document.querySelector('#modal').hidden"));
+      await ev("(()=>{const s=document.querySelector('#proj-shift');s.value='extended';s.dispatchEvent(new Event('change',{bubbles:true}));const d=document.querySelector('#proj-distance');d.value='22';d.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await ev("document.querySelector('[data-a=ps-save]').click()");
+      assert.ok(await ev("document.querySelector('#modal').hidden"));
+      assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('06:00 – 18:00') && document.querySelector('.earthwork').innerText.includes('22')"));
+    }
     const old=await ev("document.querySelector('[data-a=p-weekend]').getAttribute('aria-pressed')");
     await ev("document.querySelector('[data-a=p-weekend]').click()");
     assert.notEqual(await ev("document.querySelector('[data-a=p-weekend]').getAttribute('aria-pressed')"),old);

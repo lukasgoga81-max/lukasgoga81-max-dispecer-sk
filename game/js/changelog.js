@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.32.0', d: '2026-12-14', items: [
+    'Stavebné projekty 2.0: reálna bilancia herných objemov zeminy v m³, výkon podľa typu rýpadla a zásoba na nakládku.',
+    'Sklápače rešpektujú objem korby aj nosnosť. Nakládka, jazda na modelovú skládku, vykládka a návrat spotrebujú čas, palivo a kilometre.',
+    'Pracovné zmeny 07–16, 05–15, 06–18, víkend a herné príplatky. Nastaviteľná vzdialenosť skládky, kapacitný odhad termínu a prehľad stavov vozidiel.',
+    '3D stavenisko zobrazuje zásobu zeminy a aktuálne fázy vlastných sklápačov. Existujúce rozpracované zákazky si zachovávajú pôvodný hodinový postup; nový objemový model platí pre nové a doteraz neprijaté ponuky.'
+  ] },
   { v: '0.31.0', d: '2026-12-14', items: [
     'Prepracované 3D vozidlá a stroje: oblé pneumatiky s diskami, podvozky, kabíny, masky, svetlá, zrkadlá a schodíky.',
     'Realistickejšie sklápacie korby, návesy, pásové podvozky, duté lopaty, čapy a hydraulika. Zachované funkčné animácie.',
