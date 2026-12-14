@@ -32,7 +32,7 @@ async function until(fn, timeout=25000) {
   throw new Error('Časový limit mobilného testu');
 }
 
-test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, projekty, mapa, dialógy', {skip:!chrome && 'Chrome/Chromium nie je nainštalovaný', timeout:90000}, async t => {
+test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, projekty, mapa, dialógy', {skip:!chrome && 'Chrome/Chromium nie je nainštalovaný', timeout:150000}, async t => {
   const profile = mkdtempSync(join(tmpdir(),'dsk-mobile-'));
   const server = createServer((req,res) => {
     try {
@@ -48,7 +48,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   t.after(()=>server.closeAllConnections());
   t.after(()=>server.close());
-  const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--enable-automation','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+  const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking','--enable-automation','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   t.after(async()=>{ proc.kill(); await sleep(200); rmSync(profile,{recursive:true,force:true,maxRetries:3}); });
   const portfile=join(profile,'DevToolsActivePort');
   await until(()=>existsSync(portfile),10000);
@@ -106,5 +106,33 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev("getComputedStyle(document.querySelector('#bnav')).display"),'none');
   await go('projekty');
   assert.ok(await ev("!!document.querySelector('.project-card')"));
+  // Skutočný WebGL render, nie iba kontrola syntaxe/geometrie.
+  const rendered=await ev(`(async()=>{
+    await M3D.load(); if(!M3D.ok())throw Error('WebGL sa neinicializoval');
+    const specs=[{cat:'tractor',id:'scania-r500',color:'#245d83',ini:'DSK',trl:{eq:['curtain']}},
+      {cat:'tipper',color:'#536c7d'},{cat:'machine',cls:'excavator',id:'cat-example'}];
+    const results=[];
+    for(const spec of specs){
+      const src=M3D.thumb(spec,320,200);if(!src)throw Error('Prázdny 3D náhľad');
+      const img=new Image();img.src=src;await img.decode();
+      const c=document.createElement('canvas');c.width=320;c.height=200;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+      const data=ctx.getImageData(0,0,320,200).data;let opaque=0;const colors=new Set();
+      for(let i=0;i<data.length;i+=4)if(data[i+3]>180){opaque++;colors.add((data[i]>>3)*1024+(data[i+1]>>3)*32+(data[i+2]>>3));}
+      results.push({opaque,colors:colors.size});
+    }return results;
+  })()`);
+  assert.ok(rendered.every(x=>x.opaque>1500 && x.colors>20),JSON.stringify(rendered));
+  await ev(`(()=>{
+    const T=M3D.h().T,Orig=T.WebGLRenderer;
+    window.__siteFrames=0;
+    T.WebGLRenderer=class extends Orig{constructor(...a){super(...a);const render=this.render.bind(this);this.render=(...args)=>{render(...args);window.__siteFrames++;};}};
+    const el=document.createElement('div');el.style.cssText='width:640px;height:370px;position:fixed;left:0;top:0;z-index:99999;background:#ddd';document.body.appendChild(el);
+    const st={arch:'earth',color:'#345a7a',ini:'DSK',hour:12,wx:'jasno',dig:.55,haul:.20,build:0,paused:false,mats:{gravel:.45},actors:{digs:[{spec:{cat:'machine',cls:'excavator',id:'cat-example'},on:true},{spec:{cat:'machine',cls:'mini',id:'kubota-example'},on:true}],tippers:[{spec:{cat:'tipper',color:'#345a7a'},mode:'haul'}],tipOn:true}};
+    const app=SITE3D.mount(el,()=>st); T.WebGLRenderer=Orig;
+    if(!app)throw Error('3D stavenisko sa nenačítalo');window.__siteClean=()=>{app.destroy();el.remove();};
+  })()`);
+  await until(()=>ev('window.__siteFrames>=2'),30000);
+  await ev('window.__siteClean()');
   assert.deepEqual(errors,[]);
 });

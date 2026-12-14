@@ -26,19 +26,65 @@ const ARCH = {
 };
 
 // ---------- pomocné tvary ----------
+const TERRAIN=new Map();
+function terrainRand(i){const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x);}
+function terrainMat(color){
+  if(TERRAIN.has(color))return TERRAIN.get(color);
+  const t=canvasTex(128,128,(c,w,h)=>{
+    const data=c.createImageData(w,h);
+    for(let i=0;i<w*h;i++){
+      const x=i%w,y=Math.floor(i/w),grain=.82+.17*terrainRand(i+5),field=.08*Math.sin(x*.17)*Math.sin(y*.19);
+      const v=Math.max(0,Math.min(255,Math.round((grain+field)*255)));
+      data.data.set([v,v,v,255],i*4);
+    }
+    c.putImageData(data,0,0);
+  });
+  const mat=new T.MeshStandardMaterial({color,map:t,roughness:1,metalness:0});TERRAIN.set(color,mat);return mat;
+}
+function groundBox(w,h,d,m,x,y,z){
+  const o=H.box(w,h,d,m,x,y,z);
+  if(m.map){
+    const uv=o.geometry.getAttribute('uv'),p=o.geometry.getAttribute('position');
+    // Rovnaká mierka textúry bez ohľadu na rozmery plochy.
+    for(let i=0;i<uv.count;i++)uv.setXY(i,p.getX(i)/6,p.getZ(i)/6);
+    uv.needsUpdate=true;
+  }
+  return o;
+}
 function rectRing(G, outer, inner, y, m) { // obdĺžnik s otvorom: [x0,z0,x1,z1]
   const [X0, Z0, X1, Z1] = outer, [x0, z0, x1, z1] = inner;
-  const add = (a, b, c, d) => { if (c - a <= 0 || d - b <= 0) return; const o = H.box(c - a, .02, d - b, m, (a + c) / 2, y - .01, (b + d) / 2); o.castShadow = false; G.add(o); };
+  const add = (a, b, c, d) => { if (c - a <= 0 || d - b <= 0) return; const o = groundBox(c - a, .02, d - b, m, (a + c) / 2, y - .01, (b + d) / 2); o.castShadow = false; G.add(o); };
   add(X0, Z0, X1, z0); add(X0, z1, X1, Z1); add(X0, z0, x0, z1); add(x1, z0, X1, z1);
 }
 function tree(G, x, z, s = 1) {
-  G.add(H.cyl(.18 * s, .25 * s, 1.6 * s, H.mat('#6b4f35', { r: .9 }), x, .8 * s, z, 6));
-  const c = new T.Mesh(new T.ConeGeometry(1.6 * s, 4.2 * s, 7), H.mat(['#3f6b35', '#4a7a3a', '#365e2e'][Math.abs(Math.round(x * 7 + z)) % 3], { r: .9 }));
-  c.position.set(x, 3.4 * s, z); c.castShadow = true; G.add(c);
+  const h=(4.6+terrainRand(Math.round(x*11+z*13))*2.2)*s;
+  G.add(H.cyl(.10*s,.20*s,h*.50,H.mat('#655445',{r:1}),x,h*.25,z,8));
+  const greens=['#566e42','#4c653a','#637749','#50683e'],col=greens[Math.abs(Math.round(x*7+z))%greens.length];
+  const crownMat=H.mat(col,{r:1,m:0});
+  // Organické koruny, nie pravidelné kužele. Len tri nízkopolygónové vrstvy.
+  for(let i=0;i<3;i++){
+    const a=2.4*i+ x*.3+z*.13;
+    const c=new T.Mesh(new T.SphereGeometry(1,9,6),crownMat);
+    c.scale.set((1.10+i*.18)*s,h*.30,(1.02+i*.18)*s);
+    c.position.set(x+Math.cos(a)*s*.57,h*(.63+i*.075),z+Math.sin(a)*s*.57);c.rotation.y=a;c.castShadow=true;G.add(c);
+  }
 }
 function heapMesh(col) {
-  const m = new T.Mesh(new T.ConeGeometry(1, 1, 14), H.mat(col, { r: .95, m: 0 }));
-  m.castShadow = true; m.receiveShadow = true; return m;
+  const verts=[],colors=[],n=25,levels=[0,.17,.37,.59,.79],base=new T.Color(col);
+  const point=(k,i)=>{
+    const a=i*2*Math.PI/n,t=levels[k],r=(1-t)*(1+.12*Math.sin(a*3+1.6)+.06*Math.sin(a*7+k));
+    return [r*Math.cos(a)+t*.13,-.5+t*1.14+.025*Math.sin(a*5+k)*t,r*Math.sin(a)-t*.10];
+  };
+  const tri=(a,b,c,seed)=>{verts.push(...a,...b,...c);const v=base.clone().multiplyScalar(.88+.21*terrainRand(seed));for(let i=0;i<3;i++)colors.push(v.r,v.g,v.b);};
+  for(let k=0;k<levels.length-1;k++)for(let i=0;i<n;i++){
+    const a=point(k,i),b=point(k,i+1),c=point(k+1,i),d=point(k+1,i+1);tri(a,c,b,k*n+i);tri(b,c,d,100+k*n+i);
+  }
+  for(let i=0;i<n;i++)tri(point(levels.length-1,i),[.14,.50,-.10],point(levels.length-1,i+1),300+i);
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+  // Materiál zdieľaný medzi hromadami, farba je súčasťou geometrie.
+  const key='heap-vertex';let material=TERRAIN.get(key);
+  if(!material){material=new T.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});TERRAIN.set(key,material);}
+  const m=new T.Mesh(g,material);m.castShadow=true;m.receiveShadow=true;return m;
 }
 function setHeap(m, vol, x, z, maxR) { // objem 0..1
   m.visible = !!(vol > .01); if (!m.visible) return;
@@ -119,21 +165,21 @@ function buildScene(st) {
   const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(40, 70, 30); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 220 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006;
   S.add(sun); R.sun = sun; R.hemi = hemi;
-  const grass = H.mat('#7d9a5c', { r: .95, m: 0 }), dirt = H.mat('#9a7b56', { r: .95, m: 0 }), dirtD = H.mat('#7a5c3e', { r: .95, m: 0 });
-  const conc = H.mat('#b9bbbd', { r: .85, m: 0 }), asph = H.mat('#35383c', { r: .9, m: 0 }), grav = H.mat('#a9a49b', { r: .95, m: 0 });
+  const grass=terrainMat('#84946a'),dirt=terrainMat('#aa8e6b'),dirtD=terrainMat('#897253');
+  const conc = H.mat('#b9bbbd', { r: .85, m: 0 }), asph = terrainMat('#424447'), grav = H.mat('#a9a49b', { r: .95, m: 0 });
   R.m = { grass, dirt, dirtD, conc, asph, grav };
   const site = [-30, -20, 30, 22];
   // tráva okolo staveniska, verejná cesta
   const isB = st.arch === 'bridge';
-  if (isB) { for (const s2 of [-1, 1]) { const g = H.box(253, .02, 520, grass, s2 * 133.5, -.01, 0); g.castShadow = false; S.add(g); } }
+  if (isB) { for (const s2 of [-1, 1]) { const g = groundBox(253, .02, 520, grass, s2 * 133.5, -.01, 0); g.castShadow = false; S.add(g); } }
   else rectRing(S, [-260, -260, 260, 260], site, 0, grass);
-  S.add(H.box(520, .04, 9, asph, 0, .0, 31)); for (let x = -250; x < 250; x += 9) S.add(H.box(4, .045, .18, H.mat('#f4f4f4'), x, .005, 31));
+  S.add(groundBox(520, .04, 9, asph, 0, .0, 31)); for (let x = -250; x < 250; x += 9) S.add(H.box(4, .045, .18, H.mat('#f4f4f4'), x, .005, 31));
   // plocha staveniska (s otvorom pre jamu)
   let hole = null;
   if (A.pit) { const [w, d] = A.pit; hole = [-w / 2, -d / 2 + 2, w / 2, d / 2 + 2]; }
-  if (hole) rectRing(S, site, hole, .01, dirt); else if (isB) { for (const s2 of [-1, 1]) { const g = H.box(23, .02, 42, dirt, s2 * 18.5, .005, 1); g.castShadow = false; S.add(g); } } else { const g = H.box(60, .02, 42, dirt, 0, 0, 1); g.castShadow = false; S.add(g); }
+  if (hole) rectRing(S, site, hole, .01, dirt); else if (isB) { for (const s2 of [-1, 1]) { const g = groundBox(23, .02, 42, dirt, s2 * 18.5, .005, 1); g.castShadow = false; S.add(g); } } else { const g = groundBox(60, .02, 42, dirt, 0, 0, 1); g.castShadow = false; S.add(g); }
   // vnútorná cesta pre sklápače (U-slučka)
-  for (const [x0, z0, x1, z1] of [[-24, -16, -20, 26], [-24, -16, 24, -12], [20, -16, 24, 26]]) { const o = H.box(x1 - x0, .03, z1 - z0, dirtD, (x0 + x1) / 2, .015, (z0 + z1) / 2); o.castShadow = false; S.add(o); }
+  for (const [x0, z0, x1, z1] of [[-24, -16, -20, 26], [-24, -16, 24, -12], [20, -16, 24, 26]]) { const o = groundBox(x1 - x0, .03, z1 - z0, dirtD, (x0 + x1) / 2, .015, (z0 + z1) / 2); o.castShadow = false; S.add(o); }
   // oplotenie s bránami
   const fm = H.mat('#c7ccd2', { r: .4, m: .4 }), fp = H.mat('#8b9098', { r: .5, m: .5 });
   const fence = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 3.5)); for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), z = lerp(z0, z1, i / n); S.add(H.box(.08, 2, .08, fp, x, 1, z)); } const p = H.box(L, 1.8, .03, fm, (x0 + x1) / 2, 1, (z0 + z1) / 2); p.rotation.y = -Math.atan2(z1 - z0, x1 - x0); p.material = H.mat('#d6dade', { r: .6 }); p.material.transparent = true; p.material.opacity = .55; p.castShadow = false; S.add(p); };
@@ -281,7 +327,7 @@ function syncActors(R, st) {
   for (const k of ['loader', 'dozer', 'roller', 'crane']) {
     const w = want[k];
     if (key(w) !== (A[k] && A[k].key)) {
-      if (A[k]) { S.remove(A[k].obj); A[k] = null; }
+      if (A[k]) { S.remove(A[k].obj); window.M3D.h?.().dispose(A[k].obj); A[k] = null; }
       if (w) { const obj = window.M3D.build(w.spec); if (obj) { S.add(obj); A[k] = { key: key(w), obj, rig: obj.userData.rig || {}, t: Math.random() * 10 }; } }
     }
     if (A[k]) A[k].on = !!(w && w.on);
@@ -291,7 +337,7 @@ function syncActors(R, st) {
   const dw = (want.digs || (want.dig ? [want.dig] : [])).slice(0, 4);
   const dk = dw.map(key).join('|');
   if (dk !== R.dkey) {
-    for (const a of R.digs || []) S.remove(a.obj);
+    for (const a of R.digs || []) { S.remove(a.obj); window.M3D.h?.().dispose(a.obj); }
     R.digs = [];
     dw.forEach((w, index) => {
       const obj = window.M3D.build(w.spec);
@@ -305,7 +351,7 @@ function syncActors(R, st) {
   const tw = want.tippers || [];
   const tk = tw.map(t => JSON.stringify(t.spec)).join('|');
   if (tk !== R.tkey) {
-    R.trucks.forEach(t => S.remove(t.obj)); R.trucks = [];
+    R.trucks.forEach(t => { S.remove(t.obj); window.M3D.h?.().dispose(t.obj); }); R.trucks = [];
     tw.slice(0, 4).forEach((t, i) => { const obj = window.M3D.build(t.spec); if (!obj) return; S.add(obj); R.trucks.push({ obj, rig: obj.userData.rig || {}, s: -i * 22, st: 'in', load: t.mode === 'deliver' ? 1 : 0, wait: i * 6, mode: t.mode || 'haul' }); });
     R.tkey = tk;
   }
@@ -516,7 +562,7 @@ function viewer(el, getState, imp) {
   H = window.M3D.h(); T = H.T;
   const rr = new T.WebGLRenderer({ antialias: true });
   const lowEnd = (navigator.hardwareConcurrency || 4) <= 4 && /Android/i.test(navigator.userAgent);
-  rr.setPixelRatio(Math.min(lowEnd ? 1.25 : 2, window.devicePixelRatio || 1)); rr.outputColorSpace = T.SRGBColorSpace; rr.toneMapping = T.ACESFilmicToneMapping; rr.toneMappingExposure = 1.0;
+  rr.setPixelRatio(Math.min(lowEnd ? 1.15 : /Android/i.test(navigator.userAgent) ? 1.5 : 2, window.devicePixelRatio || 1)); rr.outputColorSpace = T.SRGBColorSpace; rr.toneMapping = T.ACESFilmicToneMapping; rr.toneMappingExposure = 1.0;
   rr.shadowMap.enabled = true; rr.shadowMap.type = T.PCFShadowMap;
   const cv = rr.domElement; cv.className = 's3d-cv'; el.appendChild(cv);
   let st = getState(); let R = imp.build(st); imp.sync(R, st); let key = imp.key ? imp.key(st) : st.arch;
@@ -610,12 +656,12 @@ function buildCampus(st) {
   const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(60, 90, 40); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 300 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006;
   S.add(sun); R.sun = sun; R.hemi = hemi;
-  const grass = H.mat('#7d9a5c', { r: .95 }), lot = H.mat('#b9b6ae', { r: .9 }), asph = H.mat('#3a3d42', { r: .9 });
+  const grass=terrainMat('#84946a'),lot=terrainMat('#b9b6ae'),asph=terrainMat('#424447');
   const site = [-92, -40, 92, 40];
   rectRing(S, [-320, -320, 320, 320], site, 0, grass);
-  const g0 = H.box(184, .02, 80, lot, 0, 0, 0); g0.castShadow = false; S.add(g0);
-  S.add(H.box(640, .04, 10, asph, 0, .01, 47)); for (let x = -310; x < 310; x += 9) S.add(H.box(4, .045, .18, H.mat('#f4f4f4'), x, .02, 47));
-  S.add(H.box(12, .03, 8, asph, 4, .015, 41));
+  const g0 = groundBox(184, .02, 80, lot, 0, 0, 0); g0.castShadow = false; S.add(g0);
+  S.add(groundBox(640, .04, 10, asph, 0, .01, 47)); for (let x = -310; x < 310; x += 9) S.add(H.box(4, .045, .18, H.mat('#f4f4f4'), x, .02, 47));
+  S.add(groundBox(12, .03, 8, asph, 4, .015, 41));
   // oplotenie s bránou
   const fm = H.mat('#9ca3af', { r: .5, m: .4 });
   const fence = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 4)); for (let i = 0; i <= n; i++) S.add(H.box(.08, 2.2, .08, fm, lerp(x0, x1, i / n), 1.1, lerp(z0, z1, i / n))); for (const y of [.4, 2.1]) { const r = H.box(L, .05, .05, fm, (x0 + x1) / 2, y, (z0 + z1) / 2); r.rotation.y = -Math.atan2(z1 - z0, x1 - x0); S.add(r); } const p = H.box(L, 1.8, .02, H.mat('#cbd5e1', { r: .6 }), (x0 + x1) / 2, 1.2, (z0 + z1) / 2); p.rotation.y = -Math.atan2(z1 - z0, x1 - x0); p.material.transparent = true; p.material.opacity = .35; p.castShadow = false; S.add(p); };
