@@ -1,5 +1,6 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.29.4', d: '2026-12-14', items: ['Oprava: vozidlo prepnuté na „Ručne“ sa dalo vrátiť späť na „Auto“ len ťažko – tlačidlo teraz prepína oboma smermi.'] },
   { v: '0.29.3', d: '2026-12-14', items: [
     'Autodispečer: vozidlo v zahraničí hľadá prácu ďalej (až 450 km prázdnej jazdy, aj s nižším ziskom). Ak 4 hodiny nič nenájde, samo sa vráti na najbližšiu základňu.',
     'Pri voľných vozidlách je tlačidlo Auto / Ručne – vyberiete, ktoré autá riadia vaši dispečeri (každý 5 áut).'

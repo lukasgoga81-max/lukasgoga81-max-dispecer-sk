@@ -82,6 +82,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.1 – hra pre jedného hráča, Windows a Android
 - [x] 0.2 – profesionálny vzhľad, účty, skutočná mapa SK, reálne vozidlá, stavby a prevoz techniky
+- [x] 0.29.4 – oprava prepínača Auto / Ručne
 - [x] 0.29.3 – autodispečer v zahraničí, výber áut Auto / Ručne
 - [x] 0.29.2 – inzeráty v nábore na všetky pozície
 - [x] 0.29.1 – rámcová zmluva jazdí so stálym vodičom auta

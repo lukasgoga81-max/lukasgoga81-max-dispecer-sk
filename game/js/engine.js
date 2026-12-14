@@ -1871,8 +1871,8 @@ const autoList = () => S.vehicles.filter(v => !(S.auto.off || []).includes(v.id)
 const isAuto = v => !!(S.auto && S.auto.on && autoList().includes(v.id));
 function setAuto(patch) { S.auto = Object.assign({ on: false, minProfit: 80, maxEmpty: 150, intl: true, maint: true, off: [] }, S.auto || {}, patch); return ''; }
 function autoPick(vid) {
-  setAuto({}); const a = S.auto; a.off = a.off.filter(x => x !== vid);
-  if (isAuto(V(vid))) { a.off.push(vid); a.pri = (a.pri || []).filter(x => x !== vid); return ''; }
+  setAuto({}); const a = S.auto, was = isAuto(V(vid)); a.off = a.off.filter(x => x !== vid);
+  if (was) { a.off.push(vid); a.pri = (a.pri || []).filter(x => x !== vid); return ''; }
   a.pri = [vid, ...(a.pri || []).filter(x => x !== vid)];
   if (!autoCap()) return 'Autodispečing potrebuje dispečera – prijmite ho v Nábore.';
   return '';
