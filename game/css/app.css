@@ -568,3 +568,11 @@ img.m3d[src^="data:image/gif"]{background:linear-gradient(90deg,var(--surface2),
 .s3d canvas{display:block;width:100%;height:100%}
 .s3d-info{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:13px;color:var(--ink2)}
 @media(max-width:700px){.s3d{height:52vh}}
+/* 0.23 areál firmy */
+.c3d{position:relative;height:min(52vh,480px);border-radius:12px;overflow:hidden;background:#cfdbe6;margin-bottom:14px;touch-action:none;cursor:grab}
+.c3d:active{cursor:grabbing}
+.c3d canvas{display:block;width:100%;height:100%}
+.c3d .m3dh{position:absolute;right:10px;bottom:8px;font-size:11.5px;color:#334155;pointer-events:none;z-index:1}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px}
+.bld .bd p{margin:0 0 10px}
+.bld-nx{display:flex;flex-direction:column;gap:4px;padding-top:10px;border-top:1px solid var(--line)}

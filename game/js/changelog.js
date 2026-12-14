@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.23.0', d: '2026-12-14', items: [
+    'Areál firmy (menu Firma): sídlo v 3D, ktoré budujete po stupňoch – administratívna budova, dielňa, parkovisko, čerpacia stanica, sklad a logistika, školiace stredisko.',
+    'Každá úroveň má účinok: lepšie zaplatené zákazky, lacnejší a rýchlejší servis, lacnejšia nafta, väčšie parkovisko, viac zberných zásielok, lacnejšie školenia, spokojnejší ľudia.',
+    'Budovy sa stavajú v čase – v 3D vidíte lešenie, žeriav a robotníkov. Naraz sa dajú stavať dve. Vaše voľné vozidlá a stroje parkujú v areáli.',
+    'Parkovisko v sídle má kapacitu – vozidlá nad kapacitu platia parkovné.',
+    'Regionálne centrum (od úrovne 4): pobočku rozšírite na centrum s lacnejšou naftou a servisom a s vlastnými zásielkami zberu a rozvozu v okolí.'
+  ] },
   { v: '0.22.0', d: '2026-12-14', items: [
     '3D stavenisko: pri každej stavbe a projekte tlačidlo 3D – živá scéna staveniska s oplotením, bunkou, materiálom a robotníkmi.',
     'Animácie podľa skutočného stavu prác: bager kope a sype do sklápačov, sklápače 8x4 prichádzajú, nakladajú a odvážajú zeminu, nakladač nakladá, buldozér rozhŕňa, valec hutní a žeriav osádza konštrukcie.',

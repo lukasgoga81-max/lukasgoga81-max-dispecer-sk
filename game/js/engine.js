@@ -254,7 +254,7 @@ function flushAcc() {
   for (const k in S.acc) if (S.acc[k] > 0.5) { ledgerAdd({ t: S.t - 1, cat: k, txt: names[k] || k, amt: -Math.round(S.acc[k] * 100) / 100 }); }
   S.acc = {};
 }
-const repMult = () => (0.9 + S.rep / 500) * (S.diff ? diff().price : 1);
+const repMult = () => (0.9 + S.rep / 500) * (S.diff ? diff().price : 1) * (1 + (S.company && S.company.campus ? campusPay() : 0));
 
 /* ---------- trh: zákazky, stavby, uchádzači, bazár ---------- */
 function clientName(city) { const k = CITY[city] && CITY[city].kraj; if (k && D.COUNTRIES[k] && k !== 'SK' && !SK_KRAJE.includes(k)) return pick(INTL_PREFIX) + ' ' + cn(city).split(' ')[0] + ' ' + pick(D.COUNTRIES[k].suf); return pick(D.CLIENT_PREFIX) + ' ' + cn(city).split(' ')[0] + ' ' + pick(D.CLIENT_SUFFIX); }
@@ -909,10 +909,10 @@ function service(kind, id) {
   const a = list.find(x => x.id === id);
   if (!a || a.status !== 'idle' || !a.city) return 'Servis je možný len pri voľnom majetku v meste.';
   const c = D.CATS[a.cat];
-  const price = round(c.svcCost * (0.75 + wearOf(a) / 200) * (S.company.perks && S.company.perks.dielna ? 0.75 : 1) * (baseHasSvc(a.city) ? 0.85 : 1), 10);
+  const price = round(c.svcCost * (0.75 + wearOf(a) / 200) * (S.company.perks && S.company.perks.dielna ? 0.75 : 1) * (baseHasSvc(a.city) ? ((S.company.branches || []).some(b => b.city === a.city && b.type === 'centrum') ? 0.75 : 0.85) : 1) * hqSvc(a.city), 10);
   post('servis', `Servis – ${assetName(a)}${a.plate ? ' ' + a.plate : ''}`, -price);
   logCost(a, 'servis', `pravidelný servis (${Math.round(wearOf(a))} % intervalu)`, price);
-  a.status = 'service'; a.until = S.t + c.svcH * 60; a.svcKind = 'svc'; a.recall = false;
+  a.status = 'service'; a.until = S.t + Math.round(c.svcH * 60 * hqSvcTime(a.city)); a.svcKind = 'svc'; a.recall = false;
   emit('info', `${assetName(a)}: v servise do ${fmtT(a.until)}.`);
   return '';
 }
@@ -950,6 +950,7 @@ function tyreService(kind, id, action, type) {
   }
   if (!price) return 'Vozidlo už má tento druh pneumatík.';
   void o;
+  price = Math.round(price * hqTyre(a.city));
   post('servis', `Pneuservis – ${a.plate}${items.length > 1 ? ' + náves' : ''}: ${action === 'new' ? 'nové pneumatiky' : 'prezutie'}`, -price);
   for (const x of items) { if (!x.newTyres) continue; x.status = 'service'; x.svcKind = 'pneu'; x.until = S.t + (action === 'new' ? 120 : 90); }
   emit('info', `${a.plate}: pneuservis do ${fmtT(S.t + (action === 'new' ? 120 : 90))}.`);
@@ -960,7 +961,7 @@ function refuelNow(vid) {
   if (!v || v.status !== 'idle' || !v.city) return 'Tankovať možno len voľné vozidlo v meste.';
   if (model(v).ev) return 'Elektrické vozidlo sa nabíja samo počas jazdy.';
   const own = baseHasFuel(v.city);
-  const amt = refuel(v, own ? 'vlastná čerpacia stanica' : 'čerpacia stanica ' + cn(v.city), own ? -0.06 : 0.03);
+  const amt = refuel(v, own ? 'vlastná čerpacia stanica' : 'čerpacia stanica ' + cn(v.city), own ? -ownFuelDisc(v.city) : 0.03);
   return amt ? '' : 'Nádrž je plná.';
 }
 function migrate(st) {
@@ -1151,6 +1152,7 @@ function monthlyFuel() {
 function buildWarehouse(city) {
   if (!unlocked('sklad')) return lockMsg('sklad');
   if (S.company.wh) return 'Sklad už máte.';
+  if (campusBuilding('sklad')) return 'Sklad sa už stavia v areáli sídla.';
   if (!isBase(city)) return 'Sklad sa dá postaviť len na vlastnej základni (sídlo, pobočka, depo).';
   if (S.money < D.WAREHOUSE.price) return 'Nedostatok peňazí.';
   post('nakup', `Výstavba skladu a prekladiska – ${cn(city)}`, -D.WAREHOUSE.price);
@@ -1162,14 +1164,14 @@ function tickWarehouse() {
   const wh = S.company.wh; if (!wh) return;
   if (minOfDay(S.t) === 360 && isWorkday(S.t)) {
     const near = SK_CITIES.filter(c => c[0] !== wh.city && km(c[0], wh.city) <= 75).map(c => c[0]);
-    const n = Math.min(near.length, rint(3, 5));
+    const n = Math.min(near.length * 2, rint(3, 5) * (wh.lv || 1));
     for (let i = 0; i < n; i++) {
       const from = pick(near), d = km(from, wh.city), w = Math.round((0.3 + rnd() * 2.2) * 10) / 10, cls = w > 1.1 ? 'c75' : 'van', r = D.RATES[cls];
       S.market.orders.push({ id: nid(), cargo: 'parcels', title: 'Zberná služba – kusové zásielky do skladu', eq: 'dry', w, from, to: wh.city, km: Math.round(d), pay: round((r[0] + d * r[1]) * 1.15 * repMult(), 5), cls, dh: 8, exp: S.t + 420, client: 'Zákazníci zbernej služby', grp: true, payer: 'A', terms: 14 });
     }
   }
   if (S.t % 60 === 0 && wh.stock >= 10 && !S.market.orders.some(o => o.lh) && !S.jobs.some(j => j.order && j.order.lh)) {
-    const hubs = ['BA', 'KE', 'ZA', 'BB', 'NR', 'PO', 'TT'].filter(c => c !== wh.city && km(c, wh.city) > 80);
+    const hubs = ((wh.lv || 1) >= 3 ? ['BA', 'KE', 'ZA', 'BB', 'NR', 'PO', 'TT', 'TN', 'LM', 'PD', 'MI', 'RS', 'SN'] : ['BA', 'KE', 'ZA', 'BB', 'NR', 'PO', 'TT']).filter(c => CITY[c] && c !== wh.city && km(c, wh.city) > 80);
     const to = pick(hubs), d = km(wh.city, to), w = Math.min(24, Math.round(wh.stock * 10) / 10), cls = w > 12 ? 'tractor' : 'c12', r = D.RATES[cls];
     wh.stock = Math.round((wh.stock - w) * 10) / 10;
     S.market.orders.push({ id: nid(), cargo: 'pallets', title: 'Zberná služba – linková preprava zo skladu', eq: 'curtain', w, from: wh.city, to, km: Math.round(d), pay: round((r[0] + d * r[1]) * 1.2 + w * 9, 5), cls, dh: Math.ceil(d / 60 * 1.35 + 6), exp: S.t + 10 * 1440, client: 'Zberná služba – rozvoz', lh: true, payer: 'A', terms: 14 });
@@ -1179,8 +1181,8 @@ function tickWarehouse() {
 function monthlyWarehouse() {
   const wh = S.company.wh; if (!wh) return;
   post('ostatne', `Prevádzka skladu ${cn(wh.city)} – energie, ostraha, manipulácia`, -D.WAREHOUSE.monthly);
-  post('najomne', `Skladné od zákazníkov – sklad ${cn(wh.city)}`, D.WAREHOUSE.income);
-  perfAdd('k', 'sklad', 0, D.WAREHOUSE.income);
+  post('najomne', `Skladné od zákazníkov – sklad ${cn(wh.city)}`, D.WAREHOUSE.income * (wh.lv || 1));
+  perfAdd('k', 'sklad', 0, D.WAREHOUSE.income * (wh.lv || 1));
 }
 
 /* ---------- intermodálna preprava po železnici ---------- */
@@ -1224,7 +1226,7 @@ function tickRail() {
 function nightCharge() {
   for (const v of S.vehicles) {
     const m = model(v); if (!m.ev || v.status !== 'idle' || !v.city || v.soc >= m.ev * 0.95) continue;
-    const kwh = (m.ev - v.soc) * m.f / 100, base = isBase(v.city), price = base ? 0.24 : 0.45, amt = kwh * price;
+    const kwh = (m.ev - v.soc) * m.f / 100, base = isBase(v.city), price = (base ? 0.24 : 0.45) * (v.city === S.company.hq && cLv('park') >= 2 ? 0.7 : 1), amt = kwh * price;
     v.soc = m.ev; cost('palivo', amt); logCost(v, 'palivo', base ? 'nabíjanie cez noc na základni' : 'nabíjanie cez noc – verejná nabíjačka', amt, { kwh: Math.round(kwh) });
   }
 }
@@ -1283,14 +1285,108 @@ const SCHOOL = { price: 120000, disc: 0.4, faster: 0.3, monthly: 1300, income: 2
 function buildSchool() {
   if (!unlocked('skola')) return lockMsg('skola');
   if (S.company.school) return 'Školiace stredisko už máte.';
+  if (campusBuilding('skola')) return 'Stredisko sa už stavia v areáli sídla.';
   if (S.money < SCHOOL.price) return 'Nedostatok peňazí.';
   post('nakup', `Výstavba školiaceho strediska – ${cn(S.company.hq)}`, -SCHOOL.price);
   S.company.school = { built: S.t };
   emit('ok', 'Školiace stredisko je otvorené: vlastné školenia o 40 % lacnejšie a o 30 % kratšie, zarábate aj na kurzoch pre iné firmy.');
   return '';
 }
+/* ---------- firemný areál v sídle (budovy s úrovňami) ---------- */
+const CAMPUS = {
+  admin: { n: 'Administratívna budova', lv: [
+    { n: 'Kontajnerová kancelária', d: 'Začiatok firmy – dispečing v stavebnej bunke.' },
+    { n: 'Kancelárska budova', price: 65000, days: 14, lvl: 2, up: 300, d: 'Obchodné oddelenie: zákazky o 3 % lepšie zaplatené, spokojnosť ľudí +3.' },
+    { n: 'Sídlo firmy', price: 240000, days: 30, lvl: 4, up: 900, req: { dielna: 2 }, d: 'Reprezentatívne sídlo: zákazky o 6 % lepšie zaplatené, spokojnosť ľudí +6.' }] },
+  dielna: { n: 'Dielňa', lv: [
+    { n: 'Bez dielne', d: 'Servis robia externé servisy.' },
+    { n: 'Garáž s montážnou jamou', price: 45000, days: 10, lvl: 1, up: 250, d: 'Servis v sídle o 15 % lacnejší.' },
+    { n: 'Servisná hala', price: 150000, days: 21, lvl: 2, up: 600, d: 'Servis v sídle o 30 % lacnejší a o 30 % rýchlejší, pneuservis o 15 % lacnejší.' },
+    { n: 'Servisné centrum s umyvárkou', price: 330000, days: 35, lvl: 3, up: 1300, req: { admin: 1 }, d: 'Servis o 40 % lacnejší a o 50 % rýchlejší, pneuservis o 25 % lacnejší, umyvárka – spokojnosť vodičov +3.' }] },
+  park: { n: 'Parkovisko', lv: [
+    { n: 'Štrková plocha', cap: 8, d: 'Miesto pre 8 vozidiel a strojov. Nad kapacitu sa platí parkovné ako mimo základne.' },
+    { n: 'Asfaltové parkovisko', price: 38000, days: 8, lvl: 1, up: 120, cap: 20, d: 'Miesto pre 20 vozidiel a strojov.' },
+    { n: 'Strážené parkovisko s nabíjačkami', price: 110000, days: 14, lvl: 3, up: 450, cap: 50, d: '50 miest, ostraha – poistné o 5 % nižšie, nabíjanie elektrických vozidiel v sídle o 30 % lacnejšie.' }] },
+  cerpacia: { n: 'Čerpacia stanica', lv: [
+    { n: 'Mobilná nádrž', d: 'Nafta v sídle o 6 centov lacnejšia.' },
+    { n: 'Firemná čerpacia stanica', price: 55000, days: 8, lvl: 2, up: 200, d: 'Nafta v sídle o 10 centov lacnejšia.' },
+    { n: 'Stanica s LNG a rýchlonabíjaním', price: 160000, days: 18, lvl: 4, up: 500, income: 1900, d: 'Nafta o 12 centov lacnejšia a predaj paliva cudzím dopravcom (príjem asi 1 900 € mesačne).' }] },
+  sklad: { n: 'Sklad a logistika', lv: [
+    { n: 'Bez skladu', d: 'Zberná služba nie je k dispozícii.' },
+    { n: 'Sklad s prekladiskom', price: 65000, days: 12, lvl: 3, d: 'Zberná služba: kusové zásielky z okolia 75 km každý pracovný deň a linkové prepravy.' },
+    { n: 'Logistické centrum', price: 260000, days: 30, lvl: 4, up: 700, d: 'Dvojnásobok zberných zásielok, skladné dvojnásobné.' },
+    { n: 'Distribučné centrum', price: 620000, days: 45, lvl: 5, up: 1600, req: { admin: 2 }, d: 'Trojnásobok zberných zásielok aj skladného, linky do celého Slovenska.' }] },
+  skola: { n: 'Školiace stredisko', lv: [
+    { n: 'Bez strediska', d: 'Školenia v externých strediskách.' },
+    { n: 'Školiace stredisko', price: 120000, days: 14, lvl: 3, d: 'Školenia o 40 % lacnejšie a o 30 % kratšie, príjem z kurzov pre iné firmy.' },
+    { n: 'Dopravná akadémia', price: 190000, days: 28, lvl: 5, up: 800, d: 'Školenia o 60 % lacnejšie a o 50 % kratšie, príjem z kurzov dvojnásobný.' }] }
+};
+function campus() { S.company.campus = S.company.campus || { admin: 0, dielna: 0, park: 0, cerpacia: 0, build: [] }; S.company.campus.build = S.company.campus.build || []; return S.company.campus; }
+function cLv(k) {
+  if (k === 'sklad') return S.company.wh ? (S.company.wh.lv || 1) : 0;
+  if (k === 'skola') return S.company.school ? (S.company.school.lv || 1) : 0;
+  return (campus()[k]) || 0;
+}
+const campusBuilding = k => campus().build.find(b => b.k === k);
+function campusCan(k) {
+  const B = CAMPUS[k]; if (!B) return 'Neznáma budova.';
+  const cur = cLv(k), nx = B.lv[cur + 1];
+  if (!nx) return 'Budova je na najvyššej úrovni.';
+  if (campusBuilding(k)) return 'Táto budova sa už stavia.';
+  if (campus().build.length >= 2) return 'Naraz sa dajú stavať najviac dve budovy.';
+  if (!(!S.career || S.career.free) && level() < nx.lvl) return `Odomkne sa na úrovni ${nx.lvl} – ${LEVELS[nx.lvl - 1].n}.`;
+  for (const [rk, rv] of Object.entries(nx.req || {})) if (cLv(rk) < rv) return `Najprv treba: ${CAMPUS[rk].n} – ${CAMPUS[rk].lv[rv].n}.`;
+  if (S.money < nx.price) return 'Nedostatok peňazí.';
+  return '';
+}
+function campusUpgrade(k) {
+  const err = campusCan(k); if (err) return err;
+  const B = CAMPUS[k], to = cLv(k) + 1, nx = B.lv[to];
+  post('nakup', `Areál ${cn(S.company.hq)} – výstavba: ${nx.n}`, -nx.price);
+  campus().build.push({ k, to, start: S.t, end: S.t + nx.days * 1440, price: nx.price });
+  emit('ok', `Začala sa výstavba: ${nx.n}. Hotové ${fmtT(S.t + nx.days * 1440)}.`);
+  return '';
+}
+function tickCampus() {
+  const c = campus();
+  for (const b of c.build.slice()) if (S.t >= b.end) {
+    c.build = c.build.filter(x => x !== b);
+    if (b.k === 'sklad') { if (!S.company.wh) S.company.wh = { city: S.company.hq, stock: 0, built: S.t, inT: 0, outT: 0, lv: 1 }; else S.company.wh.lv = b.to; }
+    else if (b.k === 'skola') { if (!S.company.school) S.company.school = { built: S.t, lv: 1 }; else S.company.school.lv = b.to; }
+    else c[b.k] = b.to;
+    c.value = (c.value || 0) + b.price;
+    emit('ok', `Areál: ${CAMPUS[b.k].lv[b.to].n} je dokončená a v prevádzke.`);
+  }
+}
+function campusValue() { return round(campus().value || 0, 100); }
+function campusUpkeep() { let u = 0; for (const k of Object.keys(CAMPUS)) { if (k === 'sklad' || k === 'skola') { const l = cLv(k); if (l >= 2) u += CAMPUS[k].lv[l].up || 0; } else u += CAMPUS[k].lv[cLv(k)].up || 0; } return u; }
+function monthlyCampus() {
+  const u = campusUpkeep(); if (u) post('ostatne', `Areál ${cn(S.company.hq)} – energie, údržba a ostraha`, -u);
+  const inc = CAMPUS.cerpacia.lv[cLv('cerpacia')].income; if (inc) { post('najomne', 'Predaj paliva cudzím dopravcom – firemná čerpacia stanica', inc); perfAdd('k', 'areal', 0, inc); }
+}
+const campusPay = () => [0, .03, .06][cLv('admin')] || 0;
+const campusMorale = () => ([0, 3, 6][cLv('admin')] || 0) + (cLv('dielna') >= 3 ? 3 : 0);
+const parkCap = () => CAMPUS.park.lv[cLv('park')].cap;
+const hqSvc = c => c === S.company.hq ? [1, .85, .7, .6][cLv('dielna')] : 1;
+const hqSvcTime = c => c === S.company.hq ? [1, 1, .7, .5][cLv('dielna')] : 1;
+const hqTyre = c => c === S.company.hq ? [1, 1, .85, .75][cLv('dielna')] : 1;
+function ownFuelDisc(c) { if (c === S.company.hq) return [.06, .10, .12][cLv('cerpacia')]; return (S.company.branches || []).some(b => b.city === c && b.type === 'centrum') ? .08 : .06; }
+// regionálne centrá: denné zberné a rozvozové zásielky okolo pobočky
+function tickHubs() {
+  if (minOfDay(S.t) !== 370 || !isWorkday(S.t)) return;
+  for (const b of S.company.branches || []) {
+    if (b.type !== 'centrum') continue;
+    const near = SK_CITIES.filter(c => c[0] !== b.city && km(c[0], b.city) <= 70).map(c => c[0]); if (!near.length) continue;
+    for (let i = 0, n = rint(2, 4); i < n; i++) {
+      const other = pick(near), out = rnd() < .5, from = out ? b.city : other, to = out ? other : b.city, d = km(from, to);
+      const w = Math.round((0.5 + rnd() * 5) * 10) / 10, cls = w > 3 ? 'c12' : w > 1.1 ? 'c75' : 'van', r = D.RATES[cls];
+      S.market.orders.push({ id: nid(), cargo: 'parcels', title: out ? 'Regionálne centrum – rozvoz zásielok' : 'Regionálne centrum – zber zásielok', eq: 'dry', w, from, to, km: Math.round(d), pay: round((r[0] + d * r[1]) * 1.18 * repMult(), 5), cls, dh: 8, exp: S.t + 420, client: `${CLIENT_HUB} ${cn(b.city)}`, payer: 'A', terms: 14 });
+    }
+  }
+}
+const CLIENT_HUB = 'Regionálne centrum';
 function monthlyPeople() {
-  if (S.company.school) { post('mzdy', 'Školiace stredisko – lektori a prevádzka', -SCHOOL.monthly); post('najomne', 'Kurzy a školenia pre iné firmy', SCHOOL.income); perfAdd('k', 'skola', 0, SCHOOL.income); }
+  if (S.company.school) { post('mzdy', 'Školiace stredisko – lektori a prevádzka', -SCHOOL.monthly); post('najomne', 'Kurzy a školenia pre iné firmy', SCHOOL.income * (S.company.school.lv || 1)); perfAdd('k', 'skola', 0, SCHOOL.income); }
 }
 function dailyPoints() {
   for (const p of S.staff) {
@@ -1315,7 +1411,7 @@ const LEVELS = [
 const FEATURES = {
   zmluvy: [2, 'Rámcové zmluvy'], mkd: [2, 'Medzinárodná doprava'], prenajom: [2, 'Prenájom techniky'], parkovisko: [2, 'Odstavné plochy'],
   vk: [3, 'Výberové konania veľkých odberateľov'], pobocka: [3, 'Pobočky s dielňou'], sklad: [3, 'Sklad a zberná služba'], skola: [3, 'Vlastné školiace stredisko'], rail: [3, 'Preprava po železnici'], state3: [3, 'Štátne zákazky – chodníky a cesty III. triedy'],
-  state4: [4, 'Štátne zákazky – mosty a obchvaty'], zimna: [4, 'Zimná údržba ciest'], crane: [4, 'Mobilné žeriavy'],
+  state4: [4, 'Štátne zákazky – mosty a obchvaty'], centrum: [4, 'Regionálne centrá'], zimna: [4, 'Zimná údržba ciest'], crane: [4, 'Mobilné žeriavy'],
   state5: [5, 'Štátne zákazky – diaľnice']
 };
 const STATE_LVL = { chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5' };
@@ -1553,7 +1649,8 @@ function yearReport(y) {
 /* ---------- pobočky ---------- */
 const BRANCH_TYPES = {
   parkovisko: { n: 'Odstavná plocha', d: 'Strážené parkovanie a základňa vodičov. Vozidlá tu neplatia parkovné.', setup: 2500, rent: 380 },
-  pobocka: { n: 'Pobočka s dielňou', d: 'Parkovanie, vlastná čerpacia stanica (nafta o 6 centov lacnejšia) a servisný bod (servis o 15 % lacnejší).', setup: 18000, rent: 1450, fuel: true, svc: true }
+  pobocka: { n: 'Pobočka s dielňou', d: 'Parkovanie, vlastná čerpacia stanica (nafta o 6 centov lacnejšia) a servisný bod (servis o 15 % lacnejší).', setup: 18000, rent: 1450, fuel: true, svc: true },
+  centrum: { n: 'Regionálne centrum', d: 'Areál s halou, skladom a čerpacou stanicou: nafta o 8 centov lacnejšia, servis o 25 % lacnejší a každý pracovný deň 2 až 4 zásielky zberu a rozvozu v okolí 70 km.', setup: 95000, rent: 3200, fuel: true, svc: true, hub: true }
 };
 const isBase = c => c === S.company.hq || (S.company.depots || []).includes(c) || (S.company.branches || []).some(b => b.city === c);
 const baseHasFuel = c => c === S.company.hq || (S.company.depots || []).includes(c) || (S.company.branches || []).some(b => b.city === c && BRANCH_TYPES[b.type].fuel);
@@ -1563,11 +1660,13 @@ function branchRent(type, city) { return round(BRANCH_TYPES[type].rent * (0.75 +
 function branchSetup(type, city) { return round(BRANCH_TYPES[type].setup * (0.8 + Math.min(CITY[city].pop, 450000) / 450000 * 0.5), 100); }
 function openBranch(city, type) {
   if (!CITY[city] || !BRANCH_TYPES[type]) return 'Neplatná voľba.';
-  if (!unlocked(type === 'pobocka' ? 'pobocka' : 'parkovisko')) return lockMsg(type === 'pobocka' ? 'pobocka' : 'parkovisko');
+  const fk = type === 'centrum' ? 'centrum' : type === 'pobocka' ? 'pobocka' : 'parkovisko';
+  if (!unlocked(fk)) return lockMsg(fk);
   S.company.branches = S.company.branches || [];
   const ex = S.company.branches.find(b => b.city === city);
   if (city === S.company.hq) return 'V sídle firmy už základňu máte.';
-  if (ex && (ex.type === type || type === 'parkovisko')) return 'V tomto meste už pobočku máte.';
+  const rank = { parkovisko: 0, pobocka: 1, centrum: 2 };
+  if (ex && rank[type] <= rank[ex.type]) return 'V tomto meste už pobočku máte.';
   const price = branchSetup(type, city) - (ex ? branchSetup(ex.type, city) : 0);
   if (S.money < price) return 'Nedostatok peňazí na zriadenie.';
   post('nakup', `${ex ? 'Rozšírenie' : 'Zriadenie'} – ${BRANCH_TYPES[type].n}, ${cn(city)}`, -price);
@@ -1590,6 +1689,10 @@ function parkingFees() {
     logCost(v, 'ostatne', `parkovné mimo základne – ${cn(v.city)}`, f);
   }
   if (sum) post('prenajom', `Parkovné mimo základní – ${n} vozidiel`, -sum);
+  // kapacita parkoviska v sídle
+  const atHq = [...S.vehicles.filter(v => v.status === 'idle' && v.city === S.company.hq && v.cat !== 'car'), ...S.machines.filter(m => m.status === 'idle' && m.city === S.company.hq)];
+  const over = atHq.length - parkCap();
+  if (over > 0) { const f = atHq.slice(-over).reduce((a, x) => a + (x.cat === 'van' ? 6 : 14), 0); post('prenajom', `Parkovné – plné parkovisko v sídle, ${over} ${over === 1 ? 'vozidlo' : over < 5 ? 'vozidlá' : 'vozidiel'} navyše`, -f); }
 }
 
 /* ---------- poistenie ---------- */
@@ -1599,7 +1702,8 @@ const INS_PLANS = {
   premium: { n: 'Havarijné – prémium', d: 'Spoluúčasť 5 %, najmenej 150 €, asistenčná služba: oprava poruchy na ceste o 40 % lacnejšia a rýchlejšia.', mult: 1.38, ded: 0.05, min: 150, assist: true }
 };
 function insMalus() { const n = ((S.insurance || {}).claims || []).filter(t => S.t - t < 365 * 1440).length; return Math.min(1.6, 1 + n * 0.12); }
-function insMonthly() { const pl = INS_PLANS[(S.insurance || {}).plan || 'standard']; return round([...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + D.CATS[x.cat].ins, 0) * pl.mult * insMalus(), 1); }
+function insMonthly() { return round(insMonthly0() * (cLv('park') >= 2 ? 0.95 : 1), 1); }
+function insMonthly0() { const pl = INS_PLANS[(S.insurance || {}).plan || 'standard']; return round([...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + D.CATS[x.cat].ins, 0) * pl.mult * insMalus(), 1); }
 function setInsurance(plan) { if (!INS_PLANS[plan]) return 'Neznámy program.'; S.insurance = S.insurance || { claims: [] }; S.insurance.plan = plan; emit('info', `Poistenie zmenené na „${INS_PLANS[plan].n}“. Nové poistné platí od najbližšieho mesiaca.`); return ''; }
 
 /* ---------- konkurencia ---------- */
@@ -1902,7 +2006,7 @@ function train(pid, key) {
   if (!p || !c) return 'Neplatné školenie.';
   if (p.busy || p.absent) return 'Zamestnanec je práve nasadený alebo neprítomný.';
   if (!trainOptions(p).includes(key)) return 'Toto školenie teraz nemožno absolvovať.';
-  const sch = S.company.school, price = Math.round(c.price * (sch ? 1 - SCHOOL.disc : 1)), days = Math.max(1, Math.round(c.days * (sch ? 1 - SCHOOL.faster : 1)));
+  const sch = S.company.school, sl = sch ? (sch.lv || 1) : 0, price = Math.round(c.price * (sch ? 1 - (sl >= 2 ? .6 : SCHOOL.disc) : 1)), days = Math.max(1, Math.round(c.days * (sch ? 1 - (sl >= 2 ? .5 : SCHOOL.faster) : 1)));
   if (S.money - price < -bankInfo().overdraft) return 'Na školenie nemáte dosť peňazí.';
   post('ostatne', `Školenie – ${c.n}, ${p.n}${sch ? ' (vlastné stredisko)' : ''}`, -price);
   p.absent = { k: 'skolenie', until: S.t + days * 1440, course: key }; p.busy = 'abs';
@@ -1931,7 +2035,7 @@ function dailyStaff() {
   for (const p of S.staff.slice()) {
     if (p.mor == null) { p.mor = 70; p.vac = 25; p.wd = 0; }
     const ratio = p.sal / marketSalary(p);
-    let target = 68 + (p.boost || 0) + (ratio - 1) * 220 - Math.max(0, (p.wd || 0) / 60 - 45) * 1.5 + (p.absent && p.absent.k === 'dovolenka' ? 10 : 0);
+    let target = 68 + (p.boost || 0) + campusMorale() + (ratio - 1) * 220 - Math.max(0, (p.wd || 0) / 60 - 45) * 1.5 + (p.absent && p.absent.k === 'dovolenka' ? 10 : 0);
     target = Math.max(5, Math.min(100, target));
     p.mor += (target - p.mor) * 0.12;
     if (monday) p.wd = 0;
@@ -2350,7 +2454,7 @@ function step() {
   tickEvents();
   if (S.t % 60 === 30) tickCareer();
   if (S.t % 60 === 0) tickRecv();
-  tickWarehouse(); tickRail();
+  tickWarehouse(); tickRail(); tickCampus(); tickHubs();
   if (S.t % 720 === 0) { const pw = Object.assign({}, S.weather); rollWeather(); winterWeatherCheck(pw); }
   tickWinter();
   S.market.rentals = (S.market.rentals || []).filter(x => x.exp > S.t);
@@ -2388,7 +2492,7 @@ function midnight() {
     const rent = (S.company.branches || []).reduce((a, b) => a + b.rent, 0);
     if (rent) post('prenajom', `Prenájom pobočiek (${S.company.branches.length})`, -rent);
     tickCompetitorsMonthly();
-    monthlyBank(); monthlyWinter(); monthlyFuel(); monthlyWarehouse(); monthlyPeople();
+    monthlyBank(); monthlyWinter(); monthlyFuel(); monthlyWarehouse(); monthlyPeople(); monthlyCampus();
     for (const l of S.leases) if (l.left > 0) { post('leasing', `Leasingová splátka – ${l.txt} (${49 - l.left}/48)`, -l.monthly); l.left--; }
   }
   if (weekday(S.t) === 1) { genCandidates(); genUsed(); }
@@ -2424,7 +2528,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

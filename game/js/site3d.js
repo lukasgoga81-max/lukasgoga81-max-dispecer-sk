@@ -447,8 +447,8 @@ function dirtFx(R, o, rig) {
   for (let i = 0; i < 8; i++) { const c = H.box(.25, .25, .25, m, w.x + (Math.random() - .5), w.y - .5, w.z + (Math.random() - .5)); c.castShadow = false; R.S.add(c); R.fx.push({ o: c, v: new T.Vector3((Math.random() - .5) * 1.5, -1 - Math.random(), (Math.random() - .5) * 1.5), life: 1.2 }); }
 }
 
-// ---------- prehliadač ----------
-function mount(el, getState) {
+// ---------- prehliadač (spoločný pre stavenisko aj areál) ----------
+function viewer(el, getState, imp) {
   if (!window.M3D || !window.M3D.ok()) return null;
   H = window.M3D.h(); T = H.T;
   const rr = new T.WebGLRenderer({ antialias: true });
@@ -456,37 +456,153 @@ function mount(el, getState) {
   rr.setPixelRatio(Math.min(lowEnd ? 1.25 : 2, window.devicePixelRatio || 1)); rr.outputColorSpace = T.SRGBColorSpace; rr.toneMapping = T.ACESFilmicToneMapping; rr.toneMappingExposure = 1.0;
   rr.shadowMap.enabled = true; rr.shadowMap.type = T.PCFShadowMap;
   const cv = rr.domElement; cv.className = 's3d-cv'; el.appendChild(cv);
-  let st = getState(); let R = buildScene(st); syncActors(R, st);
+  let st = getState(); let R = imp.build(st); imp.sync(R, st); let key = imp.key ? imp.key(st) : st.arch;
   if (lowEnd) R.sun.shadow.mapSize.set(1024, 1024);
-  const cam = new T.PerspectiveCamera(42, 1.6, .5, 600);
-  let yaw = .75, pitch = .5, dist = 44, auto = true, idle = 0, alive = true, last = 0, poll = 0, time = 0;
-  const tgt = new T.Vector3(0, 0, 2);
+  const cam = new T.PerspectiveCamera(42, 1.6, .5, 700);
+  let yaw = imp.yaw ?? .75, pitch = imp.pitch ?? .5, dist = imp.dist ?? 44, auto = true, idle = 0, alive = true, last = 0, poll = 0, time = 0;
+  const tgt = new T.Vector3(...(imp.target || [0, 0, 2]));
   const size = () => { const w = el.clientWidth || 600, h = el.clientHeight || 360; rr.setSize(w, h, false); cv.style.width = '100%'; cv.style.height = '100%'; cam.aspect = w / h; cam.updateProjectionMatrix(); };
   size(); const ro = new ResizeObserver(size); ro.observe(el);
   const ptr = new Map(); let pinch = 0, drag = null;
+  const dmin = imp.dmin || 22, dmax = imp.dmax || 140;
   cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); auto = false; if (ptr.size === 1) drag = [e.clientX, e.clientY, yaw, pitch]; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
-  cv.addEventListener('pointermove', e => { if (!ptr.has(e.pointerId)) return; ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) dist = clamp(dist * pinch / d, 22, 140); pinch = d; } else if (drag) { yaw = drag[2] - (e.clientX - drag[0]) * .008; pitch = clamp(drag[3] + (e.clientY - drag[1]) * .005, .18, 1.35); } });
+  cv.addEventListener('pointermove', e => { if (!ptr.has(e.pointerId)) return; ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) dist = clamp(dist * pinch / d, dmin, dmax); pinch = d; } else if (drag) { yaw = drag[2] - (e.clientX - drag[0]) * .008; pitch = clamp(drag[3] + (e.clientY - drag[1]) * .005, .18, 1.35); } });
   const up = e => { ptr.delete(e.pointerId); if (ptr.size < 2) pinch = 0; if (!ptr.size) { drag = null; idle = performance.now(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', e => { e.preventDefault(); dist = clamp(dist * (e.deltaY > 0 ? 1.1 : .9), 22, 140); auto = false; idle = performance.now(); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); dist = clamp(dist * (e.deltaY > 0 ? 1.1 : .9), dmin, dmax); auto = false; idle = performance.now(); }, { passive: false });
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function dispose() { R.S.traverse(n => { if (n.geometry) n.geometry.dispose(); }); }
   function loop(t) {
     if (!alive) return;
     if (!el.isConnected) { api.destroy(); return; }
     const dt = last ? Math.min(.1, (t - last) / 1000) : 0; last = t;
-    poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns.arch !== st.arch) { dispose(); R = buildScene(ns); } st = ns; syncActors(R, st); }
-    const sdt = st.paused ? 0 : dt * (st.mult || 1); time += sdt;
+    poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns) { const nk = imp.key ? imp.key(ns) : ns.arch; if (nk !== key) { dispose(); R = imp.build(ns); key = nk; } st = ns; imp.sync(R, st); } }
+    const sdt = st.paused ? 0 : dt; time += sdt;
     if (!auto && !ptr.size && idle && t - idle > 6000) auto = true;
     if (auto && !reduce) yaw += dt * .05;
-    update(R, st, sdt, time);
+    imp.update(R, st, sdt, time);
     cam.position.set(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist); cam.lookAt(tgt);
     rr.render(R.S, cam);
     requestAnimationFrame(loop);
   }
-  function dispose() { R.S.traverse(n => { if (n.geometry) n.geometry.dispose(); }); }
   requestAnimationFrame(loop);
   const api = { destroy() { if (!alive) return; alive = false; ro.disconnect(); dispose(); rr.dispose(); if (rr.forceContextLoss) rr.forceContextLoss(); cv.remove(); } };
   return api;
 }
-window.SITE3D = { mount };
+const mount = (el, g) => viewer(el, g, { build: buildScene, sync: syncActors, update });
+// ================= 3D areál firmy =================
+const CPOS = { admin: [-68, -20], skola: [-66, 16], cerpacia: [-32, 27], dielna: [-16, -22], sklad: [58, -20] };
+function roofSign(text, color, w, h) {
+  return new T.MeshStandardMaterial({ map: canvasTex(256, Math.round(256 * h / w), (x, W, H2) => { x.fillStyle = color; x.fillRect(0, 0, W, H2); x.fillStyle = '#fff'; x.font = `800 ${Math.round(H2 * .62)}px Inter,Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, W / 2, H2 / 2 + 2); }), roughness: .5 });
+}
+function rollDoors(g, n, w, d, doorW, doorH) { for (let i = 0; i < n; i++) { const x = -w / 2 + (i + .5) * w / n; g.add(H.box(doorW, doorH, .12, H.mat('#6b7280', { r: .5, m: .4 }), x, doorH / 2, d / 2 + .02)); for (let k = 1; k < 6; k++) g.add(H.box(doorW, .04, .14, H.mat('#4b5563'), x, k * doorH / 6, d / 2 + .03)); } }
+function campusBuilding(k, lv, st) {
+  const g = new T.Group(), col = st.color, wall = H.mat('#e7e9ec', { r: .7 }), dark = H.mat('#4b5563', { r: .6 }), stripe = H.mat(col, { r: .5 });
+  if (k === 'admin') {
+    if (lv === 0) { for (let i = 0; i < 2; i++) { g.add(H.box(6.2, 2.6, 2.5, H.mat('#f2f3f5', { r: .6 }), 0, 1.3 + i * 2.65, 0)); g.add(H.box(6.22, .3, 2.52, stripe, 0, 2.3 + i * 2.65, 0)); g.add(H.box(1.2, .8, .05, H.M.glass(), 1.5, 1.6 + i * 2.65, 1.26)); } g.add(H.box(.9, .1, 3, dark, -3.6, 2.7, 0)); }
+    else if (lv === 1) { g.add(H.box(20, 7.4, 10, winMat('#f1efe9', 6, 2), 0, 3.7, 0)); g.add(H.box(20.3, .5, 10.3, dark, 0, 7.6, 0)); g.add(H.box(20.05, .5, 10.05, stripe, 0, 3.6, 0)); g.add(H.box(4, .3, 2, dark, 0, 3, 5.8)); g.add(H.box(2.2, 2.6, .1, H.M.glass(), 0, 1.3, 5.02)); g.add(H.box(7, 1.6, .25, roofSign(st.ini || 'FIRMA', col, 7, 1.6), 0, 8.8, 3)); }
+    else { g.add(H.box(28, 16, 14, winMat('#9fb7cc', 9, 4), 0, 8, 0)); g.add(H.box(28.2, 1.2, 14.2, stripe, 0, 16.4, 0)); g.add(H.box(10, 4, 4, H.M.glass(), 0, 2, 8.5)); g.add(H.box(10.4, .4, 4.4, dark, 0, 4.1, 8.5)); g.add(H.box(10, 2.6, .3, roofSign(st.ini || 'FIRMA', col, 10, 2.6), 0, 18.6, 0)); for (const x of [-12, 12]) g.add(H.cyl(.08, .08, 9, H.mat('#9ca3af', { m: .6 }), x, 4.5, 10, 6)); }
+  } else if (k === 'dielna') {
+    const [w, d, h, n] = lv === 1 ? [14, 9, 5, 2] : lv === 2 ? [30, 16, 8, 4] : [40, 18, 9.5, 6];
+    g.add(H.box(w, h, d, wall, 0, h / 2, 0)); g.add(H.box(w + .05, .7, d + .05, stripe, 0, h - 1.2, 0));
+    const rf = H.prof([[-d / 2 - .4, 0], [d / 2 + .4, 0], [0, d * .14]], w + .6, H.mat('#8b939c', { r: .5, m: .3 }), .02); rf.rotation.y = Math.PI / 2; rf.position.y = h; g.add(rf);
+    rollDoors(g, n, w, d, w / n * .7, h * .7);
+    if (lv === 3) { const wb = new T.Group(); wb.position.set(w / 2 + 7, 0, 0); wb.add(H.box(10, .4, 7, H.mat('#2563eb', { r: .5 }), 0, 5.2, 0)); for (const x of [-4.6, 4.6]) for (const z of [-3.2, 3.2]) wb.add(H.box(.3, 5, .3, H.mat('#9ca3af', { m: .5 }), x, 2.5, z)); g.userData.brushes = []; for (const x of [-2, 2]) { const b = H.cyl(.6, .6, 4, H.mat('#3b82f6', { r: .9 }), x, 2.5, 0, 10); wb.add(b); g.userData.brushes.push(b); } wb.add(H.box(6, 1, .2, roofSign('UMYVÁREŇ', '#1e3a8a', 6, 1), 0, 6, 3.5)); g.add(wb); }
+  } else if (k === 'sklad') {
+    const [w, d, h, n] = lv === 1 ? [24, 16, 9, 3] : lv === 2 ? [44, 22, 11, 6] : [60, 26, 13, 8];
+    g.add(H.box(w, h, d, H.mat('#f2f3f5', { r: .6 }), 0, h / 2, 0)); g.add(H.box(w + .05, 1, d + .05, stripe, 0, h - 1.4, 0)); g.add(H.box(w + .3, .4, d + .3, dark, 0, h + .2, 0));
+    for (let i = 0; i < n; i++) { const x = -w / 2 + (i + .5) * w / n; g.add(H.box(3, 3.4, .12, H.mat('#6b7280', { m: .4 }), x, 2.9, d / 2 + .02)); g.add(H.box(3.6, .3, 2.4, H.mat('#1f2937'), x, 1.2, d / 2 + 1.2)); g.add(H.box(3.8, 3.8, .2, H.mat('#111827', { r: .9 }), x, 2.9, d / 2 + .15)); }
+    g.add(H.box(Math.min(12, w * .4), 2, .25, roofSign(lv >= 2 ? 'LOGISTIKA ' + (st.ini || '') : 'SKLAD ' + (st.ini || ''), col, Math.min(12, w * .4), 2), 0, h + 1.6, 0));
+    if (lv >= 2) { const nt = lv === 2 ? 2 : 4; for (let i = 0; i < nt; i++) { const t = window.M3D.build({ cat: 'trailer', id: 'krone-profiliner', eq: ['dry', 'curtain'], color: col, ini: st.ini }); if (!t) continue; t.rotation.y = -Math.PI / 2; const x = -w / 2 + (i * 2 + .5) * w / n; t.position.set(x, 0, d / 2 + 9.5); g.add(t); } }
+  } else if (k === 'skola') {
+    const [w, d, h] = lv === 1 ? [14, 10, 7] : [22, 12, 10.5];
+    g.add(H.box(w, h, d, winMat('#efe7d6', lv === 1 ? 4 : 6, lv === 1 ? 2 : 3), 0, h / 2, 0)); g.add(H.box(w + .3, .4, d + .3, dark, 0, h + .2, 0)); g.add(H.box(6, 1.2, .2, roofSign('ŠKOLA', col, 6, 1.2), 0, h + 1.2, 0));
+    const yard = H.box(lv === 1 ? 14 : 24, .03, 10, H.mat('#6b7280', { r: .9 }), w / 2 + (lv === 1 ? 8 : 13), .02, 0); yard.castShadow = false; g.add(yard);
+    for (let i = 0; i < (lv === 1 ? 6 : 12); i++) { const c = new T.Mesh(new T.ConeGeometry(.25, .7, 8), H.mat('#f97316', { r: .6 })); c.position.set(w / 2 + 3 + (i % 6) * 2.2 + (i >= 6 ? 1 : 0), .35, i >= 6 ? 2.5 : -2.5); g.add(c); }
+    if (lv >= 2) { const t = window.M3D.build({ cat: 'c12', id: 'man-tgl-12', body: 'plachta', color: col, ini: 'AUTOŠKOLA'.slice(0, 3) }); if (t) { t.position.set(w / 2 + 16, 0, 0); g.add(t); } }
+  } else if (k === 'cerpacia') {
+    if (lv === 0) { const t = H.cyl(1.2, 1.2, 5, H.mat('#16a34a', { r: .5 }), 0, 1.5, 0, 16); t.rotation.z = Math.PI / 2; g.add(t); g.add(H.box(.6, 1.4, .6, dark, 3.2, .7, 0)); }
+    else {
+      const [w, d] = lv === 1 ? [12, 7] : [18, 9];
+      g.add(H.box(w, .6, d, H.mat('#f8fafc', { r: .5 }), 0, 5.3, 0)); g.add(H.box(w + .05, .35, d + .05, stripe, 0, 5.1, 0));
+      for (const x of [-w / 2 + 1, w / 2 - 1]) for (const z of [-d / 2 + 1, d / 2 - 1]) g.add(H.box(.4, 5, .4, H.mat('#d1d5db', { m: .4 }), x, 2.5, z));
+      const np = lv === 1 ? 2 : 4; for (let i = 0; i < np; i++) { const x = -w / 2 + (i + .5) * w / np; g.add(H.box(2.5, .3, 1.2, H.mat('#9ca3af'), x, .15, 0)); g.add(H.box(.8, 1.8, .6, stripe, x, 1.2, 0)); }
+      const tot = new T.Group(); tot.position.set(w / 2 + 3, 0, d / 2 + 2); tot.add(H.box(1.6, 6, .5, stripe, 0, 3, 0)); tot.add(H.box(1.4, 1.4, .55, roofSign(st.ini || 'F', col, 1.4, 1.4), 0, 5, 0)); g.add(tot);
+      if (lv === 2) { g.add(H.cyl(1.4, 1.4, 8, H.mat('#f8fafc', { r: .4 }), -w / 2 - 4, 4, -2, 16)); for (let i = 0; i < 3; i++) g.add(H.box(.7, 1.8, .5, H.mat('#16a34a'), -w / 2 - 6 + i * 1.5, .9, d / 2 + 2)); }
+    }
+  }
+  return g;
+}
+function scaffold(w, h, d) {
+  const g = new T.Group(), m = H.mat('#c0c6cc', { r: .4, m: .6 }), pl = H.mat('#a0743e', { r: .9 });
+  for (let i = 0; i <= Math.ceil(w / 3); i++) for (const s of [-1, 1]) g.add(H.box(.07, h, .07, m, -w / 2 + i * w / Math.ceil(w / 3), h / 2, s * (d / 2 + .9)));
+  for (let y = 2; y < h; y += 2.2) for (const s of [-1, 1]) g.add(H.box(w, .08, .8, pl, 0, y, s * (d / 2 + .6)));
+  return g;
+}
+function buildCampus(st) {
+  const S = new T.Scene(); const R = { S, b: {}, workers: [], cranes: [], brushes: [], cons: [] };
+  S.fog = new T.Fog(0xcfdbe6, 120, 320);
+  const hemi = new T.HemisphereLight(0xdfe9ff, 0x5d5440, 1.05); S.add(hemi);
+  const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(60, 90, 40); sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 300 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006;
+  S.add(sun); R.sun = sun; R.hemi = hemi;
+  const grass = H.mat('#7d9a5c', { r: .95 }), lot = H.mat('#b9b6ae', { r: .9 }), asph = H.mat('#3a3d42', { r: .9 });
+  const site = [-92, -40, 92, 40];
+  rectRing(S, [-320, -320, 320, 320], site, 0, grass);
+  const g0 = H.box(184, .02, 80, lot, 0, 0, 0); g0.castShadow = false; S.add(g0);
+  S.add(H.box(640, .04, 10, asph, 0, .01, 47)); for (let x = -310; x < 310; x += 9) S.add(H.box(4, .045, .18, H.mat('#f4f4f4'), x, .02, 47));
+  S.add(H.box(12, .03, 8, asph, 4, .015, 41));
+  // oplotenie s bránou
+  const fm = H.mat('#9ca3af', { r: .5, m: .4 });
+  const fence = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 4)); for (let i = 0; i <= n; i++) S.add(H.box(.08, 2.2, .08, fm, lerp(x0, x1, i / n), 1.1, lerp(z0, z1, i / n))); for (const y of [.4, 2.1]) { const r = H.box(L, .05, .05, fm, (x0 + x1) / 2, y, (z0 + z1) / 2); r.rotation.y = -Math.atan2(z1 - z0, x1 - x0); S.add(r); } const p = H.box(L, 1.8, .02, H.mat('#cbd5e1', { r: .6 }), (x0 + x1) / 2, 1.2, (z0 + z1) / 2); p.rotation.y = -Math.atan2(z1 - z0, x1 - x0); p.material.transparent = true; p.material.opacity = .35; p.castShadow = false; S.add(p); };
+  fence(-92, -40, 92, -40); fence(-92, -40, -92, 40); fence(92, -40, 92, 40); fence(-92, 40, -2, 40); fence(10, 40, 92, 40);
+  const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  for (let i = 0; i < 60; i++) { const a = rnd(i) * Math.PI * 2, r = 112 + rnd(i + 99) * 90; const x = Math.cos(a) * r, z = Math.sin(a) * r * .75; if (Math.abs(z - 47) < 8) continue; tree(S, x, z, .9 + rnd(i + 7) * .6); }
+  for (let x = -88; x <= 88; x += 11) { tree(S, x, -46, .8); }
+  // parkovisko
+  const pl = st.lv.park || 0, pb = (st.build || []).find(b => b.k === 'park');
+  const surf = H.box(74, .03, 32, pl >= 1 ? asph : H.mat('#a8a29e', { r: .95 }), 27, .02, 19); surf.castShadow = false; S.add(surf);
+  if (pl >= 1) for (let i = 0; i <= 16; i++) for (const z of [12, 30]) S.add(H.box(.12, .02, 5.5, H.mat('#f5f5f5'), -8 + i * 4.4, .045, z - 2.8 + (z === 30 ? 5.6 : 0)));
+  if (pl >= 2) { for (let x = -6; x <= 62; x += 17) { S.add(H.cyl(.1, .12, 8, H.mat('#6b7280', { m: .5 }), x, 4, 21, 6)); S.add(H.box(1.2, .2, .5, H.mat('#f8fafc', { e: '#fff6d0' }), x + .5, 8, 21)); } for (let i = 0; i < 4; i++) S.add(H.box(.6, 1.6, .5, H.mat('#16a34a'), 60 + (i % 2) * 1.2, .8, 8 + Math.floor(i / 2) * 2)); const gh = new T.Group(); gh.position.set(14, 0, 36); gh.add(H.box(3, 2.8, 3, H.mat('#f2f3f5'), 0, 1.4, 0)); gh.add(H.box(3.05, .4, 3.05, H.mat(st.color), 0, 2.4, 0)); gh.add(H.box(1.6, .9, .05, H.M.glass(), 0, 1.6, 1.52)); gh.add(H.box(6, .15, .15, H.mat('#dc2626'), -4.5, 1.1, 2.5)); S.add(gh); }
+  // budovy
+  for (const k of Object.keys(CPOS)) {
+    const cur = st.lv[k] || 0, bb = (st.build || []).find(b => b.k === k);
+    if (k === 'sklad' && !st.whHere && cur && !bb) continue;
+    const lv = bb ? bb.to : cur;
+    if (lv === 0 && k !== 'admin' && k !== 'cerpacia') continue;
+    const g = campusBuilding(k, k === 'admin' || k === 'cerpacia' ? lv : lv, st); const [x, z] = CPOS[k]; g.position.set(x, 0, z); S.add(g); R.b[k] = g;
+    if (g.userData.brushes) R.brushes.push(...g.userData.brushes);
+    if (bb) {
+      const box = new T.Box3().setFromObject(g), sz = box.getSize(new T.Vector3());
+      const sc = scaffold(sz.x + .5, sz.y + 1, sz.z + .5); sc.position.set(x, 0, z); S.add(sc);
+      R.cons.push({ g, sc, b: bb, h: sz.y });
+      const cr = window.M3D.build({ cat: 'machine', id: 'sub-crane', cls: 'crane', color: '#cfd5db' });
+      if (cr) { cr.position.set(x + sz.x / 2 + 6, 0, z + sz.z / 2 + 6); cr.rotation.y = Math.PI * .75; S.add(cr); R.cranes.push({ obj: cr, rig: cr.userData.rig, t: Math.random() * 10 }); }
+      for (let i = 0; i < 4; i++) { const w = worker(i % 2 ? '#f97316' : '#facc15'); S.add(w); R.workers.push({ obj: w, box: [x - sz.x / 2 - 2, x + sz.x / 2 + 2, z - sz.z / 2 - 2, z + sz.z / 2 + 2], p: null, q: null, t: 0, sp: .9 + Math.random() * .6 }); }
+    }
+  }
+  // zaparkované vozidlá a stroje firmy
+  const slots = []; for (const z of [12, 30]) for (let i = 0; i < 16; i++) slots.push([-6 + i * 4.4, z]);
+  (st.parked || []).slice(0, slots.length).forEach((sp, i) => { const o = window.M3D.build(sp); if (!o) return; const [x, z] = slots[i]; o.rotation.y = z === 12 ? -Math.PI / 2 : Math.PI / 2; o.position.set(x, 0, z); S.add(o); });
+  return R;
+}
+function updateCampus(R, st, dt, time) {
+  const h = st.hour == null ? 12 : st.hour, day = clamp(Math.min((h - 5) / 2.5, (21 - h) / 2.5));
+  const sky = new T.Color().setRGB(lerp(.06, .8, day), lerp(.08, .86, day), lerp(.16, .92, day));
+  R.S.background = sky; R.S.fog.color.copy(sky); R.sun.intensity = .25 + 2 * day; R.hemi.intensity = .35 + .75 * day;
+  for (const c of R.cons) { const b = (st.build || []).find(x => x.k === c.b.k); const pr = b ? clamp(b.prog) : 1; c.g.scale.y = Math.max(.04, pr); c.sc.visible = pr < 1; }
+  for (const c of R.cranes) { c.t += dt; const r = c.rig; if (!r || !r.upper) continue; r.upper.rotation.y = Math.sin(c.t * .25) * 1.2; r.boom.rotation.z = .7; r.hook.rotation.z = -.7; r.setCable(3 + Math.sin(c.t * .5) * 2); }
+  for (const b of R.brushes) b.rotation.y += dt * 6;
+  for (const w of R.workers) {
+    const box = w.box;
+    if (!w.p) { w.p = [lerp(box[0], box[1], Math.random()), box[3]]; w.q = w.p.slice(); }
+    const dx = w.q[0] - w.p[0], dz = w.q[1] - w.p[1], d = Math.hypot(dx, dz);
+    if (d < .2) { w.t -= dt; if (w.t <= 0) { const side = Math.floor(Math.random() * 4); w.q = side < 2 ? [lerp(box[0], box[1], Math.random()), side ? box[2] : box[3]] : [side === 2 ? box[0] : box[1], lerp(box[2], box[3], Math.random())]; w.t = 2 + Math.random() * 4; } }
+    else { const s2 = Math.min(d, w.sp * dt); w.p[0] += dx / d * s2; w.p[1] += dz / d * s2; w.obj.rotation.y = Math.atan2(-dz, dx) + Math.PI / 2; w.obj.position.y = Math.abs(Math.sin(time * 9 * w.sp)) * .05; }
+    w.obj.position.x = w.p[0]; w.obj.position.z = w.p[1];
+  }
+}
+const campusKey = st => JSON.stringify([st.lv, (st.build || []).map(b => b.k + b.to), (st.parked || []).length, st.color, st.ini, st.whHere]);
+const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, dist: 140, pitch: .55, yaw: .9, target: [4, 0, 2], dmin: 30, dmax: 260 });
+window.SITE3D = { mount, campus: mountCampus };
 })();
