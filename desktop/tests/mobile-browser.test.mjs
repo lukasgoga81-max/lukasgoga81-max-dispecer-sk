@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { join, resolve, extname, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const candidates = [process.env.CHROME_BIN, 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].filter(Boolean);
+const chrome = candidates.find(bin => spawnSync(bin, ['--version'], {encoding:'utf8',timeout:3000}).status === 0);
+const root = fileURLToPath(new URL('../app/game/', import.meta.url));
+const seed = `
+const user = {id:'mobile-test', name:'Test Dispečer', email:'test@example.invalid'};
+const E = window.ENGINE, D = window.DATA;
+const s = E.newState(user, {name:'Stavebná doprava – test', hq:'ZA', ico:'12345678'}, D.START_PACKS[1], 'normalna', 'free');
+s.speed = 0; s.tut = {done:true}; s.settings.evPopup = false; s.events = [];
+s.settings.seenVer = null;
+const k = Object.keys(D.PROJECTS).find(k => D.PROJECTS[k].src === 'client');
+const p = E.buildProject(k, 'ZA');
+p.price = p.est * 1.3; p.client = 'Testovací zákazník'; p.days = 20;
+s.market.projects.push(p); E.acceptProject(p.id);
+localStorage.setItem('dsk2.accounts', JSON.stringify([user]));
+localStorage.setItem('dsk2.session', user.id);
+localStorage.setItem('dsk2.save.' + user.id, JSON.stringify(s));
+`;
+const types = {'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
+async function until(fn, timeout=25000) {
+  const end = Date.now()+timeout;
+  while (Date.now()<end) { const result=await fn(); if(result) return result; await sleep(100); }
+  throw new Error('Časový limit mobilného testu');
+}
+
+test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, projekty, mapa, dialógy', {skip:!chrome && 'Chrome/Chromium nie je nainštalovaný', timeout:90000}, async t => {
+  const profile = mkdtempSync(join(tmpdir(),'dsk-mobile-'));
+  const server = createServer((req,res) => {
+    try {
+      const path = new URL(req.url,'http://127.0.0.1').pathname;
+      if (path === '/__seed.js') { res.setHeader('content-type',types['.js']); res.end(seed); return; }
+      const filename = resolve(root, '.' + (path === '/' ? '/index.html' : path));
+      if (!filename.startsWith(resolve(root)+sep)) { res.writeHead(403).end(); return; }
+      let body = readFileSync(filename);
+      if (path === '/' || path === '/index.html') body = body.toString().replace('<script src="js/ui.js">','<script src="/__seed.js"></script><script src="js/ui.js">');
+      res.setHeader('content-type',types[extname(filename)] || 'application/octet-stream'); res.end(body);
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  t.after(()=>server.closeAllConnections());
+  t.after(()=>server.close());
+  const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--enable-automation','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+  t.after(async()=>{ proc.kill(); await sleep(200); rmSync(profile,{recursive:true,force:true,maxRetries:3}); });
+  const portfile=join(profile,'DevToolsActivePort');
+  await until(()=>existsSync(portfile),10000);
+  const port=readFileSync(portfile,'utf8').split('\n')[0];
+  const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+  const ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);
+  const pending=new Map(), errors=[]; let seq=0;
+  ws.addEventListener('message', e=>{
+    const m=JSON.parse(e.data);
+    if(m.id && pending.has(m.id)) { const [ok,no]=pending.get(m.id);pending.delete(m.id);m.error?no(Error(m.error.message)):ok(m.result); }
+    if(m.method==='Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  });
+  await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true});});
+  t.after(()=>ws.close());
+  const cdp=(method,params={})=>new Promise((ok,no)=>{const id=++seq;pending.set(id,[ok,no]);ws.send(JSON.stringify({id,method,params}));});
+  const ev=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);return r.result.value;};
+  await cdp('Runtime.enable');
+  await cdp('Page.enable');
+  const resize=(w,h)=>cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+  await resize(390,844);
+  await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
+  await until(()=>ev("!!document.querySelector('#ld-win')"));
+  await ev("document.querySelector('#ld-win').click()");
+  await until(()=>ev("!!document.querySelector('#more-nav') && !document.querySelector('#loader')"));
+  const go=async route=>{await ev('location.hash='+JSON.stringify(route)); await until(()=>ev('document.querySelector("#bnav [data-bn='+route+']")?.classList.contains("on") || document.querySelector("#nav a.on")?.getAttribute("href")==="#'+route+'"')); await sleep(100);};
+  const bounds=()=>ev("({width:innerWidth,scroll:document.documentElement.scrollWidth,nav:document.querySelector('#bnav').getBoundingClientRect().height,buttons:[...document.querySelectorAll('#spd button')].map(e=>e.getBoundingClientRect().width)})");
+  for(const [w,h] of [[320,680],[390,844],[800,1100],[915,420]]) {
+    await resize(w,h); await sleep(160);
+    const b=await bounds();assert.ok(b.nav>=50,JSON.stringify(b));assert.ok(b.scroll<=w+1,JSON.stringify(b));assert.ok(b.buttons.every(x=>x>=40),JSON.stringify(b));
+    await go('projekty');
+    assert.equal(await ev("!!document.querySelector('.project-card')"),true);
+    assert.ok(await ev("document.querySelector('.project-card').getBoundingClientRect().right <= innerWidth+1"));
+    const old=await ev("document.querySelector('[data-a=p-weekend]').getAttribute('aria-pressed')");
+    await ev("document.querySelector('[data-a=p-weekend]').click()");
+    assert.notEqual(await ev("document.querySelector('[data-a=p-weekend]').getAttribute('aria-pressed')"),old);
+    await ev("document.querySelector('#more-nav').click()");
+    assert.equal(await ev("document.querySelector('#side').inert"),false);
+    assert.equal(await ev("document.querySelector('#nav-scrim').hidden"),false);
+    await ev("document.querySelector('#nav-scrim').click()");
+    assert.equal(await ev("document.querySelector('#side').inert"),true);
+    await go('mapa');
+    assert.ok(await ev("document.querySelector('#mapHost').getBoundingClientRect().height>=230"));
+    await ev("document.querySelector('[data-a=map-jump][data-v=units]').click()");
+    assert.ok(await ev("document.querySelector('#map-units').getBoundingClientRect().top<innerHeight"));
+    await go('zakazky');
+    assert.ok(await ev("!!document.querySelector('[data-a=order]')"));
+    await ev("document.querySelector('[data-a=order]').click()");
+    assert.equal(await ev("document.querySelector('#modal').hidden"),false);
+    assert.ok(await ev("document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+    await ev("document.querySelector('#dlg [data-a=mclose]').click()");
+    assert.equal(await ev("document.querySelector('#modal').hidden"),true);
+  }
+  await resize(1366,800); await sleep(180);
+  assert.equal(await ev("document.querySelector('#side').inert"),false);
+  assert.equal(await ev("getComputedStyle(document.querySelector('#bnav')).display"),'none');
+  await go('projekty');
+  assert.ok(await ev("!!document.querySelector('.project-card')"));
+  assert.deepEqual(errors,[]);
+});

@@ -5,7 +5,9 @@ window.CHANGELOG = [
     'Na rozbehnutý výkop možno pridať ďalšie rýpadlá s vlastnými strojníkmi. Každý stroj urýchľuje dokončenie prác.',
     'Víkendová práca sa dá zapnúť zvlášť pre každý projekt. Nové subdodávky rešpektujú pracovný kalendár projektu.',
     'Subdodávky sa uhrádzajú až pri odovzdaní celého projektu. Prehľad záväzkov je v projektoch aj vo Financiách.',
-    'Oprava pádu pri zrušení projektu s naplánovanou technikou. Po dojazde na zrušenú stavbu zostáva technika a obsluha voľná.'
+    'Oprava pádu pri zrušení projektu s naplánovanou technikou. Po dojazde na zrušenú stavbu zostáva technika a obsluha voľná.',
+    'Prepracované mobilné rozhranie pre telefóny a tablety: spodná navigácia s projektmi, prehľadnejšie karty, väčšie ovládacie prvky a prístup ku všetkým modulom.',
+    'Mapa má na mobile rýchly prechod medzi mapou a zoznamom jednotiek. Formuláre už počas zadávania údajov neprerušuje pravidelné prekresľovanie; dialógy zachovávajú posun pri výbere.'
   ] },
   { v: '0.29.5', d: '2026-12-14', items: [
     'Stavebné projekty: pri dovoze materiálu a sklápačoch sa ponúkajú len vozidlá daného typu.',

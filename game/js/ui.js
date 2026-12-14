@@ -177,7 +177,7 @@ const ICON = {
 const icon = (cat, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 44 26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[cat] || ICON.van}</svg>`;
 // ---- 3D modely (models3d.js) ----
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-function sndIcon() { const b = document.getElementById('sndbtn'); if (b && window.AUDIO) b.classList.toggle('muted', !AUDIO.cfg().on); }
+function sndIcon() { const b = $('#sndbtn'), menu = $('#snd-menu'); if (window.AUDIO) { const muted = !AUDIO.cfg().on; if (b) { b.classList.toggle('muted', muted); b.setAttribute('aria-pressed', String(!muted)); } if (menu) menu.textContent = muted ? 'Zapnúť zvuk' : 'Vypnúť zvuk'; } }
 if (E.acceptOrder) { const ao = E.acceptOrder; E.acceptOrder = function () { const r = ao.apply(this, arguments); if (!r && window.AUDIO) AUDIO.play('engine', 800); return r; }; }
 const SP3 = new Map(); const q3 = []; let busy3 = false;
 const m3ok = () => !!(window.M3D && window.M3D.ok());
@@ -358,7 +358,7 @@ const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
 const wearTone = w => w >= 95 ? 'bad' : w >= 75 ? 'warn' : 'ok';
 function table(cols, rows, opts = {}) {
   if (!rows.length) return `<div class="empty">${opts.empty || 'Žiadne záznamy.'}</div>`;
-  return `<div class="tw"><table class="t stack"><thead><tr>${cols.map(c => `<th class="${c.num ? 'num' : ''}">${c.h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr class="${r._click ? 'click' : ''}" ${r._click ? `data-a="${r._click}" data-id="${r._id}"` : ''}>${cols.map((c, i) => `<td data-l="${esc(c.h)}" class="${c.num ? 'num' : ''}${i === 0 ? ' first' : ''}${c.act ? ' act' : ''}">${r[c.k] == null || r[c.k] === '' ? '' : `<div class="cv">${r[c.k]}</div>`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tw"><table class="t stack"><thead><tr>${cols.map(c => `<th class="${c.num ? 'num' : ''}">${c.h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr class="${r._click ? 'click' : ''}" ${r._click ? `tabindex="0" data-a="${r._click}" data-id="${r._id}"` : ''}>${cols.map((c, i) => `<td data-l="${esc(c.h)}" class="${c.num ? 'num' : ''}${i === 0 ? ' first' : ''}${c.act ? ' act' : ''}${c.mobileWide ? ' mobile-wide' : ''}">${r[c.k] == null || r[c.k] === '' ? '' : `<div class="cv">${r[c.k]}</div>`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function toast(msg, tone = 'info') {
   const box = $('#toasts'); while (box.children.length >= 4) box.firstChild.remove();
@@ -614,6 +614,36 @@ const ROUTES = [
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
   ['Firma', [['kampan', 'Kampaň'], ['areal', 'Areál firmy'], ['kariera', 'Kariéra'], ['financie', 'Financie'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['prirucka', 'Príručka'], ['nastavenia', 'Nastavenia']]]
 ];
+const MOBILE_NAV = [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['zakazky', 'Zákazky'], ['dispecing', 'Dispečing'], ['projekty', 'Projekty']];
+const compactNav = window.matchMedia('(max-width: 1023px)');
+const navCount = n => n > 99 ? '99+' : n || '';
+function mobileNavHtml() {
+  return MOBILE_NAV.map(([k, n]) => `<a href="#${k}" data-bn="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg><span>${n}</span><i class="bdg" data-bnb="${k}"></i></a>`).join('') + '<button type="button" id="more-nav" data-a="menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Viac</span></button>';
+}
+function setNavOpen(open, restoreFocus = false) {
+  const app = $('#app'), side = $('#side'), more = $('#more-nav'), scrim = $('#nav-scrim');
+  if (!app || !side || !more || !scrim) return;
+  const active = compactNav.matches && open;
+  const wasOpen = app.classList.contains('nav-open');
+  app.classList.toggle('nav-open', active);
+  side.inert = compactNav.matches && !active;
+  scrim.hidden = !active;
+  more.setAttribute('aria-expanded', String(active));
+  if (active && !wasOpen) { setUserMenu(false); $('#nav-close').focus({ preventScroll: true }); }
+  else if (!active && wasOpen && restoreFocus && compactNav.matches) more.focus({ preventScroll: true });
+}
+compactNav.addEventListener('change', () => setNavOpen(false));
+function setUserMenu(open) {
+  userMenu = open;
+  const dd = $('#udd'), b = $('#user-menu');
+  if (dd) dd.hidden = !open;
+  if (b) b.setAttribute('aria-expanded', String(open));
+}
+function mapJump(target) {
+  if (!compactNav.matches) return;
+  const el = $(target === 'units' ? '#map-units' : '#map-card');
+  if (el) el.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
 const TITLES = {}; ROUTES.forEach(g => g[1].forEach(r => { TITLES[r[0]] = r[1]; }));
 let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy', dielna: 'plan', naklady: 'vozidla', projekty: 'aktivne' };
 let filters = { cc: '', eq: '', kraj: '', q: '', sort: 'pay', ledger: '', mapF: 'all' };
@@ -621,23 +651,25 @@ let dealerSel = null, mapSel = null, userMenu = false;
 let mapView = null;
 function startApp() {
   renderedView = null;
+  userMenu = false;
   if (artMap) { artMap.destroy(); artMap = null; }
   applyTheme(S().settings.theme || LS.get(K_THEME, 'system'));
   $('#root').innerHTML = `<div class="app" id="app">
-   <aside class="side" id="side"><div class="brand"><span class="logo">${LOGO}</span>Dispečer SK</div>
+   <button type="button" class="nav-scrim" id="nav-scrim" data-a="nav-close" aria-label="Zavrieť menu" hidden></button><aside class="side" id="side" aria-label="Všetky moduly"><div class="brand"><span class="logo">${LOGO}</span>Dispečer SK<button type="button" class="nav-close" id="nav-close" data-a="nav-close" aria-label="Zavrieť menu">✕</button></div>
     <div class="co"><span class="co-logo" id="co-logo"></span><div><b id="co-name"></b><span id="co-sub"></span></div></div>
     <nav id="nav"></nav><div class="foot">Verzia ${VER.startsWith('__') ? 'vývojová' : esc(VER)}<br>Mapa: Natural Earth</div></aside>
-   <div class="mainw"><header class="top"><button class="btn sm menu-btn" data-a="menu" aria-label="Menu">☰</button><span class="ttl" id="ttl"></span>
+   <div class="mainw"><header class="top"><span class="ttl" id="ttl"></span>
      <div class="clock"><b id="clk"></b><span id="clk2"></span></div>
-     <div class="seg" id="spd" aria-label="Rýchlosť simulácie">${[[0, 'II'], [1, '1×'], [5, '5×'], [20, '20×'], [60, '60×']].map(([v, l]) => `<button type="button" data-a="speed" data-v="${v}" title="${v ? v + ' min za sekundu' : 'Pozastaviť'}">${l}</button>`).join('')}</div>
+     <div class="seg" id="spd" aria-label="Rýchlosť simulácie">${[[0, 'II'], [1, '1×'], [5, '5×'], [20, '20×'], [60, '60×']].map(([v, l]) => `<button type="button" data-a="speed" data-v="${v}" title="${v ? v + ' min za sekundu' : 'Pozastaviť'}" aria-label="${v ? v + ' min za sekundu' : 'Pozastaviť simuláciu'}" aria-pressed="false">${l}</button>`).join('')}</div>
      <span class="bal" id="bal"></span>
      <button class="btn sm ghost fsbtn" type="button" data-a="snd-mute" id="sndbtn" title="Zvuk zapnúť / vypnúť" aria-label="Zvuk"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path class="w1" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></button>
      <button class="btn sm ghost fsbtn" type="button" data-a="fs" title="Celá obrazovka" aria-label="Celá obrazovka"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
-     <div class="user"><button type="button" data-a="umenu" aria-haspopup="true"><span class="avatar">${esc(initials(USER.name))}</span><span class="nm">${esc(USER.name.split(' ')[0])}</span></button><div class="dd" id="udd" hidden>
+     <div class="user"><button type="button" id="user-menu" data-a="umenu" aria-label="Účet a nastavenia" aria-controls="udd" aria-expanded="false"><span class="avatar">${esc(initials(USER.name))}</span><span class="nm">${esc(USER.name.split(' ')[0])}</span></button><div class="dd" id="udd" hidden>
        <div class="who"><b>${esc(USER.name)}</b><span>${esc(USER.email)}</span></div>
-       <button type="button" data-a="go" data-v="nastavenia">Nastavenia a vzhľad</button><button type="button" data-a="fs">Celá obrazovka${IS_DESKTOP ? ' (F11)' : ''}</button><button type="button" data-a="export">Zálohovať postup</button><button type="button" data-a="logout">Odhlásiť sa</button>${IS_DESKTOP ? '<button type="button" data-a="quit">Uložiť a ukončiť hru</button>' : ''}</div></div>
+       <button type="button" data-a="go" data-v="nastavenia">Nastavenia a vzhľad</button><button type="button" id="snd-menu" data-a="snd-mute">Vypnúť zvuk</button><button type="button" data-a="fs">Celá obrazovka${IS_DESKTOP ? ' (F11)' : ''}</button><button type="button" data-a="export">Zálohovať postup</button><button type="button" data-a="logout">Odhlásiť sa</button>${IS_DESKTOP ? '<button type="button" data-a="quit">Uložiť a ukončiť hru</button>' : ''}</div></div>
    </header><main class="view" id="view"></main></div>
-   <nav class="bnav" id="bnav" aria-label="Hlavné menu">${[['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['zakazky', 'Zákazky'], ['dispecing', 'Dispečing']].map(([k, n]) => `<a href="#${k}" data-bn="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg><span>${n}</span><i class="bdg" data-bnb="${k}"></i></a>`).join('')}<button type="button" data-a="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Viac</span></button></nav></div>`;
+   <nav class="bnav" id="bnav" aria-label="Hlavné menu">${mobileNavHtml()}</nav></div>`;
+  setNavOpen(false);
   const mh = document.createElement('div'); mh.style.height = '100%';
   mapView = window.MapView(mh, { noSat: !!(ND && ND.info && ND.info.channel === 'steam'), layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
   route(); startLoop(); if (window.AUDIO) AUDIO.mode('game'); sndIcon();
@@ -654,7 +686,7 @@ const initials = n => n.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpper
 function navHtml() {
   const s = S();
   const cnt = { projekty: (s.projects || []).filter(p => p.status === 'active').length || '', zakazky: s.market.orders.filter(o => !o.projectId).length + s.market.sites.length, dispecing: s.jobs.length || '', stavby: s.sites.filter(x => x.status === 'accepted' || x.status === 'running').length || '' };
-  return ROUTES.map(g => `<p>${g[0]}</p>` + g[1].map(([k, n]) => `<a href="#${k}" class="${view === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${NAVI[k]}</svg>${n}${cnt[k] ? `<span class="n">${cnt[k]}</span>` : ''}</a>`).join('')).join('');
+  return ROUTES.map(g => `<p>${g[0]}</p>` + g[1].map(([k, n]) => `<a href="#${k}" class="${view === k ? 'on' : ''}" ${view === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k]}</svg>${n}${cnt[k] ? `<span class="n">${navCount(cnt[k])}</span>` : ''}</a>`).join('')).join('');
 }
 function header() {
   const s = S();
@@ -665,17 +697,18 @@ function header() {
   const d = E.date(s.t);
   $('#clk').textContent = E.fmtT(s.t); $('#clk2').textContent = 'Nafta ' + nf2.format(s.diesel) + ' €/l';
   const b = $('#bal'); b.textContent = eur(s.money); b.classList.toggle('neg', s.money < 0);
-  document.querySelectorAll('#spd button').forEach(x => x.classList.toggle('on', +x.dataset.v === s.speed));
+  document.querySelectorAll('#spd button').forEach(x => { const on = +x.dataset.v === s.speed; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
   const nh = navHtml(); const nav = $('#nav'); if (nav.__h !== nh) { morph(nav, nh); nav.__h = nh; }
-  document.querySelectorAll('#bnav [data-bn]').forEach(a => a.classList.toggle('on', a.dataset.bn === view));
-  const bc = { zakazky: '', dispecing: s.jobs.length || '', prehlad: (alerts().filter(a => a[0] === 'bad').length + (s.events || []).length) || '' };
-  document.querySelectorAll('#bnav [data-bnb]').forEach(i => { const v = bc[i.dataset.bnb] || ''; if (i.textContent !== String(v)) i.textContent = v; });
+  document.querySelectorAll('#bnav [data-bn]').forEach(a => { const on = a.dataset.bn === view; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $('#more-nav').classList.toggle('on', !MOBILE_NAV.some(([k]) => k === view));
+  const bc = { zakazky: '', projekty: (s.projects || []).filter(p => p.status === 'active').length, dispecing: s.jobs.length || '', prehlad: (alerts().filter(a => a[0] === 'bad').length + (s.events || []).length) || '' };
+  document.querySelectorAll('#bnav [data-bnb]').forEach(i => { const v = navCount(bc[i.dataset.bnb]); if (i.textContent !== String(v)) i.textContent = v; });
   void d;
 }
 function route() {
   const h = location.hash.slice(1);
   view = TITLES[h] ? h : 'prehlad';
-  $('#app').classList.remove('nav-open');
+  setNavOpen(false); setUserMenu(false);
   render(); window.scrollTo(0, 0);
 }
 
@@ -845,7 +878,7 @@ function tutTick() {
   if (st.done()) { t.i++; if (window.AUDIO) AUDIO.play('ok'); saveGame(); return; }
   if (st.back && st.back()) { t.i--; return; }
   const { ring, bub } = tutUi();
-  let el = null; for (const q of st.sel) { for (const e of document.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && e.offsetParent !== null) { el = e; break; } } if (el) break; }
+  let el = null; for (const q of st.sel) { for (const e of document.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && !e.closest('[inert]') && e.offsetParent !== null) { el = e; break; } } if (el) break; }
   const html = `<div class="tb-h"><span class="av">J</span><b>Krok ${t.i} z ${TUT.length - 1}</b><button type="button" class="tb-x" data-tut="skip" aria-label="Preskočiť návod">Preskočiť</button></div><p>${st.t}</p>${!el && st.go ? `<button type="button" class="btn sm pri" data-tut="go">Otvoriť</button>` : ''}`;
   if (bub.dataset.h !== html) { bub.innerHTML = html; bub.dataset.h = html; }
   bub.hidden = false;
@@ -910,10 +943,10 @@ function vMapa() {
   const f = filters.mapF;
   if (f !== 'machines') s.vehicles.forEach(v => list.push({ k: 'vehicle', id: v.id, cat: v.cat, t: v.plate + ' · ' + E.assetName(v), sub: (v.job ? E.jobLabel(E.J(v.job)) : E.statusText(v)) + (v.city ? ' · ' + cn(v.city) : '') }));
   if (f !== 'vehicles') s.machines.forEach(m => list.push({ k: 'machine', id: m.id, cat: 'machine', t: E.assetName(m), sub: E.statusText(m) + (m.city ? ' · ' + cn(m.city) : '') }));
-  return `<div class="mapfull"><section class="card" style="overflow:hidden;display:flex;flex-direction:column"><div id="mapHost" data-keep style="flex:1;min-height:0"></div>${legend()}</section>
-  <section class="card panel"><div class="hd"><h2>Jednotky</h2><select id="mapF" style="width:auto;min-height:32px"><option value="all" ${f === 'all' ? 'selected' : ''}>Všetko</option><option value="vehicles" ${f === 'vehicles' ? 'selected' : ''}>Vozidlá</option><option value="machines" ${f === 'machines' ? 'selected' : ''}>Stroje</option></select></div>
+  return `<div class="mapfull"><section class="card map-card" id="map-card"><div class="hd mobile-map-hd"><h2>Mapa prevádzky</h2><button class="btn sm" data-a="map-jump" data-v="units">Jednotky (${list.length}) ↓</button></div><div id="mapHost" data-keep style="flex:1;min-height:0"></div>${legend()}</section>
+  <section class="card panel" id="map-units"><div class="hd"><h2>Jednotky</h2><button class="btn sm mobile-map-jump" data-a="map-jump" data-v="map">↑ Mapa</button><select aria-label="Filtrovať jednotky" id="mapF" style="width:auto;min-height:32px"><option value="all" ${f === 'all' ? 'selected' : ''}>Všetko</option><option value="vehicles" ${f === 'vehicles' ? 'selected' : ''}>Vozidlá</option><option value="machines" ${f === 'machines' ? 'selected' : ''}>Stroje</option></select></div>
   ${mapSel ? `<div class="bd" style="border-bottom:1px solid var(--line)">${selDetail()}</div>` : ''}
-  <div class="list">${list.map(u => `<div class="unitrow ${mapSel && mapSel.k === u.k && mapSel.id === u.id ? 'sel' : ''}" data-a="mapsel" data-k="${u.k}" data-id="${u.id}">${ic3(u.k === 'vehicle' ? E.V(u.id) : E.MA(u.id))}<div class="grow"><b>${esc(u.t)}</b><span>${esc(u.sub)}</span></div></div>`).join('') || '<div class="empty">Žiadne jednotky.</div>'}</div></section></div>`;
+  <div class="list">${list.map(u => `<button type="button" class="unitrow ${mapSel && mapSel.k === u.k && mapSel.id === u.id ? 'sel' : ''}" aria-pressed="${!!(mapSel && mapSel.k === u.k && mapSel.id === u.id)}" data-a="mapsel" data-k="${u.k}" data-id="${u.id}">${ic3(u.k === 'vehicle' ? E.V(u.id) : E.MA(u.id))}<div class="grow"><b>${esc(u.t)}</b><span>${esc(u.sub)}</span></div></button>`).join('') || '<div class="empty">Žiadne jednotky.</div>'}</div></section></div>`;
 }
 function selDetail() {
   const s = S(), k = mapSel.k;
@@ -1603,8 +1636,8 @@ function phaseRows(p) {
 function projectCard(p) {
   const late = E.lateDays(p), prog = projProgress(p);
   const head = (p.src === 'own' ? `Uhradené náklady ${eur(p.cost)}` : `Cena ${eur(p.price)} · fakturované ${eur(p.billed)} · uhradené náklady ${eur(p.cost)}`) + (E.projectSubDue(p) ? ` · záväzky ${eur(E.projectSubDue(p))}` : '');
-  return `<section class="card" style="margin-bottom:14px"><div class="hd"><div><h2>${esc(p.n)} – ${cn(p.city)}</h2><p class="mute" style="margin:2px 0 0">${SRC[p.src]}${p.no ? ' ' + esc(p.no) : ''} · ${esc(p.client)} · ${head}</p></div><div class="row">${p.deadline ? `<span class="badge ${late ? 'bad' : (p.deadline - S().t) / 1440 < 3 ? 'warn' : ''}">${late ? 'Mešká ' + dni(late) : 'Termín ' + E.fmtT(p.deadline)}</span>` : ''}<span class="badge pri">${Math.round(prog * 100)} %</span><button class="btn sm ${p.weekend ? 'pri' : ''}" data-a="p-weekend" data-id="${p.id}" aria-pressed="${!!p.weekend}">Víkend: ${p.weekend ? 'Áno' : 'Nie'}</button><button class="btn sm" data-a="s3d" data-k="proj" data-id="${p.id}">3D stavenisko</button><button class="btn sm ghost" data-a="projfocus" data-id="${p.id}">Na mape</button><button class="btn sm danger" data-a="p-cancel" data-id="${p.id}">${p.src === 'own' ? 'Zastaviť' : 'Odstúpiť'}</button></div></div>
-  <div class="bd np">${table([{ h: 'Fáza', k: 'n' }, { h: 'Postup', k: 'q' }, { h: 'Stav', k: 's' }, { h: '', k: 'a', act: true }], phaseRows(p))}</div></section>`;
+  return `<section class="card project-card" style="margin-bottom:14px"><div class="hd"><div class="project-summary"><h2>${esc(p.n)} – ${cn(p.city)}</h2><p class="mute" style="margin:2px 0 0">${SRC[p.src]}${p.no ? ' ' + esc(p.no) : ''} · ${esc(p.client)} · ${head}</p></div><div class="row project-controls"><div class="project-status">${p.deadline ? `<span class="badge ${late ? 'bad' : (p.deadline - S().t) / 1440 < 3 ? 'warn' : ''}">${late ? 'Mešká ' + dni(late) : 'Termín ' + E.fmtT(p.deadline)}</span>` : ''}<span class="badge pri">${Math.round(prog * 100)} %</span></div><button class="btn sm ${p.weekend ? 'pri' : ''}" data-a="p-weekend" data-id="${p.id}" aria-pressed="${!!p.weekend}">Víkend: ${p.weekend ? 'Áno' : 'Nie'}</button><button class="btn sm" data-a="s3d" data-k="proj" data-id="${p.id}">3D stavenisko</button><button class="btn sm ghost" data-a="projfocus" data-id="${p.id}">Na mape</button><button class="btn sm danger" data-a="p-cancel" data-id="${p.id}">${p.src === 'own' ? 'Zastaviť' : 'Odstúpiť'}</button></div></div>
+  <div class="bd np">${table([{ h: 'Fáza', k: 'n' }, { h: 'Postup', k: 'q', mobileWide: true }, { h: 'Stav', k: 's', mobileWide: true }, { h: '', k: 'a', act: true }], phaseRows(p))}</div></section>`;
 }
 function vProjekty() {
   const s = S(), t = tabs.projekty;
@@ -1613,7 +1646,7 @@ function vProjekty() {
   const tb = [['aktivne', 'Rozbehnuté', act.length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
   let body;
   if (t === 'aktivne') {
-    body = act.length ? `<div style="padding:14px">${act.map(projectCard).join('')}</div>` : '<div class="empty">Nemáte rozbehnutý žiadny projekt. Vyberte si ponuku klienta, prihláste sa do verejnej súťaže alebo začnite vlastnú stavbu.</div>';
+    body = act.length ? `<div class="project-list">${act.map(projectCard).join('')}</div>` : '<div class="empty">Nemáte rozbehnutý žiadny projekt. Vyberte si ponuku klienta, prihláste sa do verejnej súťaže alebo začnite vlastnú stavbu.</div>';
   } else if (t === 'ponuky') {
     body = table([{ h: 'Projekt', k: 'n' }, { h: 'Miesto', k: 'c' }, { h: 'Fázy', k: 'f' }, { h: 'Lehota', k: 'd' }, { h: 'Cena', k: 'p', num: true }, { h: '', k: 'a', act: true }],
       s.market.projects.map(p => ({ n: `<b>${esc(p.n)}</b><span class="sub">${esc(p.client)}</span>`, c: cn(p.city), f: p.phases.map(ph => esc(ph.n)).join('<br>'), d: `${dni(p.days)}<span class="sub">ponuka platí ${dur(p.exp - s.t)}</span>`, p: `<b>${eur(p.price)}</b><span class="sub">subdodávky ~${eur(p.est)}</span>`, a: `<button class="btn sm pri" data-a="p-accept" data-id="${p.id}">Prijať</button>` })), { empty: 'Momentálne nie sú žiadne ponuky. Nové prichádzajú priebežne.' });
@@ -1894,14 +1927,27 @@ function render() {
 }
 
 /* ---------- modálne okná ---------- */
-let MOD = null;
-function openModal(m) { MOD = m; $('#modal').hidden = false; drawModal(); }
-function drawModal() {
+let MOD = null, modalOpener = null;
+function openModal(m) {
+  if (!MOD) modalOpener = document.activeElement;
+  setNavOpen(false); setUserMenu(false);
+  MOD = m; $('#modal').hidden = false; drawModal(true);
+  $('#modal-title').focus({ preventScroll: true });
+}
+function drawModal(resetScroll = false) {
   if (!MOD) return;
   const dlg = $('#dlg'); dlg.className = 'dlg' + (MOD.wide ? ' wide' : '') + (MOD.full ? ' full' : '');
-  dlg.innerHTML = `<div class="hd"><div><h2>${MOD.title}</h2>${MOD.sub ? `<p>${MOD.sub}</p>` : ''}</div>${MOD.noClose ? '' : '<button class="btn sm ghost" data-a="mclose" aria-label="Zavrieť">✕</button>'}</div><div class="bd">${MOD.body()}</div><div class="ft"><p class="err" id="merr">${esc(MOD.err || '')}</p>${MOD.foot ? MOD.foot() : ''}</div>`;
+  const oldBody = dlg.querySelector(':scope > .bd'), scrollTop = resetScroll ? 0 : oldBody?.scrollTop || 0;
+  const active = document.activeElement, focusId = !resetScroll && dlg.contains(active) ? active.id : null;
+  dlg.innerHTML = `<div class="hd"><div><h2 id="modal-title" tabindex="-1">${MOD.title}</h2>${MOD.sub ? `<p>${MOD.sub}</p>` : ''}</div>${MOD.noClose ? '' : '<button class="btn sm ghost" data-a="mclose" aria-label="Zavrieť">✕</button>'}</div><div class="bd">${MOD.body()}</div><div class="ft"><p class="err" id="merr">${esc(MOD.err || '')}</p>${MOD.foot ? MOD.foot() : ''}</div>`;
+  dlg.querySelector(':scope > .bd').scrollTop = scrollTop;
+  if (focusId) { const f = document.getElementById(focusId); if (f && dlg.contains(f)) f.focus({ preventScroll: true }); }
 }
-function closeModal() { MOD = null; $('#modal').hidden = true; }
+function closeModal() {
+  MOD = null; $('#modal').hidden = true;
+  if (modalOpener?.isConnected) modalOpener.focus({ preventScroll: true });
+  modalOpener = null;
+}
 function modalAct(fn) { const r = fn(); if (r) { MOD.err = r; drawModal(); } else { closeModal(); saveGame(); render(); } }
 
 function orderModal(id) {
@@ -2105,8 +2151,10 @@ function confirmModal(title, text, btn, fn) {
 
 /* ---------- udalosti ---------- */
 document.addEventListener('click', e => {
+  if (e.target.closest('#nav a[href^="#"]')) setNavOpen(false, true);
+  if (userMenu && !e.target.closest('.user')) setUserMenu(false);
   const b = e.target.closest('[data-a]');
-  if (!b) { if (userMenu && !e.target.closest('.user')) { userMenu = false; $('#udd').hidden = true; } return; }
+  if (!b) return;
   const a = b.dataset.a, id = +b.dataset.id;
   if (b.tagName === 'SELECT' || (b.tagName === 'INPUT' && b.type !== 'checkbox')) return;
   if (window.AUDIO && b.tagName !== 'INPUT' && AUDIO.cfg().click) AUDIO.play('click', 40);
@@ -2122,9 +2170,11 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'authtab': authTab = b.dataset.v; authPicked = true; renderAuth(); break;
     case 'logout': logout(); break;
-    case 'menu': $('#app').classList.toggle('nav-open'); break;
-    case 'umenu': userMenu = !userMenu; $('#udd').hidden = !userMenu; break;
-    case 'go': userMenu = false; location.hash = b.dataset.v; break;
+    case 'menu': setNavOpen(!$('#app').classList.contains('nav-open'), true); break;
+    case 'nav-close': setNavOpen(false, true); break;
+    case 'map-jump': mapJump(b.dataset.v); break;
+    case 'umenu': setUserMenu(!userMenu); break;
+    case 'go': setUserMenu(false); location.hash = b.dataset.v; break;
     case 'speed': S().speed = +b.dataset.v; header(); break;
     case 'tab': tabs[b.dataset.g] = b.dataset.v; if (b.tagName === 'A') { e.preventDefault(); location.hash = b.dataset.g; } render(); { const on = document.querySelector(`.tabs button.on[data-v="${b.dataset.v}"]`); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); } break;
     case 'order': orderModal(id); break;
@@ -2209,13 +2259,28 @@ document.addEventListener('click', e => {
     case 'loan-repay': confirmModal('Splatiť úver predčasne?', 'Zaplatíte zvyšnú istinu a poplatok 1 %.', 'Splatiť', () => E.repayLoan(id)); break;
     case 'upd-file': ND.update.openFile().then(r => { if (r && r.error) toast(r.error, 'bad'); }); break;
     case 'upd-news': whatsNew(null); break;
-    case 'fs': userMenu = false; { const d = $('#udd'); if (d) d.hidden = true; } toggleFs(); break;
+    case 'fs': setUserMenu(false); toggleFs(); break;
     case 'quit': saveGame(); if (window.dsk) window.dsk.quit(); else if (window.DSKAndroid) window.DSKAndroid.quit(); else window.close(); break;
     case 'wipe': confirmModal('Zrušiť firmu?', 'Celý postup firmy sa natrvalo vymaže z tohto zariadenia. Odporúčame najprv stiahnuť zálohu.', 'Zrušiť firmu', () => { stopLoop(); LS.del(K_SAVE(USER.id)); E.S = null; setTimeout(() => renderOnboard(), 0); return ''; }); break;
   }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && MOD && !MOD.noClose) closeModal();
+  if (e.key === 'Tab') {
+    const scope = MOD ? $('#dlg') : $('#app')?.classList.contains('nav-open') ? $('#side') : null;
+    if (scope) {
+      const items = [...scope.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(el => el.getClientRects().length);
+      const first = items[0], last = items[items.length - 1];
+      if (first && ((e.shiftKey && (document.activeElement === first || !items.includes(document.activeElement))) || (!e.shiftKey && document.activeElement === last))) {
+        e.preventDefault(); (e.shiftKey ? last : first).focus(); return;
+      }
+    }
+  }
+  if (e.key === 'Escape') {
+    if (MOD) { if (!MOD.noClose) closeModal(); return; }
+    if ($('#app')?.classList.contains('nav-open')) { setNavOpen(false, true); return; }
+    if (userMenu) { setUserMenu(false); $('#user-menu')?.focus(); return; }
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr.click[tabindex]')) { e.preventDefault(); e.target.click(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('dealer')) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('change', e => {
@@ -2288,7 +2353,7 @@ function startLoop() {
     header();
     if (mapView && $('#mapHost') && now - lastMap > 250) { lastMap = now; mapView.update(mapData()); }
     const ae = document.activeElement, typing = ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.closest('#modal');
-    if (now - lastR > 1000 && !ptr && !MOD) { lastR = now; render(); checkEvents(); }
+    if (now - lastR > 1000 && !ptr && !MOD && !typing) { lastR = now; render(); checkEvents(); }
     if (now - lastSave > 5000) { lastSave = now; checkAch(); saveGame(); if (s.money < 0 && (s._negDay || -1) !== Math.floor(s.t / 1440)) { s._negDay = Math.floor(s.t / 1440); sysNotify('bad', `Záporný zostatok na účte: ${Math.round(s.money).toLocaleString('sk-SK')} €.`); } }
   }, 100);
 }
