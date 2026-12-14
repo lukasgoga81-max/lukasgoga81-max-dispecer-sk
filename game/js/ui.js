@@ -185,6 +185,7 @@ const NAVI = {
   zamestnanci: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 0 1 0 8M22 21c0-3-1.5-5-4-6"/>',
   predajcovia: '<path d="M3 9l2-5h14l2 5M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>',
   bazar: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  kariera: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
   statistiky: '<path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 5-6"/>',
   financie: '<path d="M3 20h18M6 16V9M11 16V5M16 16v-6M21 16V8"/>',
   projekty: '<path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-4h6v4M9 10h.01M15 10h.01M9 14h.01M15 14h.01"/>',
@@ -436,6 +437,8 @@ function renderOnboard(msg) {
    </div>
    <h2 style="margin:8px 0 12px">Začiatok podnikania</h2>
    <div class="packs">${D.START_PACKS.map((p, i) => `<label class="pack"><input type="radio" name="pack" value="${p.id}" ${i === 1 ? 'checked' : ''}><b>${esc(p.n)}</b><p class="mute">${esc(p.txt)}</p><p class="money">${eur(p.money)} na účte</p></label>`).join('')}</div>
+   <h2 style="margin:18px 0 12px">Režim hry</h2>
+   <div class="packs"><label class="pack"><input type="radio" name="mode" value="career" checked><b>Kariéra</b><p class="mute">Začínate ako živnostník a za splnené ciele postupne odomykáte medzinárodnú dopravu, štátne zákazky, pobočky a väčšie úvery. Odporúčané.</p></label><label class="pack"><input type="radio" name="mode" value="free"><b>Voľná hra</b><p class="mute">Všetko je odomknuté hneď od začiatku, úrovne slúžia len ako ciele.</p></label></div>
    <h2 style="margin:18px 0 12px">Obtiažnosť</h2>
    <div class="packs">${Object.entries(E.DIFF).map(([k, d]) => `<label class="pack"><input type="radio" name="diff" value="${k}" ${k === 'normalna' ? 'checked' : ''}><b>${esc(d.n)}</b><p class="mute">${esc(d.d)}</p></label>`).join('')}</div>
    <p class="err" id="o-err" style="margin-top:12px">${esc(msg || '')}</p>
@@ -447,7 +450,7 @@ function renderOnboard(msg) {
     if (!/^\d{8}$/.test(icoV)) { $('#o-err').textContent = 'IČO má 8 číslic.'; return; }
     const pack = D.START_PACKS.find(p => p.id === document.querySelector('input[name=pack]:checked').value);
     const company = { name: name + (form ? ' ' + form : ''), ico: icoV, dic: '20' + icoV.slice(0, 8), hq, color: '#1d4ed8', founded: Date.now() };
-    E.newState(USER, company, pack, (document.querySelector('input[name=diff]:checked') || {}).value);
+    E.newState(USER, company, pack, (document.querySelector('input[name=diff]:checked') || {}).value, (document.querySelector('input[name=mode]:checked') || {}).value);
     saveGame(); startApp();
     toast('Firma je založená. Začnite v module Zákazky.', 'ok');
   });
@@ -459,7 +462,7 @@ const ROUTES = [
   ['Prevádzka', [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty']]],
   ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci'], ['pobocky', 'Pobočky']]],
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
-  ['Firma', [['financie', 'Financie'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['nastavenia', 'Nastavenia']]]
+  ['Firma', [['kariera', 'Kariéra'], ['financie', 'Financie'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['nastavenia', 'Nastavenia']]]
 ];
 const TITLES = {}; ROUTES.forEach(g => g[1].forEach(r => { TITLES[r[0]] = r[1]; }));
 let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy', dielna: 'plan', naklady: 'vozidla', projekty: 'aktivne' };
@@ -504,7 +507,7 @@ function navHtml() {
 }
 function header() {
   const s = S();
-  $('#co-name').textContent = s.company.name; $('#co-sub').textContent = 'IČO ' + s.company.ico + ' · ' + cn(s.company.hq);
+  $('#co-name').textContent = s.company.name; $('#co-sub').textContent = `Úroveň ${E.level()} · ${E.LEVELS[E.level() - 1].n}`;
   $('#ttl').textContent = TITLES[view] || '';
   const d = E.date(s.t);
   $('#clk').textContent = E.fmtT(s.t); $('#clk2').textContent = 'Nafta ' + nf2.format(s.diesel) + ' €/l';
@@ -736,19 +739,19 @@ function vZakazky() {
   let body;
   if (t === 'prenajom') {
     const rented = s.machines.filter(m => m.status === 'rented');
-    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Stavebné firmy si chcú prenajať stroj bez strojníka. Odvoz a dovoz zabezpečí nájomca, platí denne. Stroj sa počas prenájmu opotrebúva a po návrate môže potrebovať servis. ${esc(E.season().n)}: ${E.season().k === 'zima' ? 'dopyt je nízky.' : 'dopyt je dobrý.'}</p>` +
+    body = lockNote('prenajom') + `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Stavebné firmy si chcú prenajať stroj bez strojníka. Odvoz a dovoz zabezpečí nájomca, platí denne. Stroj sa počas prenájmu opotrebúva a po návrate môže potrebovať servis. ${esc(E.season().n)}: ${E.season().k === 'zima' ? 'dopyt je nízky.' : 'dopyt je dobrý.'}</p>` +
       table([{ h: 'Nájomca', k: 'n' }, { h: 'Stroj', k: 'c' }, { h: 'Miesto', k: 'm' }, { h: 'Doba', k: 'd' }, { h: 'Cena', k: 'p', num: true }, { h: '', k: 'a', act: true }],
         (s.market.rentals || []).map(r => { const fit = s.machines.filter(m => D.MI[m.model].cls === r.cls && m.status === 'idle' && m.city); return { n: `<b>${esc(r.client)}</b><span class="sub">ponuka platí do ${E.fmtT(r.exp)}</span>`, c: esc(D.NEED_N[r.cls]), m: cn(r.city), d: dni(r.days), p: `${eur(r.rd)}/deň<span class="sub">spolu ${eur(r.rd * r.days)}</span>`, a: fit.length ? `<select data-rent="${r.id}" style="width:auto;min-height:32px"><option value="">– stroj –</option>${fit.map(m => `<option value="${m.id}">${esc(E.assetName(m))} · ${cn(m.city)}</option>`).join('')}</select>` : '<span class="mute">nemáte voľný stroj</span>' }; }), { empty: 'Momentálne nikto nehľadá stroj na prenájom.' }) +
       (rented.length ? `<h3 style="padding:14px 16px 6px">Prenajaté stroje</h3>` + table([{ h: 'Stroj', k: 'n' }, { h: 'Nájomca', k: 'c' }, { h: 'Do', k: 'u' }, { h: 'Denne', k: 'p', num: true }], rented.map(m => ({ n: esc(E.assetName(m)), c: `${esc(m.rent.client)}<span class="sub">${cn(m.rent.city)}</span>`, u: E.fmtT(m.rent.until), p: eur(m.rent.rd) }))) : '');
   } else if (t === 'zimna') {
     const act = (s.winter || []).filter(w => w.status === 'active'), kitV = s.vehicles.filter(v => v.winter);
-    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Zmluva so správou ciest na zimnú sezónu (do 31. marca). Za každé priradené vozidlo dostanete mesačne pohotovostný paušál, pri snežení a poľadovici v kraji vozidlá vyrážajú na posyp a pluhovanie a platí sa za hodinu. Vozidlo musí stáť voľné v danom kraji, inak pokuta 380 € za nevýjazd. Treba nákladné 12 t alebo sklápač so sypačom a radlicou (vozidlo → Sypač a radlica). Máte ${kitV.length} takých vozidiel.</p>` +
+    body = lockNote('zimna') + `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Zmluva so správou ciest na zimnú sezónu (do 31. marca). Za každé priradené vozidlo dostanete mesačne pohotovostný paušál, pri snežení a poľadovici v kraji vozidlá vyrážajú na posyp a pluhovanie a platí sa za hodinu. Vozidlo musí stáť voľné v danom kraji, inak pokuta 380 € za nevýjazd. Treba nákladné 12 t alebo sklápač so sypačom a radlicou (vozidlo → Sypač a radlica). Máte ${kitV.length} takých vozidiel.</p>` +
       (act.length ? `<h3 style="padding:14px 16px 6px">Moje zmluvy</h3>` + table([{ h: 'Objednávateľ', k: 'n' }, { h: 'Kraj', k: 'k' }, { h: 'Podmienky', k: 'p' }, { h: 'Plnenie', k: 'x' }, { h: 'Vozidlá v pohotovosti', k: 'v' }], act.map(w => ({ n: `<b>${esc(w.client)}</b><span class="sub">do ${E.fmtDate(w.until)}</span>`, k: `${KRAJ_N[w.kraj]}<span class="sub">teraz: ${E.WEATHER[(s.weather || {})[w.kraj] || 'jasno'].n.toLowerCase()}</span>`, p: `${eur(w.standby)}/mes. za vozidlo<span class="sub">${eur(w.rate)}/h pri výjazde</span>`, x: `${w.calls} výjazdov · ${Math.round(w.hours)} h<span class="sub">${w.missed} nevýjazdov</span>`, v: Array.from({ length: w.n }, (_, i) => `<select data-wv="${w.id}" data-i="${i}" style="min-height:32px;margin:2px 0"><option value="">– nepriradené –</option>${kitV.map(v => `<option value="${v.id}" ${w.vids[i] === v.id ? 'selected' : ''}>${esc(v.plate)}${v.city ? ' · ' + cn(v.city) : ''}${v.city && E.CITY[v.city].kraj !== w.kraj ? ' (mimo kraja)' : ''}</option>`).join('')}</select>`).join('') }))) : '') +
       `<h3 style="padding:14px 16px 6px">Ponuky</h3>` + table([{ h: 'Objednávateľ', k: 'n' }, { h: 'Kraj', k: 'k' }, { h: 'Vozidlá', k: 'c', num: true }, { h: 'Pohotovosť', k: 's', num: true }, { h: 'Hodinová sadzba', k: 'r', num: true }, { h: '', k: 'a', act: true }],
         (s.market.winter || []).map(w => ({ n: `<b>${esc(w.client)}</b><span class="sub">ponuka platí do ${E.fmtT(w.exp)}</span>`, k: KRAJ_N[w.kraj], c: w.n, s: `${eur(w.standby)}<span class="sub">mesačne za vozidlo</span>`, r: eur(w.rate), a: `<button class="btn sm pri" data-a="w-accept" data-id="${w.id}">Podpísať</button>` })), { empty: 'Zimnú údržbu vypisujú správy ciest od októbra do januára.' });
   } else if (t === 'vk') {
     const rq = s.market.rfq || [], res = s.rfqResults || [];
-    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Veľkí odberatelia hľadajú dopravcu na dlhodobé pravidelné linky. Ponúknete cenu za jazdu, po uzávierke vyhrá najlepší pomer ceny a spoľahlivosti. Výhra = rámcová zmluva na každú linku (každý pracovný deň).</p>` +
+    body = lockNote('vk') + `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Veľkí odberatelia hľadajú dopravcu na dlhodobé pravidelné linky. Ponúknete cenu za jazdu, po uzávierke vyhrá najlepší pomer ceny a spoľahlivosti. Výhra = rámcová zmluva na každú linku (každý pracovný deň).</p>` +
       table([{ h: 'Odberateľ a náklad', k: 'n' }, { h: 'Trasa', k: 'r' }, { h: 'Rozsah', k: 'f' }, { h: 'Podmienky', k: 'c' }, { h: 'Odhad trhu', k: 'p', num: true }, { h: '', k: 'a', act: true }],
         rq.map(q => ({ n: `<b>${esc(q.client)}</b><span class="sub">${esc(q.title)} · ${tf(q.w)}</span>`, r: `${cn(q.from)} → ${cn(q.to)}<span class="sub">${kmf(q.km)}</span>`, f: `${q.lanes} ${q.lanes === 1 ? 'linka' : 'linky'} · ${q.weeks} týždňov<span class="sub">každý pracovný deň, uzávierka ${E.fmtT(q.deadline)}</span>`, c: `${esc(D.CATS[q.cls] ? D.CATS[q.cls].s : q.cls)} × ${q.lanes}<span class="sub">${esc(D.EQUIP[q.eq].split(' (')[0])} · spoľahlivosť od ${q.minRep} %</span>`, p: `${eur(q.base)}<span class="sub">za jazdu · ~${eur(q.base * 5 * q.weeks * q.lanes)} spolu</span>`, a: q.myBid ? badge('Ponuka ' + eur(q.myBid), 'pri') + ` <button class="btn sm" data-a="rfq" data-id="${q.id}">Zmeniť</button>` : `<button class="btn sm pri" data-a="rfq" data-id="${q.id}">Ponúknuť</button>` })), { empty: 'Momentálne neprebieha žiadne výberové konanie. Nové sa vypisujú priebežne.' }) +
       (res.length ? `<h3 style="padding:14px 16px 6px">Výsledky</h3>` + table([{ h: 'Odberateľ', k: 'n' }, { h: 'Vyhodnotené', k: 't' }, { h: 'Vaša ponuka', k: 'm', num: true }, { h: 'Víťaz', k: 'w' }, { h: '', k: 'r' }], res.slice(0, 10).map(r => ({ n: esc(r.client), t: E.fmtT(r.t), m: r.my ? eur(r.my) : '–', w: `${esc(r.won ? s.company.name : r.winner)}<span class="sub">${eur(r.won ? r.my : r.wprice)} · ${r.n} uchádzačov</span>`, r: r.won ? badge('Vyhrali ste', 'ok') : r.my ? badge('Neúspech', 'bad') : badge('Bez ponuky') }))) : '');
@@ -756,7 +759,7 @@ function vZakazky() {
     const mine = (s.contracts || []).filter(c => c.status === 'active');
     const vehOpts = c => `<option value="">– ručne –</option>` + s.vehicles.map(v => { const f = E.orderFit(Object.assign({}, v, { status: 'idle', city: v.city || s.company.hq }), c); return `<option value="${v.id}" ${c.vid === v.id ? 'selected' : ''} ${f && f !== 'Mimo mesta' ? 'disabled' : ''}>${esc(v.plate)} – ${esc(D.CATS[v.cat].s)}${f && f !== 'Mimo mesta' ? ' (' + f + ')' : ''}</option>`; }).join('');
     const drvOpts = c => `<option value="">– ručne –</option>` + s.staff.filter(p => p.role === 'driver' || p.lic.includes('C1')).map(p => `<option value="${p.id}" ${c.did === p.id ? 'selected' : ''}>${esc(p.n)} (${p.lic.join(', ')})</option>`).join('');
-    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Rámcová zmluva = pravidelná preprava za vyššiu cenu. Jazda sa objaví 3 hodiny pred nakládkou. Ak priradíte stále vozidlo a vodiča, vypraví sa sama. Nevypravená jazda = pokuta 30 % a pokles spoľahlivosti.</p>
+    body = lockNote('zmluvy') + `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Rámcová zmluva = pravidelná preprava za vyššiu cenu. Jazda sa objaví 3 hodiny pred nakládkou. Ak priradíte stále vozidlo a vodiča, vypraví sa sama. Nevypravená jazda = pokuta 30 % a pokles spoľahlivosti.</p>
     <h3 style="padding:14px 16px 6px">Moje zmluvy</h3>` + table([{ h: 'Klient a náklad', k: 'n' }, { h: 'Trasa', k: 'r' }, { h: 'Kedy', k: 'f' }, { h: 'Cena za jazdu', k: 'p', num: true }, { h: 'Plnenie', k: 'x' }, { h: 'Stále vozidlo', k: 'v' }, { h: 'Vodič', k: 'd' }, { h: '', k: 'a', act: true }],
       mine.map(c => ({ n: `<b>${esc(c.client)}</b><span class="sub">${esc(c.title)} · ${tf(c.w)}${c.adr ? ' · ADR' : ''}</span>`, r: `${cn(c.from)} → ${cn(c.to)}<span class="sub">${kmf(c.km)}</span>`, f: `${esc(c.freqN)}<span class="sub">nakládka o ${c.hour}:00 · do ${E.fmtDate(c.until)}</span>`, p: eur(c.pay), x: `${c.runs} jázd${c.missed ? ` · <b class="bad">${c.missed} zmeškaných</b>` : ''}`, v: `<select data-cv="${c.id}" style="min-width:150px">${vehOpts(c)}</select>`, d: `<select data-cd="${c.id}" style="min-width:150px">${drvOpts(c)}</select>`, a: `<button class="btn sm danger" data-a="c-cancel" data-id="${c.id}">Vypovedať</button>` })), { empty: 'Nemáte žiadnu rámcovú zmluvu.' }) +
       `<h3 style="padding:14px 16px 6px">Ponuky zmlúv</h3>` + table([{ h: 'Klient a náklad', k: 'n' }, { h: 'Trasa', k: 'r' }, { h: 'Kedy', k: 'f' }, { h: 'Trvanie', k: 'd' }, { h: 'Cena za jazdu', k: 'p', num: true }, { h: '', k: 'a', act: true }],
@@ -780,7 +783,7 @@ function vZakazky() {
       return { _click: 'order', _id: o.id, w: `<b>${esc(o.title)}</b>${o.contractId ? ' ' + badge('Zmluva', 'pri') : ''}${o.adr ? ' ' + badge('ADR', 'warn') : ''}<span class="sub">${esc(o.client)}</span>`, r: `${o.intl ? `<span class="cc">${o.cc[0]}</span> ` : ''}${cn(o.from)} → ${o.intl ? `<span class="cc">${o.cc[1]}</span> ` : ''}${cn(o.to)}<span class="sub">${kmf(o.km)}${o.intl ? ' · ' + nf2.format(o.pay / o.km) + ' €/km' : ''}</span>`, eq: `${esc(D.EQUIP[o.eq].split(' (')[0])}<span class="sub">${tf(o.w)} · ${esc(o.cls === 'lowbed' ? 'podvalník' : D.CATS[o.cls].s)}</span>`, dh: `${o.dh} h<span class="sub">od prijatia</span>`, ex: dur(o.exp - s.t), p: `<b>${eur(o.pay)}</b><span class="sub">${nf2.format(o.pay / o.km)} €/km</span>`, a: `<button class="btn sm ${fit ? 'pri' : ''}" data-a="order" data-id="${o.id}">Ponuka</button>` };
     });
     const lic = s.company.euLicense, pend = s.company.euLicensePending;
-    const head = t === 'mkd' ? `<div class="mkd-head"><div class="grow"><b>Medzinárodná kamiónová doprava</b><span>Prepravy do Česka, Rakúska, Maďarska, Poľska, Nemecka, Slovinska, Chorvátska a Rumunska. Mýto sa platí podľa štátu (Rakúsko a Nemecko sú najdrahšie), vodičovi patria zahraničné diéty ${eur(D.DIET_ABROAD)} za deň. Z cudziny sa oplatí brať spätné vozby domov.</span></div>${lic ? badge('Licencia Spoločenstva: platná', 'ok') : pend ? badge('Licencia sa vybavuje do ' + E.fmtDate(pend), 'warn') : `<button class="btn pri" data-a="eulic">Požiadať o licenciu Spoločenstva (${eur(D.EU_LICENSE.price)})</button>`}</div>
+    const head = t === 'mkd' ? lockNote('mkd') + `<div class="mkd-head"><div class="grow"><b>Medzinárodná kamiónová doprava</b><span>Prepravy do Česka, Rakúska, Maďarska, Poľska, Nemecka, Slovinska, Chorvátska a Rumunska. Mýto sa platí podľa štátu (Rakúsko a Nemecko sú najdrahšie), vodičovi patria zahraničné diéty ${eur(D.DIET_ABROAD)} za deň. Z cudziny sa oplatí brať spätné vozby domov.</span></div>${!E.unlocked('mkd') ? badge('🔒 Od úrovne ' + E.FEATURES.mkd[0], '') : lic ? badge('Licencia Spoločenstva: platná', 'ok') : pend ? badge('Licencia sa vybavuje do ' + E.fmtDate(pend), 'warn') : `<button class="btn pri" data-a="eulic">Požiadať o licenciu Spoločenstva (${eur(D.EU_LICENSE.price)})</button>`}</div>
       <div class="toolbar"><select id="fcc"><option value="">Všetky štáty</option>${Object.entries(D.COUNTRIES).filter(([k]) => k !== 'SK').map(([k, c]) => `<option value="${k}" ${filters.cc === k ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}</select><select id="fsort"><option value="pay" ${filters.sort === 'pay' ? 'selected' : ''}>Najvyššia cena</option><option value="perkm" ${filters.sort === 'perkm' ? 'selected' : ''}>Najlepšie €/km</option><option value="km" ${filters.sort === 'km' ? 'selected' : ''}>Najkratšie</option><option value="exp" ${filters.sort === 'exp' ? 'selected' : ''}>Končiace</option></select></div>` : filterBar(t === 'prepravy');
     body = head + table([{ h: 'Náklad', k: 'w' }, { h: 'Trasa', k: 'r' }, { h: 'Výbava a hmotnosť', k: 'eq' }, { h: 'Doručiť do', k: 'dh' }, { h: 'Platnosť', k: 'ex' }, { h: 'Cena', k: 'p', num: true }, { h: '', k: 'a', act: true }], rows, { empty: 'Filtru nevyhovuje žiadna zákazka.' });
   }
@@ -910,6 +913,29 @@ function yearsCard() {
   const ys = Object.keys(S().yearReports || {}).sort().reverse();
   if (!ys.length) return '';
   return `<section class="card" style="margin-top:16px"><div class="hd"><h2>Ročné závierky</h2></div><div class="bd np">${table([{ h: 'Rok', k: 'y' }, { h: 'Výnosy', k: 'r', num: true }, { h: 'Čistý zisk', k: 'n', num: true }, { h: '', k: 'a', act: true }], ys.map(y => { const r = S().yearReports[y]; return { y: `<b>${y}</b>`, r: eur(r.rev), n: `<b class="${r.net < 0 ? 'bad' : 'ok'}">${eur(r.net)}</b>`, a: `<button class="btn sm" data-a="yr" data-id="${y}">Otvoriť</button>` }; }))}</div></section>`;
+}
+/* ---------- Kariéra ---------- */
+function lockNote(f) {
+  if (E.unlocked(f)) return '';
+  const L = E.FEATURES[f][0];
+  return `<div class="lock"><span aria-hidden="true">🔒</span><div><b>${esc(E.FEATURES[f][1])} – od úrovne ${L} (${esc(E.LEVELS[L - 1].n)})</b><span>Ponuky si môžete prezerať, prijať ich budete môcť po povýšení firmy.</span></div><a class="btn sm" href="#kariera">Kariéra</a></div>`;
+}
+const fmtReq = (k, v, tgt) => tgt && k === 'profit3' ? 'v zisku' : k === 'rev30' || k === 'profit3' ? eur(v) : k === 'rank' ? v + '. miesto' : k === 'rep' ? v + ' %' : String(v);
+function vKariera() {
+  const s = S(), pr = E.careerProgress(), lv = pr.level, free = s.career && s.career.free;
+  const done = pr.reqs.filter(r => r.ok).length;
+  return `<div class="vh"><div><h1>Kariéra</h1><p>Rast firmy od živnostníka po medzinárodnú spoločnosť.${free ? ' Hráte voľnú hru – všetko je odomknuté, úrovne slúžia ako ciele.' : ''}</p></div></div>
+  <section class="card lvl-hero"><div class="bd"><div class="lvl-top"><div class="lvl-num">${lv}</div><div class="grow"><span class="mute">Aktuálna úroveň</span><h2>${esc(pr.cur.n)}</h2><p>${esc(pr.cur.d)}</p></div><div class="lvl-loan"><span class="mute">Úverový rámec banky</span><b>${free ? 'podľa bonity' : eur(pr.cur.loan)}</b></div></div>
+   ${pr.next ? `<h3 style="margin:16px 0 4px">Na úroveň ${lv + 1}: ${esc(pr.next.n)} <span class="mute" style="font-weight:400">(${done} / ${pr.reqs.length} splnené)</span></h3>
+   <div class="reqs">${pr.reqs.map(r => { const pct = r.k === 'rank' ? (r.ok ? 100 : Math.max(5, Math.round(r.target / r.val * 100))) : Math.min(100, Math.max(0, Math.round(r.val / r.target * 100))); return `<div class="req ${r.ok ? 'ok' : ''}"><div class="rq-h"><span>${r.ok ? '✓ ' : ''}${esc(r.n)}</span><b>${fmtReq(r.k, r.val)} / ${r.k === 'rank' ? 'top ' + r.target : fmtReq(r.k, r.target, true)}</b></div>${bar(pct)}</div>`; }).join('')}</div>` : '<p style="margin-top:14px"><b>Dosiahli ste najvyššiu úroveň.</b> Gratulujeme!</p>'}
+  </div></section>
+  <section class="card" style="margin-top:16px"><div class="hd"><h2>Úrovne a odomykanie</h2></div><div class="bd np"><ol class="lvls">${E.LEVELS.map((L, i) => { const n = i + 1, un = Object.values(E.FEATURES).filter(f => f[0] === n).map(f => f[1]); return `<li class="${n < lv ? 'past' : n === lv ? 'cur' : ''}"><span class="ln">${n}</span><div class="grow"><b>${esc(L.n)}</b><span>${esc(L.d)}</span>${un.length ? `<span class="un">${n <= lv || free ? 'Odomknuté' : 'Odomkne'}: ${un.map(esc).join(', ')}</span>` : ''}${L.req.length ? `<span class="un mute">Podmienky: ${L.req.map(([k, nm, t]) => `${nm.toLowerCase()} ${k === 'rank' ? 'top ' + t : fmtReq(k, t, true)}`).join(' · ')}</span>` : ''}</div>${n < lv ? badge('Dosiahnuté', 'ok') : n === lv ? badge('Teraz', 'pri') : ''}</li>`; }).join('')}</ol></div></section>`;
+}
+function levelModal(n) {
+  const L = E.LEVELS[n - 1], un = Object.values(E.FEATURES).filter(f => f[0] === n).map(f => f[1]);
+  openModal({ title: `Povýšenie: ${L.n}`, sub: `Úroveň ${n} z ${E.LEVELS.length}`,
+    body: () => `<div class="lvl-up"><div class="lvl-num big">${n}</div><p>${esc(L.d)}</p>${un.length && !(S().career || {}).free ? `<h3 style="margin:14px 0 6px">Odomknuté</h3><ul class="unl">${un.map(u => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}<p class="hint" style="margin-top:12px">Spoľahlivosť firmy +3 %.${!(S().career || {}).free ? ` Banka vám teraz požičia až ${eur(L.loan)}.` : ''}</p></div>`,
+    foot: () => `<a class="btn" href="#kariera" data-a="mclose">Ďalšie ciele</a><button class="btn pri" data-a="mclose">Pokračovať</button>` });
 }
 /* ---------- Štatistiky ---------- */
 const KIND_N = { preprava: 'Domáce prepravy', mkd: 'Medzinárodná doprava', technika: 'Preprava techniky', zmluvy: 'Rámcové zmluvy', vk: 'Veľkí odberatelia (výberové konania)', 'stavby-stroje': 'Hodinové stavby – stroje', 'stavby-sklapace': 'Hodinové stavby – sklápače', projekty: 'Stavebné projekty', prenajom: 'Prenájom techniky', zimna: 'Zimná údržba', najomne: 'Nájomné z nehnuteľností' };
@@ -1220,7 +1246,7 @@ function vProjekty() {
     body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Pri prijatí klient zaplatí zálohu 30 %, zvyšok po odovzdaní. Za každý deň omeškania pokuta 1 % (najviac 20 %).</p>` + body;
   } else if (t === 'sutaze') {
     body = table([{ h: 'Zákazka', k: 'n' }, { h: 'Obstarávateľ', k: 'o' }, { h: 'Podmienky', k: 'r' }, { h: 'Lehota výstavby', k: 'd' }, { h: 'Predpokladaná hodnota', k: 'b', num: true }, { h: 'Ponuky do', k: 'u' }, { h: '', k: 'a', act: true }],
-      s.market.tenders.map(x => { const ok = s.rep >= x.minRep && s.machines.length >= x.minMachines; return { n: `<b>${esc(x.n)}</b><span class="sub">${esc(x.no)} · ${cn(x.city)}</span>`, o: esc(x.client), r: `${x.minRep ? 'spoľahlivosť ' + x.minRep + ' %' : 'bez podmienok'}${x.minMachines ? `<br>${x.minMachines} vlastné stroje` : ''}`, d: dni(x.days), b: `<b>${eur(x.budget)}</b>`, u: E.fmtT(x.bidUntil), a: x.myBid ? badge('Podané: ' + eur(x.myBid), 'pri') : `<button class="btn sm ${ok ? 'pri' : ''}" data-a="p-bid" data-id="${x.id}" ${ok ? '' : 'disabled'}>${ok ? 'Podať ponuku' : 'Nespĺňate podmienky'}</button>` }; }), { empty: 'Momentálne nie je vypísaná žiadna súťaž.' });
+      s.market.tenders.map(x => { const lk = { chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5' }[x.type], locked = lk && !E.unlocked(lk); const ok = !locked && s.rep >= x.minRep && s.machines.length >= x.minMachines; return { n: `<b>${esc(x.n)}</b><span class="sub">${esc(x.no)} · ${cn(x.city)}</span>`, o: esc(x.client), r: `${x.minRep ? 'spoľahlivosť ' + x.minRep + ' %' : 'bez podmienok'}${x.minMachines ? `<br>${x.minMachines} vlastné stroje` : ''}`, d: dni(x.days), b: `<b>${eur(x.budget)}</b>`, u: E.fmtT(x.bidUntil), a: x.myBid ? badge('Podané: ' + eur(x.myBid), 'pri') : `<button class="btn sm ${ok ? 'pri' : ''}" data-a="p-bid" data-id="${x.id}" ${ok ? '' : 'disabled'}>${ok ? 'Podať ponuku' : locked ? '🔒 Úroveň ' + E.FEATURES[lk][0] : 'Nespĺňate podmienky'}</button>` }; }), { empty: 'Momentálne nie je vypísaná žiadna súťaž.' });
     const res = (s.tenderResults || []);
     body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Vyhráva najnižšia cena. Pri podaní ponuky sa skladá zábezpeka 2 % (vráti sa po vyhodnotení). Víťaz dostane preddavok 10 %, každá dokončená fáza sa fakturuje, 5 % sa zadrží do odovzdania. Omeškanie 0,2 % denne (najviac 15 %).</p>` + body +
       (res.length ? `<h3 style="padding:14px 16px 6px">Výsledky súťaží</h3>` + table([{ h: 'Súťaž', k: 'n' }, { h: 'Vaša ponuka', k: 'm', num: true }, { h: 'Najlepšia konkurencia', k: 'b', num: true }, { h: 'Uchádzači', k: 'c', num: true }, { h: 'Výsledok', k: 'r' }], res.map(r => ({ n: `${esc(r.no)} ${esc(r.n)}<span class="sub">${cn(r.city)} · ${E.fmtT(r.t)}</span>`, m: eur(r.myBid), b: eur(r.best), c: r.bidders, r: r.won ? badge('Vyhrali ste', 'ok') : badge('Nevyhrali ste', 'bad') }))) : '');
@@ -1282,7 +1308,7 @@ function vPobocky() {
   return `<div class="vh"><div><h1>Pobočky</h1><p>Základne firmy po Slovensku. Na základni vozidlá parkujú zadarmo a v okolí dostanete viac zákaziek a zmlúv. Mimo základne sa platí parkovné 6 € (dodávka) až 14 € (nákladné) za noc.</p></div></div>
   <div class="kpis"><div class="kpi"><span>Základne</span><b>${1 + (s.company.depots || []).length + br.length}</b></div><div class="kpi"><span>Nájomné mesačne</span><b>${eur(br.reduce((a, b) => a + b.rent, 0))}</b></div><div class="kpi"><span>Voľné vozidlá mimo základne</span><b class="${away.length ? 'warn' : ''}">${away.length}</b><small>${away.length ? 'platia parkovné ' + eur(away.reduce((a, v) => a + (v.cat === 'van' ? 6 : 14), 0)) + ' za noc' : 'bez parkovného'}</small></div></div>
   <div class="cols"><section class="card"><div class="hd"><h2>Moje základne</h2></div><div class="bd np">${table([{ h: 'Mesto', k: 'n' }, { h: 'Typ', k: 't' }, { h: 'Voľné vozidlá', k: 'v', num: true }, { h: 'Nájom', k: 'r', num: true }, { h: '', k: 'a', act: true }], rows)}</div></section>
-  <section class="card"><div class="hd"><h2>Otvoriť pobočku</h2></div><div class="bd"><label class="f" for="brc">Mesto</label><select id="brc"><option value="">– vyberte mesto –</option>${G.cities.filter(c => E.SK_KRAJE.includes(c[4]) && !E.isBase(c[0])).sort((a, b) => a[1].localeCompare(b[1], 'sk')).map(c => `<option value="${c[0]}" ${city === c[0] ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select>
+  <section class="card"><div class="hd"><h2>Otvoriť pobočku</h2></div><div class="bd">${lockNote('parkovisko')}<label class="f" for="brc">Mesto</label><select id="brc"><option value="">– vyberte mesto –</option>${G.cities.filter(c => E.SK_KRAJE.includes(c[4]) && !E.isBase(c[0])).sort((a, b) => a[1].localeCompare(b[1], 'sk')).map(c => `<option value="${c[0]}" ${city === c[0] ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select>
    ${city ? `<div class="dealers" style="margin-top:12px">${Object.entries(E.BRANCH_TYPES).map(([k, b]) => `<div class="opt"><div class="grow"><b>${esc(b.n)}</b><span>${esc(b.d)}</span><span>Zriadenie ${eur(E.branchSetup(k, city))} · nájom ${eur(E.branchRent(k, city))} mesačne</span></div><button class="btn sm pri" data-a="br-open" data-id="${k}">Otvoriť</button></div>`).join('')}</div>` : '<p class="hint" style="margin-top:10px">Pobočka sa oplatí tam, kde vaše vozidlá často končia jazdy – napríklad na druhom konci Slovenska.</p>'}
   </div></section></div>`;
 }
@@ -1385,7 +1411,7 @@ function trainModal(pid) {
     act(a) { if (a === 'trn-go') modalAct(() => E.train(pid, st.k)); } });
 }
 
-const VIEWS = { statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
+const VIEWS = { kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
 /* Prekresľovanie bez výmeny prvkov: zachová tlačidlá pod kurzorom, fokus aj posun stránky,
    aby klik fungoval vždy na prvý raz. Prvky s data-keep sa nemenia (mapa, graf). */
 function morph(el, html) {
@@ -1412,6 +1438,7 @@ function patchNode(x, y) {
 let renderedView = null;
 function render() {
   if (!S()) return;
+  if (S().pendingLevel && !MOD) { const n = S().pendingLevel; S().pendingLevel = null; saveGame(); setTimeout(() => levelModal(n), 60); }
   if (S().pendingReport && !MOD) { const y = S().pendingReport; S().pendingReport = null; saveGame(); setTimeout(() => yearModal(y), 50); }
   header();
   const v = $('#view');

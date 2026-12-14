@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.15.0', d: '2026-12-14', items: [
+    'Kariéra: 5 úrovní firmy – Živnostník, Malá firma, Regionálny dopravca, Celoslovenská spoločnosť, Medzinárodná spoločnosť. Každá má ciele (prepravy, vozidlá, tržby, spoľahlivosť, pobočky, poradie na trhu).',
+    'Postupné odomykanie v novej hre: rámcové zmluvy a medzinárodná doprava od úrovne 2, veľkí odberatelia, pobočky s dielňou a menšie štátne zákazky od 3, mosty, obchvaty, žeriavy a zimná údržba od 4, diaľnice od 5. Banka požičia viac s každou úrovňou.',
+    'Pri zakladaní firmy si vyberiete Kariéru alebo Voľnú hru (všetko odomknuté). Rozohrané firmy pokračujú ako voľná hra – nič sa vám nezamkne, úrovne slúžia ako ciele.',
+    'Nová sekcia Kariéra s priebehom k ďalšej úrovni, okno pri povýšení a úroveň firmy v bočnom paneli.'
+  ] },
   { v: '0.14.0', d: '2026-12-14', items: [
     'Udalosti s rozhodnutím: expresné zákazky s prémiou, kontrola z inšpektorátu práce, žiadosti vodičov o voľno, blokády hraníc, zmeny cien nafty, skúsený vodič hľadá prácu, zvolávacie akcie výrobcov, krádeže nafty, sponzorstvo, váhové kontroly a ponuky od spokojných zákazníkov.',
     'Hra sa pri udalosti pozastaví a počká na rozhodnutie. Ak sa nerozhodnete do 18 hodín herného času, použije sa predvolená voľba.',
