@@ -327,6 +327,7 @@ function s3dInfo(o) {
   return `<span class="badge ${on ? 'ok' : o.done ? 'pri' : ''}">${st}</span>${(act.digs || []).length ? `<span>Rýpadlá na stavbe: ${act.digs.length}</span>` : ''}${o.dig ? `<span>Výkop ${pc(o.dig)}</span>` : ''}${o.haul ? `<span>Odvoz ${pc(o.haul)}</span>` : ''}${o.gravel && !o.rollerOnly ? `<span>Štrk ${pc(o.gravel)}</span>` : ''}${o.asphalt ? `<span>Asfalt ${pc(o.asphalt)}</span>` : ''}${o.build ? `<span>${o.rollerOnly ? 'Zhutnené' : 'Stavba'} ${pc(o.build)}</span>` : ''}`;
 }
 const NAVI = {
+  kalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2m4 0h2m-8 3h2"/>',
   materialy: '<path d="M3 19L9 7l4 7 3-4 5 9H3z"/><path d="M8 19v-3m8 3v-3"/>',
   prehlad: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   mapa: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
@@ -615,7 +616,7 @@ function rnd8() { return 50000000 + Math.floor(Math.random() * 49999999); }
 
 /* ---------- aplikácia ---------- */
 const ROUTES = [
-  ['Prevádzka', [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty'], ['materialy', 'Kameňolomy a materiál']]],
+  ['Prevádzka', [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['kalendar', 'Dispečerský kalendár'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty'], ['materialy', 'Kameňolomy a materiál']]],
   ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci'], ['pobocky', 'Pobočky']]],
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
   ['Firma', [['kampan', 'Kampaň'], ['areal', 'Areál firmy'], ['kariera', 'Kariéra'], ['financie', 'Financie'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['prirucka', 'Príručka'], ['nastavenia', 'Nastavenia']]]
@@ -1017,7 +1018,7 @@ function vDispecing() {
     body = table([{ h: 'Majetok', k: 'a' }, { h: 'Odkiaľ', k: 'f' }, { h: 'Kam', k: 't' }, { h: 'Spôsob', k: 'x' }, { h: 'Príchod', k: 'e' }],
       s.deliveries.map(d => { const a = d.kind === 'machine' ? E.MA(d.aid) : d.kind === 'trailer' ? E.T(d.aid) : E.V(d.aid); return { a: a ? esc(E.assetName(a)) : '–', f: cn(d.from), t: cn(d.to), x: esc(d.txt), e: E.fmtT(d.eta) }; }), { empty: 'Žiadne prebiehajúce dodávky.' });
   }
-  return `<div class="vh"><div><h1>Dispečing</h1><p>Jazdy, voľná kapacita a dodávky nového majetku.</p></div></div>
+  return `<div class="vh"><div><h1>Dispečing</h1><p>Jazdy, voľná kapacita a dodávky nového majetku.</p></div><a class="btn pri" href="#kalendar">Kalendár</a></div>
   ${autoCard()}
   <section class="card"><div class="tabs" style="margin:0;padding:0 12px">${tb.map(([k, n, c]) => `<button type="button" class="${t === k ? 'on' : ''}" data-a="tab" data-g="dispecing" data-v="${k}">${n}<span class="cnt">${c}</span></button>`).join('')}</div>${body}</section>`;
 }
@@ -1651,6 +1652,7 @@ function phaseRows(p) {
       const stage = {waiting:'Čaká na zeminu / nakládku',loading:'Nakladá',out:'Na skládku',unloading:'Vykladá',return:'Späť na stavbu',arrival:'Presun na stavbu'}[t.stage] || '';
       return `<span class="sub">${esc(t.plate)} · ${nf1.format(t.capacity)} m³ · ${t.rest ? 'Prestávka' : stage}${t.load ? ' · ' + nf1.format(t.load) + ' m³' : ''}</span>`;
     }).join('') : '';
+    if(avail&&['dig','haul','material'].includes(ph.k)&&(!ph.mode||ph.mode==='own'||ph.k==='material')&&(ph.k!=='material'||left>0))act+=` <button class="btn sm ghost" data-a="cal-project" data-v="${ph.k}" data-p="${p.id}" data-i="${ph.i}">Naplánovať</button>`;
     const src=ph.k==='material'?E.projectSource(p,ph):null;
     const sourceInfo=src?E.siteInfo(src):null;
     if(avail&&ph.k==='material'&&['gravel','asphalt'].includes(ph.mat)&&!ph.mode&&!ph.done&&!ph.queued&&!ph.transit&&!ph.subQty)act+=` <button class="btn sm ghost" data-a="p-source" data-p="${p.id}" data-i="${ph.i}">Zdroj materiálu</button>`;
@@ -1995,7 +1997,164 @@ function trainModal(pid) {
     act(a) { if (a === 'trn-go') modalAct(() => E.train(pid, st.k)); } });
 }
 
-const VIEWS = { materialy: vMaterialy, kampan: vKampan, areal: vAreal, prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
+/* ---------- Dispečerský kalendár ---------- */
+const CAL_STATUS={planned:'Naplánované',waiting:'Čaká',running:'Prebieha',done:'Hotovo',failed:'Nerealizované',cancelled:'Zrušené'};
+const calDay=t=>Math.floor((t+360)/1440);
+const calDayStart=d=>d*1440-360;
+const calDateInput=t=>E.date(t).toISOString().slice(0,10);
+const calDateTime=t=>E.date(t).toISOString().slice(0,16);
+const calParse=s=>Math.round((Date.parse(s+'Z')-E.date(0).getTime())/60000);
+const calTime=t=>E.date(t).toISOString().slice(11,16);
+const calFmtDay=t=>new Intl.DateTimeFormat('sk-SK',{weekday:'short',day:'numeric',month:'numeric',timeZone:'UTC'}).format(E.date(t));
+const calToday=()=>calDay(S().t);
+const calFocus=()=>Number.isInteger(filters.calDay)?filters.calDay:calToday();
+const calLive=x=>['planned','waiting','running'].includes(x.status);
+function calResources(){
+  const s=S();
+  return [...s.vehicles.map(a=>['v:'+a.id,a.plate+' · '+E.assetName(a)]),...s.trailers.map(a=>['t:'+a.id,a.plate+' · '+E.assetName(a)]),...s.machines.map(a=>['m:'+a.id,E.assetName(a)+' · '+a.serial]),...s.staff.filter(p=>p.role!=='office').map(p=>['p:'+p.id,p.n])];
+}
+function calOptions(items,selected,empty='– vyberte –'){
+  return (empty?'<option value="">'+esc(empty)+'</option>':'')+items.map(([v,n])=>`<option value="${esc(v)}" ${String(v)===String(selected)?'selected':''}>${esc(n)}</option>`).join('');
+}
+function calPlanCard(x,d=null){
+  const tone=x.status==='waiting'||x.status==='failed'?'warn':x.status==='done'?'ok':x.status==='running'?'pri':'';
+  const time=d==null?E.fmtT(x.start)+' – '+E.fmtT(x.end):calTime(Math.max(x.start,calDayStart(d)))+' – '+(x.end>=calDayStart(d+1)?'24:00':calTime(x.end));
+  const allowEdit=['planned','waiting'].includes(x.status);
+  return `<article class="cal-event ${x.status}" data-plan="${x.id}"><div class="row sp"><span class="cal-time">${time}</span>${badge(CAL_STATUS[x.status],tone)}</div><b>${esc(x.title)}</b>${x.place?`<span class="sub">${esc(x.place)}</span>`:''}<div class="cal-resources">${x.keys.map(k=>`<span>${esc(E.calResourceName(k))}</span>`).join('')}</div>
+  ${x.actualStart!=null?`<span class="sub">Skutočný štart ${E.fmtT(x.actualStart)}${x.finished!=null?' · koniec '+E.fmtT(x.finished):''}${x.status==='running'&&S().t>x.end?' · <b class="warn">prekročený plán</b>':''}</span>`:''}
+  ${x.reason?`<p class="cal-reason">${esc(x.reason)}</p>`:''}${x.note&&x.kind!=='block'?`<span class="sub">${esc(x.note)}</span>`:''}
+  ${allowEdit||x.kind==='block'&&x.status==='running'?`<div class="row">${allowEdit?`<button class="btn sm" data-a="cal-edit" data-id="${x.id}">Upraviť</button>`:''}<button class="btn sm ghost" data-a="cal-cancel" data-id="${x.id}">${x.kind==='block'&&x.status==='running'?'Uvoľniť':'Zrušiť'}</button></div>`:''}</article>`;
+}
+function vCalendar(){
+  const s=S(),plans=E.calendarPlans(),day=calFocus(),week=filters.calMode==='week',first=week?day-((day%7+7)%7):day,days=week?7:1,res=filters.calResource||'',status=filters.calStatus||'all';
+  const visible=x=>(!res||x.keys.includes(res))&&(status==='all'||status==='live'&&calLive(x)||status===x.status);
+  const items=plans.filter(visible),matchDay=(x,d)=>x.start<calDayStart(d+1)&&x.end>calDayStart(d);
+  const overdue=items.filter(x=>['waiting','running'].includes(x.status)&&x.end<=calDayStart(first));
+  const actual=E.calendarActual().filter(x=>!res||x.keys.includes(res));
+  const availability=calResources().filter(([key])=>!res||key===res).map(([key,name])=>{
+    const [k,n]=key.split(':'),a=({v:E.V,t:E.T,m:E.MA,p:E.P})[k](+n);
+    const next=plans.filter(x=>calLive(x)&&x.keys.includes(key)).sort((a,b)=>a.start-b.start)[0];
+    const current=actual.find(x=>x.keys.includes(key));
+    const state=current?current.title:k==='p'?a.absent?'Neprítomný':a.busy?'Obsadený':'Voľný':E.statusText(a);
+    return {n:'<b>'+esc(name)+'</b>',s:badge(state,current?'pri':'')+(current?.end!=null?'<span class="sub">Do '+E.fmtT(current.end)+'</span>':''),p:next?esc(next.title)+'<span class="sub">'+E.fmtT(next.start)+' · '+CAL_STATUS[next.status]+'</span>':'–'};
+  });
+  const stats=[['Rezervácie',plans.filter(x=>x.status==='planned').length],['Čakajúce',plans.filter(x=>x.status==='waiting').length],['Prebiehajúce',plans.filter(x=>x.status==='running').length],['Voľné vozidlá',s.vehicles.filter(v=>!E.vehicleIssue(v)&&!E.calendarGuard(['v:'+v.id])).length]];
+  return `<div class="vh"><div><h1>Dispečerský kalendár</h1><p>Plán práce a dostupnosť techniky</p></div><button class="btn pri" data-a="cal-new">Nový plán</button></div>
+  <div class="kpis">${stats.map(([n,v])=>`<div class="kpi"><span>${n}</span><b>${v}</b></div>`).join('')}</div>
+  <section class="card cal-board"><div class="hd cal-toolbar"><div class="row cal-period"><button class="btn sm" data-a="cal-prev" aria-label="Predchádzajúce obdobie">‹</button><button class="btn sm" data-a="cal-now">Dnes</button><button class="btn sm" data-a="cal-next" aria-label="Nasledujúce obdobie">›</button><label class="cal-date-label">Dátum <input type="date" id="cal-date" value="${calDateInput(calDayStart(day))}"></label></div><div class="row"><button class="btn sm ${week?'':'pri'}" data-a="cal-mode" data-v="day" aria-pressed="${!week}">Deň</button><button class="btn sm ${week?'pri':''}" data-a="cal-mode" data-v="week" aria-pressed="${week}">Týždeň</button></div>
+  </div><div class="cal-filters"><label>Zdroj<select id="cal-resource-filter">${calOptions([['','Všetky zdroje'],...calResources()],res,'')}</select></label><label>Stav<select id="cal-status-filter">${calOptions([['all','Všetky stavy'],['live','Otvorené plány'],...Object.entries(CAL_STATUS)],status,'')}</select></label></div>
+  <div class="cal-days ${week?'week':'day'}">${Array.from({length:days},(_,i)=>{const d=first+i,rows=items.filter(x=>matchDay(x,d)).sort((a,b)=>a.start-b.start||a.id-b.id);return `<section class="cal-day ${d===calToday()?'today':''}"><header><b>${calFmtDay(calDayStart(d))}</b><button class="btn sm ghost" data-a="cal-add-day" data-id="${d}" aria-label="Naplánovať ${calFmtDay(calDayStart(d))}">+</button></header>${rows.map(x=>calPlanCard(x,d)).join('')||'<p class="cal-empty">Voľný plán</p>'}</section>`;}).join('')}</div></section>
+  ${overdue.length?`<section class="card" style="margin-top:14px"><div class="hd"><h2>Nedokončené zo staršieho obdobia</h2></div><div class="bd cal-actual">${overdue.map(x=>calPlanCard(x)).join('')}</div></section>`:''}
+  <section class="card" style="margin-top:14px"><div class="hd"><h2>Aktuálne nasadenie</h2><span class="sub">Podľa skutočného stavu hry</span></div><div class="bd cal-actual">${actual.map(x=>`<div class="cal-live"><b>${esc(x.title)}</b><span class="sub">${esc(x.place)}${x.end!=null?' · odhad do '+E.fmtT(x.end):' · do dokončenia práce'}</span><div class="cal-resources">${x.keys.map(k=>`<span>${esc(E.calResourceName(k))}</span>`).join('')}</div></div>`).join('')||'<p class="mute">Žiadne aktívne nasadenie pre tento filter.</p>'}</div></section>
+  <section class="card" style="margin-top:14px"><div class="hd"><h2>Dostupnosť zdrojov</h2></div><div class="bd np">${table([{h:'Zdroj',k:'n'},{h:'Teraz',k:'s',mobileWide:true},{h:'Najbližšia rezervácia',k:'p',mobileWide:true}],availability,{empty:'Zatiaľ bez zdrojov.'})}</div></section>
+  <p class="hint" style="margin-top:10px">Čas v kalendári je herný. Rezervácia zabráni prekrytiu plánov. Ak sa práca predĺži, ďalší plán počká na uvoľnenie zdroja; nespustí sa druhé nasadenie. Čas ukončenia je plánovaný odhad, nie príkaz ukončiť stavbu.</p>`;
+}
+function calendarModal(seed={}){
+  const s=S(),old=seed.id?E.calendarPlans().find(x=>x.id===seed.id):null;
+  if(seed.id&&!old)return;
+  const start=Math.max(Math.ceil((s.t+1)/15)*15,calDayStart(seed.day??calFocus())+420);
+  const st=old?{...old,transport:{...old.transport},units:old.units.map(u=>({...u})),hours:(old.end-old.start)/60,start:old.start>s.t?old.start:Math.ceil((s.t+1)/15)*15}:{kind:seed.kind||'move',start,hours:4,vid:seed.vid||null,did:seed.did||null,did2:null,mid:seed.mid||null,opId:seed.opId||null,to:s.company.hq,offerId:seed.offerId||null,pid:seed.pid||null,phase:seed.phase??0,resource:seed.resource||null,note:'',transport:{method:'external',vid:null,did:null},units:[]};
+  const select=(id,label,rows,value,empty='– vyberte –')=>`<label class="cal-form-field" for="${id}">${esc(label)}<select id="${id}">${calOptions(rows,value,empty)}</select></label>`;
+  const staff=(v,o)=>s.staff.filter(p=>p.role!=='office'&&(!v||E.hasLic(p,D.CATS[v.cat].lic))&&(!o?.adr||p.lic.includes('ADR')));
+  const driverRows=(v,o)=>staff(v,o).map(p=>[p.id,p.n+(p.busy?' · obsadený':p.absent?' · neprítomný':'')]);
+  const pickDriver=(v)=>v?.drv&&E.P(v.drv)?v.drv:staff(v)[0]?.id||null;
+  const vehRows=a=>a.map(v=>[v.id,v.plate+' · '+E.assetName(v)+' · '+E.statusText(v)]);
+  const machRows=a=>a.map(m=>[m.id,E.assetName(m)+' · '+E.statusText(m)]);
+  const cities=E.CITY_IDS.map(c=>[c,cn(c)]);
+  const phases=()=>s.projects.filter(p=>p.status==='active').flatMap(p=>p.phases.filter(ph=>ph.k===st.kind&&E.phaseAvailable(p,ph)).map(ph=>[p.id+':'+ph.i,p.n+' · '+cn(p.city)+' · '+ph.n]));
+  const choose=(rows,v)=>rows.some(r=>String(r[0])===String(v))?v:rows[0]?.[0]??null;
+  const transport=(m,operator)=>{
+    if(!m)return '';
+    const opts=E.machineTransportOptions(m).map(x=>[x.method+(x.vid?':'+x.vid:''),x.n]);
+    let sel=st.transport.method+(st.transport.vid&&st.transport.method==='own'?':'+st.transport.vid:'');
+    sel=choose(opts,sel)||'external';const [method,vid]=sel.split(':');st.transport.method=method;st.transport.vid=+vid||null;
+    let h=select('cal-transport','Spôsob presunu',opts,sel,'');
+    if(method==='own'){
+      const v=E.V(st.transport.vid),rows=driverRows(v).filter(([id])=>id!==st.opId);st.transport.did=choose(rows,st.transport.did||pickDriver(v));h+=select('cal-carrier','Vodič prepravníka',rows,st.transport.did);
+    }else if(method==='self'&&!operator){const rows=s.staff.filter(E.isOp).map(p=>[p.id,p.n]);st.transport.did=choose(rows,st.transport.did||m.op);h+=select('cal-carrier','Strojník',rows,st.transport.did);}
+    return h;
+  };
+  function suggestion(){
+    const v=E.V(st.vid),m=E.MA(st.mid),driver=E.P(st.did),o=old?.offer||(st.kind==='order'?s.market.orders.find(o=>o.id===st.offerId):s.market.sites.find(o=>o.id===st.offerId));
+    const p=E.P_(st.pid),ph=p?.phases[st.phase],loc=a=>a?.city||s.company.hq;
+    let minutes=0;
+    if(st.kind==='order'&&v&&o)minutes=E.estimate({...v,city:loc(v)},driver,o,E.P(st.did2)).time*1.25+30;
+    if(st.kind==='move'&&v)minutes=E.km(loc(v),st.to)/E.speedOf(v)*90+30;
+    if(st.kind==='machine'&&m)minutes=E.km(loc(m),st.to)/(st.transport.method==='self'?E.model(m).drive:55)*90+240;
+    if(st.kind==='service'&&st.resource){const [k,i]=st.resource.split(':'),a=({v:E.V,t:E.T,m:E.MA})[k]?.(+i);if(a)minutes=D.CATS[a.cat].svcH*60;}
+    if(st.kind==='site'&&o)minutes=(o.days*7/5+1)*1440;
+    if(st.kind==='material'&&v&&ph)minutes=(E.km(loc(v),ph.from)+E.km(ph.from,p.city))/E.speedOf(v)*90+60;
+    if(st.kind==='dig'&&m&&ph){const work=(ph.qty-ph.done)/(ph.unit==='m3'?E.machineOutput(m):1)*60;minutes=E.projectWorkEnd(p,work,st.start)-st.start+Math.max(0,E.km(loc(m),p.city)/35*60+120);}
+    if(st.kind==='haul'&&v&&ph){const work=ph.unit==='m3'?(ph.qty-ph.done)/Math.max(1,E.tipperCapacity(v))*(15+120*p.earthwork.distance/45): (ph.qty-ph.done)*60;minutes=E.projectWorkEnd(p,work,st.start)-st.start+120;}
+    return Number.isFinite(minutes)&&minutes>0?Math.min(720,Math.max(.25,Math.ceil(minutes/15)/4)):null;
+  }
+  function details(){
+    let h='',o=null,p=null,ph=null;
+    if(st.kind==='order'||st.kind==='site'){
+      const source=old?.offer?[old.offer]:(st.kind==='order'?s.market.orders.filter(x=>!x.contractId&&!x.projectId):s.market.sites);
+      const rows=source.map(x=>[x.id,(x.title||x.kind)+' · '+(x.from?cn(x.from)+' → ':'')+cn(x.to||x.city)+' · do '+E.fmtT(old?(old.kind==='order'?old.due:old.offer.startBy):x.exp)]);
+      st.offerId=choose(rows,st.offerId);o=source.find(x=>x.id===st.offerId);h+=select('cal-offer','Zákazka',rows,st.offerId);
+      if(o)h+=`<p class="hint">Cena ${eur(o.pay||o.value)} · ${st.kind==='order'?'preprava do '+o.dh+' h':'nástup do '+E.fmtT(o.startBy)+' · '+o.days+' dní'}.</p>`;
+    }
+    if(['dig','haul','material'].includes(st.kind)){
+      const rows=phases(),val=choose(rows,st.pid+':'+st.phase);
+      if(val){[st.pid,st.phase]=val.split(':').map(Number);p=E.P_(st.pid);ph=p?.phases[st.phase];}
+      else {st.pid=null;st.phase=0;}
+      h+=select('cal-phase','Projekt a fáza',rows,val);
+    }
+    if(['order','move','haul','material'].includes(st.kind)){
+      const cargo=st.kind==='order'?o:st.kind==='material'&&ph?{eq:ph.eq,w:ph.w}:null;
+      const vs=s.vehicles.filter(v=>st.kind==='haul'?v.cat==='tipper':cargo?E.equipOf(v).eq.includes(cargo.eq)&&E.equipOf(v).pay>=cargo.w:st.kind==='move');
+      const rows=vehRows(vs);st.vid=choose(rows,st.vid);const v=E.V(st.vid);st.did=choose(driverRows(v,cargo),st.did||pickDriver(v));h+=select('cal-vehicle','Vozidlo / súprava',rows,st.vid)+select('cal-driver','Vodič',driverRows(v,cargo),st.did);
+      if(st.kind==='order'&&o?.km>=250){const crew=driverRows(v,cargo).filter(([id])=>id!==st.did);h+=select('cal-driver2','Druhý vodič (voliteľné)',crew,st.did2,'Bez druhého vodiča');}else st.did2=null;
+    }
+    if(st.kind==='site'&&o?.need==='tipper'){
+      const vs=s.vehicles.filter(v=>v.cat==='tipper'),rows=vehRows(vs);
+      while(st.units.length<o.units){const v=vs.find(v=>!st.units.some(u=>u.vid===v.id));st.units.push({vid:v?.id||null,did:pickDriver(v)});}
+      st.units=st.units.slice(0,o.units);
+      h+=st.units.map((u,i)=>select('cal-unit-'+i,'Sklápač '+(i+1),rows,u.vid)+select('cal-unit-driver-'+i,'Vodič sklápača '+(i+1),driverRows(E.V(u.vid)),u.did)).join('');
+    }
+    if(['dig','machine'].includes(st.kind)||st.kind==='site'&&o&&o.need!=='tipper'){
+      const need=ph?.need||o?.need,ms=s.machines.filter(m=>!need||D.MACHINE_FIT[need]?.includes(E.model(m).cls)),rows=machRows(ms);st.mid=choose(rows,st.mid);const m=E.MA(st.mid);
+      h+=select('cal-machine','Stroj',rows,st.mid);
+      const operator=st.kind!=='machine';
+      if(operator){const ops=s.staff.filter(p=>E.isOp(p)&&(!m||E.model(m).cls!=='crane'||p.lic.includes('ZER'))).map(p=>[p.id,p.n]);st.opId=choose(ops,st.opId||m?.op);h+=select('cal-operator','Strojník',ops,st.opId);}
+      else st.opId=null;
+      h+=transport(m,operator);
+    }
+    if(st.kind==='move'||st.kind==='machine'){st.to=choose(cities,st.to);h+=select('cal-to','Cieľ presunu',cities,st.to);}
+    if(st.kind==='block'||st.kind==='service'){
+      const rs=calResources().filter(([key])=>st.kind==='block'||!key.startsWith('p:'));st.resource=choose(rs,st.resource);
+      h+=select('cal-resource','Rezervovaný zdroj',rs,st.resource);
+    }
+    return h;
+  }
+  openModal({wide:true,title:old?'Upraviť plán':'Nový plán',sub:'Dispečerský kalendár · herný čas',body:()=>`<div class="cal-form">${old?`<p><b>${esc(E.CAL_KINDS[st.kind])}</b></p>`:select('cal-kind','Typ práce',Object.entries(E.CAL_KINDS),st.kind,'')}
+    <div class="grid2"><label class="cal-form-field" for="cal-start">Začiatok<input type="datetime-local" id="cal-start" min="${calDateTime(s.t+1)}" value="${calDateTime(st.start)}"></label><label class="cal-form-field" for="cal-hours">Rezervované trvanie (h)<input type="number" id="cal-hours" min="0.25" max="720" step="0.25" value="${st.hours}"></label></div>
+    ${details()}${suggestion()!=null?`<div class="row sp"><span class="hint">Odhad obsadenia: ${dur(suggestion()*60)}</span><button class="btn sm" data-a="cal-estimate">Použiť odhad</button></div>`: ''}<label class="cal-form-field" for="cal-note">Poznámka (voliteľné)<input id="cal-note" maxlength="120" value="${esc(st.note)}"></label>
+    <p class="hint">${st.kind==='block'?'Zdroj sa po uvoľnení vyhradí na zadaný čas.':st.kind==='order'||st.kind==='site'?'Ponuka sa rezervuje hneď a zmizne z trhu; práca sa prijme a vypraví v naplánovanom čase.':'Práca sa spustí v naplánovanom čase, len ak bude technika a obsluha dostupná.'} Trvanie slúži na kontrolu konfliktov; skutočný koniec sa môže posunúť.</p></div>`,foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="cal-save">Uložiť plán</button>',
+    change(t){
+      if(t.id==='cal-start'){const n=calParse(t.value);if(Number.isFinite(n))st.start=n;return;}
+      if(t.id==='cal-hours'){st.hours=+t.value;return;}if(t.id==='cal-note'){st.note=t.value;return;}
+      if(t.id==='cal-kind'){st.kind=t.value;st.vid=st.did=st.did2=st.mid=st.opId=st.offerId=st.pid=st.resource=null;st.units=[];st.transport={method:'external'};}
+      else if(t.id==='cal-offer'){st.offerId=+t.value;st.vid=st.did=st.mid=st.opId=null;st.units=[];}
+      else if(t.id==='cal-phase'){const [p,i]=t.value.split(':').map(Number);st.pid=p;st.phase=i;}
+      else if(t.id==='cal-vehicle'){st.vid=+t.value||null;st.did=pickDriver(E.V(st.vid));}
+      else if(t.id==='cal-driver')st.did=+t.value||null;
+      else if(t.id==='cal-driver2')st.did2=+t.value||null;
+      else if(t.id==='cal-machine'){st.mid=+t.value;st.opId=E.MA(st.mid)?.op||null;st.transport={method:'external'};}
+      else if(t.id==='cal-operator')st.opId=+t.value||null;
+      else if(t.id==='cal-transport'){const [method,v]=t.value.split(':');st.transport={method,vid:+v||null,did:null};}
+      else if(t.id==='cal-carrier')st.transport.did=+t.value||null;
+      else if(t.id==='cal-resource')st.resource=t.value;
+      else if(t.id==='cal-to')st.to=t.value;
+      else if(t.id.startsWith('cal-unit-driver-'))st.units[+t.id.split('-').pop()].did=+t.value||null;
+      else if(t.id.startsWith('cal-unit-')){const u=st.units[+t.id.split('-').pop()];u.vid=+t.value||null;u.did=pickDriver(E.V(u.vid));}
+      drawModal();
+    },act(a){if(a==='cal-estimate'){const h=suggestion();if(h!=null){st.hours=h;drawModal();}return;}if(a==='cal-save')modalAct(()=>{const t=calParse($('#cal-start').value),h=Number($('#cal-hours').value);if(!Number.isFinite(t)||!Number.isFinite(h)||h<.25||h>720)return 'Vyberte platný začiatok a trvanie 0,25 až 720 h.';st.start=t;st.hours=h;st.note=$('#cal-note').value;const r=E.saveCalendar({...st,end:t+Math.round(h*60)},old?.id??null);if(!r){filters.calDay=calDay(t);location.hash='kalendar';}return r;});}});
+}
+
+const VIEWS = { kalendar:vCalendar, materialy: vMaterialy, kampan: vKampan, areal: vAreal, prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
 /* Prekresľovanie bez výmeny prvkov: zachová tlačidlá pod kurzorom, fokus aj posun stránky,
    aby klik fungoval vždy na prvý raz. Prvky s data-keep sa nemenia (mapa, graf). */
 function morph(el, html) {
@@ -2085,9 +2244,10 @@ function orderModal(id) {
       ${v ? `<h3 style="margin:16px 0 8px">Vodič</h3><select id="m-drv">${S().staff.map(x => { const f = E.driverFit(x, v, o); return `<option value="${x.id}" ${x.id === st.did ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(x.n)} – ${x.lic.join(', ')}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>${crewBox}` : ''}
       ${e ? `<div class="sum"><div><span>Prázdna jazda</span><b>${kmf(e.empty)}</b></div><div><span>Spolu</span><b>${kmf(e.tot)}</b></div><div><span>Trvanie</span><b>${dur(e.time)}</b></div><div><span>Náklady (palivo, mýto, mzda${e.diets ? ', diéty' : ''})</span><b>${eur(e.cost)}</b></div>${e.toll > 1 ? `<div><span>z toho mýto</span><b>${eur(e.toll)}</b></div>` : ''}<div><span>Odhad zisku</span><b class="${e.profit < 0 ? 'bad' : 'ok'}">${eur(e.profit)}</b></div><div><span>Termín</span><b class="${e.late ? 'bad' : 'ok'}">${e.late ? 'nestihne' : 'stihne'}</b></div></div>` : ''}`;
     },
-    foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="m-accept" ${st.vid && st.did ? '' : 'disabled'}>Prijať a vypraviť</button>`,
+    foot: () => `<button class="btn" data-a="mclose">Zrušiť</button>${!o.contractId&&!o.projectId?'<button class="btn" data-a="m-plan-order">Naplánovať</button>':''}<button class="btn pri" data-a="m-accept" ${st.vid && st.did ? '' : 'disabled'}>Prijať a vypraviť</button>`,
     change(t) { if (t.name === 'veh') { st.vid = +t.value; st.did = pickDriver(E.V(st.vid)); st.did2 = null; } if (t.id === 'm-drv') st.did = +t.value; if (t.id === 'm-drv2') st.did2 = +t.value || null; if (t.id === 'm-trl') st.tid = +t.value; drawModal(); },
     act(a) { if (a === 'm-neg') { const r = E.negotiate(o.id, +($('#negp').value || 0)); if (r.err) return toast(r.err, 'warn'); st.negMsg = r.msg; st.negRes = r.res; if (r.res === 'lost') { closeModal(); toast(r.msg, 'warn'); render(); return; } drawModal(); return; }
+      if(a==='m-plan-order')return calendarModal({kind:'order',offerId:o.id,vid:st.vid,did:st.did});
       if (a === 'm-rail') return modalAct(() => E.acceptRail(o.id, st.tid));
       if (a === 'm-accept') modalAct(() => E.acceptOrder(o.id, st.vid, st.did, st.did2 && st.did2 !== st.did ? st.did2 : null)); if (a === 'm-best') { const b = E.bestAssign(o); if (b) { st.vid = b.vid; st.did = b.did; drawModal(); } } }
   });
@@ -2122,7 +2282,7 @@ function siteModal(id) {
       }
       return h;
     },
-    foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="m-site">Prijať zákazku</button>`,
+    foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn" data-a="m-plan-site">Naplánovať</button><button class="btn pri" data-a="m-site">Prijať zákazku</button>`,
     change(t) {
       if (t.name === 'mach') { st.mid = +t.value; st.method = null; }
       if (t.id === 'm-op') st.op = +t.value || null;
@@ -2133,6 +2293,7 @@ function siteModal(id) {
       drawModal();
     },
     act(a) {
+      if(a==='m-plan-site')return calendarModal({kind:'site',offerId:x.id,mid:st.mid,opId:st.op});
       if (a !== 'm-site') return;
       modalAct(() => {
         if (tip) { if (st.tippers.some(q => !q.did)) return 'Každý sklápač potrebuje vodiča.'; return E.acceptSite(x.id, { tippers: st.tippers }); }
@@ -2286,6 +2447,15 @@ document.addEventListener('click', e => {
     case 'go': setUserMenu(false); location.hash = b.dataset.v; break;
     case 'speed': S().speed = +b.dataset.v; header(); break;
     case 'tab': tabs[b.dataset.g] = b.dataset.v; if (b.tagName === 'A') { e.preventDefault(); location.hash = b.dataset.g; } render(); { const on = document.querySelector(`.tabs button.on[data-v="${b.dataset.v}"]`); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); } break;
+    case 'cal-new': calendarModal();break;
+    case 'cal-add-day': calendarModal({day:id});break;
+    case 'cal-edit': calendarModal({id});break;
+    case 'cal-cancel': {const p=E.calendarPlans().find(x=>x.id===id);if(p)confirmModal('Zrušiť rezerváciu?',esc(p.title)+' · '+esc(E.fmtT(p.start)), 'Zrušiť plán',()=>E.cancelCalendar(id));break;}
+    case 'cal-prev': filters.calDay=calFocus()-(filters.calMode==='week'?7:1);render();break;
+    case 'cal-next': filters.calDay=calFocus()+(filters.calMode==='week'?7:1);render();break;
+    case 'cal-now': filters.calDay=calToday();render();break;
+    case 'cal-mode': filters.calMode=b.dataset.v;render();break;
+    case 'cal-project': calendarModal({kind:b.dataset.v,pid:+b.dataset.p,phase:+b.dataset.i});break;
     case 'order': orderModal(id); break;
     case 'site': siteModal(id); break;
     case 'dealer': dealerSel = b.dataset.id || null; render(); window.scrollTo(0, 0); break;
@@ -2402,6 +2572,9 @@ document.addEventListener('keydown', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (MOD && t.closest('#modal')) { if (MOD.change) MOD.change(t); return; }
+  if(t.id==='cal-date'){const n=calParse(t.value+'T00:00');if(Number.isFinite(n)){filters.calDay=calDay(n);render();}}
+  if(t.id==='cal-resource-filter'){filters.calResource=t.value;render();}
+  if(t.id==='cal-status-filter'){filters.calStatus=t.value;render();}
   if (t.id === 'feq') { filters.eq = t.value; render(); }
   if (t.id === 'fkraj') { filters.kraj = t.value; render(); }
   if (t.id === 'fsort') { filters.sort = t.value; render(); }

@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.34.0', d: '2026-12-15', items: [
+    'Dispečerský kalendár: denný a týždenný prehľad rezervácií, skutočné nasadenie a dostupnosť vozidiel, vodičov, návesov a strojov.',
+    'Plánovanie prepráv, presunov, výkopov, odvozu zeminy, dovozu materiálu, hodinových prác, servisu a blokovania techniky. Plány sa v hernom čase spúšťajú automaticky.',
+    'Kontrola prekrytia zdrojov vrátane vodiča a návesu, ochrana rezervovaného času pred automatickým dispečingom a čakajúce plány pri omeškaní alebo odstávke.',
+    'Naplánovanie priamo z ponuky alebo stavebného projektu, úprava času a zrušenie rezervácie. Mobilný prehľad, uloženie plánu a kompatibilita starších hier.'
+  ] },
   { v: '0.33.0', d: '2026-12-14', items: [
     'Kameňolomy a materiál: 30 lokalít na Slovensku, herný sortiment, skladové zásoby, ceny, otváracie hodiny, váženie a fronty.',
     'Výber dodávateľa a úložiska pri stavebných projektoch. Materiál sa rezervuje pri nasadení a odpisuje pri výdaji; vývoz zeminy rešpektuje poplatky a kapacitu cieľa.',

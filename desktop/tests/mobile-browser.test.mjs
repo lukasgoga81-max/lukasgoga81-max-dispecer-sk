@@ -109,6 +109,29 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.equal(await ev("document.querySelectorAll('.m-site.facility').length"),30);
       await ev("document.querySelector('[data-a=mapclear]').click()");
       await ev("(()=>{const s=document.querySelector('#mapF');s.value='all';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await go('kalendar');
+      assert.equal(await ev("document.querySelectorAll('.cal-day').length"),1);
+      assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('[data-a=cal-new]').click()");
+      await ev("(()=>{const s=document.querySelector('#cal-kind');s.value='block';s.dispatchEvent(new Event('change',{bubbles:true}));const n=document.querySelector('#cal-note');n.value='Rezerva pre servis';n.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.ok(await ev("!!document.querySelector('#cal-resource') && !!document.querySelector('#cal-start')"));
+      await ev("document.querySelector('[data-a=cal-save]').click()");
+      assert.ok(await ev("document.querySelector('#modal').hidden && !!document.querySelector('.cal-event')"));
+      await ev("document.querySelector('[data-a=cal-mode][data-v=week]').click()");
+      assert.equal(await ev("document.querySelectorAll('.cal-day').length"),7);
+      assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('[data-a=cal-new]').click()");
+      await ev("(()=>{const s=document.querySelector('#cal-kind');s.value='block';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await ev("document.querySelector('[data-a=cal-save]').click()");
+      assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#merr').innerText.includes('Konflikt')"));
+      await ev("document.querySelector('[data-a=mclose]').click()");
+      await ev("document.querySelector('.cal-event [data-a=cal-edit]').click()");
+      await ev("(()=>{const s=document.querySelector('#cal-hours');s.value='2';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await ev("document.querySelector('[data-a=cal-save]').click()");
+      assert.ok(await ev("document.querySelector('#modal').hidden"));
+      await ev("document.querySelector('.cal-event [data-a=cal-cancel]').click()");
+      await ev("document.querySelector('[data-a=m-ok]').click()");
+      assert.ok(await ev("!!document.querySelector('.cal-event.cancelled')"));
       await go('projekty');
 
     }
