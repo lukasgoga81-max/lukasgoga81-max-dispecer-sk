@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.35.0', d: '2026-12-15', items: [
+    'Dielňa 2.0: servis vozidiel, návesov aj strojov podľa kilometrov a motohodín, životnosť motora, pohonu, bŕzd, podvozku, hydrauliky a ďalších komponentov. Individuálna výmena a núdzové opravy s prestojom.',
+    'Šesť modelových obchodných partnerov pre pneumatiky a náhradné diely – ekonomická, štandardná a prémiová kvalita, rôzne ceny, množstevné zľavy a dodacie lehoty. Výber preferovaného partnera.',
+    'Centrálny sklad a objednávky: nákup sád, doručenie, príjem, spotreba pri servise; možnosť priamej dodávky do servisu. Skladový diel sa neplatí druhýkrát.',
+    'Pneumatiky: životnosť podľa zdroja, opotrebenie pri práci na stavbe a sezóne, uskladnené sady s históriou. Prezutie bez uskladnenej sady správne zahŕňa kúpu nových pneumatík.',
+    'Generálny servis aj jednotlivé komponenty sa plánujú cez dispečerský kalendár, kapacita servisných miest a nedostupné diely môžu posunúť nástup. Mobilný prehľad a kompatibilita existujúcich uložených hier.'
+  ] },
   { v: '0.34.0', d: '2026-12-15', items: [
     'Dispečerský kalendár: denný a týždenný prehľad rezervácií, skutočné nasadenie a dostupnosť vozidiel, vodičov, návesov a strojov.',
     'Plánovanie prepráv, presunov, výkopov, odvozu zeminy, dovozu materiálu, hodinových prác, servisu a blokovania techniky. Plány sa v hernom čase spúšťajú automaticky.',

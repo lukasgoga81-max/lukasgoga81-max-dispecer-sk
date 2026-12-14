@@ -22,6 +22,7 @@ Implementácia: [používateľský návod a pravidlá](DISPATCH_CALENDAR.md).
 - Prehľad dostupnosti a termínov, jednoduché mobilné ovládanie.
 
 ## v0.35 – Servis a životný cyklus techniky
+Implementácia: [dielňa a obchodní partneri](WORKSHOP.md).
 - Plánovaná údržba podľa kilometrov/motohodín, komponenty a pneumatiky.
 - Poruchovosť, odstávky, plánovanie servisných kapacít a výmena strojov.
 - Náklady techniky a evidencia histórie.
