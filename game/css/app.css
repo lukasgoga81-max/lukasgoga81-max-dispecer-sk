@@ -425,3 +425,14 @@ a.btn{text-decoration:none}
  .wgrid{grid-template-columns:repeat(2,1fr)}
  .user .dd{position:fixed;right:8px;top:56px}
 }
+/* 0.12 autodispečer */
+.card.auto.on{border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.auto-row{display:flex;gap:14px;align-items:center}
+.auto-row .grow{flex:1;min-width:0}.auto-row b{display:flex;gap:8px;align-items:center;font-size:15px}
+.auto-row span{display:block;font-size:12.5px;color:var(--mute);margin-top:3px}
+.auto-set{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);align-items:center}
+.auto-set label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink2)}
+.auto-set select{width:auto;min-height:34px}
+.auto-set .chk input{width:18px;height:18px}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}.tbl td{padding:6px 0;border-bottom:1px solid var(--line)}.tbl td.num{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.auto-row{flex-direction:column;align-items:stretch}.auto-set label{flex:1 1 100%;justify-content:space-between}}

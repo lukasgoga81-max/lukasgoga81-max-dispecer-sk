@@ -435,6 +435,8 @@ function renderOnboard(msg) {
    </div>
    <h2 style="margin:8px 0 12px">Začiatok podnikania</h2>
    <div class="packs">${D.START_PACKS.map((p, i) => `<label class="pack"><input type="radio" name="pack" value="${p.id}" ${i === 1 ? 'checked' : ''}><b>${esc(p.n)}</b><p class="mute">${esc(p.txt)}</p><p class="money">${eur(p.money)} na účte</p></label>`).join('')}</div>
+   <h2 style="margin:18px 0 12px">Obtiažnosť</h2>
+   <div class="packs">${Object.entries(E.DIFF).map(([k, d]) => `<label class="pack"><input type="radio" name="diff" value="${k}" ${k === 'normalna' ? 'checked' : ''}><b>${esc(d.n)}</b><p class="mute">${esc(d.d)}</p></label>`).join('')}</div>
    <p class="err" id="o-err" style="margin-top:12px">${esc(msg || '')}</p>
   </div><div class="row" style="justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)"><button type="button" class="btn ghost" data-a="logout">Odhlásiť sa</button><button class="btn pri" type="submit">Založiť firmu</button></div></form></div>`;
   $('#onbf').addEventListener('submit', e => {
@@ -444,7 +446,7 @@ function renderOnboard(msg) {
     if (!/^\d{8}$/.test(icoV)) { $('#o-err').textContent = 'IČO má 8 číslic.'; return; }
     const pack = D.START_PACKS.find(p => p.id === document.querySelector('input[name=pack]:checked').value);
     const company = { name: name + (form ? ' ' + form : ''), ico: icoV, dic: '20' + icoV.slice(0, 8), hq, color: '#1d4ed8', founded: Date.now() };
-    E.newState(USER, company, pack);
+    E.newState(USER, company, pack, (document.querySelector('input[name=diff]:checked') || {}).value);
     saveGame(); startApp();
     toast('Firma je založená. Začnite v module Zákazky.', 'ok');
   });
@@ -672,6 +674,14 @@ function selDetail() {
   }
   return '';
 }
+function autoCard() {
+  const s = S(), a = s.auto || {}, on = !!a.on;
+  const cnt = s.vehicles.filter(v => E.isAuto(v)).length;
+  return `<section class="card auto ${on ? 'on' : ''}" style="margin-bottom:16px"><div class="bd"><div class="auto-row"><div class="grow"><b>Autodispečer ${on ? badge('Zapnutý', 'ok') : badge('Vypnutý')}</b><span>Voľné vozidlá si samy berú najvýhodnejšie zákazky z burzy (podľa zisku za hodinu, s rezervou na dodanie). ${on ? `Riadi ${cnt} z ${s.vehicles.length} vozidiel – vozidlá so zmluvou alebo zimnou pohotovosťou vynecháva.` : ''}</span></div><button class="btn ${on ? '' : 'pri'}" data-a="auto-toggle">${on ? 'Vypnúť' : 'Zapnúť'}</button></div>
+   <div class="auto-set"><label>Min. zisk <select id="au-min">${[0, 50, 80, 150, 250, 400].map(x => `<option value="${x}" ${a.minProfit === x ? 'selected' : ''}>${eur(x)}</option>`).join('')}</select></label>
+   <label>Max. prázdna jazda <select id="au-empty">${[50, 100, 150, 250, 400].map(x => `<option value="${x}" ${a.maxEmpty === x ? 'selected' : ''}>${x} km</option>`).join('')}</select></label>
+   <label class="chk"><input type="checkbox" id="au-intl" ${a.intl ? 'checked' : ''} ${s.company.euLicense ? '' : 'disabled'}> Aj medzinárodné${s.company.euLicense ? '' : ' (treba licenciu)'}</label></div></div></section>`;
+}
 function vDispecing() {
   const s = S(), t = tabs.dispecing;
   const idle = s.vehicles.filter(v => v.status === 'idle');
@@ -691,6 +701,7 @@ function vDispecing() {
       s.deliveries.map(d => { const a = d.kind === 'machine' ? E.MA(d.aid) : d.kind === 'trailer' ? E.T(d.aid) : E.V(d.aid); return { a: a ? esc(E.assetName(a)) : '–', f: cn(d.from), t: cn(d.to), x: esc(d.txt), e: E.fmtT(d.eta) }; }), { empty: 'Žiadne prebiehajúce dodávky.' });
   }
   return `<div class="vh"><div><h1>Dispečing</h1><p>Jazdy, voľná kapacita a dodávky nového majetku.</p></div></div>
+  ${autoCard()}
   <section class="card"><div class="tabs" style="margin:0;padding:0 12px">${tb.map(([k, n, c]) => `<button type="button" class="${t === k ? 'on' : ''}" data-a="tab" data-g="dispecing" data-v="${k}">${n}<span class="cnt">${c}</span></button>`).join('')}</div>${body}</section>`;
 }
 function vZakazky() {
@@ -844,6 +855,7 @@ function vFinancie() {
   <section class="card"><div class="hd"><h2>Členenie – 30 dní</h2></div><div class="bd np">${table([{ h: 'Položka', k: 'n' }, { h: 'Suma', k: 'a', num: true }], cats.map(k => ({ n: esc(E.LEDGER_CAT[k] || k), a: `<span class="${m.by[k] < 0 ? '' : 'ok'}">${eur(m.by[k])}</span>` })), { empty: 'Zatiaľ žiadne pohyby.' })}</div></section></div>
   ${s.leases.length ? `<section class="card" style="margin-top:16px"><div class="hd"><h2>Leasingy</h2></div><div class="bd np">${table([{ h: 'Predmet', k: 't' }, { h: 'Mesačná splátka', k: 'm', num: true }, { h: 'Zostáva splátok', k: 'l', num: true }, { h: 'Zostatok', k: 'z', num: true }], s.leases.map(l => ({ t: esc(l.txt), m: eur2(l.monthly), l: l.left + ' / 48', z: eur(l.monthly * l.left) })))}</div></section>` : ''}
   ${plCard()}
+  ${yearsCard()}
   <section class="card" style="margin-top:16px"><div class="hd"><h2>Pohyby na účte</h2><select id="fled" style="width:auto;min-height:32px"><option value="">Všetky</option>${Object.entries(E.LEDGER_CAT).map(([k, n]) => `<option value="${k}" ${filters.ledger === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div><div class="bd np">${table([{ h: 'Dátum', k: 'd' }, { h: 'Popis', k: 't' }, { h: 'Kategória', k: 'c' }, { h: 'Suma', k: 'a', num: true }], led.map(l => ({ d: E.fmtT(l.t), t: esc(l.txt), c: esc(E.LEDGER_CAT[l.cat] || l.cat), a: `<span class="${l.amt < 0 ? '' : 'ok'}">${eur2(l.amt)}</span>` })), { empty: 'Žiadne pohyby.' })}</div></section>`;
 }
 const MES = ['január', 'február', 'marec', 'apríl', 'máj', 'jún', 'júl', 'august', 'september', 'október', 'november', 'december'];
@@ -855,6 +867,23 @@ function plCard() {
   const d = E.date(s.t), nq = new Date(Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3 + 3, 1));
   return `<section class="card" style="margin-top:16px"><div class="hd"><h2>Výkaz ziskov a strát</h2><span class="mute">po mesiacoch</span></div><div class="bd np">${table([{ h: 'Mesiac', k: 'm' }, { h: 'Výnosy', k: 'rev', num: true }, { h: 'Prevádzkové náklady', k: 'opex', num: true }, { h: 'Odpisy', k: 'dep', num: true }, { h: 'Výsledok', k: 'eb', num: true }, { h: 'Daň', k: 'tax', num: true }], rows)}
    <p class="hint" style="padding:12px 16px">Daň z príjmov sa platí štvrťročne zo zisku po odpisoch: 10 % pri ročných výnosoch do 100 000 €, inak 21 %. Strata sa prenáša do ďalšieho obdobia${s.taxLoss ? ` (teraz ${eur(s.taxLoss)})` : ''}. Najbližšie zúčtovanie: ${nq.toLocaleDateString('sk-SK')}. Nákup majetku, úvery a splátky istiny nie sú náklad – vozidlá sa odpisujú 4 roky, stroje 6 rokov.</p></div></section>`;
+}
+function yearRows(r) {
+  const c = r.cats, L = E.LEDGER_CAT;
+  return Object.entries(c).filter(([k, v]) => k !== 'vklad' && Math.abs(v) >= 1).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(L[k] || k)}</td><td class="num ${v < 0 ? 'bad' : 'ok'}">${eur(v)}</td></tr>`).join('');
+}
+function yearModal(y) {
+  const r = (S().yearReports || {})[y]; if (!r) return;
+  openModal({ wide: true, title: `Ročná účtovná závierka ${y}`, sub: S().company.name,
+    body: () => `<div class="sum"><div><span>Výnosy</span><b>${eur(r.rev)}</b></div><div><span>Prevádzkové náklady</span><b>${eur(r.opex)}</b></div><div><span>Odpisy</span><b>${eur(r.dep)}</b></div><div><span>Zisk pred zdanením</span><b class="${r.ebt < 0 ? 'bad' : 'ok'}">${eur(r.ebt)}</b></div><div><span>Daň z príjmov</span><b>${eur(r.tax)}</b></div><div><span>Čistý zisk</span><b class="${r.net < 0 ? 'bad' : 'ok'}">${eur(r.net)}</b></div></div>
+      <div class="grid2" style="margin-top:16px"><div><h3 style="margin:0 0 8px">Výsledovka podľa položiek</h3><table class="tbl"><tbody>${yearRows(r)}</tbody></table></div>
+      <div><h3 style="margin:0 0 8px">Firma na konci roka</h3><dl class="dl"><dt>Peniaze na účte</dt><dd>${eur(r.money)}</dd><dt>Hodnota majetku</dt><dd>${eur(r.assets)}</dd><dt>Úvery</dt><dd>${eur(r.debt)}</dd><dt>Vozidlá / stroje</dt><dd>${r.fleet} / ${r.machines}</dd><dt>Zamestnanci</dt><dd>${r.staff}</dd><dt>Doručené prepravy</dt><dd>${r.done}${r.late ? ` (${r.late} s meškaním)` : ''}</dd><dt>Najazdené</dt><dd>${kmf(r.km)}</dd><dt>Spoľahlivosť</dt><dd>${r.rep} %</dd><dt>Poradie na trhu</dt><dd>${r.rank}. z ${r.of}</dd></dl></div></div>`,
+    foot: () => `<button class="btn pri" data-a="mclose">Zavrieť</button>` });
+}
+function yearsCard() {
+  const ys = Object.keys(S().yearReports || {}).sort().reverse();
+  if (!ys.length) return '';
+  return `<section class="card" style="margin-top:16px"><div class="hd"><h2>Ročné závierky</h2></div><div class="bd np">${table([{ h: 'Rok', k: 'y' }, { h: 'Výnosy', k: 'r', num: true }, { h: 'Čistý zisk', k: 'n', num: true }, { h: '', k: 'a', act: true }], ys.map(y => { const r = S().yearReports[y]; return { y: `<b>${y}</b>`, r: eur(r.rev), n: `<b class="${r.net < 0 ? 'bad' : 'ok'}">${eur(r.net)}</b>`, a: `<button class="btn sm" data-a="yr" data-id="${y}">Otvoriť</button>` }; }))}</div></section>`;
 }
 function drawChart() {
   const host = $('#chart'); if (!host) return;
@@ -895,6 +924,8 @@ function vNastavenia() {
 
 /* ---------- úspechy ---------- */
 const ACH = [
+  ['auto', 'Autopilot', 'Nechaj autodispečera vypraviť 100 jázd.', s => (s.stats.auto || 0) >= 100, s => `${Math.min(100, s.stats.auto || 0)} / 100`],
+  ['year', 'Prvý rok za nami', 'Uzavri prvý účtovný rok.', s => Object.keys(s.yearReports || {}).length >= 1, s => `${Math.min(1, Object.keys(s.yearReports || {}).length)} / 1`],
   ['mkd', 'Za hranice', 'Doruč prvú medzinárodnú zákazku.', s => (s.stats.intl || 0) >= 1, s => `${Math.min(1, s.stats.intl || 0)} / 1`],
   ['europe', 'Európsky dopravca', 'Doruč náklad do 5 rôznych krajín (alebo z nich).', s => (s.stats.countries || []).length >= 5, s => `${Math.min(5, (s.stats.countries || []).length)} / 5`],
   ['crane', 'Ťažká technika', 'Kúp mobilný žeriav.', s => s.machines.some(m => D.MI[m.model].cls === 'crane'), s => s.machines.some(m => D.MI[m.model].cls === 'crane') ? '1 / 1' : '0 / 1'],
@@ -1291,6 +1322,7 @@ function patchNode(x, y) {
 let renderedView = null;
 function render() {
   if (!S()) return;
+  if (S().pendingReport && !MOD) { const y = S().pendingReport; S().pendingReport = null; saveGame(); setTimeout(() => yearModal(y), 50); }
   header();
   const v = $('#view');
   const html = VIEWS[view]();
@@ -1319,17 +1351,19 @@ function orderModal(id) {
   const st = { vid: (vs.find(x => !x.fit) || {}).v ? vs.find(x => !x.fit).v.id : null, did: null };
   const pickDriver = v => { if (!v) return null; const d = E.P(v.drv); if (d && !E.driverFit(d, v, o)) return d.id; const f = S().staff.find(p => !E.driverFit(p, v, o)); return f ? f.id : (d ? d.id : null); };
   st.did = pickDriver(st.vid && E.V(st.vid));
+  const best = E.bestAssign(o);
+  if (best) { st.vid = best.vid; st.did = best.did; }
   openModal({ wide: true, title: esc(o.title), sub: `${esc(o.client)} · ${cn(o.from)} → ${cn(o.to)} · ${kmf(o.km)}`,
     body: () => {
       const v = st.vid && E.V(st.vid), p = st.did && E.P(st.did), e = v && p ? E.estimate(v, p, o) : null;
       return `<div class="sum"><div><span>Cena</span><b>${eur(o.pay)}</b></div><div><span>Hmotnosť</span><b>${tf(o.w)}</b></div><div><span>Výbava</span><b>${esc(D.EQUIP[o.eq].split(' (')[0])}</b></div><div><span>Doručiť do</span><b>${o.dh} h</b></div><div><span>Platnosť ponuky</span><b>${dur(o.exp - S().t)}</b></div></div>
-      <h3 style="margin:16px 0 8px">Vozidlo</h3><div class="opts">${vs.map(({ v: x, fit }) => `<label class="opt ${fit ? 'dis' : ''}"><input type="radio" name="veh" value="${x.id}" ${fit ? 'disabled' : ''} ${x.id === st.vid ? 'checked' : ''}>${icon(x.cat)}<div class="grow"><div class="row sp"><span>${plateH(x.plate)} <b>${esc(E.assetName(x))}</b></span>${fit ? badge(fit, 'bad') : badge(kmf(E.km(x.city, o.from)) + ' na nakládku', 'ok')}</div><span class="hint">${x.city ? cn(x.city) : 'na ceste'} · ${esc(D.CATS[x.cat].s)}${x.cat === 'tractor' && x.trl ? ' + ' + esc(E.model(E.T(x.trl)).model) : ''}</span></div></label>`).join('') || '<div class="empty">Nemáte žiadne vozidlá.</div>'}</div>
+      <div class="row" style="margin:16px 0 8px;align-items:center"><h3 style="margin:0;flex:1">Vozidlo</h3>${best ? `<button class="btn sm" data-a="m-best">${st.vid === best.vid && st.did === best.did ? '✓ Najlepšia voľba' : 'Vybrať najlepšie'}</button>` : '<span class="hint">Žiadne voľné vozidlo nestihne termín.</span>'}</div><div class="opts">${vs.map(({ v: x, fit }) => `<label class="opt ${fit ? 'dis' : ''}"><input type="radio" name="veh" value="${x.id}" ${fit ? 'disabled' : ''} ${x.id === st.vid ? 'checked' : ''}>${icon(x.cat)}<div class="grow"><div class="row sp"><span>${plateH(x.plate)} <b>${esc(E.assetName(x))}</b></span>${fit ? badge(fit, 'bad') : badge(kmf(E.km(x.city, o.from)) + ' na nakládku', 'ok')}</div><span class="hint">${x.city ? cn(x.city) : 'na ceste'} · ${esc(D.CATS[x.cat].s)}${x.cat === 'tractor' && x.trl ? ' + ' + esc(E.model(E.T(x.trl)).model) : ''}</span></div></label>`).join('') || '<div class="empty">Nemáte žiadne vozidlá.</div>'}</div>
       ${v ? `<h3 style="margin:16px 0 8px">Vodič</h3><select id="m-drv">${S().staff.map(x => { const f = E.driverFit(x, v, o); return `<option value="${x.id}" ${x.id === st.did ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(x.n)} – ${x.lic.join(', ')}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>` : ''}
       ${e ? `<div class="sum"><div><span>Prázdna jazda</span><b>${kmf(e.empty)}</b></div><div><span>Spolu</span><b>${kmf(e.tot)}</b></div><div><span>Trvanie</span><b>${dur(e.time)}</b></div><div><span>Náklady (palivo, mýto, mzda${e.diets ? ', diéty' : ''})</span><b>${eur(e.cost)}</b></div>${e.toll > 1 ? `<div><span>z toho mýto</span><b>${eur(e.toll)}</b></div>` : ''}<div><span>Odhad zisku</span><b class="${e.profit < 0 ? 'bad' : 'ok'}">${eur(e.profit)}</b></div><div><span>Termín</span><b class="${e.late ? 'bad' : 'ok'}">${e.late ? 'nestihne' : 'stihne'}</b></div></div>` : ''}`;
     },
     foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="m-accept" ${st.vid && st.did ? '' : 'disabled'}>Prijať a vypraviť</button>`,
     change(t) { if (t.name === 'veh') { st.vid = +t.value; st.did = pickDriver(E.V(st.vid)); } if (t.id === 'm-drv') st.did = +t.value; drawModal(); },
-    act(a) { if (a === 'm-accept') modalAct(() => E.acceptOrder(o.id, st.vid, st.did)); }
+    act(a) { if (a === 'm-accept') modalAct(() => E.acceptOrder(o.id, st.vid, st.did)); if (a === 'm-best') { const b = E.bestAssign(o); if (b) { st.vid = b.vid; st.did = b.did; drawModal(); } } }
   });
 }
 function siteModal(id) {
@@ -1424,7 +1458,7 @@ function vehModal(id) {
     },
     foot: () => {
       const free = v.status === 'idle';
-      return `<button class="btn danger" data-a="m-sell" ${free ? '' : 'disabled'}>Predať za ${eur(E.assetValue(v))}</button>${D.ADR_KIT[v.cat] && !v.adr ? `<button class="btn" data-a="m-adr" ${free ? '' : 'disabled'}>ADR výbava ${eur(D.ADR_KIT[v.cat])}</button>` : ''}${D.WINTER_KIT[v.cat] && !v.winter ? `<button class="btn" data-a="m-win" ${free ? '' : 'disabled'}>Sypač a radlica ${eur(D.WINTER_KIT[v.cat])}</button>` : ''}<button class="btn" data-a="m-fuel" ${free && !m.ev ? '' : 'disabled'}>Natankovať</button><button class="btn" data-a="m-tyre" ${free ? '' : 'disabled'}>Pneuservis</button><button class="btn" data-a="m-stk" ${free ? '' : 'disabled'}>STK a EK</button><button class="btn" data-a="m-svc" ${free ? '' : 'disabled'}>Servis</button><button class="btn" data-a="m-reloc" ${free ? '' : 'disabled'}>Presunúť</button><button class="btn pri" data-a="mclose">Hotovo</button>`;
+      return `<button class="btn danger" data-a="m-sell" ${free ? '' : 'disabled'}>Predať za ${eur(E.assetValue(v))}</button>${D.ADR_KIT[v.cat] && !v.adr ? `<button class="btn" data-a="m-adr" ${free ? '' : 'disabled'}>ADR výbava ${eur(D.ADR_KIT[v.cat])}</button>` : ''}${S().auto && S().auto.on ? `<button class="btn" data-a="m-auto">${(S().auto.off || []).includes(v.id) ? 'Zapnúť autodispečer' : 'Vypnúť autodispečer'}</button>` : ''}${D.WINTER_KIT[v.cat] && !v.winter ? `<button class="btn" data-a="m-win" ${free ? '' : 'disabled'}>Sypač a radlica ${eur(D.WINTER_KIT[v.cat])}</button>` : ''}<button class="btn" data-a="m-fuel" ${free && !m.ev ? '' : 'disabled'}>Natankovať</button><button class="btn" data-a="m-tyre" ${free ? '' : 'disabled'}>Pneuservis</button><button class="btn" data-a="m-stk" ${free ? '' : 'disabled'}>STK a EK</button><button class="btn" data-a="m-svc" ${free ? '' : 'disabled'}>Servis</button><button class="btn" data-a="m-reloc" ${free ? '' : 'disabled'}>Presunúť</button><button class="btn pri" data-a="mclose">Hotovo</button>`;
     },
     change(t) { if (t.id === 'm-vd') { const did = +t.value || null; s.vehicles.forEach(y => { if (did && y !== v && y.drv === did && y.status === 'idle') y.drv = null; }); v.drv = did; saveGame(); drawModal(); render(); } },
     act(a) {
@@ -1435,6 +1469,7 @@ function vehModal(id) {
       if (a === 'm-tyre') return tyreModal('vehicle', v.id);
       if (a === 'm-adr') return modalAct(() => E.installAdr(v.id));
       if (a === 'm-win') return modalAct(() => E.installWinter(v.id));
+      if (a === 'm-auto') { E.toggleAutoVehicle(v.id); saveGame(); drawModal(); return; }
       if (a === 'm-stk') return modalAct(() => E.stk('vehicle', v.id));
       if (a === 'm-sell') return confirmModal(`Predať ${v.plate}?`, `Vozidlo ${esc(E.assetName(v))} predáte za ${eur(E.assetValue(v))}.`, 'Predať', () => E.sell('vehicle', v.id));
       if (a === 'm-reloc') return relocModal(v.id);
@@ -1541,6 +1576,8 @@ document.addEventListener('click', e => {
     case 'd-stk': { const r = E.stk(b.dataset.k, id); toast(r || 'Vozidlo je na STK.', r ? 'warn' : 'ok'); saveGame(); render(); break; }
     case 'd-tyre': tyreModal(b.dataset.k, id); break;
     case 'rfq': rfqModal(id); break;
+    case 'auto-toggle': E.setAuto({ on: !(S().auto || {}).on }); saveGame(); toast(S().auto.on ? 'Autodispečer zapnutý – voľné vozidlá si budú brať zákazky samy.' : 'Autodispečer vypnutý.', 'ok'); render(); break;
+    case 'yr': yearModal(+b.dataset.id); break;
     case 'sync': saveGame(); Sync.push(true).then(() => { toast(Sync.lost ? 'Hra pokračuje na inom zariadení.' : Sync.state === 'ok' ? 'Postup je uložený online.' : 'Online uloženie zlyhalo – skúsime znova.', Sync.state === 'ok' ? 'ok' : 'warn'); render(); }); break;
     case 'eulic': confirmModal('Požiadať o licenciu Spoločenstva?', `Licencia Spoločenstva (EÚ licencia) oprávňuje firmu na medzinárodnú cestnú dopravu. Poplatky a doklady ${eur(D.EU_LICENSE.price)}, vybavenie trvá ${D.EU_LICENSE.days} dní.`, 'Požiadať', () => E.buyEuLicense()); break;
     case 'w-accept': { const r = E.acceptWinter(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
@@ -1583,6 +1620,9 @@ document.addEventListener('change', e => {
   if (t.id === 'mapF') { filters.mapF = t.value; render(); }
   if (t.id === 'brc') { filters.brCity = t.value; render(); }
   if (t.id === 'fcc') { filters.cc = t.value; render(); }
+  if (t.id === 'au-min') { E.setAuto({ minProfit: +t.value }); saveGame(); }
+  if (t.id === 'au-empty') { E.setAuto({ maxEmpty: +t.value }); saveGame(); }
+  if (t.id === 'au-intl') { E.setAuto({ intl: t.checked }); saveGame(); }
   if (t.dataset && t.dataset.rent && t.value) { const r = E.rentOut(+t.dataset.rent, +t.value); if (r) toast(r, 'warn'); saveGame(); render(); }
   if (t.dataset && t.dataset.wv) { const r = E.assignWinter(+t.dataset.wv, +t.dataset.i, t.value); if (r) toast(r, 'warn'); saveGame(); render(); }
   if (t.dataset.cv) { const c = S().contracts.find(x => x.id === +t.dataset.cv); E.assignContract(c.id, +t.value || null, c.did); saveGame(); return; }

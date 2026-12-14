@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.12.0', d: '2026-12-14', items: [
+    'Autodispečer (Dispečing): voľné vozidlá si samy berú najvýhodnejšie zákazky podľa zisku za hodinu a s rezervou na dodanie. Nastaviteľný minimálny zisk, prázdna jazda a medzinárodné prepravy, dá sa vypnúť pre jednotlivé vozidlá.',
+    'Pri zákazke hra rovno vyberie najvýhodnejšie vozidlo a vodiča, tlačidlo „Vybrať najlepšie“.',
+    'Ročná účtovná závierka: na konci roka výsledovka, čistý zisk, majetok, úvery, výkony a poradie na trhu. Archív vo Financiách.',
+    'Obtiažnosť pri zakladaní firmy: ľahká, normálna a ťažká.',
+    'Dva nové úspechy.'
+  ] },
   { v: '0.11.0', d: '2026-12-14', items: [
     'Mobilné rozhranie: spodné menu (Prehľad, Mapa, Zákazky, Dispečing, Viac), prehľadnejšie karty zákaziek a vozidiel, posúvateľné záložky.',
     'Kompaktná horná lišta na mobile, okná na celú šírku s tlačidlami pri palci, upozornenia hore.',
