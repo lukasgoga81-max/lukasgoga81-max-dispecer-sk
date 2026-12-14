@@ -737,6 +737,7 @@ function alerts() {
   }
   for (const t of s.trailers) { if (t.stk - s.t < 0) out.push(['bad', `Náves ${t.plate}: STK je neplatná.`]); if (E.isWinter(s.t) && !E.winterOk(t)) out.push(['warn', `Náves ${t.plate}: letné pneumatiky v zimnom období.`]); if (E.tyreWear(t) >= 100) out.push(['bad', `Náves ${t.plate}: zodraté pneumatiky.`]); }
   for (const m of s.machines) { const w = E.wearOf(m); if (w >= 90) out.push(['warn', `${E.assetName(m)}: servis po ${nf0.format(D.CATS.machine.svc)} mth (${Math.round(w)} %).`]); }
+  for(const a of [...s.vehicles,...s.trailers,...s.machines]){const c=E.componentRows(a).filter(x=>x.wear>=95).sort((a,b)=>b.wear-a.wear)[0];if(c)out.push([c.wear>=110?'bad':'warn',`${a.plate||E.assetName(a)}: ${c.n} (${Math.round(c.wear)} % životnosti).`]);}
   for (const j of s.jobs) if (j.due && E.jobEta(j) > j.due) out.push(['warn', `${E.V(j.vid).plate}: hrozí meškanie (${E.fmtT(E.jobEta(j))}, termín ${E.fmtT(j.due)}).`]);
   for (const st of s.sites) if (st.status === 'accepted' && !E.siteReady(st)) out.push([st.startBy - s.t < 720 ? 'warn' : 'info', `Stavba ${st.kind} (${cn(st.city)}): technika ešte nie je na mieste, začiatok do ${E.fmtT(st.startBy)}.`]);
   for (const pr of s.projects || []) if (pr.status === 'active' && pr.deadline) { const left = (pr.deadline - s.t) / 1440; if (left < 0) out.push(['bad', `Projekt ${pr.n} (${cn(pr.city)}) mešká ${Math.ceil(-left)} dní – platí sa pokuta.`]); else if (left < 3 && projProgress(pr) < 0.85) out.push(['warn', `Projekt ${pr.n} (${cn(pr.city)}): termín ${E.fmtT(pr.deadline)}, hotové ${Math.round(projProgress(pr) * 100)} %.`]); }
@@ -1552,58 +1553,104 @@ function updatesCard() {
 }
 
 
-/* ---------- dielňa a pneuservis ---------- */
-function tyreModal(kind, id) {
-  const a = kind === 'trailer' ? E.T(id) : E.V(id); if (!a) return;
-  const items = [a]; if (kind === 'vehicle' && a.trl) items.push(E.T(a.trl));
-  const season = E.isWinter(S().t) ? 'zimne' : 'letne';
-  const st = { action: E.tyreWear(a) >= 85 ? 'new' : 'swap', type: season };
-  if (st.action === 'swap' && a.tyres.type === season) st.type = season === 'zimne' ? 'letne' : 'zimne';
-  openModal({ title: `Pneuservis – ${esc(a.plate)}`, sub: items.length > 1 ? 'Ťahač aj pripojený náves' : esc(E.assetName(a)),
-    body: () => {
-      const price = items.reduce((sum, x) => { const o = D.OPS[x.cat]; return sum + (st.action === 'new' ? o.tyreNew * (st.type === 'celorocne' ? 1.12 : 1) : (x.tyres.type === st.type ? 0 : o.tyreSwap)); }, 0);
-      return `<table class="t"><thead><tr><th>Jednotka</th><th>Teraz</th><th>Opotrebenie</th></tr></thead><tbody>${items.map(x => `<tr><td>${plateH(x.plate)}</td><td>${D.TYRES[x.tyres.type]}</td><td>${bar(E.tyreWear(x), wearTone(E.tyreWear(x)))}<span class="sub">${Math.round(E.tyreWear(x))} % z ${nf0.format(D.OPS[x.cat].tyreLife)} km</span></td></tr>`).join('')}</tbody></table>
-      <h3 style="margin:16px 0 8px">Úkon</h3><div class="opts">
-       <label class="opt"><input type="radio" name="tact" value="swap" ${st.action === 'swap' ? 'checked' : ''}><div class="grow"><b>Prezutie</b><span class="hint"> – uskladnené pneumatiky sa namontujú, súčasné sa uskladnia. 1,5 h.</span></div></label>
-       <label class="opt"><input type="radio" name="tact" value="new" ${st.action === 'new' ? 'checked' : ''}><div class="grow"><b>Nové pneumatiky</b><span class="hint"> – nová sada, opotrebenie 0 %. 2 h.</span></div></label></div>
-      <h3 style="margin:16px 0 8px">Druh pneumatík</h3><div class="seg">${Object.entries(D.TYRES).map(([k, n]) => `<button type="button" class="${st.type === k ? 'on' : ''}" data-a="ttype" data-v="${k}">${n}</button>`).join('')}</div>
-      <p class="hint" style="margin-top:10px">V zimnom období (november – marec) treba zimné alebo celoročné pneumatiky. S letnými hrozí pokuta pri cestnej kontrole.</p>
-      <div class="sum"><div><span>Cena</span><b>${price ? eur(price) : '–'}</b></div><div><span>Trvanie</span><b>${st.action === 'new' ? '2 h' : '1 h 30 min'}</b></div></div>`;
-    },
-    foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="t-go">Objednať pneuservis</button>`,
-    change(t) { if (t.name === 'tact') st.action = t.value; drawModal(); },
-    act(x, el) { if (x === 'ttype') { st.type = el.dataset.v; drawModal(); return; } if (x === 't-go') modalAct(() => E.tyreService(kind, id, st.action, st.type)); }
-  });
+/* ---------- dielňa a pneuservis 2.0 ---------- */
+const workAsset=(kind,id)=>({vehicle:E.V,trailer:E.T,machine:E.MA})[kind]?.(id);
+const workResource=(kind,id)=>({vehicle:'v:',trailer:'t:',machine:'m:'})[kind]+id;
+const workMeter=a=>a.cat==='machine'?nf0.format(a.mth)+' mth':kmf(a.odo);
+const workUnit=a=>a.cat==='machine'?' mth':' km';
+const workCurrency=v=>eur2(v);
+const workSourceRows=type=>[['auto','Automaticky: sklad / preferovaný partner'],['stock','Iba vlastný sklad (sídlo)'],['local','Miestny servis – bez čakania na dodávku'],...E.WORKSHOP_PARTNERS.filter(p=>p.type===type).map(p=>[p.id,p.n+' · '+p.grade])];
+const workSelect=(id,label,rows,value)=>`<label class="cal-form-field" for="${id}">${esc(label)}<select id="${id}">${calOptions(rows,value,'')}</select></label>`;
+const workQuote=q=>q.error?`<p class="err">${esc(q.error)}</p>`:`<div class="sum"><div><span>Úhrada teraz</span><b>${workCurrency(q.cash)}</b></div><div><span>Celkové náklady</span><b>${workCurrency(q.total)}</b></div><div><span>Odstávka</span><b>${dur(q.minutes)}</b></div></div>${q.lead?`<p class="hint">Z toho dodanie dielu: ${dur(q.lead)}. Cena zahŕňa dodanie na miesto servisu.</p>`:''}`;
+function serviceModal(kind,id,initial='service'){
+  const a=workAsset(kind,id);if(!a)return;
+  const st={task:initial,source:'auto'};
+  const quote=()=>E.maintenanceQuote(kind,id,st.task,st.source);
+  openModal({title:'Servis – '+esc(a.plate||E.assetName(a)),sub:esc(E.assetName(a))+' · '+workMeter(a),body:()=>{
+    const q=quote(),slots=E.workshopCapacity(a.city||S().company.hq);
+    return `<div class="cal-form">${workSelect('work-task','Servisný úkon',E.maintenanceOptions(a).map(x=>[x.key,x.n]),st.task)}${workSelect('work-source','Zdroj dielov',workSourceRows('part'),st.source)}
+    <div class="work-detail"><span>Servisné miesta v meste</span><b>${slots.used} / ${slots.cap} obsadené</b></div>
+    ${q.error?'':`<p class="hint">Diel: ${esc(E.partnerName(q.kit.partner))}${q.kit.stock?' · z vlastného skladu':''} · životnosť ${Math.round(q.kit.life*100)} % štandardu. Práca ${workCurrency(q.labour)}.</p>`}${workQuote(q)}
+    <p class="hint">Výmena jedného komponentu nevynuluje ostatné. Skladový diel už bol zaplatený pri nákupe.</p></div>`;
+  },foot:()=>`<button class="btn" data-a="mclose">Späť</button><button class="btn" data-a="work-plan">Naplánovať</button><button class="btn pri" data-a="work-do" ${E.serviceFree(a)?'':'disabled'}>Objednať servis</button>`,
+  change(t){if(t.id==='work-task')st.task=t.value;if(t.id==='work-source')st.source=t.value;drawModal();},
+  act(x){if(x==='work-do')modalAct(()=>E.service(kind,id,st.task,st.source));if(x==='work-plan'){const q=quote();calendarModal({kind:'service',resource:workResource(kind,id),task:st.task,source:st.source,hours:q.error?4:Math.ceil(q.minutes/15)/4});}}});
 }
-function vDielna() {
-  const s = S(), t = tabs.dielna, win = E.isWinter(s.t);
-  const units = [...s.vehicles.map(v => ['vehicle', v]), ...s.trailers.map(x => ['trailer', x])];
-  const tb = [['plan', 'Plán údržby'], ['pneu', 'Pneuservis'], ['historia', 'História']];
+function tyreModal(kind,id){
+  const a=workAsset(kind,id);if(!a?.tyres)return;
+  const season=E.isWinter(S().t)?'zimne':'letne',st={action:E.tyreWear(a)>=85?'new':'swap',type:season,source:'auto',withTrailer:true};
+  if(st.action==='swap'&&a.tyres.type===season&&(!a.trl||E.T(a.trl)?.tyres.type===season))st.action='new';
+  openModal({title:'Pneuservis – '+esc(a.plate),sub:esc(E.assetName(a)),body:()=>{
+    const items=[a,...(kind==='vehicle'&&st.withTrailer&&a.trl?[E.T(a.trl)]:[])],q=E.tyreQuote(kind,id,st.action,st.type,st.source,st.withTrailer);
+    return `<div class="cal-form">${kind==='vehicle'&&a.trl?`<label class="chk"><input type="checkbox" id="work-trailer" ${st.withTrailer?'checked':''}> Prezúvať aj pripojený náves</label>`:''}
+    ${items.map(x=>`<div class="work-detail"><span>${plateH(x.plate)} · ${D.TYRES[x.tyres.type]}</span><b>${Math.round(E.tyreWear(x))} %</b>${bar(E.tyreWear(x),wearTone(E.tyreWear(x)))}</div>`).join('')}
+    ${workSelect('work-tyre-action','Úkon',[['swap','Sezónne prezutie (uskladnené alebo kúpiť chýbajúcu sadu)'],['new','Kúpa novej sady']],st.action)}
+    ${workSelect('work-tyre-type','Druh pneumatík',Object.entries(D.TYRES),st.type)}
+    ${workSelect('work-tyre-source','Zdroj novej sady',workSourceRows('tyre'),st.source)}
+    ${q.error?'':q.rows.map(r=>`<div class="work-detail"><span>${plateH(r.a.plate)} · ${r.kit?esc(E.partnerName(r.kit.partner))+(r.kit.stock?' / sklad':''):'uskladnená sada'}</span><b>${workCurrency(r.total)}</b></div>`).join('')}
+    ${workQuote(q)}<p class="hint">Ak sezónna sada nie je uskladnená, cenu novej sady zobrazíme pred potvrdením. Zimné pneumatiky sa v lete a na stavbách opotrebujú rýchlejšie.</p></div>`;
+  },foot:()=>`<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="t-go" ${E.serviceFree(a)?'':'disabled'}>Objednať pneuservis</button>`,change(t){if(t.id==='work-trailer')st.withTrailer=t.checked;if(t.id==='work-tyre-action')st.action=t.value;if(t.id==='work-tyre-type')st.type=t.value;if(t.id==='work-tyre-source')st.source=t.value;drawModal();},act(x){if(x==='t-go')modalAct(()=>E.tyreService(kind,id,st.action,st.type,st.source,st.withTrailer));}});
+}
+function partnerModal(id){
+  const p=E.WORKSHOP_PARTNERS.find(x=>x.id===id);if(!p)return;
+  const cats=Object.entries(D.CATS).filter(([k])=>p.type==='part'||D.OPS[k]),st={cat:(S().vehicles[0]?.cat||'tractor'),sku:null,qty:1};
+  if(!cats.some(x=>x[0]===st.cat))st.cat=cats[0][0];
+  const items=()=>E.workshopCatalog(st.cat,p.type);
+  openModal({title:'Objednávka – '+esc(p.n),sub:p.grade+' · dodanie '+p.hours+' h do firemného skladu',body:()=>{
+    const rows=items();if(!rows.some(x=>x.sku===st.sku))st.sku=rows[0]?.sku;const q=E.partnerQuote(p.id,st.sku,st.qty);
+    return `<div class="cal-form">${workSelect('work-cat','Kategória techniky',cats.map(([k,x])=>[k,x.n]),st.cat)}
+    ${workSelect('work-product','Položka',rows.map(x=>[x.sku,x.n]),st.sku)}<label class="cal-form-field" for="work-qty">Počet sád (1 – 50)<input type="number" id="work-qty" min="1" max="50" step="1" value="${esc(st.qty)}"></label>
+    <div class="work-detail"><span>Aktuálne na sklade v sídle</span><b>${E.stockCount(st.sku)} sád</b></div>
+    ${q?`<div class="sum"><div><span>Cena za sadu</span><b>${workCurrency(q.unit)}</b></div><div><span>Zľava</span><b>${Math.round(q.discount*100)} %</b></div><div><span>Celkom</span><b>${workCurrency(q.total)}</b></div></div><p class="hint">Doručenie: ${E.fmtT(S().t+q.lead)} · platba pri objednaní. Dodávka sa po doručení pripíše na sklad.</p>`:'<p class="err">Zadajte celé množstvo od 1 do 50.</p>'}</div>`;
+  },foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="work-order">Objednať do skladu</button>',change(t){if(t.id==='work-cat'){st.cat=t.value;st.sku=null;}if(t.id==='work-product')st.sku=t.value;if(t.id==='work-qty')st.qty=Number(t.value);drawModal();},act(x){if(x==='work-order')modalAct(()=>{const q=Number($('#work-qty').value);return E.orderWorkshop(p.id,st.sku,q);});}});
+}
+function workPartners(){
+  const w=E.workshopState(),format=x=>Math.round(x*100)+' %';
+  return `<div class="bd"><div class="row sp"><div><h2>Obchodní partneri</h2><p class="hint">Modeloví dodávatelia pre hru. Zľava 4 % od 3 sád a 8 % od 8 sád.</p></div><button class="btn" data-a="work-tab" data-v="sklad">Sklad a objednávky</button></div>
+  ${[['tyre','Pneumatiky'],['part','Náhradné diely']].map(([type,n])=>`<h3 class="work-section-title">${n}</h3><div class="work-partners">${E.WORKSHOP_PARTNERS.filter(p=>p.type===type).map(p=>{
+    const active=w.preferred[type]===p.id;
+    return `<article class="card work-partner"><div class="row sp"><b>${esc(p.n)}</b>${badge(p.grade,p.grade==='Prémiová'?'pri':'')}</div><p class="sub">${esc(p.desc)}</p>
+    <div class="work-metrics"><div><span>Cena dielu</span><b>${format(p.price)}</b></div><div><span>Životnosť</span><b>${format(p.life)}</b></div><div><span>Doručenie</span><b>${p.hours} h</b></div></div>
+    <div class="row"><button class="btn pri" data-a="work-partner" data-id="${p.id}">Objednať</button><button class="btn ${active?'ghost':''}" data-a="work-prefer" data-k="${type}" data-id="${active?'local':p.id}">${active?'Preferovaný ✓':'Preferovať'}</button></div></article>`;
+  }).join('')}</div>`).join('')}<p class="hint" style="margin-top:12px">Automatický servis najprv použije kompatibilnú sadu zo skladu v sídle, inak preferovaného partnera. Ak partner nie je zvolený, použije miestny servis.</p></div>`;
+}
+function workStock(){
+  const w=E.workshopState(),name=sku=>E.productInfo(sku),inbound=w.orders.filter(x=>x.status==='ordered'),value=w.stock.reduce((n,x)=>n+x.unit*x.qty,0);
+  return `<div class="bd"><div class="row sp"><div><h2>Centrálny sklad · ${cn(S().company.hq)}</h2><p class="hint">Sady sú kompatibilné podľa kategórie techniky, nie univerzálne diely.</p></div><button class="btn pri" data-a="work-tab" data-v="partneri">Objednať diely</button></div>
+  <div class="kpis work-kpis"><div class="kpi"><span>Sady na sklade</span><b>${w.stock.reduce((n,x)=>n+x.qty,0)} / 1 000</b></div><div class="kpi"><span>Sady na ceste</span><b>${inbound.reduce((n,x)=>n+x.qty,0)}</b></div><div class="kpi"><span>Obstarávacia hodnota</span><b>${eur(value)}</b></div></div></div>
+  ${table([{h:'Položka',k:'n'},{h:'Dodávateľ',k:'p'},{h:'Sady',k:'q',num:true},{h:'Cena/sada',k:'c',num:true},{h:'Životnosť',k:'l'}],w.stock.map(x=>({n:esc(name(x.sku)?.n||x.sku)+'<span class="sub">'+esc(D.CATS[name(x.sku)?.cat]?.n||'')+'</span>',p:esc(E.partnerName(x.partner)),q:x.qty,c:workCurrency(x.unit),l:Math.round(x.life*100)+' %'})),{empty:'Sklad je prázdny.'})}
+  <div class="bd"><h2>Objednávky a príjem</h2></div>${table([{h:'Položka',k:'n'},{h:'Dodávateľ',k:'p'},{h:'Množstvo',k:'q'},{h:'Cena',k:'c',num:true},{h:'Dodanie',k:'d'},{h:'Stav',k:'s'}],w.orders.slice(0,200).map(x=>({n:esc(name(x.sku)?.n||x.sku)+'<span class="sub">'+esc(D.CATS[name(x.sku)?.cat]?.n||'')+'</span>',p:esc(E.partnerName(x.partner)),q:x.qty,c:workCurrency(x.total),d:E.fmtT(x.eta),s:badge(x.status==='ordered'?'Na ceste':'Prijaté',x.status==='ordered'?'warn':'ok')})),{empty:'Žiadne objednávky.'})}`;
+}
+function vDielna(){
+  const s=S(),t=tabs.dielna,win=E.isWinter(s.t),w=E.workshopState();
+  const units=[...s.vehicles.map(a=>['vehicle',a]),...s.trailers.map(a=>['trailer',a]),...s.machines.map(a=>['machine',a])];
+  const name=a=>a.plate?plateH(a.plate):esc(a.serial||E.assetName(a));
+  const unitName=a=>`<div class="row" style="flex-wrap:nowrap">${ic3(a)}${name(a)}</div><span class="sub">${esc(E.assetName(a))}</span>`;
+  const status=a=>a.fieldUntil>s.t?badge('Núdzová oprava','bad')+'<span class="sub">Do '+E.fmtT(a.fieldUntil)+'</span>':badge(E.statusText(a),a.status==='idle'?'ok':a.status==='service'?'warn':'pri')+(a.status==='service'?'<span class="sub">Do '+E.fmtT(a.until)+'</span>':'');
+  const serviceBtn=(kind,a,task='service')=>`<button class="btn sm" data-a="d-svc" data-k="${kind}" data-id="${a.id}" data-v="${task}">${task==='service'?'Servis':'Výmena'}</button>`;
+  const tb=[['plan','Plán údržby'],['komponenty','Komponenty'],['pneu','Pneuservis'],['partneri','Obchodní partneri'],['sklad','Sklad'],['historia','História']];
   let body;
-  if (t === 'plan') {
-    const rows = units.map(([k, a]) => ({ a, k, w: E.wearOf(a), tw: E.tyreWear(a), stk: (a.stk - s.t) / 1440 }))
-      .sort((x, y) => Math.max(y.w, y.tw, 100 - y.stk) - Math.max(x.w, x.tw, 100 - x.stk))
-      .map(({ a, k, w, tw, stk }) => {
-        const free = a.status === 'idle' && a.city && !(k === 'trailer' && a.on);
-        return { v: `<div class="row" style="flex-wrap:nowrap">${ic3(a)}${plateH(a.plate)}</div>`, m: `${esc(E.assetName(a))}<span class="sub">${kmf(a.odo)}</span>`,
-          s: `${bar(w, wearTone(w))}<span class="sub">${Math.round(w)} % · interval ${nf0.format(D.CATS[a.cat].svc)} km</span>`,
-          p: `${bar(tw, wearTone(tw))}<span class="sub">${D.TYRES[a.tyres.type]} · ${Math.round(tw)} %${win && !E.winterOk(a) ? ' · <b class="warn">letné v zime</b>' : ''}</span>`,
-          k: `<span class="${stk < 0 ? 'bad' : stk < 21 ? 'warn' : ''}">${E.fmtDate(a.stk)}</span>`,
-          st: badge(a.status === 'service' ? (a.svcKind === 'pneu' ? 'Pneuservis' : a.svcKind === 'stk' ? 'Na STK' : 'V servise') : E.statusText(a), a.status === 'idle' ? 'ok' : a.status === 'service' ? 'warn' : 'pri'),
-          x: free ? `<button class="btn sm" data-a="d-svc" data-k="${k}" data-id="${a.id}">Servis</button> <button class="btn sm" data-a="d-tyre" data-k="${k}" data-id="${a.id}">Pneu</button> <button class="btn sm" data-a="d-stk" data-k="${k}" data-id="${a.id}">STK</button>` : '' };
-      });
-    body = table([{ h: 'Vozidlo', k: 'v' }, { h: 'Model', k: 'm' }, { h: 'Servis', k: 's' }, { h: 'Pneumatiky', k: 'p' }, { h: 'STK do', k: 'k' }, { h: 'Stav', k: 'st' }, { h: '', k: 'x', act: true }], rows, { empty: 'Nemáte žiadne vozidlá.' });
-  } else if (t === 'pneu') {
-    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">${win ? '<b class="warn">Zimné obdobie:</b> vozidlá musia mať zimné alebo celoročné pneumatiky.' : 'Letné obdobie: zimné pneumatiky sa pri letných teplotách rýchlejšie opotrebujú.'} Ťahač sa prezúva spolu s pripojeným návesom.</p>` +
-      table([{ h: 'Vozidlo', k: 'v' }, { h: 'Druh', k: 't' }, { h: 'Najazdené na sade', k: 'km', num: true }, { h: 'Opotrebenie', k: 'w' }, { h: 'Uskladnené', k: 'u' }, { h: '', k: 'x', act: true }],
-        units.map(([k, a]) => ({ v: `<div class="row" style="flex-wrap:nowrap">${ic3(a)}${plateH(a.plate)}</div>`, t: `${D.TYRES[a.tyres.type]}${win && !E.winterOk(a) ? ' ' + badge('nevhodné', 'warn') : ''}`, km: kmf(a.tyres.km), w: `${bar(E.tyreWear(a), wearTone(E.tyreWear(a)))}<span class="sub">${Math.round(E.tyreWear(a))} %</span>`, u: a.stored ? Object.keys(a.stored).map(x => D.TYRES[x]).join(', ') : '–', x: a.status === 'idle' && a.city && !(k === 'trailer' && a.on) ? `<button class="btn sm" data-a="d-tyre" data-k="${k}" data-id="${a.id}">Pneuservis</button>` : '' })), { empty: 'Nemáte žiadne vozidlá.' });
-  } else {
-    const log = (s.costLog || []).filter(c => c.k === 'servis' || c.k === 'pneu').slice(0, 200);
-    body = table([{ h: 'Dátum', k: 'd' }, { h: 'Vozidlo', k: 'a' }, { h: 'Úkon', k: 't' }, { h: 'Druh', k: 'k' }, { h: 'Cena', k: 'c', num: true }], log.map(c => ({ d: E.fmtT(c.t), a: esc(c.a), t: esc(c.txt), k: c.k === 'pneu' ? 'Pneuservis' : 'Servis / STK', c: eur2(c.amt) })), { empty: 'Zatiaľ žiadne servisné úkony.' });
+  if(t==='plan'){
+    const rows=units.map(([k,a])=>({k,a,w:E.wearOf(a),tw:E.tyreWear(a),stk:a.cat==='machine'?Infinity:(a.stk-s.t)/1440,c:Math.max(...E.componentRows(a).map(x=>x.wear))})).sort((x,y)=>Math.max(y.w,y.tw,y.c,100-y.stk)-Math.max(x.w,x.tw,x.c,100-x.stk)).map(({a,k,w,tw,stk,c})=>({
+      n:unitName(a),m:workMeter(a),s:bar(w,wearTone(w))+'<span class="sub">'+Math.round(w)+' % · ostáva '+nf0.format(E.serviceDue(a))+workUnit(a)+'</span>',p:a.tyres?bar(tw,wearTone(tw))+'<span class="sub">'+D.TYRES[a.tyres.type]+' · '+Math.round(tw)+' %'+(win&&!E.winterOk(a)?' · <b class="warn">letné v zime</b>':'')+'</span>':'–',c:bar(c,wearTone(c))+'<span class="sub">'+Math.round(c)+' % max.</span>',k:a.cat==='machine'?'–':`<span class="${stk<0?'bad':stk<21?'warn':''}">${E.fmtDate(a.stk)}</span>`,st:status(a),x:serviceBtn(k,a)+(a.tyres?` <button class="btn sm" data-a="d-tyre" data-k="${k}" data-id="${a.id}">Pneu</button> <button class="btn sm" data-a="d-stk" data-k="${k}" data-id="${a.id}" ${E.serviceFree(a)?'':'disabled'}>STK</button>`:'')}));
+    body=table([{h:'Technika',k:'n'},{h:'Nájazd',k:'m'},{h:'Servisný interval',k:'s',mobileWide:true},{h:'Komponenty',k:'c'},{h:'Pneumatiky',k:'p'},{h:'STK do',k:'k'},{h:'Stav',k:'st'},{h:'',k:'x',act:true}],rows,{empty:'Nemáte žiadnu techniku.'});
+  }else if(t==='komponenty'){
+    body=`<div class="bd"><p class="hint">Opotrebenie komponentov závisí od kilometrov alebo motohodín. Pri 95 % je vhodná výmena, pri 110 % je nutná oprava. Životnosť je modelová.</p></div><div class="bd work-components">${units.map(([k,a])=>`<article class="card work-component"><div class="row sp"><b>${name(a)} · ${esc(E.assetName(a))}</b>${status(a)}</div><span class="sub">${workMeter(a)}</span>${E.componentRows(a).map(c=>`<div class="work-component-row"><div class="row sp"><span>${esc(c.n)}</span><b class="${c.wear>=110?'bad':c.wear>=95?'warn':''}">${Math.round(c.wear)} %</b></div>${bar(c.wear,wearTone(c.wear))}<div class="row sp"><span class="sub">Zostáva ${nf0.format(c.left)}${workUnit(a)} · ${esc(E.partnerName(c.supplier))}</span>${serviceBtn(k,a,c.key)}</div></div>`).join('')}</article>`).join('')||'<p class="mute">Žiadna technika.</p>'}</div>`;
+  }else if(t==='pneu'){
+    body=`<div class="bd"><p class="hint">${win?'Zimné obdobie: potrebujete zimné alebo celoročné pneumatiky.':'Letné obdobie: zimné pneumatiky sa opotrebujú rýchlejšie.'} Evidencia po celých sadách vozidla alebo návesu.</p></div>`+table([{h:'Technika',k:'n'},{h:'Druh',k:'t'},{h:'Nájazd sady',k:'km',num:true},{h:'Opotrebenie',k:'w'},{h:'Uskladnené',k:'u'},{h:'',k:'x',act:true}],units.filter(([,a])=>a.tyres).map(([k,a])=>({n:unitName(a),t:D.TYRES[a.tyres.type]+'<span class="sub">'+esc(E.partnerName(a.tyres.supplier))+'</span>',km:kmf(a.tyres.km),w:bar(E.tyreWear(a),wearTone(E.tyreWear(a)))+'<span class="sub">'+Math.round(E.tyreWear(a))+' % · '+nf0.format(D.OPS[a.cat].tyreLife*(a.tyres.life||1))+' km </span>',u:a.stored&&Object.keys(a.stored).length?Object.keys(a.stored).map(x=>D.TYRES[x]).join(', '):'–',x:`<button class="btn sm" data-a="d-tyre" data-k="${k}" data-id="${a.id}" ${E.serviceFree(a)?'':'disabled'}>Pneuservis</button>`})),{empty:'Žiadne vozidlá.'});
+  }else if(t==='partneri')body=workPartners();
+  else if(t==='sklad')body=workStock();
+  else{
+    const history=table([{h:'Úkon / technika',k:'n'},{h:'Partner',k:'p'},{h:'Termín',k:'d'},{h:'Stav',k:'s'},{h:'Náklady',k:'c',num:true}],w.history.slice(0,200).map(x=>({n:esc(x.task)+'<span class="sub">'+esc(x.a)+'</span>',p:esc(E.partnerName(x.partner)),d:E.fmtT(x.start)+'<span class="sub">'+E.fmtT(x.end)+'</span>',s:badge(x.status==='done'?'Hotovo':x.status==='field'?'Núdzová oprava':'Prebieha',x.status==='done'?'ok':'warn'),c:workCurrency(x.price)})),{empty:'Zatiaľ žiadne nové servisné úkony.'});
+    const log=(s.costLog||[]).filter(c=>c.k==='servis'||c.k==='pneu').slice(0,200);
+    body=history+'<div class="bd"><h2>Prehľad nákladov techniky (vrátane starších)</h2></div>'+table([{h:'Dátum',k:'d'},{h:'Technika',k:'a'},{h:'Úkon',k:'t'},{h:'Cena',k:'c',num:true}],log.map(c=>({d:E.fmtT(c.t),a:esc(c.a),t:esc(c.txt),c:workCurrency(c.amt)})),{empty:'Zatiaľ žiadne servisné náklady.'});
   }
-  return `<div class="vh"><div><h1>Dielňa a pneuservis</h1><p>Servisné intervaly, pneumatiky a STK celého vozového parku. Úkony sú možné pri voľnom vozidle v meste.</p></div></div>
-  <section class="card"><div class="tabs" style="margin:0;padding:0 12px">${tb.map(([k, n]) => `<button type="button" class="${t === k ? 'on' : ''}" data-a="tab" data-g="dielna" data-v="${k}">${n}</button>`).join('')}</div>${body}</section>`;
+  const slots=E.workshopCapacity(s.company.hq),due=units.filter(([,a])=>E.wearOf(a)>=85||E.tyreWear(a)>=85||E.componentRows(a).some(c=>c.wear>=95)).length;
+  return `<div class="vh"><div><h1>Dielňa a pneuservis</h1><p>Údržba, komponenty, dodávatelia a sklad</p></div><button class="btn pri" data-a="work-tab" data-v="partneri">Obchodní partneri</button></div>
+  <div class="kpis work-kpis"><div class="kpi"><span>Blížiaca sa údržba</span><b>${due}</b></div><div class="kpi"><span>Obsadené miesta v sídle</span><b>${slots.used} / ${slots.cap}</b></div><div class="kpi"><span>Otvorené objednávky</span><b>${w.orders.filter(x=>x.status==='ordered').length}</b></div></div>
+  <section class="card"><div class="tabs work-tabs" style="margin:0;padding:0 12px">${tb.map(([k,n])=>`<button type="button" class="${t===k?'on':''}" data-a="tab" data-g="dielna" data-v="${k}">${n}</button>`).join('')}</div>${body}</section>`;
 }
+
 /* ---------- náklady ---------- */
 const COSTK = { palivo: 'Palivo', myto: 'Mýto', servis: 'Servis a STK', pneu: 'Pneumatiky', poistenie: 'Poistenie', pokuta: 'Pokuty' };
 function vNaklady() {
@@ -2053,7 +2100,7 @@ function calendarModal(seed={}){
   const s=S(),old=seed.id?E.calendarPlans().find(x=>x.id===seed.id):null;
   if(seed.id&&!old)return;
   const start=Math.max(Math.ceil((s.t+1)/15)*15,calDayStart(seed.day??calFocus())+420);
-  const st=old?{...old,transport:{...old.transport},units:old.units.map(u=>({...u})),hours:(old.end-old.start)/60,start:old.start>s.t?old.start:Math.ceil((s.t+1)/15)*15}:{kind:seed.kind||'move',start,hours:4,vid:seed.vid||null,did:seed.did||null,did2:null,mid:seed.mid||null,opId:seed.opId||null,to:s.company.hq,offerId:seed.offerId||null,pid:seed.pid||null,phase:seed.phase??0,resource:seed.resource||null,note:'',transport:{method:'external',vid:null,did:null},units:[]};
+  const st=old?{...old,transport:{...old.transport},units:old.units.map(u=>({...u})),hours:(old.end-old.start)/60,start:old.start>s.t?old.start:Math.ceil((s.t+1)/15)*15}:{kind:seed.kind||'move',start,hours:seed.hours||4,task:seed.task||'service',source:seed.source||'auto',vid:seed.vid||null,did:seed.did||null,did2:null,mid:seed.mid||null,opId:seed.opId||null,to:s.company.hq,offerId:seed.offerId||null,pid:seed.pid||null,phase:seed.phase??0,resource:seed.resource||null,note:'',transport:{method:'external',vid:null,did:null},units:[]};
   const select=(id,label,rows,value,empty='– vyberte –')=>`<label class="cal-form-field" for="${id}">${esc(label)}<select id="${id}">${calOptions(rows,value,empty)}</select></label>`;
   const staff=(v,o)=>s.staff.filter(p=>p.role!=='office'&&(!v||E.hasLic(p,D.CATS[v.cat].lic))&&(!o?.adr||p.lic.includes('ADR')));
   const driverRows=(v,o)=>staff(v,o).map(p=>[p.id,p.n+(p.busy?' · obsadený':p.absent?' · neprítomný':'')]);
@@ -2081,7 +2128,7 @@ function calendarModal(seed={}){
     if(st.kind==='order'&&v&&o)minutes=E.estimate({...v,city:loc(v)},driver,o,E.P(st.did2)).time*1.25+30;
     if(st.kind==='move'&&v)minutes=E.km(loc(v),st.to)/E.speedOf(v)*90+30;
     if(st.kind==='machine'&&m)minutes=E.km(loc(m),st.to)/(st.transport.method==='self'?E.model(m).drive:55)*90+240;
-    if(st.kind==='service'&&st.resource){const [k,i]=st.resource.split(':'),a=({v:E.V,t:E.T,m:E.MA})[k]?.(+i);if(a)minutes=D.CATS[a.cat].svcH*60;}
+    if(st.kind==='service'&&st.resource){const [k,i]=st.resource.split(':'),a=({v:E.V,t:E.T,m:E.MA})[k]?.(+i);if(a){const q=E.maintenanceQuote(({v:'vehicle',t:'trailer',m:'machine'})[k],+i,st.task||'service',st.source||'auto');minutes=q.error?D.CATS[a.cat].svcH*60:q.minutes;}}
     if(st.kind==='site'&&o)minutes=(o.days*7/5+1)*1440;
     if(st.kind==='material'&&v&&ph)minutes=(E.km(loc(v),ph.from)+E.km(ph.from,p.city))/E.speedOf(v)*90+60;
     if(st.kind==='dig'&&m&&ph){const work=(ph.qty-ph.done)/(ph.unit==='m3'?E.machineOutput(m):1)*60;minutes=E.projectWorkEnd(p,work,st.start)-st.start+Math.max(0,E.km(loc(m),p.city)/35*60+120);}
@@ -2126,6 +2173,12 @@ function calendarModal(seed={}){
     if(st.kind==='block'||st.kind==='service'){
       const rs=calResources().filter(([key])=>st.kind==='block'||!key.startsWith('p:'));st.resource=choose(rs,st.resource);
       h+=select('cal-resource','Rezervovaný zdroj',rs,st.resource);
+      if(st.kind==='service'&&st.resource){const [k,i]=st.resource.split(':'),a=({v:E.V,t:E.T,m:E.MA})[k]?.(+i);if(a){
+        const tasks=E.maintenanceOptions(a).map(x=>[x.key,x.n]);st.task=choose(tasks,st.task||'service');st.source=st.source||'auto';
+        h+=select('cal-maint-task','Servisný úkon',tasks,st.task,'')+select('cal-maint-source','Zdroj dielov',workSourceRows('part'),st.source,'');
+        const q=E.maintenanceQuote(({v:'vehicle',t:'trailer',m:'machine'})[k],+i,st.task,st.source);
+        h+=q.error?`<p class="hint">${esc(q.error)} Plán počká na dostupnosť dielu.</p>`:`<p class="hint">Odhad platby ${workCurrency(q.cash)} · odstávka ${dur(q.minutes)}.</p>`;
+      }}
     }
     return h;
   }
@@ -2136,7 +2189,7 @@ function calendarModal(seed={}){
     change(t){
       if(t.id==='cal-start'){const n=calParse(t.value);if(Number.isFinite(n))st.start=n;return;}
       if(t.id==='cal-hours'){st.hours=+t.value;return;}if(t.id==='cal-note'){st.note=t.value;return;}
-      if(t.id==='cal-kind'){st.kind=t.value;st.vid=st.did=st.did2=st.mid=st.opId=st.offerId=st.pid=st.resource=null;st.units=[];st.transport={method:'external'};}
+      if(t.id==='cal-kind'){st.kind=t.value;st.vid=st.did=st.did2=st.mid=st.opId=st.offerId=st.pid=st.resource=null;st.units=[];st.transport={method:'external'};st.task='service';st.source='auto';}
       else if(t.id==='cal-offer'){st.offerId=+t.value;st.vid=st.did=st.mid=st.opId=null;st.units=[];}
       else if(t.id==='cal-phase'){const [p,i]=t.value.split(':').map(Number);st.pid=p;st.phase=i;}
       else if(t.id==='cal-vehicle'){st.vid=+t.value||null;st.did=pickDriver(E.V(st.vid));}
@@ -2146,7 +2199,9 @@ function calendarModal(seed={}){
       else if(t.id==='cal-operator')st.opId=+t.value||null;
       else if(t.id==='cal-transport'){const [method,v]=t.value.split(':');st.transport={method,vid:+v||null,did:null};}
       else if(t.id==='cal-carrier')st.transport.did=+t.value||null;
-      else if(t.id==='cal-resource')st.resource=t.value;
+      else if(t.id==='cal-resource'){st.resource=t.value;st.task='service';}
+      else if(t.id==='cal-maint-task')st.task=t.value;
+      else if(t.id==='cal-maint-source')st.source=t.value;
       else if(t.id==='cal-to')st.to=t.value;
       else if(t.id.startsWith('cal-unit-driver-'))st.units[+t.id.split('-').pop()].did=+t.value||null;
       else if(t.id.startsWith('cal-unit-')){const u=st.units[+t.id.split('-').pop()];u.vid=+t.value||null;u.did=pickDriver(E.V(u.vid));}
@@ -2345,13 +2400,13 @@ function vehModal(id) {
     },
     foot: () => {
       const free = v.status === 'idle';
-      return `<button class="btn danger" data-a="m-sell" ${free ? '' : 'disabled'}>Predať za ${eur(E.assetValue(v))}</button>${D.ADR_KIT[v.cat] && !v.adr ? `<button class="btn" data-a="m-adr" ${free ? '' : 'disabled'}>ADR výbava ${eur(D.ADR_KIT[v.cat])}</button>` : ''}${S().auto && S().auto.on ? `<button class="btn" data-a="m-auto">${(S().auto.off || []).includes(v.id) ? 'Zapnúť autodispečer' : 'Vypnúť autodispečer'}</button>` : ''}${D.WINTER_KIT[v.cat] && !v.winter ? `<button class="btn" data-a="m-win" ${free ? '' : 'disabled'}>Sypač a radlica ${eur(D.WINTER_KIT[v.cat])}</button>` : ''}<button class="btn" data-a="m-fuel" ${free && !m.ev ? '' : 'disabled'}>Natankovať</button><button class="btn" data-a="m-tyre" ${free ? '' : 'disabled'}>Pneuservis</button><button class="btn" data-a="m-stk" ${free ? '' : 'disabled'}>STK a EK</button><button class="btn" data-a="m-svc" ${free ? '' : 'disabled'}>Servis</button><button class="btn" data-a="m-reloc" ${free ? '' : 'disabled'}>Presunúť</button><button class="btn pri" data-a="mclose">Hotovo</button>`;
+      return `<button class="btn danger" data-a="m-sell" ${free ? '' : 'disabled'}>Predať za ${eur(E.assetValue(v))}</button>${D.ADR_KIT[v.cat] && !v.adr ? `<button class="btn" data-a="m-adr" ${free ? '' : 'disabled'}>ADR výbava ${eur(D.ADR_KIT[v.cat])}</button>` : ''}${S().auto && S().auto.on ? `<button class="btn" data-a="m-auto">${(S().auto.off || []).includes(v.id) ? 'Zapnúť autodispečer' : 'Vypnúť autodispečer'}</button>` : ''}${D.WINTER_KIT[v.cat] && !v.winter ? `<button class="btn" data-a="m-win" ${free ? '' : 'disabled'}>Sypač a radlica ${eur(D.WINTER_KIT[v.cat])}</button>` : ''}<button class="btn" data-a="m-fuel" ${free && !m.ev ? '' : 'disabled'}>Natankovať</button><button class="btn" data-a="m-tyre" ${free ? '' : 'disabled'}>Pneuservis</button><button class="btn" data-a="m-stk" ${free ? '' : 'disabled'}>STK a EK</button><button class="btn" data-a="m-svc">Servis</button><button class="btn" data-a="m-reloc" ${free ? '' : 'disabled'}>Presunúť</button><button class="btn pri" data-a="mclose">Hotovo</button>`;
     },
     change(t) { if (t.id === 'm-vd') { const did = +t.value || null; const o = did && s.vehicles.find(y => y !== v && y.drv === did); if (o) { toast(`${E.P(did).n} je stály vodič vozidla ${o.plate}. Najprv ho tam odoberte.`, 'warn'); drawModal(); return; } v.drv = did; saveGame(); drawModal(); render(); } },
     act(a) {
       if (a === 'm-unc') return modalStay(E.uncouple(v.id));
       if (a === 'm-cpl') return modalStay(E.couple(v.id, +$('#m-trl').value));
-      if (a === 'm-svc') return modalAct(() => E.service('vehicle', v.id));
+      if (a === 'm-svc') return serviceModal('vehicle',v.id);
       if (a === 'm-fuel') { const r = E.refuelNow(v.id); if (r) { MOD.err = r; drawModal(); } else { MOD.err = ''; toast(`${v.plate}: natankované.`, 'ok'); saveGame(); drawModal(); render(); } return; }
       if (a === 'm-tyre') return tyreModal('vehicle', v.id);
       if (a === 'm-adr') return modalAct(() => E.installAdr(v.id));
@@ -2368,8 +2423,8 @@ function trlModal(id) {
   const t = E.T(id); if (!t) return;
   openModal({ title: `${plateH(t.plate)} ${esc(E.assetName(t))}`, sub: esc(E.model(t).spec),
     body: () => `${view3(t)}<dl class="dl"><dt>Ťahač</dt><dd>${t.on ? esc(E.V(t.on).plate) : 'odpojený'}</dd><dt>Poloha</dt><dd>${t.city ? cn(t.city) : 's ťahačom'}</dd><dt>Najazdené</dt><dd>${kmf(t.odo)}</dd><dt>Servis</dt><dd>${Math.round(E.wearOf(t))} %</dd><dt>STK</dt><dd>do ${E.fmtDate(t.stk)}</dd><dt>Účtovná hodnota</dt><dd>${eur(E.assetValue(t))}</dd></dl><p class="hint" style="margin-top:10px">Pripojenie k ťahaču nájdete v detaile ťahača.</p>`,
-    foot: () => `<button class="btn danger" data-a="m-sell" ${t.on || t.status !== 'idle' ? 'disabled' : ''}>Predať</button><button class="btn" data-a="m-stk" ${t.status !== 'idle' || !t.city ? 'disabled' : ''}>STK</button><button class="btn" data-a="m-svc" ${t.status !== 'idle' || !t.city ? 'disabled' : ''}>Servis</button><button class="btn pri" data-a="mclose">Hotovo</button>`,
-    act(a) { if (a === 'm-svc') modalAct(() => E.service('trailer', id)); if (a === 'm-stk') modalAct(() => E.stk('trailer', id)); if (a === 'm-sell') modalAct(() => E.sell('trailer', id)); }
+    foot: () => `<button class="btn danger" data-a="m-sell" ${t.on || t.status !== 'idle' ? 'disabled' : ''}>Predať</button><button class="btn" data-a="m-stk" ${t.status !== 'idle' || !t.city ? 'disabled' : ''}>STK</button><button class="btn" data-a="m-svc">Servis</button><button class="btn pri" data-a="mclose">Hotovo</button>`,
+    act(a) { if (a === 'm-svc') serviceModal('trailer',id); if (a === 'm-stk') modalAct(() => E.stk('trailer', id)); if (a === 'm-sell') modalAct(() => E.sell('trailer', id)); }
   });
 }
 function machModal(id) {
@@ -2394,10 +2449,10 @@ function machModal(id) {
       }
       return h;
     },
-    foot: () => `<button class="btn danger" data-a="m-sell" ${m.status !== 'idle' ? 'disabled' : ''}>Predať</button><button class="btn" data-a="m-svc" ${m.status !== 'idle' ? 'disabled' : ''}>Servis</button>${m.status === 'idle' && m.city ? '<button class="btn pri" data-a="m-mmove">Presunúť stroj</button>' : ''}<button class="btn" data-a="mclose">Zavrieť</button>`,
+    foot: () => `<button class="btn danger" data-a="m-sell" ${m.status !== 'idle' ? 'disabled' : ''}>Predať</button><button class="btn" data-a="m-svc">Servis</button>${m.status === 'idle' && m.city ? '<button class="btn pri" data-a="m-mmove">Presunúť stroj</button>' : ''}<button class="btn" data-a="mclose">Zavrieť</button>`,
     change(t) { if (t.id === 'm-mop') { m.op = +t.value || null; saveGame(); } if (t.id === 'm-mto') st.to = t.value; if (t.id === 'm-mtr') { st.method = t.value; st.did = null; } if (t.id === 'm-mdr') st.did = +t.value; drawModal(); },
     act(a) {
-      if (a === 'm-svc') modalAct(() => E.service('machine', id));
+      if (a === 'm-svc') serviceModal('machine',id);
       if (a === 'm-sell') modalAct(() => E.sell('machine', id));
       if (a === 'm-mmove') modalAct(() => { const meth = st.method.replace(/\d+$/, ''), vid = +st.method.replace(/^\D+/, '') || null; if ((meth === 'own' || meth === 'self') && !st.did) return 'Vyberte vodiča alebo strojníka.'; return E.moveMachine(id, st.to, { method: meth, vid, did: st.did }); });
     }
@@ -2481,7 +2536,10 @@ document.addEventListener('click', e => {
     case 'theme': S().settings.theme = b.dataset.v; LS.set(K_THEME, b.dataset.v); applyTheme(b.dataset.v); saveGame(); render(); break;
     case 'export': exportSave(); break;
     case 'upd-check': checkUpdates(false); break;
-    case 'd-svc': { const r = E.service(b.dataset.k, id); toast(r || 'Vozidlo je v servise.', r ? 'warn' : 'ok'); saveGame(); render(); break; }
+    case 'd-svc': serviceModal(b.dataset.k,id,b.dataset.v||'service');break;
+    case 'work-tab': tabs.dielna=b.dataset.v; if(view!=='dielna')location.hash='dielna';else render();break;
+    case 'work-partner': partnerModal(b.dataset.id);break;
+    case 'work-prefer': {const r=E.workshopPreferred(b.dataset.k,b.dataset.id);toast(r||'Preferencie uložené.',r?'warn':'ok');saveGame();render();break;}
     case 'd-stk': { const r = E.stk(b.dataset.k, id); toast(r || 'Vozidlo je na STK.', r ? 'warn' : 'ok'); saveGame(); render(); break; }
     case 'd-tyre': tyreModal(b.dataset.k, id); break;
     case 'rfq': rfqModal(id); break;

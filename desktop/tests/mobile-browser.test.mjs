@@ -132,6 +132,29 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('.cal-event [data-a=cal-cancel]').click()");
       await ev("document.querySelector('[data-a=m-ok]').click()");
       assert.ok(await ev("!!document.querySelector('.cal-event.cancelled')"));
+      await go('dielna');
+      assert.ok(await ev("document.querySelector('[data-a=d-svc]') && document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('[data-a=work-tab][data-v=partneri]').click()");
+      assert.equal(await ev("document.querySelectorAll('.work-partner').length"),6);
+      assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('[data-a=work-prefer][data-id=pneu-fleet]').click()");
+      assert.ok(await ev("document.querySelector('[data-a=work-prefer][data-id=local]')"));
+      await ev("document.querySelector('[data-a=work-partner][data-id=part-fleet]').click()");
+      assert.ok(await ev("document.querySelector('#work-product') && document.querySelector('#work-qty')"));
+      await ev("(()=>{const n=document.querySelector('#work-qty');n.value='3';n.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await ev("document.querySelector('[data-a=work-order]').click()");
+      assert.ok(await ev("document.querySelector('#modal').hidden"));
+      await ev("document.querySelector('[data-a=work-tab][data-v=sklad]').click()");
+      assert.ok(await ev("document.body.innerText.includes('Na ceste')"));
+      await ev("document.querySelector('[data-a=tab][data-g=dielna][data-v=komponenty]').click()");
+      assert.ok(await ev("document.querySelector('.work-component') && document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('.work-component [data-a=d-svc]').click()");
+      assert.ok(await ev("!!document.querySelector('#work-task') && !!document.querySelector('#work-source')"));
+      await ev("document.querySelector('[data-a=work-plan]').click()");
+      assert.ok(await ev("!!document.querySelector('#cal-maint-task') && !!document.querySelector('#cal-maint-source')"));
+      await ev("document.querySelector('[data-a=cal-save]').click()");
+      assert.ok(await ev("document.querySelector('#modal').hidden"));
+      await until(()=>ev("location.hash==='#kalendar' && !!document.querySelector('.cal-event.planned')"));
       await go('projekty');
 
     }

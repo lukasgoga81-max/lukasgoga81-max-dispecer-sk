@@ -784,3 +784,19 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 @media(max-width:1450px){.cal-days.week{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1023px){.cal-days.week{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.cal-days.week{grid-template-columns:1fr}.cal-day{min-height:80px;padding:10px}.cal-filters{display:grid;grid-template-columns:1fr}.cal-form .grid2{grid-template-columns:1fr}.cal-event .btn,.cal-toolbar .btn{min-height:40px}.cal-period{width:100%}.cal-date-label{width:100%;justify-content:space-between}.cal-date-label input{flex:1}}
+
+/* Dielňa 2.0 */
+.work-partners,.work-components{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.work-partner,.work-component{display:flex;flex-direction:column;gap:12px;padding:14px;min-width:0}
+.work-section-title{margin:18px 0 10px}
+.work-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.work-metrics>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.work-metrics span,.work-detail>span{font-size:.82rem;color:var(--mute)}
+.work-metrics b{font-size:1.04rem;overflow-wrap:anywhere}
+.work-detail{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:10px}
+.work-detail .bar{flex-basis:100%}
+.work-component-row{display:flex;flex-direction:column;gap:7px;border-top:1px solid var(--line);padding-top:12px}
+.work-tabs{overflow-x:auto;max-width:100%;flex-wrap:nowrap}
+.work-tabs button{white-space:nowrap;flex-shrink:0}
+.work-kpis{margin-bottom:14px}
+@media(max-width:600px){.work-partner,.work-component{padding:12px}.work-metrics{gap:4px;padding:8px}.work-partner .row>button{flex:1}.work-component-row .row.sp{flex-wrap:wrap;gap:6px}.work-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
