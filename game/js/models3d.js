@@ -1,4 +1,4 @@
-/* Dispečer SK – 3D modely techniky (low-poly, procedurálne, three.js).
+/* Dispečer SK – 3D modely techniky (procedurálne, optimalizované pre mobil, three.js).
    Modely sú všeobecné – nekopírujú konkrétne značky. Jednotky: metre, predok vozidla smeruje k +x. */
 (function () {
 'use strict';
@@ -38,17 +38,17 @@ const MATS = new Map();
 function mat(color, o = {}) {
   const k = color + '|' + (o.r ?? .55) + '|' + (o.m ?? .1) + '|' + (o.e || '');
   let m = MATS.get(k);
-  if (!m) { const p = { color: new T.Color(color), roughness: o.r ?? .55, metalness: Math.min(.3, o.m ?? .1) }; if (o.e) { p.emissive = new T.Color(o.e); p.emissiveIntensity = .6; } m = new T.MeshStandardMaterial(p); MATS.set(k, m); }
+  if (!m) { const p = { color: new T.Color(color), roughness: o.r ?? .55, metalness: Math.min(.45, o.m ?? .1) }; if (o.e) { p.emissive = new T.Color(o.e); p.emissiveIntensity = .6; } m = new T.MeshStandardMaterial(p); MATS.set(k, m); }
   return m;
 }
 const M = {
-  tire: () => mat('#1b1d21', { r: .92, m: 0 }),
-  rim: () => mat('#c3c8cf', { r: .35, m: .55 }),
+  tire: () => mat('#202124', { r: .96, m: 0 }),
+  rim: () => mat('#aeb4b9', { r: .43, m: .45 }),
   dark: () => mat('#26292e', { r: .7, m: .15 }),
   frame: () => mat('#1f2226', { r: .6, m: .3 }),
   steel: () => mat('#8b9098', { r: .45, m: .5 }),
-  glass: () => mat('#1d2a38', { r: .12, m: .55 }),
-  head: () => mat('#f3f1e6', { r: .2, m: .1, e: '#fff8d8' }),
+  glass: () => mat('#34454f', { r: .24, m: .15 }),
+  head: () => mat('#f3f1e6', { r: .2, m: .1, e: '#504b3a' }),
   tail: () => mat('#c81e1e', { r: .3, m: .1, e: '#7a0000' }),
   amber: () => mat('#f59e0b', { r: .3, m: .1, e: '#7a4a00' }),
   white: () => mat('#eef0f2', { r: .5, m: .05 }),
@@ -73,17 +73,39 @@ function prof(pts, w, m, bevel = .05) {
 }
 // tenký panel (okno) v rovine x-y, natočený o uhol a
 function panel(len, h, m, x, y, z, a = 0, t = .03) { const o = box(len, h, t, m, x, y, z); o.rotation.z = a; return o; }
+// Pneumatika s oblými ramenami, bočnicou, zapusteným diskom a nábojom.
 function wheel(r, w, x, z, o = {}) {
-  const g = new T.Group();
-  const tire = cyl(r, r, w, M.tire(), 0, 0, 0, 22); tire.rotation.x = Math.PI / 2; g.add(tire);
-  const rim = cyl(r * .56, r * .56, w + .02, o.rim || M.rim(), 0, 0, 0, 14); rim.rotation.x = Math.PI / 2; g.add(rim);
-  const hub = cyl(r * .2, r * .2, w + .05, M.dark(), 0, 0, 0, 10); hub.rotation.x = Math.PI / 2; g.add(hub);
-  g.position.set(x, r, z); return g;
+  const g = new T.Group(), hw = w / 2, inner = r * .55;
+  const section = [[inner,-hw*.82],[r*.71,-hw*.98],[r*.88,-hw],[r*.97,-hw*.73],[r,-hw*.40],[r,hw*.40],[r*.97,hw*.73],[r*.88,hw],[r*.71,hw*.98],[inner,hw*.82],[inner,-hw*.82]];
+  const tire = mesh(new T.LatheGeometry(section.map(([a,b]) => new T.Vector2(a,b)), 24), M.tire());
+  tire.rotation.x = Math.PI / 2; g.add(tire);
+  g.add(rot(cyl(inner,inner,w*.82,M.rim(),0,0,0,20),'x',Math.PI/2));
+  for (const sign of [-1,1]) {
+    const face = sign * hw;
+    g.add(rot(cyl(inner*.92,inner*.92,.025,M.dark(),0,0,face*.83,20),'x',Math.PI/2));
+    g.add(rot(cyl(inner*.76,inner*.76,.042,o.rim || M.rim(),0,0,face*.92,18),'x',Math.PI/2));
+    g.add(rot(cyl(r*.20,r*.20,.09,M.steel(),0,0,face*.99,14),'x',Math.PI/2));
+    for (let i=0;i<6;i++) {
+      const a=i*Math.PI/3;
+      g.add(rot(cyl(r*.035,r*.035,.026,M.chrome(),Math.cos(a)*r*.28,Math.sin(a)*r*.28,face*1.04,6),'x',Math.PI/2));
+    }
+  }
+  // Zapustené drážky na behúni: geometria zostáva v obálke pneumatiky.
+  if(r >= .42) for(let j=0;j<20;j++){
+    const a=2*Math.PI*j/20;
+    for(const side of [-1,1]){
+      const q=box(r*.11,r*.016,w*.32,mat('#111315',{r:1,m:0}),Math.cos(a)*(r*.997),Math.sin(a)*(r*.997),side*w*.17);
+      q.rotation.z=a+Math.PI/2; q.rotation.y=side*.18; g.add(q);
+    }
+  }
+  g.position.set(x,r,z); return g;
 }
 function axle(G, x, r, track, w = .32, dual = false, o) {
   const s = track / 2 - w / 2;
   G.add(wheel(r, w, x, s, o)); G.add(wheel(r, w, x, -s, o));
   if (dual) { G.add(wheel(r, w, x, s - w - .02, o)); G.add(wheel(r, w, x, -(s - w - .02), o)); }
+  const b=cyl(r*.16,r*.16,track-w*.65,M.frame(),x,r,0,12); b.rotation.x=Math.PI/2; G.add(b);
+  G.add(box(r*.65,r*.5,w*.8,M.frame(),x,r,0));
 }
 function stadium(len, h, w, m) { // pásový podvozok
   const r = h / 2, s = new T.Shape();
@@ -125,39 +147,90 @@ function cargoBox(o, len, h, w, x, y, base, ribs) {
 // ---------- kabíny ----------
 // kabína nákladného auta (cab-over). x0 = zadná hrana kabíny, y0 = spodok kabíny
 function truckCab(G, o, x0, y0, L, H, W, kind = 'road') {
-  const c = mat(o.color, { r: .4, m: .25 }), cd = mat(shade(o.color, .75), { r: .5, m: .2 });
-  G.add(pos(prof([[0, 0], [L, 0], [L + .04, H * .55], [L - .1, H * .93], [L - .38, H], [0, H]], W, c, .08), x0, y0, 0));
-  // čelné sklo, bočné okná
-  glassSeg(G, [L + .02, H * .58], [L - .12, H * .9], W * .88, x0, y0);
-  sideGlass(G, [[L * .42, H * .56], [L * .42, H * .86], [L - .24, H * .86], [L - .03, H * .58]], W, x0, y0);
-  for (const s of [1, -1]) {
-    G.add(box(.03, H * .55, .01, M.dark(), x0 + L * .4, y0 + H * .5, s * (W / 2 + .03)));
-    G.add(box(.04, .45, .1, M.dark(), x0 + L + .2, y0 + H * .62, s * (W / 2 + .14))); // zrkadlo
-    G.add(box(.25, .03, .03, M.dark(), x0 + L + .1, y0 + H * .75, s * (W / 2 + .07)));
-    G.add(box(.04, .5, .06, M.dark(), x0 + L * .5, y0 + H * .45, s * (W / 2 + .01))); // kľučka/lišta
+  const c = mat(o.color, { r: .42, m: .2 }), cd = mat(shade(o.color, .8), { r: .55, m: .15 });
+  G.add(pos(prof([[0,.08],[L-.06,.08],[L+.015,H*.2],[L+.04,H*.55],[L-.12,H*.91],[L-.42,H], [.13,H],[0,H*.92]],W,c,.065),x0,y0,0));
+  glassSeg(G,[L+.04,H*.54],[L-.12,H*.91],W*.86,x0,y0);
+  sideGlass(G,[[L*.39,H*.57],[L*.39,H*.86],[L-.26,H*.86],[L-.10,H*.58]],W,x0,y0);
+  const seal=M.dark();
+  for(const zsign of [-1,1]){
+    const z=zsign*(W/2+.016);
+    // široký stĺpik, škára dverí, tesnenie, kľučka, madlo a dve zrkadlá
+    G.add(box(.026,H*.58,.017,seal,x0+L*.30,y0+H*.43,z));
+    G.add(box(L*.56,.021,.022,cd,x0+L*.63,y0+H*.52,z));
+    G.add(box(.22,.045,.045,seal,x0+L*.46,y0+H*.46,z));
+    G.add(box(.07,.045,.032,M.steel(),x0+L*.43,y0+H*.46,z+zsign*.022));
+    G.add(box(.16,.055,.32,seal,x0+L-.13,y0+H*.7,z+zsign*.16));
+    G.add(box(.14,.43,.20,seal,x0+L-.04,y0+H*.65,z+zsign*.29));
+    G.add(box(.018,.36,.15,M.steel(),x0+L-.116,y0+H*.65,z+zsign*.29));
+    G.add(box(.16,.16,.17,seal,x0+L-.04,y0+H*.47,z+zsign*.29));
+    // reálne plošiny pod dverami
+    for(let i=0;i<2;i++){
+      G.add(box(.58,.095,.34,seal,x0+L-.55,y0-.09-i*.19,z-zsign*.15));
+      G.add(box(.52,.018,.29,M.steel(),x0+L-.55,y0-.038-i*.19,z-zsign*.15));
+    }
+    G.add(box(.30,.055,.03,M.amber(),x0+L*.77,y0+.11,z));
   }
-  // maska, nárazník, svetlá
-  G.add(box(.05, H * .32, W * .7, M.dark(), x0 + L + .03, y0 + H * .3, 0));
-  for (let i = 0; i < 4; i++) G.add(box(.06, .03, W * .66, M.chrome(), x0 + L + .05, y0 + H * .18 + i * H * .07, 0));
-  G.add(box(.22, .32, W + .02, kind === 'site' ? mat('#2b2e33') : cd, x0 + L + .02, y0 - .02, 0));
-  for (const s of [1, -1]) { G.add(box(.06, .14, .34, M.head(), x0 + L + .14, y0 + .02, s * (W / 2 - .3))); G.add(box(.05, .06, .12, M.amber(), x0 + L + .13, y0 + .02, s * (W / 2 - .08))); }
-  // strecha / spojler
-  if (o.roof === 'high') G.add(pos(prof([[0, 0], [L - .5, 0], [L - .75, .42], [0, .48]], W - .1, c, .06), x0, y0 + H - .02, 0));
-  if (kind === 'site') { G.add(box(.3, .12, W * .9, mat('#f59e0b', { e: '#7a4a00' }), x0 + L * .6, y0 + H + .06, 0)); G.add(box(.15, .12, W * .9, M.dark(), x0 + L - .1, y0 + H * .95, 0)); }
-  else G.add(box(.18, .09, W * .7, M.dark(), x0 + L - .22, y0 + H + .02, 0));
-  // schodíky
-  for (const s of [1, -1]) G.add(box(.5, .35, .08, M.dark(), x0 + L - .45, y0 - .2, s * (W / 2 - .05)));
+  const front=x0+L+.065;
+  // zapustená chladiaca maska, rám a horizontálne lamely
+  G.add(box(.065,H*.37,W*.79,cd,front,y0+H*.30,0));
+  G.add(box(.09,H*.33,W*.73,seal,front+.025,y0+H*.3,0));
+  for(let i=0;i<7;i++)G.add(box(.10,.024,W*.70,mat('#62686d',{r:.65,m:.2}),front+.04,y0+H*.165+i*H*.044,0));
+  G.add(box(.11,.055,W*.73,cd,front+.05,y0+H*.49,0));
+  G.add(box(.29,.30,W+.015,kind==='site'?seal:cd,front-.01,y0+.015,0));
+  G.add(box(.08,.11,W*.42,seal,front+.163,y0-.015,0));
+  for(const sign of [-1,1]){
+    const z=sign*(W/2-.31);
+    G.add(box(.08,.225,.48,seal,front+.13,y0+.06,z));
+    G.add(box(.085,.135,.32,M.head(),front+.176,y0+.08,z));
+    G.add(box(.086,.025,.32,M.white(),front+.179,y0-.005,z));
+    G.add(box(.075,.12,.08,M.amber(),front+.17,y0+.07,z+sign*.2));
+  }
+  plate(G,front+.17,y0-.032,1);
+  // stierače a strešná výbava
+  for(const sign of [-1,1]){
+    const q=box(.037,.035,W*.34,seal,front-.014,y0+H*.58,sign*W*.22);q.rotation.x=sign*.11;G.add(q);
+  }
+  if(o.roof==='high') G.add(pos(prof([[0,0],[L-.5,0],[L-.78,.35],[.13,.42]],W-.12,c,.08),x0,y0+H-.035,0));
+  if(kind==='site'){
+    for(const sign of [-1,1])G.add(cyl(.09,.12,.13,M.amber(),x0+L*.6,y0+H+.09,sign*W*.32,12));
+    G.add(box(.15,.10,W*.9,seal,x0+L-.16,y0+H*.94,0));
+  }else G.add(box(.20,.075,W*.78,seal,x0+L-.20,y0+H+.006,0));
 }
-function chassis(G, x0, x1, y, w = .9) { G.add(box(x1 - x0, .28, w, M.frame(), (x0 + x1) / 2, y, 0)); }
-function guards(G, x, r, track, wide = .55) { for (const s of [1, -1]) { G.add(box(wide * 2 + .1, .06, .45, M.dark(), x, r * 2 + .12, s * (track / 2 - .2))); } }
+function plate(G,x,y,sign){
+  G.add(box(.035,.12,.52,M.dark(),x,y,0));
+  G.add(box(.036,.096,.48,M.white(),x+sign*.018,y,0));
+  G.add(box(.037,.096,.055,mat('#254b8b',{r:.65,m:0}),x+sign*.021,y,-.20));
+}
+function chassis(G,x0,x1,y,w=.9){
+  for(const sign of [-1,1])G.add(box(x1-x0,.27,.15,M.frame(),(x0+x1)/2,y,sign*(w/2-.075)));
+  for(let i=0;i<5;i++)G.add(box(.15,.19,w,M.frame(),x0+(x1-x0)*i/4,y,0));
+}
+function guards(G,x,r,track,wide=.55){
+  const rr=r+.10, outer=rr+.065;
+  for(const sign of [-1,1]){
+    const pts=[];
+    if(wide>r*1.45){
+      G.add(box(wide*2+.1,.085,.58,M.dark(),x,r+outer,sign*(track/2-.23)));
+      for(const a of [-1,1])G.add(box(.085,r*.72,.57,M.dark(),x+a*wide,r*1.43,sign*(track/2-.23)));
+    }else{
+      for(let i=0;i<=12;i++){const a=.08+(Math.PI-.16)*i/12;pts.push([Math.cos(a)*outer,Math.sin(a)*outer]);}
+      for(let i=12;i>=0;i--){const a=.08+(Math.PI-.16)*i/12;pts.push([Math.cos(a)*rr,Math.sin(a)*rr]);}
+      G.add(pos(prof(pts,.57,M.dark(),.012),x,r,sign*(track/2-.22)));
+    }
+    G.add(box(.045,r*.65,.52,M.dark(),x-wide-.1,r*.87,sign*(track/2-.22)));
+  }
+}
 
 // ---------- vozidlá ----------
 // sklo pozdĺž úsečky profilu a–b (čelné / zadné okno)
 function glassSeg(G, a, b, w, ox = 0, oy = 0) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
-  let nx = dy / L, ny = -dx / L; if (nx + ny < 0) { nx = -nx; ny = -ny; }
-  const o = box(L * .9, .03, w, M.glass(), ox + (a[0] + b[0]) / 2 + nx * .1, oy + (a[1] + b[1]) / 2 + ny * .1, 0);
-  o.rotation.z = Math.atan2(dy, dx); o.castShadow = false; G.add(o); return o;
+  let nx = dy / L, ny = -dx / L; if (ny < 0 && Math.abs(dx) > .001) { nx = -nx; ny = -ny; }
+  const angle=Math.atan2(dy,dx),x=ox+(a[0]+b[0])/2,y=oy+(a[1]+b[1])/2;
+  const seal=box(L*.97,.035,w+.055,M.dark(),x+nx*.091,y+ny*.091,0);
+  seal.rotation.z=angle;seal.castShadow=false;G.add(seal);
+  const o=box(L*.90,.025,w,M.glass(),x+nx*.118,y+ny*.118,0);
+  o.rotation.z=angle;o.castShadow=false;G.add(o);return o;
 }
 // bočné sklo ako mnohouholník v rovine x-y na boku z = ±w/2
 function sideGlass(G, poly, w, ox = 0, oy = 0) {
@@ -190,7 +263,17 @@ function car(o) {
     for (const s of [1, -1]) G.add(box(.9, .05, .03, M.chrome(), L - 2.6, belt + .02, s * (W / 2 + .01)));
   }
   for (const s of [1, -1]) { G.add(box(.06, .1, .36, M.head(), L - .01, .78, s * (W / 2 - .3))); G.add(box(.06, .1, .32, M.tail(), .0, .92, s * (W / 2 - .24))); }
-  G.add(box(.1, .14, W - .1, M.dark(), L - .02, .48, 0)); G.add(box(.1, .14, W - .1, M.dark(), .02, .5, 0));
+  G.add(box(.10,.14,W-.10,M.dark(),L-.02,.48,0)); G.add(box(.1,.14,W-.1,M.dark(),.02,.5,0));
+  G.add(box(.055,.16,W*.48,M.dark(),L+.01,.73,0));
+  for(let j=0;j<3;j++)G.add(box(.06,.018,W*.45,M.steel(),L+.04,.68+j*.055,0));
+  plate(G,L+.06,.54,1);plate(G,-.065,.6,-1);
+  for(const sign of [-1,1]){
+    const z=sign*(W/2+.018);
+    G.add(box(.018,.48,.016,M.dark(),L*.55,.72,z));
+    G.add(box(.18,.032,.024,M.dark(),L*.57,.89,z));
+    G.add(box(.21,.10,.15,c,L*.71,1.08,z+sign*.09));
+    G.add(box(.018,.074,.11,M.steel(),L*.71-.11,1.08,z+sign*.09));
+  }
   return G;
 }
 function van(o) {
@@ -208,6 +291,8 @@ function van(o) {
   sideGlass(G, [[cabX + .05, fb[1] + .14], [cabX + .05, ft[1] - .15], [ft[0] - .02, ft[1] - .15], [fb[0] - .15, fb[1] + .14]], W);
   for (const s of [1, -1]) { G.add(box(.06, .22, .22, M.dark(), fb[0] + .12, fb[1] + .25, s * (W / 2 + .14))); G.add(box(.05, .32, .1, M.tail(), 0, 1.15, s * (W / 2 - .06))); G.add(box(.06, .11, .32, M.head(), L - .06, .98, s * (W / 2 - .3))); }
   G.add(box(.14, .24, W, M.dark(), L - .02, .5, 0)); G.add(box(.05, .25, W * .55, M.dark(), L - .03, .8, 0));
+  plate(G,L+.07,.56,1);plate(G,-.055,.66,-1);
+  for(const sign of [-1,1]){G.add(box(.02,Hh*.65,.018,M.dark(),cabX,.46+Hh*.33,sign*(W/2+.039)));G.add(box(.2,.045,.025,M.dark(),cabX+.24,1.0,sign*(W/2+.045)));}
   axle(G, small ? .85 : 1.1, small ? .32 : .37, W, .23, !small && L > 6.2); axle(G, L - (small ? .95 : 1.15), small ? .32 : .37, W, .23);
   return G;
 }
@@ -224,7 +309,7 @@ function rigid(o, cat) {
   else if (body === 'chladiak') { G.add(cargoBox(o, blen, big ? 2.6 : 2.35, W, .3 + blen / 2, by + (big ? 1.3 : 1.18), '#fbfbfc')); G.add(box(.35, .8, 1.5, M.grey(), bx - .1, by + (big ? 2.2 : 2.0), 0)); }
   else G.add(cargoBox(o, blen, big ? 2.6 : 2.35, W, .3 + blen / 2, by + (big ? 1.3 : 1.18), '#f2f3f5'));
   axle(G, L - 1.25, r, track, .32); axle(G, 1.7, r, track, .32, true); if (big && body === 'sklapac') axle(G, 2.9, r, track, .32, true);
-  guards(G, 1.7, r, track);
+  guards(G, 1.7, r, track); guards(G,L-1.25,r,track,r+.06);
   for (const s of [1, -1]) { G.add(box(.05, .12, .3, M.tail(), .28, r * 2 + .1, s * (W / 2 - .25))); G.add(rot(cyl(.26, .26, .9, mat('#b8bec6', { r: .3, m: .7 }), L - 3, r * 2 - .05, s * (W / 2 - .45)), 'z', Math.PI / 2)); }
   return G;
 }
@@ -234,8 +319,16 @@ function tractor(o) {
   const L = 6.0;
   chassis(G, .1, L - .3, r * 2 + .02);
   truckCab(G, Object.assign({ roof: high ? 'high' : '' }, o), L - 2.35, r * 2 + .12, 2.25, 2.25, W);
-  axle(G, L - 1.35, r, W, .35); axle(G, 1.55, r, W, .35, true); guards(G, 1.55, r, W, .6);
-  G.add(cyl(.45, .45, .12, M.dark(), 1.45, r * 2 + .25, 0, 20)); // točnica
+  axle(G, L - 1.35, r, W, .35); axle(G, 1.55, r, W, .35, true); guards(G, 1.55, r, W, .6); guards(G,L-1.35,r,W,r+.06);
+  G.add(cyl(.45,.45,.12,M.dark(),1.45,r*2+.25,0,24)); // točnica
+  G.add(box(.38,.09,.75,M.steel(),1.6,r*2+.15,0));
+  for(const sign of [-1,1]){
+    G.add(box(.19,.62,.48,M.dark(),.48,.76,sign*.91));
+    G.add(box(.06,.14,.36,M.tail(),.36,.88,sign*.91));
+    G.add(box(.16,.58,.52,M.dark(),3.76,.76,sign*.94));
+    G.add(box(.09,.045,.53,M.steel(),3.68,1.08,sign*.94));
+  }
+  plate(G,.02,.78,-1);
   const ev = id.includes('electric') || id.includes('eactros'), lng = id.includes('lng');
   for (const s of [1, -1]) {
     if (ev) G.add(box(1.6, .65, .5, mat('#2563eb', { r: .4, m: .3 }), 2.8, r * 2 - .1, s * (W / 2 - .3)));
@@ -247,25 +340,47 @@ function tractor(o) {
 }
 // otvorená sklápacia korba (dno, bočnice, čelo s krytom, zadné čelo) s nákladom štrku
 function tipBox(G, o, len, h, w, x, y, col, canopy) {
-  const m = mat(col, { r: .5, m: .45 }), t = .09;
-  G.add(box(len, t, w, m, x + len / 2, y, 0));
-  for (const s of [1, -1]) {
-    G.add(pos(prof([[0, 0], [len, 0], [len + .15, h], [-.12, h]], t, m, 0), x, y, s * (w / 2 - t / 2)));
-    G.add(box(len + .3, .1, t + .06, mat(o.color, { r: .4, m: .25 }), x + len / 2, y + h, s * (w / 2 - t / 2)));
-    for (let i = 1; i < 5; i++) G.add(box(.07, h * .9, .05, M.dark(), x + i * len / 5, y + h * .48, s * (w / 2 + .01)));
+  const m=mat(col,{r:.69,m:.28}),t=.075, trim=mat(shade(col,.76),{r:.7,m:.25});
+  G.add(box(len,t,w-.16,m,x+len/2,y,0));
+  for(const sign of [-1,1]){
+    // šikmé dolné bočnice a priečne výstuhy (nie plná kocka)
+    const side=prof([[0,0],[len,0],[len+.11,h],[-.10,h]],t,m,.012);
+    side.rotation.x=sign*.11;side.position.set(x,y,sign*(w/2-t/2-.105));G.add(side);
+    G.add(box(len+.21,.10,.12,mat(o.color,{r:.55,m:.2}),x+len/2,y+h,sign*(w/2-.04)));
+    G.add(box(len,.17,.13,trim,x+len/2,y+.10,sign*(w/2-.12)));
+    for(let i=0;i<=Math.ceil(len/.95);i++){
+      const rib=box(.11,h*.84,.095,trim,x+.07+i*(len-.14)/Math.ceil(len/.95),y+h*.50,sign*(w/2-.045));rib.rotation.x=sign*.1;G.add(rib);
+    }
   }
-  G.add(box(t, h + .15, w, m, x + len + .1, y + (h + .15) / 2, 0));
-  if (canopy) G.add(box(.8, .07, w, m, x + len + .5, y + h + .12, 0));
-  G.add(box(t, h, w, m, x - .1, y + h / 2, 0));
-  const load = box(len - .1, h * .8, w - .2, mat('#8a7a62', { r: .95, m: 0 }), x + len / 2, y + h * .45, 0); G.add(load);
-  return { load, set(f) { load.visible = f > .02; load.scale.y = Math.max(.02, f); load.position.y = y + .05 + h * .8 * Math.max(.02, f) / 2; } };
+  G.add(box(t,h+.10,w,m,x+len+.06,y+(h+.10)/2,0));
+  G.add(box(t,h,w,m,x-.07,y+h/2,0));
+  for(const sign of [-1,1]){
+    G.add(box(.16,.16,.24,M.steel(),x-.105,y+h*.89,sign*w*.35));
+    G.add(box(.12,.22,.13,M.dark(),x-.11,y+.16,sign*w*.40));
+    G.add(box(.04,.07,.30,M.tail(),x-.13,y+.10,sign*w*.28));
+  }
+  for(const z of [-w*.30,0,w*.30])G.add(box(.11,h*.80,.12,trim,x-.12,y+h*.46,z));
+  if(canopy)G.add(box(.72,.08,w,m,x+len+.36,y+h+.10,0));
+  const load=new T.Group();load.userData.dynamic=true;load.position.set(x+len/2,y+.035,0);
+  // nerovný sypký materiál; objem sa mení s nakládkou a vykládkou
+  const geo=new T.BufferGeometry(),verts=[],colors=[],base=new T.Color('#8a7a62');
+  const nx=12,nz=5;
+  const at=(i,j)=>{const a=i/nx,b=j/nz;return [(a-.5)*(len-.16),h*(.58+.18*Math.sin(Math.PI*b)+.06*Math.sin(i*2.7+j*3.1)),(b-.5)*(w-.28)];};
+  const tri=(a,b,c,k)=>{verts.push(...a,...b,...c);const col=base.clone().multiplyScalar(.86+.21*(.5+.5*Math.sin(k*2.3)));for(let i=0;i<3;i++)colors.push(col.r,col.g,col.b);};
+  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const a=at(i,j),b=at(i+1,j),c=at(i,j+1),d=at(i+1,j+1);tri(a,c,b,i*7+j);tri(b,c,d,i*7+j+1);}
+  for(let i=0;i<nx;i++)for(const j of [0,nz]){const a=at(i,j),b=at(i+1,j),c=[a[0],0,a[2]],d=[b[0],0,b[2]];tri(a,b,c,i+j);tri(b,d,c,i+j+2);}
+  for(let j=0;j<nz;j++)for(const i of [0,nx]){const a=at(i,j),b=at(i,j+1),c=[a[0],0,a[2]],d=[b[0],0,b[2]];tri(a,c,b,i+j);tri(b,c,d,i+j+2);}
+  geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+  const key='aggregate-load';if(!MATS.has(key))MATS.set(key,new T.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,side:T.DoubleSide}));
+  load.add(mesh(geo,MATS.get(key)));G.add(load);
+  return {load,set(f){f=Math.max(0,Math.min(1,f));load.visible=f>.02;load.scale.y=Math.max(.02,f);}};
 }
 function tipper(o) {
   const G = new T.Group(), r = .55, W = 2.5, L = 9.6;
   chassis(G, .4, L - .3, r * 2 + .1);
   truckCab(G, o, L - 2.2, r * 2 + .22, 2.05, 2.0, W, 'site');
   axle(G, L - 1.3, r, W, .38); axle(G, L - 2.95, r, W, .38); axle(G, 1.0, r, W, .38, true); axle(G, 2.4, r, W, .38, true);
-  guards(G, 1.7, r, W, 1.2);
+  guards(G, 1.7, r, W, 1.2); guards(G,L-1.3,r,W,r+.06); guards(G,L-2.95,r,W,r+.06);
   const bed = new T.Group(); bed.position.set(.3, r * 2 + .4, 0); G.add(bed);
   const tb = tipBox(bed, o, 6.5, 1.45, W - .05, 0, 0, '#6f767e', true);
   G.userData.rig = { kind: 'tipper', bed, setLoad: tb.set };
@@ -295,26 +410,100 @@ function trailer(o) {
   }
   for (let i = 0; i < 3; i++) axle(G, 1.4 + i * 1.32, r, W, .36);
   for (const s of [1, -1]) { G.add(box(.05, .14, .35, M.tail(), .03, by - .2, s * (W / 2 - .25))); G.add(box(.3, .9, .05, M.dark(), L - 3.8, .55, s * (W / 2 - .4))); }
-  G.add(box(.04, .3, W - .3, mat('#d4a106'), 0, by - .45, 0)); // zábrana
+  if(!tip){
+    const H=eq.includes('curtain')&&(o.id||'').includes('mega')?3.0:2.75;
+    for(const sign of [-1,1]){
+      const z=sign*(W/2-.045);
+      G.add(box(L-.17,.095,.085,M.steel(),L/2,by+.14,z));
+      G.add(box(L-.17,.09,.085,M.steel(),L/2,by+.10+H,z));
+      G.add(box(.085,H,.08,M.steel(),.06,by+.12+H/2,z));
+      for(let i=0;i<3;i++)G.add(box(.12,.13,.20,M.steel(),-.03,by+.45+i*H*.34,z-sign*.10));
+      for(const zz of [sign*.34,sign*.89])G.add(box(.06,H-.22,.045,M.steel(),-.045,by+.12+H/2,zz));
+      if(eq.includes('curtain'))for(let i=0;i<12;i++)G.add(box(.07,.18,.035,M.dark(),.45+i*(L-.9)/11,by+.26,sign*(W/2+.012)));
+    }
+    G.add(box(.04,H-.1,.027,M.dark(),-.025,by+.12+H/2,0));
+  }
+  for(const sign of [-1,1]){
+    G.add(box(4.5,.13,.10,M.steel(),L-4.1,.60,sign*(W/2-.1)));
+    for(let i=0;i<3;i++)G.add(box(.065,.085,.19,M.amber(),L-1-i*3.8,by-.1,sign*(W/2+.014)));
+  }
+  G.add(box(.11,.14,W-.25,M.steel(),0,by-.47,0));
+  plate(G,-.08,by-.24,-1); // zadný nárazník a evidenčné číslo
   G.userData.kingpin = L - 1.2; G.userData.len = L;
   return G;
 }
 
 // ---------- stroje ----------
-const MCOL = { sub: '#cfd5db', cat: '#f2b100', komatsu: '#f5c400', volvo: '#f0b400', jcb: '#f4ae10', kubota: '#ee6a1c', hamm: '#c7d0d6', bomag: '#f2b100', liebherr: '#f0c419', tadano: '#e8eaed' };
+const MCOL = { sub: '#cfd5db', cat: '#b99730', komatsu: '#cfad36', volvo: '#c4a03e', jcb: '#c99c36', kubota: '#d46b35', hamm: '#c7d0d6', bomag: '#f2b100', liebherr: '#f0c419', tadano: '#e8eaed' };
 function mcolor(o) { return MCOL[(o.id || '').split('-')[0]] || '#f2b100'; }
-function opCab(G, x, y, z, w, d, h, col, rops) {
-  const c = mat(col, { r: .45, m: .2 });
-  G.add(box(d, .12, w, c, x, y + h, z));
-  for (const sx of [1, -1]) for (const sz of [1, -1]) G.add(box(.08, h, .08, c, x + sx * (d / 2 - .04), y + h / 2, z + sz * (w / 2 - .04)));
-  if (!rops) { G.add(box(d - .1, h - .15, w - .1, M.glass(), x, y + h / 2, z)); }
-  else G.add(box(.5, .6, .5, M.dark(), x, y + .3, z));
+function opCab(G,x,y,z,w,d,h,col,rops){
+  const c=mat(col,{r:.55,m:.15}),seal=M.dark(),glass=M.glass();
+  G.add(box(d+.06,.12,w+.08,seal,x,y+h,z));
+  G.add(box(d-.06,.10,w-.02,c,x,y+.05,z));
+  for(const sx of [-1,1])for(const sz of [-1,1])G.add(box(.075,h,.075,seal,x+sx*(d/2-.036),y+h/2,z+sz*(w/2-.036)));
+  if(!rops){
+    for(const side of [-1,1]){
+      G.add(box(d-.13,h-.22,.025,glass,x,y+h*.51,z+side*(w/2-.029)));
+      G.add(box(.045,h-.18,.05,seal,x-d*.19,y+h*.50,z+side*(w/2-.018)));
+      G.add(box(.18,.038,.045,M.steel(),x+d*.16,y+.23,z+side*(w/2+.008)));
+      G.add(box(.028,h-.22,w-.13,glass,x+side*(d/2-.029),y+h*.51,z));
+      G.add(box(.055,.11,.21,M.head(),x+side*d*.46,y+h-.05,z+side*w*.36));
+    }
+    G.add(box(d-.1,.26,w-.07,c,x,y+.18,z));
+    G.add(box(.19,.06,.10,seal,x+d*.32,y+h*.35,z+w*.47));
+  }else{
+    G.add(box(.46,.13,.42,M.dark(),x,y+.38,z));
+    G.add(box(.12,.38,.42,M.dark(),x-.19,y+.61,z));
+  }
 }
-function tracks(G, len, h, w, gauge, y = 0) {
-  for (const s of [1, -1]) {
-    const t = stadium(len, h, w, M.tire()); t.position.set(0, y + h / 2, s * gauge / 2); G.add(t);
-    const f = stadium(len - h * .5, h * .5, w + .04, M.dark()); f.position.set(0, y + h / 2, s * gauge / 2); G.add(f);
-    for (let i = -2; i <= 2; i++) G.add(rot(cyl(h * .17, h * .17, w + .08, M.steel(), i * (len - h) / 4.5, y + h * .32, s * gauge / 2, 10), 'x', Math.PI / 2));
+function tracks(G,len,h,w,gauge,y=0){
+  const radius=h*.46,half=(len-h)/2;
+  for(const sign of [-1,1]){
+    const z=sign*gauge/2,Y=y+h/2;
+    G.add(pos(stadium(len,h*.93,w*.84,M.frame()),0,Y,z));
+    G.add(box(len-h*.85,h*.38,w*.90,M.dark(),0,Y,z));
+    for(const end of [-1,1]){
+      const q=rot(cyl(h*.38,h*.38,w*.94,M.steel(),end*half,Y,z,18),'x',Math.PI/2);G.add(q);
+      G.add(rot(cyl(h*.17,h*.17,w*.98,M.dark(),end*half,Y,z,14),'x',Math.PI/2));
+    }
+    for(let i=0;i<6;i++)G.add(rot(cyl(h*.20,h*.20,w*.94,M.steel(),-half+(2*half)*(i+.5)/6,Y-h*.22,z,12),'x',Math.PI/2));
+    // Jednotlivé oceľové články kopírujú obrys pásu.
+    const perimeter=4*half+2*Math.PI*radius,n=Math.max(26,Math.round(perimeter/(h*.27))),step=perimeter/n;
+    for(let i=0;i<n;i++){
+      let t=(i+.5)*step,px,py,a;
+      if(t<2*half){px=-half+t;py=-radius;a=0;}
+      else if((t-=2*half)<Math.PI*radius){const b=-Math.PI/2+t/radius;px=half+radius*Math.cos(b);py=radius*Math.sin(b);a=b+Math.PI/2;}
+      else if((t-=Math.PI*radius)<2*half){px=half-t;py=radius;a=Math.PI;}
+      else{t-=2*half;const b=Math.PI/2+t/radius;px=-half+radius*Math.cos(b);py=radius*Math.sin(b);a=b+Math.PI/2;}
+      const shoe=box(step*.93,h*.10,w,M.steel(),px,Y+py,z);shoe.rotation.z=a;G.add(shoe);
+    }
+  }
+}
+function rod(G,a,b,r,m){
+  const v=new T.Vector3(...a),d=new T.Vector3(...b).sub(v),c=cyl(r,r,d.length(),m,0,0,0,10);
+  c.position.copy(v.addScaledVector(d,.5));c.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());G.add(c);return c;
+}
+function hydraulic(G,a,b,r){
+  const mid=a.map((v,i)=>v+(b[i]-v)*.58);
+  rod(G,a,mid,r,M.dark());rod(G,mid,b,r*.63,M.chrome());
+}
+function pin(G,x,y,w,r){
+  G.add(rot(cyl(r,r,w+.055,M.steel(),x,y,0,14),'x',Math.PI/2));
+  for(const sign of [-1,1])G.add(rot(cyl(r*.46,r*.46,.06,M.dark(),x,y,sign*(w/2+.033),10),'x',Math.PI/2));
+}
+// Dutá oceľová lopata z plášťa a bočníc; zuby a výstužné hrany.
+function shellBucket(G,pts,width,m,teeth=true){
+  const t=.065;
+  for(const sign of [-1,1])G.add(pos(prof(pts,t,m,.012),0,0,sign*(width/2-t/2)));
+  for(let i=1;i<pts.length;i++){
+    const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dy=b[1]-a[1];
+    const q=box(Math.hypot(dx,dy)+.015,t,width,m,(a[0]+b[0])/2,(a[1]+b[1])/2,0);q.rotation.z=Math.atan2(dy,dx);G.add(q);
+  }
+  // posledný otvorený okraj je rezná hrana; zuby smerujú do záberu
+  const edge=pts[pts.length-1],prev=pts[pts.length-2],dx=edge[0]-prev[0],dy=edge[1]-prev[1],a=Math.atan2(dy,dx);
+  G.add(box(.13,.085,width,M.steel(),edge[0],edge[1],0));
+  if(teeth)for(let i=0;i<Math.max(4,Math.round(width/.24));i++){
+    const n=Math.max(4,Math.round(width/.24)),z=(i/(n-1)-.5)*(width-.14),q=box(.20,.085,.11,M.steel(),edge[0]+.095*Math.cos(a),edge[1]+.095*Math.sin(a),z);q.rotation.z=a;G.add(q);
   }
 }
 function arm(G, pts, w, m, x, y, z) { const a = prof(pts, w, m, .03); a.position.set(x, y, z); G.add(a); return a; }
@@ -331,17 +520,29 @@ function excavator(o, kind) {
   }
   const by = kind === 'wheeled' ? 1.25 : 1.0 * sc;
   const U = new T.Group(); U.position.set(0, by, 0); U.scale.setScalar(sc);
-  U.add(prof([[-2.2, 0], [1.6, 0], [1.6, 1.2], [-1.4, 1.2], [-2.2, .9]], 2.6, cm, .1));
+  U.add(prof([[-2.2,0],[1.6,0],[1.6,.53],[-.17,.53],[-.38,1.20],[-1.72,1.20],[-2.2,.9]],2.6,cm,.085));
   U.add(prof([[-2.6, 0], [-1.8, 0], [-1.8, 1.0], [-2.4, 1.0], [-2.65, .5]], 2.55, dk, .12));
-  opCab(U, 1.0, 1.2, .75, 1.0, 1.4, 1.75, col);
+  opCab(U,.77,.53,.74,1.06,1.56,1.80,col);
   // výložník -> násada -> lopata (kĺby pre animáciu)
   const boom = new T.Group(); boom.position.set(1.3, .7, -.3); U.add(boom);
   boom.add(prof([[-.1, -.25], [.45, -.25], [2.2, 1.8], [4.4, 1.95], [4.45, 2.4], [2.1, 2.3], [-.1, .35]], .55, cm, .03));
-  for (const zz of [-.17, .17]) { const h = cyl(.08, .08, 2.0, M.chrome(), 1.0, .75, zz, 8); h.rotation.z = -.85; boom.add(h); }
+  // Valce aj čapy sú ukotvené v pôvodných animačných skupinách.
+  for(const z of [-.32,.32])hydraulic(boom,[.15,-.13,z],[2.0,1.62,z],.112);
+  pin(boom,0,0,.60,.21);pin(boom,4.30,2.15,.59,.19);
+  U.add(cyl(.80,.80,.16,M.dark(),0,-.045,0,24));
+  for(let i=0;i<8;i++)U.add(box(.035,.31,.38,M.dark(),-2.51,.64+i*.047,0));
+  for(const sign of [-1,1]){
+    for(let i=0;i<5;i++)U.add(box(.40,.042,.025,M.dark(),-1.42,.84+i*.065,sign*1.311));
+    U.add(box(.52,.10,.26,M.steel(),.8,.14,sign*1.31));
+  }
+  U.add(cyl(.09,.10,.26,M.amber(),.76,2.44,.65,12));
   const stick = new T.Group(); stick.position.set(4.3, 2.15, 0); boom.add(stick);
   stick.add(prof([[-.22, .3], [.22, .3], [.4, -2.75], [.05, -2.85], [-.22, 0]], .42, cm, .03));
   const bucket = new T.Group(); bucket.position.set(.22, -2.75, 0); stick.add(bucket);
-  bucket.add(prof([[-.25, .15], [.3, .15], [.8, -.4], [.6, -.95], [0, -.85], [-.3, -.3]], 1.0, dk, .03));
+  shellBucket(bucket,[[.25,.16],[-.25,.16],[-.42,-.22],[-.30,-.60],[.05,-.80],[.61,-.77]],1.0,dk);
+  pin(bucket,0,0,.42,.13);
+  hydraulic(stick,[-.29,.10,.0],[-.32,-1.62,.0],.09);
+  pin(stick,.22,-2.61,.44,.12);
   G.add(U);
   G.userData.rig = { kind: 'dig', upper: U, boom, stick, bucket };
   return G;
@@ -352,13 +553,15 @@ function backhoe(o) {
   G.add(pos(prof([[-1.6, 0], [2.4, 0], [2.6, .45], [2.4, 1.05], [.6, 1.1], [-1.6, 1.1]], 1.6, cm, .08), 0, .7, 0));
   opCab(G, -.55, 1.75, 0, 1.6, 1.6, 1.4, col);
   arm(G, [[0, 0], [2.4, -.8], [2.6, -.5], [.2, .4]], .25, cm, 1.8, 1.8, .9); arm(G, [[0, 0], [2.4, -.8], [2.6, -.5], [.2, .4]], .25, cm, 1.8, 1.8, -.9);
-  G.add(box(.55, .7, 2.4, dk, 4.45, .45, 0));
+  const frontBucket=new T.Group();frontBucket.position.set(4.35,.95,0);G.add(frontBucket);shellBucket(frontBucket,[[.0,.10],[-.33,.06],[-.33,-.40],[.0,-.65],[.63,-.65]],2.4,dk);
   const boom = new T.Group(); boom.position.set(-1.7, 1.1, 0); G.add(boom);
   boom.add(prof([[0, 0], [-.4, 0], [-2.1, 2.2], [-1.7, 2.4]], .3, cm, .03));
   const stick = new T.Group(); stick.position.set(-1.9, 2.2, 0); boom.add(stick);
   stick.add(prof([[0, 0], [-.3, .1], [-.7, -1.9], [-.35, -2.0]], .26, cm, .03));
   const bucket = new T.Group(); bucket.position.set(-.55, -1.95, 0); stick.add(bucket);
-  bucket.add(box(.55, .5, .7, dk, -.15, 0, 0));
+  shellBucket(bucket,[[.16,.22],[.30,-.04],[.15,-.38],[-.18,-.43],[-.49,-.35]],.7,dk);
+  hydraulic(boom,[-.13,.08,.19],[-1.40,1.77,.19],.08);pin(boom,0,0,.32,.13);
+  hydraulic(stick,[.02,.05,.16],[-.27,-1.26,.16],.065);pin(bucket,0,0,.32,.11);
   for (const s of [1, -1]) G.add(box(.25, 1.1, .25, M.dark(), -1.85, .6, s * 1.25));
   G.userData.rig = { kind: 'backhoe', boom, stick, bucket };
   return G;
@@ -366,14 +569,21 @@ function backhoe(o) {
 function loader(o) {
   const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 });
   axle(G, 1.6, .82, 2.6, .62); axle(G, -1.6, .82, 2.6, .62);
-  G.add(pos(prof([[-3.2, 0], [.3, 0], [.3, 1.5], [-2.6, 1.5], [-3.3, 1.1]], 2.0, cm, .12), 0, .85, 0));
+  G.add(pos(prof([[-3.2,0],[.45,0],[.45,1.0],[-.52,1.06],[-.85,1.52],[-2.56,1.43],[-3.3,1.03]],2.0,cm,.11),0,.85,0));
   G.add(box(1.5, .7, 1.5, cm, 1.4, 1.2, 0));
-  opCab(G, -.2, 2.35, 0, 1.5, 1.5, 1.6, col);
+  opCab(G,-.18,1.94,0,1.55,1.64,1.73,col);
+  for(const sign of [-1,1]){
+    G.add(box(.34,.075,.29,M.steel(),-.45,1.00,sign*1.12));G.add(box(.34,.075,.29,M.steel(),-.45,1.30,sign*1.12));
+    G.add(box(.34,.075,.29,M.steel(),-.45,1.60,sign*1.12));
+  }
   G.add(box(.25, .5, 1.8, mat('#3a3e44'), -3.3, 2.1, 0)); G.add(cyl(.07, .07, .7, M.dark(), -2.3, 2.7, .5));
   const arms = new T.Group(); arms.position.set(1.2, 1.9, 0); G.add(arms);
   for (const s of [1, -1]) arms.add(pos(prof([[0, 0], [2.4, -.9], [2.6, -.6], [.2, .35]], .26, cm, .03), 0, 0, s * .75));
   const bucket = new T.Group(); bucket.position.set(2.45, -.8, 0); arms.add(bucket);
-  bucket.add(pos(prof([[0, 0], [1.25, 0], [1.25, .2], [.2, 1.25], [-.05, 1.1], [0, .4]], 3.0, mat('#3a3e44', { r: .5, m: .45 }), .04), -.3, -.95, 0));
+  shellBucket(bucket,[[-.34,.32],[-.38,-.24],[-.23,-.76],[.13,-.94],[.95,-.94]],3.0,mat('#3d4245',{r:.72,m:.33}));
+  for(const sign of [-1,1])hydraulic(arms,[.06,-.22,sign*.85],[1.84,-.63,sign*.85],.115);
+  pin(bucket,0,0,.56,.18);
+  for(const side of [-1,1])for(let i=0;i<6;i++)G.add(box(.38,.055,.025,M.dark(),-2.69,1.75+i*.095,side*1.009));
   G.userData.rig = { kind: 'loader', arms, bucket };
   return G;
 }
@@ -384,7 +594,11 @@ function dozer(o) {
   G.add(cyl(.09, .09, .8, M.dark(), 1.4, 2.5, .4));
   opCab(G, -.8, 2.15, 0, 1.6, 1.5, 1.55, col);
   G.add(pos(prof([[0, 0], [.35, 0], [.55, .4], [.5, 1.5], [.1, 1.65], [-.05, 1.0]], 3.5, cm, .05), 2.75, .05, 0));
-  for (const s of [1, -1]) arm(G, [[0, 0], [1.6, -.4], [1.6, -.15], [0, .2]], .15, M.dark(), 1.2, .8, s * 1.4);
+  G.add(box(.16,.13,3.52,M.steel(),3.02,.14,0));
+  for(const sign of [-1,1]){
+    arm(G,[[0,0],[1.6,-.4],[1.6,-.15],[0,.2]],.15,M.dark(),1.2,.8,sign*1.4);
+    hydraulic(G,[1.34,1.58,sign*.67],[2.76,.72,sign*1.12],.095);
+  }
   G.add(box(.25, 1.0, .25, M.dark(), -2.4, .75, 0)); G.add(box(.4, .25, .25, M.dark(), -2.25, .3, 0));
   return G;
 }
@@ -392,7 +606,11 @@ function roller(o) {
   const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 });
   const d = cyl(.78, .78, 2.13, mat('#6b7178', { r: .5, m: .5 }), 1.9, .78, 0, 28); d.rotation.x = Math.PI / 2; G.add(d);
   G.add(box(.35, .9, 2.35, cm, 1.9, 1.25, 0)); G.add(box(.3, .15, 2.4, cm, 1.9, 1.75, 0));
-  axle(G, -1.6, .78, 2.3, .65);
+  for(const sign of [-1,1]){
+    G.add(rot(cyl(.61,.61,.038,M.dark(),1.9,.78,sign*1.078,24),'x',Math.PI/2));
+    G.add(rot(cyl(.27,.27,.10,M.steel(),1.9,.78,sign*1.10,16),'x',Math.PI/2));
+  }
+  axle(G,-1.6,.78,2.3,.65);
   G.add(pos(prof([[-2.6, 0], [.6, 0], [.9, .5], [.6, 1.2], [-2.6, 1.2]], 1.8, cm, .1), 0, .9, 0));
   opCab(G, -.9, 2.1, 0, 1.6, 1.5, 1.6, col, false);
   G.add(box(.3, .4, 1.4, mat('#3a3e44'), -2.6, 1.6, 0));
@@ -415,7 +633,9 @@ function crane(o) {
   const boom = new T.Group(); boom.position.set(.2, .95, -.15); U.add(boom);
   const bl = L - 2.4;
   boom.add(prof([[0, 0], [bl, 0], [bl + .3, .25], [bl, .7], [0, .95]], .9, cm, .05));
-  boom.add(box(.5, .3, .5, M.dark(), bl + .4, .3, 0));
+  for(let i=0;i<3;i++)boom.add(box(bl*.26,.48-i*.08,.76-i*.1,mat(shade(col,.79+i*.06),{r:.55,m:.22}),bl*(.40+i*.21),.34,0));
+  boom.add(box(.5,.3,.5,M.dark(),bl+.4,.3,0));
+  hydraulic(U,[.15,.33,.41],[2.0,1.55,.41],.14);
   const hook = new T.Group(); hook.position.set(bl + .4, .15, 0); boom.add(hook);
   const cable = cyl(.025, .025, 1, M.dark(), 0, -.5, 0, 6); hook.add(cable);
   const hb = box(.3, .35, .25, mat('#f59e0b'), 0, -1.15, 0); hook.add(hb);
@@ -425,6 +645,42 @@ function crane(o) {
 }
 
 // ---------- zostava ----------
+// Zlučovanie podľa materiálu v rámci statickej vetvy. Každý pohyblivý
+// kĺb a náklad zostáva samostatný; počet draw calls je tým výrazne nižší.
+function batchStatic(root,protectedNodes){
+  root.updateMatrixWorld(true);
+  const groups=new Map(),inverse=root.matrixWorld.clone().invert();
+  function visit(o){
+    if(o!==root && (protectedNodes.has(o)||o.userData.dynamic)){
+      if(!o.isMesh)batchStatic(o,protectedNodes);
+      return;
+    }
+    if(o.isMesh && !Array.isArray(o.material) && o.geometry.getAttribute('normal') && o.geometry.getAttribute('uv') && !o.geometry.getAttribute('color')){
+      const key=o.material.uuid+'|'+o.castShadow+'|'+o.receiveShadow;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(o);
+    }else for(const c of [...o.children])visit(c);
+  }
+  visit(root);
+  for(const list of groups.values()){
+    if(list.length<2)continue;
+    let n=0,ni=0;
+    for(const o of list){n+=o.geometry.attributes.position.count;ni+=o.geometry.index?.count||o.geometry.attributes.position.count;}
+    const pos=new Float32Array(n*3),norm=new Float32Array(n*3),uv=new Float32Array(n*2);
+    const index=n>65535?new Uint32Array(ni):new Uint16Array(ni);
+    let at=0,ii=0;
+    for(const o of list){
+      const g=o.geometry,copy=g.clone();copy.applyMatrix4(inverse.clone().multiply(o.matrixWorld));
+      pos.set(copy.attributes.position.array,at*3);norm.set(copy.attributes.normal.array,at*3);uv.set(copy.attributes.uv.array,at*2);
+      const ix=copy.index;
+      if(ix)for(let i=0;i<ix.count;i++)index[ii++]=at+ix.getX(i);
+      else for(let i=0;i<copy.attributes.position.count;i++)index[ii++]=at+i;
+      at+=copy.attributes.position.count;copy.dispose();g.dispose();o.removeFromParent();
+    }
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new T.Float32BufferAttribute(norm,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(Array.from(index));geo.computeBoundingSphere();
+    const m=mesh(geo,list[0].material);m.castShadow=list[0].castShadow;m.receiveShadow=list[0].receiveShadow;root.add(m);
+  }
+}
 function build(spec) {
   const o = Object.assign({ color: '#1f6feb', ini: '' }, spec);
   let G;
@@ -444,6 +700,7 @@ function build(spec) {
     }
     default: G = van(o);
   }
+  const rig=G.userData.rig||{};batchStatic(G,new Set(Object.values(rig).filter(v=>v && v.isObject3D)));
   // vycentrovať na zem
   const b = new T.Box3().setFromObject(G), c = new T.Vector3(); b.getCenter(c);
   const P = new T.Group(); G.position.x -= c.x; G.position.z -= c.z; G.position.y -= b.min.y; P.add(G);
@@ -455,12 +712,12 @@ function dispose(o) {
 }
 function stage(obj, shadow = true) {
   const S = new T.Scene();
-  S.add(new T.HemisphereLight(0xeef3ff, 0x6b6250, 1.15));
-  const d = new T.DirectionalLight(0xffffff, 2.1); d.position.set(8, 14, 10); d.castShadow = shadow;
+  S.add(new T.HemisphereLight(0xe5edf5, 0x655f56, .92));
+  const d = new T.DirectionalLight(0xfff8ec, 2.35); d.position.set(8, 14, 10); d.castShadow = shadow;
   const sz = obj.userData.size, m = Math.max(sz.x, sz.z) * .75 + 2;
   Object.assign(d.shadow.camera, { left: -m, right: m, top: m, bottom: -m, near: .5, far: 60 }); d.shadow.mapSize.set(1024, 1024); d.shadow.bias = -.0005; d.shadow.radius = 4;
   S.add(d);
-  const f = new T.DirectionalLight(0xffffff, .5); f.position.set(-6, 5, -8); S.add(f);
+  const f = new T.DirectionalLight(0xdce9ff, .65); f.position.set(-6, 5, -8); S.add(f);
   if (shadow) { const g = new T.Mesh(new T.PlaneGeometry(80, 80), new T.ShadowMaterial({ opacity: .22 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; S.add(g); }
   S.add(obj);
   return S;

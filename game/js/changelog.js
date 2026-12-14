@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.31.0', d: '2026-12-14', items: [
+    'Prepracované 3D vozidlá a stroje: oblé pneumatiky s diskami, podvozky, kabíny, masky, svetlá, zrkadlá a schodíky.',
+    'Realistickejšie sklápacie korby, návesy, pásové podvozky, duté lopaty, čapy a hydraulika. Zachované funkčné animácie.',
+    'Prirodzenejšie povrchy stavenísk, hromady sypkého materiálu, stromy a osvetlenie.',
+    'Optimalizované vykresľovanie zlučovaním statickej geometrie podľa materiálov a obmedzením rozlíšenia 3D na Androide.'
+  ] },
   { v: '0.30.0', d: '2026-12-14', items: [
     'Stavebné projekty: výkopové práce, odvoz zeminy a dovoz materiálu môžu prebiehať súčasne.',
     'Na rozbehnutý výkop možno pridať ďalšie rýpadlá s vlastnými strojníkmi. Každý stroj urýchľuje dokončenie prác.',
