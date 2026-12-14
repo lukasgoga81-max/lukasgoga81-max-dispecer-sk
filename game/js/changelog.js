@@ -1,5 +1,8 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.29.1', d: '2026-12-14', items: [
+    'Rámcová zmluva: vodiča už netreba vyberať. Jazdí stály vodič priradeného auta; iného vyberiete len ak chcete.'
+  ] },
   { v: '0.29.0', d: '2026-12-14', items: [
     'Oprava: úver sa nedal zobrať – banka ponúkala sumu nad limitom vašej úrovne kariéry. Limit teraz zohľadňuje úroveň aj existujúce dlhy.',
     'Rámcová zmluva: stále vozidlo je zmluvou zaviazané – pravidelná nakládka má prednosť. Vozidlo (aj cez autodispečera) berie len prepravy, po ktorých včas stihne nakládku, a keď sa uvoľní, jazdu prevezme samo.',
