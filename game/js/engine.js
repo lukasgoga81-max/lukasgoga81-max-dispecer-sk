@@ -1229,6 +1229,13 @@ function migrate(st) {
   if (st.auto && st.auto.on && !(st.staff || []).some(p => p.role === 'office' && p.job === 'dispecer')) { const d = genOffice('dispecer'); d.hired = st.t; st.staff.push(d); (st.log = st.log || []).unshift({ t: st.t, type: 'info', msg: `Autodispečer teraz potrebuje dispečerov (každý riadi 5 vozidiel). Prijali sme dispečera ${d.n}.` }); }
   st.market.projects = st.market.projects || []; st.market.tenders = st.market.tenders || [];
   st.projects = st.projects || []; st.bank = st.bank || { loans: [] };
+  // Staršie uloženia majú jeden stroj; staré subdodávky už boli uhradené.
+  for (const p of st.projects) {
+    p.weekend = !!p.weekend;
+    for (const ph of p.phases || []) if (ph.k === 'dig' && ph.res && ph.res.mid != null && !ph.res.machines) {
+      ph.res = { machines: [{ mid: ph.res.mid, op: ph.res.op }] };
+    }
+  }
   st.contracts = st.contracts || []; st.market.contracts = st.market.contracts || [];
   st.traffic = st.traffic || []; st.monthly = st.monthly || {};
   st.company.branches = st.company.branches || []; st.insurance = st.insurance || { plan: 'standard', claims: [] };
@@ -2507,7 +2514,7 @@ function buildProject(type, city) {
     return ph;
   });
   const est = phases.reduce((a, ph) => a + ph.subPrice, 0);
-  return { id: nid(), type, src: T0.src, n: T0.n, city, phases, est, status: 'offer', cost: 0, billed: 0 };
+  return { id: nid(), type, src: T0.src, n: T0.n, city, phases, est, status: 'offer', cost: 0, billed: 0, weekend: false };
 }
 function genClientProject() {
   const keys = Object.keys(D.PROJECTS).filter(k => D.PROJECTS[k].src === 'client');
@@ -2596,47 +2603,113 @@ function startOwn(type, city) {
 }
 function phaseAvailable(p, ph) {
   if (p.status !== 'active' || ph.done >= ph.qty) return false;
-  const before = p.phases.slice(0, ph.i);
-  if (ph.k === 'build') return before.every(x => x.done >= x.qty);
-  return before.filter(x => x.k === 'dig').every(x => x.done >= x.qty);
+  // Zemné práce, odvoz/návoz a zásobovanie sú samostatné pracovné balíky.
+  // Samotná výstavba čaká na dokončenie prípravných fáz pred ňou.
+  return ph.k !== 'build' || p.phases.slice(0, ph.i).every(x => x.done >= x.qty);
+}
+const PROJECT_SHIFTS = [[420, 660], [690, 960]];
+const PROJECT_SHIFT_MIN = PROJECT_SHIFTS.reduce((total, [from, to]) => total + to - from, 0);
+function projectWorkday(p, t) { return !!p.weekend || isWorkday(t); }
+function projectWorkNow(p, t = S.t) { const mod = minOfDay(t); return projectWorkday(p, t) && PROJECT_SHIFTS.some(([from, to]) => mod >= from && mod < to); }
+function projectWorkEnd(p, minutes, start = S.t) {
+  // Presne rovnaké intervaly ako simulácia, bez iterovania po každej minúte.
+  let t = start + 1, remaining = Math.ceil(minutes);
+  while (remaining > 0) {
+    const base = t - minOfDay(t);
+    if (projectWorkday(p, t)) for (const [from, to] of PROJECT_SHIFTS) {
+      const first = Math.max(t, base + from), n = Math.max(0, base + to - first);
+      if (remaining <= n) return first + remaining - 1;
+      remaining -= n;
+    }
+    t = base + 1440;
+  }
+  return start;
+}
+function setProjectWeekend(pid, enabled) {
+  const p = P_(pid);
+  if (!p || p.status !== 'active') return 'Projekt nie je aktívny.';
+  p.weekend = !!enabled;
+  for (const ph of p.phases) if (ph.subContract) ph.subEnd = projectWorkEnd(p, ph.subContract.workLeft);
+  emit('info', p.n + (p.weekend ? ': práce povolené aj v sobotu a nedeľu.' : ': práce len v pracovné dni.'));
+  return '';
+}
+function projectMachines(ph) {
+  return ph.res ? ph.res.machines || (ph.res.mid != null ? [{ mid: ph.res.mid, op: ph.res.op }] : []) : [];
+}
+function subcontractLeft(ph) { return Math.max(0, ph.qty - ph.done - (ph.transit || 0) - (ph.queued || 0) - (ph.subQty || 0)); }
+function subcontractQuote(ph) {
+  const left = subcontractLeft(ph);
+  return left > 0 ? round(ph.unitSub * left + (ph.k === 'dig' && ph.done === 0 ? 350 : 0), 10) : 0;
+}
+function projectSubDue(p) {
+  return p.phases.reduce((total, ph) => total + (ph.subDue || 0) + (ph.subContract ? ph.subContract.price : 0), 0);
 }
 function subcontract(pid, i) {
   const p = P_(pid), ph = p && p.phases[i];
   if (!ph || !phaseAvailable(p, ph)) return 'Fázu teraz nemožno zadať.';
+  if (ph.subQty) return 'Subdodávka už je objednaná.';
   if (ph.mode === 'own' && ph.k !== 'material') return 'Fázu už robí vlastná technika.';
-  const left = ph.qty - ph.done - ph.transit;
+  const left = subcontractLeft(ph), price = subcontractQuote(ph);
   if (left <= 0) return 'Zvyšok fázy je už rozbehnutý.';
-  const price = round(ph.unitSub * left + (ph.k === 'dig' && ph.done === 0 ? 350 : 0), 10);
-  if (S.money - price < -bankInfo().overdraft) return 'Na subdodávku nemáte dosť peňazí.';
-  post('subdodavky', `Subdodávka – ${ph.n}, ${p.n} (${cn(p.city)})`, -price);
-  p.cost += price;
-  ph.sub = (ph.sub || 0) + left; ph.mode = ph.mode || 'sub'; ph.subEnd = S.t + Math.max(1, Math.ceil(ph.subDays * left / ph.qty)) * 1440; ph.subQty = left;
-  emit('info', `${p.n}: subdodávka „${ph.n}“ objednaná, hotovo do ${fmtT(ph.subEnd)}.`);
+  const minutes = Math.max(1, Math.ceil(ph.subDays * left / ph.qty)) * PROJECT_SHIFT_MIN;
+  ph.sub = (ph.sub || 0) + left; ph.mode = ph.mode || 'sub'; ph.subQty = left;
+  ph.subContract = { price, workTotal: minutes, workLeft: minutes };
+  ph.subEnd = projectWorkEnd(p, minutes);
+  emit('info', `${p.n}: subdodávka „${ph.n}“ objednaná, hotovo do ${fmtT(ph.subEnd)}; ${price.toLocaleString('sk-SK')} € sa uhradí pri ukončení projektu.`);
   return '';
+}
+function finishSubcontract(p, ph) {
+  // Bez novej zmluvy ide o starý, vopred zaplatený nákup zo staršieho uloženia.
+  if (ph.subContract) {
+    ph.subDue = (ph.subDue || 0) + ph.subContract.price;
+    delete ph.subContract;
+  }
+  ph.done = Math.min(ph.qty, ph.done + ph.subQty); ph.subQty = 0;
+  if (ph.done >= ph.qty) phaseDone(p, ph);
+  else emit('info', `${p.n}: subdodávka „${ph.n}“ odovzdaná.`);
+}
+function settleProjectSubs(p, cancelled = false) {
+  // Na odovzdaní sa uhradia všetky záväzky naraz. Pri predčasnom ukončení
+  // sa vyúčtuje hotová časť, nie neodpracovaný zvyšok; staré zálohy sa neúčtujú znova.
+  for (const ph of p.phases) {
+    const c = ph.subContract;
+    const earned = c ? (cancelled ? round(c.price * Math.max(0, Math.min(1, (c.workTotal - c.workLeft) / c.workTotal)), 0.01) : c.price) : 0;
+    const due = round((ph.subDue || 0) + earned, 0.01);
+    if (due > 0) {
+      post('subdodavky', `Úhrada subdodávky – ${ph.n}, ${p.n} (${cn(p.city)})`, -due);
+      p.cost += due; p.subPaid = (p.subPaid || 0) + due;
+    }
+    ph.subDue = 0; delete ph.subContract;
+    if (cancelled) ph.subQty = 0;
+  }
 }
 function ownDig(pid, i, plan) {
   const p = P_(pid), ph = p && p.phases[i];
-  if (!ph || ph.k !== 'dig' || !phaseAvailable(p, ph) || ph.mode) return 'Fázu teraz nemožno zadať.';
+  if (!ph || ph.k !== 'dig' || !phaseAvailable(p, ph) || (ph.mode && ph.mode !== 'own')) return 'Fázu teraz nemožno zadať.';
+  if (!plan || !plan.transport) return 'Vyberte stroj a spôsob prepravy.';
   const m = MA(plan.mid), op = P(plan.opId);
-  if (!m || m.status !== 'idle') return 'Stroj nie je voľný.';
+  if (!m || m.status !== 'idle' || !m.city || projectMachines(ph).some(x => x.mid === m.id)) return 'Stroj nie je voľný.';
   if (!D.MACHINE_FIT[ph.need].includes(model(m).cls)) return 'Stroj nevyhovuje fáze.';
-  if (!op || !isOp(op) || op.busy) return 'Vyberte voľného strojníka.';
+  if (!op || !isOp(op) || op.busy || op.absent) return 'Vyberte voľného strojníka.';
+  if (m.city !== p.city && !machineTransportOptions(m).some(q => !q.issue && q.method === plan.transport.method && (q.method !== 'own' || q.vid === plan.transport.vid))) return 'Nevhodný spôsob prepravy stroja.';
   m.siteId = p.id; m.proj = p.id; op.busy = 'proj:' + p.id;
   const r = moveMachine(m.id, p.city, plan.transport.method === 'self' ? { method: 'self', did: op.id } : plan.transport);
   if (r) { m.siteId = null; m.proj = null; op.busy = null; return r; }
-  ph.mode = 'own'; ph.res = { mid: m.id, op: op.id };
+  ph.mode = 'own'; ph.res = { machines: [...projectMachines(ph), { mid: m.id, op: op.id }] };
   return '';
 }
 function ownHaul(pid, i, units) {
   const p = P_(pid), ph = p && p.phases[i];
   if (!ph || ph.k !== 'haul' || !phaseAvailable(p, ph) || (ph.mode && ph.mode !== 'own')) return 'Fázu teraz nemožno zadať.';
   if (!units.length) return 'Vyberte aspoň jeden sklápač.';
-  const now = [], later = [];
+  const now = [], later = [], vids = new Set(), dids = new Set();
   for (const u of units) {
     const v = V(u.vid), d = P(u.did); if (!v || v.cat !== 'tipper') return 'Vyberte sklápač 8x4.';
+    if (vids.has(v.id)) return 'Každý sklápač možno zadať len raz.';
+    vids.add(v.id);
     if ((ph.res && ph.res.tippers || []).includes(v.id) || pendOf(v.id)) return `${v.plate} už je na túto stavbu zadaný.`;
     if (busyForQueue(v)) { later.push(u); continue; }
-    const iss = vehicleIssue(v); if (iss) return `${v.plate}: ${iss}`; const df = driverFit(d, v); if (df) return `${d ? d.n : 'Vodič'}: ${df}`; now.push(u);
+    const iss = vehicleIssue(v); if (iss) return `${v.plate}: ${iss}`; const df = driverFit(d, v); if (df) return `${d ? d.n : 'Vodič'}: ${df}`; if (dids.has(d.id)) return 'Každý sklápač potrebuje vlastného vodiča.'; dids.add(d.id); now.push(u);
   }
   ph.mode = 'own'; ph.res = ph.res || { tippers: [], drivers: [] };
   for (const u of now) haulGo(p, ph, u.vid, u.did);
@@ -2663,7 +2736,7 @@ function cancelPend(id) { const q = (S.pend || []).find(x => x.id === id); if (!
 function tickPend() {
   for (const q of (S.pend || []).slice()) {
     const p = P_(q.pid), ph = p && p.phases[q.i], v = V(q.vid);
-    if (!p || !ph || !v || !phaseAvailable(p, ph) || (ph.mode && ph.mode !== 'own') || (q.kind === 'haul' && !ph.res)) { cancelPend(q.id); continue; }
+    if (!p || !ph || !v || !phaseAvailable(p, ph) || (q.kind === 'haul' && (ph.mode !== 'own' || !ph.res))) { cancelPend(q.id); continue; }
     if (v.status !== 'idle' || !v.city) continue;
     let d = P(q.did); if (!d || d.busy || driverFit(d, v)) { const alt = [v.drv && P(v.drv), ...S.staff].find(x => x && !x.busy && !driverFit(x, v)); if (!alt) continue; d = alt; q.did = d.id; }
     if (km(v.city, p.city) > 150) {
@@ -2683,7 +2756,7 @@ function tickPend() {
 function materialRun(pid, i, vid, did) {
   const p = P_(pid), ph = p && p.phases[i];
   if (!ph || ph.k !== 'material' || !phaseAvailable(p, ph)) return 'Fázu teraz nemožno zadať.';
-  if (ph.done + ph.transit + (ph.queued || 0) + (ph.subQty && S.t < ph.subEnd ? ph.subQty : 0) >= ph.qty) return 'Všetky jazdy už sú zadané.';
+  if (subcontractLeft(ph) <= 0) return 'Všetky jazdy už sú zadané.';
   { const v = V(vid); if (v && busyForQueue(v)) { if (pendOf(vid)) return `${v.plate} už má naplánovanú stavbu.`; return queueProj('material', p, ph, vid, did); } }
   const o = { id: nid(), cargo: 'project', title: D.MATERIALS[ph.mat][0] + ' – ' + p.n, eq: ph.eq, w: ph.w, from: ph.from, to: p.city, km: Math.round(km(ph.from, p.city)), pay: 0, cls: ph.eq === 'tipper' ? 'tipper' : 'tractor', dh: 96, exp: S.t + 60, client: p.client, projectId: p.id, phase: i };
   S.market.orders.push(o);
@@ -2705,11 +2778,16 @@ function projectDelivered(o, job) {
 function releasePhase(p, ph) {
   for (const q of (S.pend || []).filter(q => q.pid === p.id && q.i === ph.i)) cancelPend(q.id);
   if (!ph.res) return;
+  const machines = projectMachines(ph);
   // Rozbehnutý presun už dojazdí, ale nesmie znovu obsadiť uvoľneného vodiča/strojníka.
   for (const job of S.jobs) {
-    if (job.keepDriver === 'proj:' + p.id && ((ph.res.mid && job.mid === ph.res.mid) || (ph.res.tippers || []).includes(job.vid))) job.keepDriver = null;
+    if (job.keepDriver === 'proj:' + p.id && (machines.some(x => x.mid === job.mid) || (ph.res.tippers || []).includes(job.vid))) job.keepDriver = null;
   }
-  if (ph.res.mid) { const m = MA(ph.res.mid), op = P(ph.res.op); if (m) { m.siteId = null; m.proj = null; if (m.status === 'site') m.status = 'idle'; } if (op && op.busy === 'proj:' + p.id) op.busy = null; }
+  for (const unit of machines) {
+    const m = MA(unit.mid), op = P(unit.op);
+    if (m && m.proj === p.id) { m.siteId = null; m.proj = null; if (m.status === 'site') m.status = 'idle'; }
+    if (op && op.busy === 'proj:' + p.id) op.busy = null;
+  }
   if (ph.res.tippers) {
     ph.res.tippers.forEach(id => { const v = V(id); if (v && v.proj === p.id) { v.siteId = null; v.proj = null; if (v.status === 'site') v.status = 'idle'; } });
     ph.res.drivers.forEach(id => { const d = P(id); if (d && d.busy === 'proj:' + p.id) d.busy = null; });
@@ -2735,10 +2813,12 @@ function finishProject(p) {
     const rest = round(p.price - p.billed - pen, 1);
     perfAdd('k', 'projekty', 0, rest); post('trzby-projekty', `${p.src === 'state' ? 'Záverečná faktúra a zádržné' : 'Doplatok'} – ${p.no ? p.no + ' ' : ''}${p.n}${pen ? ` (pokuta za omeškanie ${pen.toLocaleString('sk-SK')} €)` : ''}`, rest);
     p.billed += rest;
+    settleProjectSubs(p);
     S.rep = Math.max(0, Math.min(100, S.rep + (ld ? -3 : p.src === 'state' ? 4 : 2)));
     emit(ld ? 'warn' : 'ok', `Projekt ${p.n} (${cn(p.city)}) odovzdaný${ld ? ` s omeškaním ${ld} dní` : ' načas'}. Spolu fakturované ${Math.round(p.billed).toLocaleString('sk-SK')} €, náklady ${Math.round(p.cost).toLocaleString('sk-SK')} €.`);
     return;
   }
+  settleProjectSubs(p);
   const T0 = D.PROJECTS[p.type];
   if (T0.sale) {
     const sale = round(p.cost * (T0.sale[0] + rnd() * (T0.sale[1] - T0.sale[0])) * Math.pow(cityFactor(p.city), 0.25), 1000);
@@ -2761,6 +2841,7 @@ function finishProject(p) {
 }
 function failProject(p) {
   p.status = 'failed'; p.done = S.t;
+  settleProjectSubs(p, true);
   p.phases.forEach(ph => releasePhase(p, ph));
   if (p.src !== 'own') {
     const pen = round(p.price * 0.2, 10);
@@ -2769,29 +2850,44 @@ function failProject(p) {
     emit('bad', `Objednávateľ odstúpil od projektu ${p.n} pre veľké omeškanie. Pokuta ${pen.toLocaleString('sk-SK')} €.`);
   }
 }
-function cancelProject(id) { const p = P_(id); if (!p || p.status !== 'active') return 'Projekt nie je aktívny.'; if (p.src === 'own') { p.status = 'failed'; p.phases.forEach(ph => releasePhase(p, ph)); emit('warn', `Vlastná stavba ${p.n} zastavená. Pozemok a vynaložené náklady sa nevracajú.`); return ''; } failProject(p); return ''; }
+function cancelProject(id) { const p = P_(id); if (!p || p.status !== 'active') return 'Projekt nie je aktívny.'; if (p.src === 'own') { p.status = 'failed'; p.done = S.t; settleProjectSubs(p, true); p.phases.forEach(ph => releasePhase(p, ph)); emit('warn', `Vlastná stavba ${p.n} zastavená. Pozemok a vynaložené náklady sa nevracajú.`); return ''; } failProject(p); return ''; }
 function tickProjects() {
   S.market.projects = S.market.projects || []; S.market.tenders = S.market.tenders || [];
   if (S.t % 360 === 0 && S.market.projects.length < 5) genClientProject();
   if (S.t % 720 === 0 && S.market.tenders.filter(t => !t.myBid).length < 4) genTender();
   S.market.projects = S.market.projects.filter(p => p.exp > S.t);
   for (const t of S.market.tenders.slice()) if (S.t >= t.bidUntil) { S.market.tenders = S.market.tenders.filter(x => x !== t); resolveTender(t); }
-  const mod = minOfDay(S.t), work = isWorkday(S.t) && mod >= 420 && mod < 960 && !(mod >= 660 && mod < 690);
   for (const p of S.projects || []) {
     if (p.status !== 'active') continue;
+    const work = projectWorkNow(p);
     for (const ph of p.phases) {
-      if (ph.subQty && S.t >= ph.subEnd) { ph.done = Math.min(ph.qty, ph.done + ph.subQty); ph.subQty = 0; if (ph.done >= ph.qty) phaseDone(p, ph); else emit('info', `${p.n}: subdodávka „${ph.n}“ odovzdaná.`); }
+      if (p.status !== 'active') break;
+      if (ph.subQty) {
+        const c = ph.subContract;
+        if (c && work && c.workLeft > 0) c.workLeft--;
+        if (c ? c.workLeft <= 0 : S.t >= ph.subEnd) finishSubcontract(p, ph);
+      }
       if (!work || ph.mode !== 'own' || !ph.res || ph.done >= ph.qty) continue;
-      if (ph.res.mid) {
-        const m = MA(ph.res.mid);
-        if (m && m.status === 'site' && m.city === p.city) { ph.done += 1 / 60; m.mth += 1 / 60; const c = model(m).fh / 60 * S.diesel; cost('palivo', c); p.cost += c; }
+      for (const unit of projectMachines(ph)) {
+        const m = MA(unit.mid), op = P(unit.op);
+        if (!m || m.status !== 'site' || m.city !== p.city || !op || op.absent) continue;
+        const h = Math.min(1 / 60, ph.qty - ph.done);
+        if (h <= 0) break;
+        ph.done += h; m.mth += h; const c = model(m).fh * h * S.diesel; cost('palivo', c); p.cost += c;
       }
       if (ph.res.tippers) {
-        for (const id of ph.res.tippers) { const v = V(id); if (v && v.status === 'site' && v.city === p.city) { ph.done += 1 / 60; v.odo += 0.45; v.tyres.km += 0.45; const c = model(v).f / 100 * 0.45 * S.diesel; cost('palivo', c); p.cost += c; } }
+        for (const id of ph.res.tippers) {
+          const v = V(id);
+          if (!v || v.status !== 'site' || v.city !== p.city) continue;
+          const h = Math.min(1 / 60, ph.qty - ph.done);
+          if (h <= 0) break;
+          const distance = 27 * h;
+          ph.done += h; v.odo += distance; v.tyres.km += distance; const c = model(v).f / 100 * distance * S.diesel; cost('palivo', c); p.cost += c;
+        }
       }
-      if (ph.done >= ph.qty) phaseDone(p, ph);
+      if (ph.qty - ph.done < 1e-8) phaseDone(p, ph);
     }
-    if (p.deadline && S.t > p.deadline + 30 * 1440) failProject(p);
+    if (p.status === 'active' && p.deadline && S.t > p.deadline + 30 * 1440) failProject(p);
   }
 }
 
@@ -2891,6 +2987,6 @@ window.ENGINE = {
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
-  P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
+  P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectWorkNow, setProjectWeekend, projectSubDue, subcontractLeft, subcontractQuote, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

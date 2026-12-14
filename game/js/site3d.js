@@ -278,7 +278,7 @@ function syncActors(R, st) {
   const S = R.S, A = R.actors;
   const want = st.actors || {};
   const key = o => o ? JSON.stringify(o.spec) : '';
-  for (const k of ['dig', 'loader', 'dozer', 'roller', 'crane']) {
+  for (const k of ['loader', 'dozer', 'roller', 'crane']) {
     const w = want[k];
     if (key(w) !== (A[k] && A[k].key)) {
       if (A[k]) { S.remove(A[k].obj); A[k] = null; }
@@ -286,6 +286,21 @@ function syncActors(R, st) {
     }
     if (A[k]) A[k].on = !!(w && w.on);
   }
+  // Na projekte môže pracovať viac rýpadiel. Kvôli výkonu mobilu
+  // vizualizujeme súčasne najviac štyri, rovnako ako sklápače.
+  const dw = (want.digs || (want.dig ? [want.dig] : [])).slice(0, 4);
+  const dk = dw.map(key).join('|');
+  if (dk !== R.dkey) {
+    for (const a of R.digs || []) S.remove(a.obj);
+    R.digs = [];
+    dw.forEach((w, index) => {
+      const obj = window.M3D.build(w.spec);
+      if (obj) { S.add(obj); R.digs.push({ obj, rig: obj.userData.rig || {}, t: Math.random() * 7, index }); }
+    });
+    R.dkey = dk;
+  }
+  for (const a of R.digs || []) a.on = !!dw[a.index]?.on;
+  A.dig = (R.digs || [])[0] || null;
   // sklápače
   const tw = want.tippers || [];
   const tk = tw.map(t => JSON.stringify(t.spec)).join('|');
@@ -391,14 +406,20 @@ function animateActors(R, st, dt, time) {
   const A = R.actors, P = R.parts, arch = R.arch;
   const lay = R.A;
   // bager / rýpadlo-nakladač
-  if (A.dig) {
-    const a = A.dig, o = a.obj, rig = a.rig;
+  for (const a of R.digs || []) {
+    const o = a.obj, rig = a.rig;
     let bx = 0, bz = -7, yaw = -Math.PI / 2; // pri jame, otočený do jamy (+z)
     if (arch === 'trench' || arch === 'road' || arch === 'parking' || arch === 'wall') { const f = R.front != null ? R.front : 0; bx = clamp(f + 3, -26, 26); bz = arch === 'trench' ? -3.5 : arch === 'wall' ? -1.5 : (P.strip ? P.strip.z - 7 : -3); if (arch === 'wall') yaw = Math.PI / 2; }
     if (arch === 'garden') { bx = 0; bz = -6; }
     if (arch === 'bridge') { bx = -18; bz = 4; yaw = 0; }
     if (arch === 'quarry') { bx = 6; bz = -7; }
     if (arch === 'block') { bz = -10; } if (arch === 'hall') { bz = -13; }
+    if (a.index > 0) {
+      // Ďalšie stroje rozostaviť vedľa pracovného frontu, nie cez seba.
+      const offset = (a.index % 2 ? -1 : 1) * Math.ceil(a.index / 2) * 9;
+      bx = clamp(bx + offset, -26, 26);
+      bz += a.index >= 3 ? 8 : 3;
+    }
     place(o, bx, bz, yaw);
     const truckHere = R.trucks.some(t => t.st === 'loading');
     if (a.on) a.t += dt;
@@ -455,7 +476,7 @@ function animateActors(R, st, dt, time) {
       t.s = Math.min(stopAt, t.s + v * dt * (t.s > S_LOAD - 30 ? .45 : 1));
       if (t.s >= S_LOAD - .01) { t.st = t.mode === 'deliver' ? 'dump' : 'loading'; t.tt = 0; if (t.mode === 'deliver' && window.AUDIO) AUDIO.play('hydraulic', 1500); }
     } else if (t.st === 'loading') {
-      if (!A.dig && !A.loader) t.load = Math.min(1, t.load + dt * .08);
+      if (!(R.digs || []).some(a => a.on) && !(A.loader && A.loader.on)) t.load = Math.min(1, t.load + dt * .08);
       if (t.load >= 1) { t.st = 'out'; if (window.AUDIO) AUDIO.play('horn', 3000); }
     } else if (t.st === 'dump') {
       t.tt += dt; const g = t.tt < 3 ? ease(t.tt / 3) : t.tt < 5 ? 1 : 1 - ease((t.tt - 5) / 2.5);
@@ -531,7 +552,7 @@ function viewer(el, getState, imp) {
   const api = { destroy() { if (!alive) return; alive = false; if (imp.ambName && window.AUDIO) AUDIO.ambientStop(imp.ambName); ro.disconnect(); dispose(); rr.dispose(); if (rr.forceContextLoss) rr.forceContextLoss(); cv.remove(); } };
   return api;
 }
-const siteAmb = (R, st) => { const a = st.actors || {}; return ((a.dig && a.dig.on) || (a.loader && a.loader.on) || (a.dozer && a.dozer.on) || (a.roller && a.roller.on) || (a.crane && a.crane.on) ? 1 : 0) + (a.tipOn ? .4 : 0) + (a.workOn ? .2 : 0); };
+const siteAmb = (R, st) => { const a = st.actors || {}; return (((a.digs || []).some(x => x.on)) || (a.dig && a.dig.on) || (a.loader && a.loader.on) || (a.dozer && a.dozer.on) || (a.roller && a.roller.on) || (a.crane && a.crane.on) ? 1 : 0) + (a.tipOn ? .4 : 0) + (a.workOn ? .2 : 0); };
 const mount = (el, g) => viewer(el, g, { build: buildScene, sync: syncActors, update, amb: siteAmb, ambName: 'site' });
 // ================= 3D areál firmy =================
 const CPOS = { admin: [-68, -20], skola: [-66, 16], cerpacia: [-32, 27], dielna: [-16, -22], sklad: [58, -20] };
