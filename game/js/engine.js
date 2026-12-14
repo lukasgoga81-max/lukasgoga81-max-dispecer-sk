@@ -118,7 +118,7 @@ function newState(user, company, pack, difficulty, career) {
     v: 2, user: user.id, t: 0, speed: 5, nid: 1, rep: 80, diesel: 1.55,
     company, money: 0,
     vehicles: [], trailers: [], machines: [], staff: [], leases: [],
-    jobs: [], deliveries: [], sites: [],
+    jobs: [], deliveries: [], sites: [], calendar: [],
     market: { orders: [], sites: [], cand: [], used: [] },
     ledger: [], acc: {}, hist: [], stats: { done: 0, late: 0, km: 0, siteHours: 0 }, log: [],
     settings: { theme: 'system' }, last: Date.now()
@@ -965,11 +965,13 @@ function finishJob(job) {
 /* ---------- akcie dispečera ---------- */
 function acceptOrder(oid, vid, did, did2) {
   const o = S.market.orders.find(x => x.id === oid), v = V(vid), p = P(did), p2 = did2 ? P(did2) : null;
+  if(!v)return 'Vyberte vozidlo.';
   if (did2) { if (!p2 || did2 === did) return 'Vyberte druhého vodiča.'; const f2 = driverFit(p2, v, o); if (f2) return 'Druhý vodič: ' + f2; }
   if (!o) return 'Zákazka už nie je k dispozícii.';
   if (o.intl && !S.company.euLicense) return 'Na medzinárodnú dopravu potrebujete licenciu Spoločenstva (Zákazky → Medzinárodná).';
   const f = orderFit(v, o); if (f) return f;
   const df = driverFit(p, v, o); if (df) return df;
+  const calendar=calendarGuard(calVehicleKeys(vid,did,did2),calOrderEnd(v,p,o,p2));if(calendar)return calendar;
   S.market.orders = S.market.orders.filter(x => x !== o);
   const lm = o.eq === 'lowbed' ? 75 : loadMin(v);
   const loadTime=o.materialSiteId?12:lm;
@@ -984,9 +986,11 @@ function acceptOrder(oid, vid, did, did2) {
 }
 function relocate(vid, did, to) {
   const v = V(vid), p = P(did);
+  if(!v||!CITY[to])return "Vyberte vozidlo a mesto.";
   const iss = vehicleIssue(v); if (iss) return iss;
   const df = driverFit(p, v); if (df) return df;
   if (v.city === to) return 'Vozidlo už je v cieli.';
+  const calendar=calendarGuard(calVehicleKeys(vid,did),S.t+Math.ceil(km(v.city,to)/speedOf(v)*90)+60);if(calendar)return calendar;
   startJob({ kind: 'move', vid, did, origin: v.city, steps: [makeDrive(v.city, to, false, 'Presun')] });
   emit('info', `${v.plate}: presun do mesta ${cn(to)}.`);
   return '';
@@ -1009,6 +1013,9 @@ function moveMachine(mid, to, opt) {
   if (!m || (m.status !== 'idle' && m.status !== 'site')) return 'Stroj nie je voľný.';
   if (m.city === to) { machineArrived(m, to); return ''; }
   const from = m.city;
+  if(!from||!CITY[to])return 'Vyberte platný cieľ.';
+  const travel=opt.method==='self'?km(from,to)/Math.max(1,model(m).drive)*90:opt.method==='own'?((V(opt.vid)?.city?km(V(opt.vid).city,from):0)+km(from,to))/55*90+180:km(from,to)/55*60+240;
+  const calendar=calendarGuard(calMachineKeys(mid,null,opt),S.t+Math.ceil(travel));if(calendar)return calendar;
   if (opt.method === 'external') {
     const price = externalPrice(from, to, model(m).w);
     post('ostatne', `Externá preprava stroja ${assetName(m)} ${cn(from)} → ${cn(to)}`, -price);
@@ -1026,11 +1033,13 @@ function moveMachine(mid, to, opt) {
     return '';
   }
   const v = V(opt.vid), p = P(opt.did);
+  if(!v||!machineTransportOptions(m).some(q=>q.method==='own'&&q.vid===v.id))return 'Nevhodný prepravník stroja.';
   const iss = vehicleIssue(v); if (iss) return iss;
   const df = driverFit(p, v); if (df) return df;
   startJob({ kind: 'machine', vid: v.id, did: p.id, mid, dest: to, origin: v.city, steps: [
     makeDrive(v.city, from, false, 'Jazda po stroj'), makeWait(60, 'Nakládka stroja', 'machineOn'),
     makeDrive(from, to, true, 'Preprava stroja'), makeWait(45, 'Vykládka stroja', 'machineOff')] });
+  m.status='transport';
   emit('info', `${v.plate} ide po ${assetName(m)} do mesta ${cn(from)}.`);
   return '';
 }
@@ -1054,6 +1063,9 @@ function acceptSite(sid, plan) {
     if (!op || !isOp(op) || op.busy) return 'Vyber voľného strojníka.';
     if (model(m).cls === 'crane' && !op.lic.includes('ZER')) return 'Mobilný žeriav smie obsluhovať len strojník s preukazom žeriavnika.';
   }
+  const calKeys0=s.need==='tipper'?plan.tippers.flatMap(u=>calVehicleKeys(u.vid,u.did)):calMachineKeys(plan.mid,plan.opId,plan.transport);
+  const cGuard=calendarGuard(calKeys0,S.t+Math.ceil((s.days*7/5+2)*1440));if(cGuard)return cGuard;
+  if(s.need==='tipper'&&(new Set(plan.tippers.map(u=>u.vid)).size!==s.units||new Set(plan.tippers.map(u=>u.did)).size!==s.units))return 'Každá jednotka potrebuje vlastného vodiča a vozidlo.';
   S.market.sites = S.market.sites.filter(x => x !== s);
   const site = Object.assign(s, { status: 'accepted', accepted: S.t, workedDays: 0, dayMin: 0, earned: 0, hoursTotal: 0, res: {} });
   S.sites.push(site);
@@ -1192,6 +1204,7 @@ function sell(kind, id) {
   const list = kind === 'vehicle' ? S.vehicles : kind === 'trailer' ? S.trailers : S.machines;
   const a = list.find(x => x.id === id);
   if (!a || a.status !== 'idle') return 'Predať sa dá len voľný majetok.';
+  if(calList().some(x=>calLive(x)&&x.keys.includes((kind==='vehicle'?'v:':kind==='machine'?'m:':'t:')+id)))return 'Majetok má rezerváciu v kalendári. Najprv ju zrušte.';
   if (S.leases.some(l => l.aid === id && l.left > 0)) return 'Majetok je na leasing – najprv ho splať.';
   if (kind === 'vehicle' && a.trl) return 'Najprv odpoj náves.';
   if (kind === 'trailer' && a.on) return 'Náves je pripojený.';
@@ -1208,6 +1221,7 @@ function service(kind, id) {
   const a = list.find(x => x.id === id);
   if (!a || a.status !== 'idle' || !a.city) return 'Servis je možný len pri voľnom majetku v meste.';
   const c = D.CATS[a.cat];
+  const guard=calendarMaintenanceGuard([({vehicle:'v',trailer:'t',machine:'m'})[kind]+':'+id],S.t+Math.round(c.svcH*60*hqSvcTime(a.city)));if(guard)return guard;
   const price = round(c.svcCost * (0.75 + wearOf(a) / 200) * (S.company.perks && S.company.perks.dielna ? 0.75 : 1) * (baseHasSvc(a.city) ? ((S.company.branches || []).some(b => b.city === a.city && b.type === 'centrum') ? 0.75 : 0.85) : 1) * hqSvc(a.city), 10);
   post('servis', `Servis – ${assetName(a)}${a.plate ? ' ' + a.plate : ''}`, -price);
   logCost(a, 'servis', `pravidelný servis (${Math.round(wearOf(a))} % intervalu)`, price);
@@ -1218,6 +1232,7 @@ function service(kind, id) {
 function stk(kind, id) {
   const a = (kind === 'vehicle' ? S.vehicles : S.trailers).find(x => x.id === id);
   if (!a || a.status !== 'idle' || !a.city) return 'STK je možná len pri voľnom vozidle v meste.';
+  const guard=calendarMaintenanceGuard([({vehicle:'v',trailer:'t'})[kind]+':'+id],S.t+90);if(guard)return guard;
   const price = { car: 45, van: 60, c75: 95, c12: 115, tractor: 135, tipper: 135, trailer: 70 }[a.cat];
   post('stk', `STK a EK – ${a.plate}`, -price);
   logCost(a, 'servis', 'STK a emisná kontrola', price);
@@ -1241,6 +1256,7 @@ function tyreService(kind, id, action, type) {
   if (kind === 'trailer' && a.on) return 'Najprv odpojte náves od ťahača alebo prezujte celú súpravu cez ťahač.';
   const o = D.OPS[a.cat];
   const items = [a]; if (kind === 'vehicle' && a.trl) items.push(T(a.trl));
+  const guard=calendarMaintenanceGuard(items.map(x=>(x.cat==='trailer'?'t:':'v:')+x.id),S.t+(action==='new'?120:90));if(guard)return guard;
   let price = 0;
   for (const x of items) {
     const ox = D.OPS[x.cat];
@@ -1271,6 +1287,7 @@ function migrate(st) {
   if (st.auto && st.auto.on && !(st.staff || []).some(p => p.role === 'office' && p.job === 'dispecer')) { const d = genOffice('dispecer'); d.hired = st.t; st.staff.push(d); (st.log = st.log || []).unshift({ t: st.t, type: 'info', msg: `Autodispečer teraz potrebuje dispečerov (každý riadi 5 vozidiel). Prijali sme dispečera ${d.n}.` }); }
   st.market.projects = st.market.projects || []; st.market.tenders = st.market.tenders || [];
   st.materials = st.materials || {sites:{},owned:[],entries:[]};
+  st.calendar = Array.isArray(st.calendar)?st.calendar:[];
   st.projects = st.projects || []; st.bank = st.bank || { loans: [] };
   for (const p of [...st.market.projects, ...st.market.tenders]) enableEarthwork(p);
   // Staršie uloženia majú jeden stroj; staré subdodávky už boli uhradené.
@@ -1335,6 +1352,7 @@ function hire(cid) {
 function fire(pid) {
   const p = P(pid); if (!p) return '';
   if (p.busy) return 'Zamestnanec je práve nasadený.';
+  if(calList().some(x=>calLive(x)&&x.keys.includes('p:'+pid)))return 'Zamestnanec má rezerváciu v kalendári. Najprv ju zrušte.';
   post('mzdy', `Odstupné – ${p.n}`, -p.sal);
   S.vehicles.forEach(v => { if (v.drv === pid) v.drv = null; });
   S.machines.forEach(m => { if (m.op === pid) m.op = null; });
@@ -1514,6 +1532,7 @@ function acceptRail(oid, tid) {
   if (t.on || t.status !== 'idle' || !t.city) return 'Náves musí byť voľný a odpojený.';
   if (!model(t).eq.includes(o.eq) || model(t).pay < o.w) return 'Náves nevyhovuje nákladu.';
   if (!q.ok) return 'Železnica nestihne termín.';
+  const cGuard=calendarGuard(['t:'+tid],S.t+q.hours*60);if(cGuard)return cGuard;
   S.market.orders = S.market.orders.filter(x => x !== o);
   post('subdodavky', `Intermodálna preprava ${cn(o.from)} → ${cn(o.to)} – privezenie, železnica, terminál`, -q.fee);
   t.status = 'rail'; t.city = null;
@@ -1910,6 +1929,7 @@ function bestAssign(o, opt = {}) {
     if (orderFit(v, o)) continue;
     const p = freeDriverFor(v, o, opt.taken); if (!p) continue;
     const e = estimate(v, p, o);
+    if(calendarGuard(calVehicleKeys(v.id,p.id),S.t+Math.ceil(e.time*1.25)+30))continue;
     if (e.late || (opt.margin && e.time * opt.margin + 30 > o.dh * 60)) continue;
     if (opt.maxEmpty != null && e.empty > opt.maxEmpty) continue;
     const score = opt.perHour ? e.profit / Math.max(1, e.time / 60) : e.profit;
@@ -1943,7 +1963,7 @@ function autoMaint(v) {
 function autoDispatch() {
   if (!S.auto || !S.auto.on) return;
   const a = S.auto, taken = new Set();
-  if (a.maint !== false) for (const v of S.vehicles) if (isAuto(v) && v.status === 'idle' && v.city) autoMaint(v);
+  if (a.maint !== false) for (const v of S.vehicles) if (isAuto(v) && v.status === 'idle' && v.city && !calList().some(x=>x.kind==='block'&&calLive(x)&&calIntersect(calVehicleKeys(v.id),x.keys)&&x.start<=S.t+120&&x.end>S.t)) autoMaint(v);
   const idle = S.vehicles.filter(v => isAuto(v) && v.status === 'idle' && v.city && !vehicleIssue(v) && !pendOf(v.id));
   if (!idle.length) return;
   const cand = [];
@@ -2148,6 +2168,7 @@ function rentOut(id, mid) {
   if (model(m).cls !== r.cls) return 'Stroj nevyhovuje dopytu.';
   if (m.status !== 'idle' || !m.city) return 'Stroj musí byť voľný.';
   if (wearOf(m) >= 100) return 'Stroj potrebuje servis pred prenájmom.';
+  const cGuard=calendarGuard(['m:'+mid],S.t+r.days*1440+1440);if(cGuard)return cGuard;
   S.market.rentals = S.market.rentals.filter(x => x !== r);
   m.status = 'rented'; m.rent = { client: r.client, city: r.city, rd: r.rd, from: S.t, until: S.t + r.days * 1440, home: m.city, days: r.days, paid: 0 };
   emit('ok', `${assetName(m)} prenajatý firme ${r.client} na ${r.days} dní za ${r.rd} € denne. Odvoz a dovoz zabezpečí nájomca.`);
@@ -2204,7 +2225,7 @@ function acceptWinter(id) {
 function assignWinter(id, idx, vid) {
   const w = (S.winter || []).find(x => x.id === id); if (!w) return '';
   vid = +vid || null;
-  if (vid) { const v = V(vid); if (!v || !v.winter) return 'Vozidlo nemá zimnú výbavu.'; if (S.winter.some(x => x.status === 'active' && x.vids.includes(vid) && (x !== w || x.vids.indexOf(vid) !== idx))) return 'Vozidlo je už priradené k inej pohotovosti.'; }
+  if (vid) { const v = V(vid); if (!v || !v.winter) return 'Vozidlo nemá zimnú výbavu.'; if(calList().some(x=>calLive(x)&&x.keys.includes('v:'+vid)))return 'Vozidlo má rezerváciu v kalendári.'; if (S.winter.some(x => x.status === 'active' && x.vids.includes(vid) && (x !== w || x.vids.indexOf(vid) !== idx))) return 'Vozidlo je už priradené k inej pohotovosti.'; }
   w.vids[idx] = vid; return '';
 }
 function winterCall(w) {
@@ -2215,6 +2236,7 @@ function winterCall(w) {
     const p = v && (v.drv && P(v.drv) && !P(v.drv).busy && !P(v.drv).absent ? P(v.drv) : S.staff.find(x => !x.busy && !x.absent && !driverFit(x, v)));
     if (v && v.status === 'idle' && v.city && CITY[v.city].kraj === w.kraj && p && !driverFit(p, v)) {
       const h = rint(4, 7);
+      if(calendarGuard(calVehicleKeys(v.id,p.id),S.t+h*60)){const pen=380;post('pokuty','Nevýjazd zimnej údržby – konflikt kalendára '+w.client,-pen);w.missed++;continue;}
       startJob({ kind: 'winter', vid: v.id, did: p.id, winterId: w.id, hours: h, origin: v.city, steps: [makeWait(h * 60, 'Zimná údržba – posyp a pluhovanie', 'winterDone')] });
       ok++;
     } else {
@@ -2359,6 +2381,7 @@ function train(pid, key) {
   if (p.busy || p.absent) return 'Zamestnanec je práve nasadený alebo neprítomný.';
   if (!trainOptions(p).includes(key)) return 'Toto školenie teraz nemožno absolvovať.';
   const sch = S.company.school, sl = sch ? (sch.lv || 1) : 0, price = Math.round(c.price * (sch ? 1 - (sl >= 2 ? .6 : SCHOOL.disc) : 1)), days = Math.max(1, Math.round(c.days * (sch ? 1 - (sl >= 2 ? .5 : SCHOOL.faster) : 1)));
+  const guard=calendarGuard(['p:'+pid],S.t+days*1440);if(guard)return guard;
   if (S.money - price < -bankInfo().overdraft) return 'Na školenie nemáte dosť peňazí.';
   post('ostatne', `Školenie – ${c.n}, ${p.n}${sch ? ' (vlastné stredisko)' : ''}`, -price);
   p.absent = { k: 'skolenie', until: S.t + days * 1440, course: key }; p.busy = 'abs';
@@ -2915,7 +2938,10 @@ function setProjectWeekend(pid, enabled) {
 function projectMachines(ph) {
   return ph.res ? ph.res.machines || (ph.res.mid != null ? [{ mid: ph.res.mid, op: ph.res.op }] : []) : [];
 }
-function subcontractLeft(ph) { return Math.max(0, ph.qty - ph.done - (ph.transit || 0) - (ph.queued || 0) - (ph.subQty || 0)); }
+function subcontractLeft(ph) {
+  const p=ph.k==='material'?(S.projects||[]).find(p=>p.phases.includes(ph)):null;
+  return Math.max(0,ph.qty-ph.done-(ph.transit||0)-(ph.queued||0)-(ph.subQty||0)-(p?calendarMaterialCount(p.id,ph.i):0));
+}
 function subcontractQuote(ph) {
   const left = subcontractLeft(ph);
   return left > 0 ? round(ph.unitSub * left + (ph.k === 'dig' && ph.done === 0 ? 350 : 0), 10) : 0;
@@ -2986,6 +3012,7 @@ function ownDig(pid, i, plan) {
   if (!D.MACHINE_FIT[ph.need].includes(model(m).cls)) return 'Stroj nevyhovuje fáze.';
   if (!op || !isOp(op) || op.busy || op.absent || projectMachines(ph).some(x => x.op === op.id)) return 'Vyberte voľného strojníka.';
   if (m.city !== p.city && !machineTransportOptions(m).some(q => !q.issue && q.method === plan.transport.method && (q.method !== 'own' || q.vid === plan.transport.vid))) return 'Nevhodný spôsob prepravy stroja.';
+  const cGuard=calendarGuard(calMachineKeys(m.id,op.id,plan.transport),calendarPhaseEnd(p,ph,machineOutput(m),m.city===p.city?0:km(m.city,p.city)/35*60+240));if(cGuard)return cGuard;
   m.siteId = p.id; m.proj = p.id; op.busy = 'proj:' + p.id;
   const r = moveMachine(m.id, p.city, plan.transport.method === 'self' ? { method: 'self', did: op.id } : plan.transport);
   if (r) { m.siteId = null; m.proj = null; op.busy = null; return r; }
@@ -3001,6 +3028,7 @@ function ownHaul(pid, i, units) {
     const v = V(u.vid), d = P(u.did); if (!v || v.cat !== 'tipper') return 'Vyberte sklápač 8x4.';
     if (vids.has(v.id)) return 'Každý sklápač možno zadať len raz.';
     vids.add(v.id);
+    const cGuard=calendarGuard(calVehicleKeys(v.id,u.did),p.earthwork?calendarPhaseEnd(p,ph,earthworkRate(p,ph)/2,240):calendarPhaseEnd(p,ph,1,240));if(cGuard)return cGuard;
     if ((ph.res && ph.res.tippers || []).includes(v.id) || pendOf(v.id)) return `${v.plate} už je na túto stavbu zadaný.`;
     if (busyForQueue(v)) { later.push(u); continue; }
     const iss = vehicleIssue(v); if (iss) return `${v.plate}: ${iss}`; const df = driverFit(d, v); if (df) return `${d ? d.n : 'Vodič'}: ${df}`; if (dids.has(d.id)) return 'Každý sklápač potrebuje vlastného vodiča.'; dids.add(d.id); now.push(u);
@@ -3041,7 +3069,7 @@ function tickPend() {
         continue;
       }
     }
-    if (vehicleIssue(v)) continue;
+    if (vehicleIssue(v)||calendarGuard(calVehicleKeys(v.id,d.id),q.kind==='haul'?calendarPhaseEnd(p,ph,p.earthwork?earthworkRate(p,ph)/2:1,240):S.t+Math.ceil((km(v.city,ph.from)+km(ph.from,p.city))/40*60+120))) continue;
     S.pend = S.pend.filter(x => x !== q);
     if (q.kind === 'haul') { haulGo(p, ph, v.id, d.id); emit('info', `${v.plate}: ide pracovať na stavbu ${p.n}.`); }
     else { ph.queued = Math.max(0, (ph.queued || 0) - 1); const r = materialRun(p.id, q.i, v.id, d.id); if (r) emit('warn', `${v.plate}: dovoz materiálu pre ${p.n} sa nepodarilo vypraviť (${r}).`); }
@@ -3051,6 +3079,8 @@ function materialRun(pid, i, vid, did) {
   const p = P_(pid), ph = p && p.phases[i];
   if (!ph || ph.k !== 'material' || !phaseAvailable(p, ph)) return 'Fázu teraz nemožno zadať.';
   if (subcontractLeft(ph) <= 0) return 'Všetky jazdy už sú zadané.';
+  const cv=V(vid);if(!cv)return 'Vyberte vozidlo.';
+  const cGuard=calendarGuard(calVehicleKeys(vid,did),cv.city?calOrderEnd(cv,P(did),{from:ph.from,to:p.city,km:km(ph.from,p.city),eq:ph.eq,pay:0,dh:96}):Infinity);if(cGuard)return cGuard;
   { const v = V(vid); if (v && busyForQueue(v)) { if (pendOf(vid)) return `${v.plate} už má naplánovanú stavbu.`; return queueProj('material', p, ph, vid, did); } }
   const f=projectSource(p,ph);
   if(f&&availableMaterial(f,ph.grade)<ph.w-1e-7)return 'Prevádzka momentálne nemá dosť voľného materiálu.';
@@ -3094,6 +3124,7 @@ function releasePhase(p, ph) {
 }
 function phaseDone(p, ph) {
   ph.done = ph.qty; releasePhase(p, ph);
+  invalidateCalendarProject(p.id,ph.i,'Fáza už bola dokončená.');
   if (p.src === 'state') {
     const amt = round(p.price * (ph.subPrice / p.est) * 0.85, 1);
     post('trzby-projekty', `Faktúra za fázu „${ph.n}“ – ${p.no || ''} ${p.n}`, amt); perfAdd('k', 'projekty', 0, amt); p.billed += amt;
@@ -3139,6 +3170,7 @@ function finishProject(p) {
 }
 function failProject(p) {
   p.status = 'failed'; p.done = S.t;
+  invalidateCalendarProject(p.id,null,'Projekt bol zrušený.');
   settleProjectSubs(p, true);
   p.phases.forEach(ph => releasePhase(p, ph));
   if (p.src !== 'own') {
@@ -3148,7 +3180,7 @@ function failProject(p) {
     emit('bad', `Objednávateľ odstúpil od projektu ${p.n} pre veľké omeškanie. Pokuta ${pen.toLocaleString('sk-SK')} €.`);
   }
 }
-function cancelProject(id) { const p = P_(id); if (!p || p.status !== 'active') return 'Projekt nie je aktívny.'; if (p.src === 'own') { p.status = 'failed'; p.done = S.t; settleProjectSubs(p, true); p.phases.forEach(ph => releasePhase(p, ph)); emit('warn', `Vlastná stavba ${p.n} zastavená. Pozemok a vynaložené náklady sa nevracajú.`); return ''; } failProject(p); return ''; }
+function cancelProject(id) { const p = P_(id); if (!p || p.status !== 'active') return 'Projekt nie je aktívny.'; if (p.src === 'own') { p.status = 'failed'; p.done = S.t; invalidateCalendarProject(p.id,null,'Projekt bol zrušený.'); settleProjectSubs(p, true); p.phases.forEach(ph => releasePhase(p, ph)); emit('warn', `Vlastná stavba ${p.n} zastavená. Pozemok a vynaložené náklady sa nevracajú.`); return ''; } failProject(p); return ''; }
 // Prémiové náklady nadčasov/víkendu – herná ekonomika, nie mzdové sadzby podľa zákona.
 function projectPremium(p, person, minute = 1) {
   if (!p.earthwork || !person || minute <= 0) return;
@@ -3281,6 +3313,300 @@ function tickProjects() {
   }
 }
 
+/* ---------- Dispečerský kalendár ---------- */
+const CAL_KINDS={order:'Preprava',move:'Presun vozidla',machine:'Presun stroja',dig:'Výkop na projekte',haul:'Odvoz zeminy',material:'Dovoz materiálu',site:'Hodinová stavba',service:'Plánovaný servis',block:'Blokácia kapacity'};
+const calList=()=>S.calendar||(S.calendar=[]);
+const calPending=x=>x.status==='planned'||x.status==='waiting';
+const calLive=x=>calPending(x)||x.status==='running';
+let calExecuting=null;
+function calResource(key){
+  const [k,n]=String(key).split(':'),id=Number(n);
+  return k==='v'?V(id):k==='t'?T(id):k==='m'?MA(id):k==='p'?P(id):null;
+}
+function calResourceName(key){
+  const a=calResource(key);
+  if(!a)return 'Odstránený zdroj';
+  if(key.startsWith('p:'))return a.n;
+  return a.plate? a.plate+' · '+assetName(a):assetName(a)+' · '+(a.serial||'');
+}
+function calVehicleKeys(vid,did,did2){
+  const v=V(vid);
+  return ['v:'+vid,...(v?.trl?['t:'+v.trl]:[]),...(did?['p:'+did]:[]),...(did2?['p:'+did2]:[])];
+}
+function calMachineKeys(mid,opId,transport={}){
+  return ['m:'+mid,...(opId?['p:'+opId]:[]),...(transport.method==='own'?calVehicleKeys(transport.vid,transport.did):[]),...(transport.method==='self'&&!opId&&transport.did?['p:'+transport.did]:[])];
+}
+function calKeys(x){
+  if(['order','move','haul','material'].includes(x.kind))return calVehicleKeys(x.vid,x.did,x.did2);
+  if(x.kind==='dig'||x.kind==='machine')return calMachineKeys(x.mid,x.opId,x.transport);
+  if(x.kind==='site')return x.units?.length?x.units.flatMap(u=>calVehicleKeys(u.vid,u.did)):calMachineKeys(x.mid,x.opId,x.transport);
+  if(x.kind==='service'||x.kind==='block')return x.resource?.startsWith('v:')?calVehicleKeys(+x.resource.split(':')[1]):[x.resource];
+  return [];
+}
+function calIntersect(a,b){return a.some(k=>b.includes(k));}
+function calOverlap(a,b,c,d){return a<d&&c<b;}
+function calendarConflict(keys,start,end,exclude=null){
+  return calList().find(x=>x.id!==exclude&&calLive(x)&&calIntersect(keys,x.keys||[])&&calOverlap(start,end,x.status==='running'?Math.min(x.start,x.actualStart):x.start,x.status==='running'?Math.max(x.end,x.actualEnd||S.t+1):x.end))||null;
+}
+function calendarGuard(keys,end=S.t+1){
+  if(calExecuting!=null)return '';
+  const c=calList().find(x=>calLive(x)&&calIntersect(keys,x.keys||[])&&
+    (x.status==='waiting'&&x.start<=S.t||x.status==='running'&&x.kind==='block'&&S.t<(x.actualEnd||x.end)||
+     x.status==='planned'&&calOverlap(S.t,end,x.start,x.end)));
+  return c?'Rezervované v kalendári: '+c.title+' ('+fmtT(c.start)+').':'';
+}
+// Opravu čakajúcej techniky možno vykonať, inak rešpektujeme explicitné blokácie a budúce termíny.
+function calendarMaintenanceGuard(keys,end){
+  if(calExecuting!=null)return '';
+  const c=calList().find(x=>calLive(x)&&calIntersect(keys,x.keys||[])&&
+    (x.status==='running'&&x.kind==='block'&&S.t<x.actualEnd||x.status==='planned'&&calOverlap(S.t,end,x.start,x.end)));
+  return c?'Termín sa prekrýva s rezerváciou: '+c.title+'. Upravte plán.':'';
+}
+function calOrderEnd(v,p,o,p2){
+  return S.t+Math.ceil(estimate(v,p,o,p2).time*1.25)+30;
+}
+function calendarPhaseEnd(p,ph,rate=1,travel=0){
+  const min=ph.unit==='m3'?(ph.qty-ph.done)/Math.max(1,rate)*60:(ph.qty-ph.done)*60;
+  return projectWorkEnd(p,Math.ceil(Math.max(1,min)),S.t+Math.ceil(travel));
+}
+function calendarMaterialCount(pid,i,exclude=calExecuting){
+  return calList().filter(x=>calPending(x)&&x.id!==exclude&&x.kind==='material'&&x.pid===pid&&x.phase===i).length;
+}
+function calOffer(x,old=null){
+  if(x.kind==='order')return old?.offer||S.market.orders.find(o=>o.id===x.offerId);
+  if(x.kind==='site')return old?.offer||S.market.sites.find(o=>o.id===x.offerId);
+  return null;
+}
+function calLegalDriver(v,p,o){
+  if(!v||!p)return 'Vyberte vozidlo a vodiča.';
+  if(!hasLic(p,D.CATS[v.cat].lic)||!['driver','operator'].includes(p.role))return 'Vodič nemá platný typ oprávnenia.';
+  if(o?.adr&&!p.lic.includes('ADR'))return 'Vodič potrebuje ADR.';
+  const fixed=S.vehicles.find(a=>a.drv===p.id&&a.id!==v.id);
+  if(fixed&&fixed.status!=='service')return 'Vodič patrí k inému vozidlu.';
+  return '';
+}
+function calCompatible(v,o){
+  if(!v||!o)return 'Vyberte vhodné vozidlo.';
+  const e=equipOf(v);
+  if(o.adr&&!v.adr)return 'Vozidlo potrebuje ADR.';
+  if(!e.eq.includes(o.eq)||e.pay<o.w)return 'Nevhodná výbava alebo nosnosť.';
+  if(o.eq==='lowbed'&&(v.cat!=='tractor'||((o.w>40||model(e.trailer).needHeavy)&&!model(v).heavy)))return 'Nevhodný ťahač pre ťažkú dopravu.';
+  return '';
+}
+function calTransport(m,x,op){
+  const tr=x.transport;
+  if(!m||!tr||!['external','self','own'].includes(tr.method))return 'Vyberte spôsob prepravy stroja.';
+  if(tr.method==='self'&&(!model(m).drive||!(op||P(tr.did))||!isOp(op||P(tr.did))))return 'Stroj potrebuje vhodný vlastný pojazd a strojníka.';
+  if(tr.method==='own'){
+    const v=V(tr.vid),d=P(tr.did);
+    if(!v||!machineTransportOptions(m).some(q=>q.method==='own'&&q.vid===v.id))return 'Nevhodný prepravník stroja.';
+    if(op?.id===d?.id)return 'Strojník a vodič prepravníka musia byť dve osoby.';
+    return calLegalDriver(v,d);
+  }
+  return '';
+}
+function calNormalize(input,old){
+  const x={kind:input.kind,start:Number(input.start),end:Number(input.end),vid:+input.vid||null,did:+input.did||null,did2:+input.did2||null,mid:+input.mid||null,opId:+input.opId||null,to:input.to||null,pid:+input.pid||null,phase:Number(input.phase),offerId:+input.offerId||null,resource:input.resource||null,note:String(input.note||'').trim().slice(0,120),transport:{method:input.transport?.method||'external',vid:+input.transport?.vid||null,did:+input.transport?.did||null},units:Array.isArray(input.units)?input.units.map(u=>({vid:+u.vid,did:+u.did})):[]};
+  if(!Object.hasOwn(CAL_KINDS,x.kind))return {error:'Neplatný typ plánu.'};
+  if(!Number.isInteger(x.start)||!Number.isInteger(x.end)||x.start<=S.t||x.start>S.t+30*1440||x.end<=x.start||x.end-x.start>30*1440)return {error:'Zvoľte budúci začiatok do 30 dní a trvanie 1 min až 30 dní.'};
+  if(old&&(x.kind!==old.kind||(['order','site'].includes(x.kind)&&x.offerId!==old.offerId)))return {error:'Typ a rezervovanú ponuku nemožno zmeniť. Zrušte pôvodný plán.'};
+  const v=V(x.vid),d=P(x.did),m=MA(x.mid),op=P(x.opId),p=P_(x.pid),ph=p?.phases[x.phase],o=calOffer(x,old);
+  let error='',title=CAL_KINDS[x.kind],place='';
+  if(['order','move','haul','material'].includes(x.kind)){
+    error=calLegalDriver(v,d,o);
+    if(x.did2&&x.kind!=='order')error='Druhý vodič je len pre prepravy.';
+    if(x.did2&&x.kind==='order')error=error||calLegalDriver(v,P(x.did2),o)||(x.did===x.did2?'Vyberte dvoch rôznych vodičov.':'');
+    if(v&&winterBound(v))error='Vozidlo je v zimnej pohotovosti.';
+  }
+  if(x.kind==='order'){
+    if(!o||o.contractId||o.projectId)return {error:'Vyberte voľnú jednorazovú prepravu.'};
+    if((!old&&(o.exp<=S.t||x.start>o.exp))||(old&&x.start>old.due))return {error:'Začiatok musí byť pred platnosťou ponuky alebo pôvodným termínom doručenia.'};
+    x.due=old?.due??x.start+o.dh*60;
+    if(o.intl&&!S.company.euLicense)return {error:'Potrebujete licenciu Spoločenstva.'};
+    error=error||calCompatible(v,o);title=o.title;place=cn(o.from)+' → '+cn(o.to);
+  }else if(x.kind==='move'||x.kind==='machine'){
+    if(!CITY_IDS.includes(x.to))return {error:'Vyberte cieľové mesto.'};
+    if(x.kind==='machine')error=calTransport(m,x,null);
+    place=cn(x.to);
+  }else if(['dig','haul','material'].includes(x.kind)){
+    if(!ph||ph.k!==x.kind||!phaseAvailable(p,ph)||x.kind!=='material'&&ph.mode&&ph.mode!=='own')return {error:'Projekt alebo fázu už nemožno zadať.'};
+    if(x.kind==='dig'){
+      if(!m||!op||!isOp(op)||!D.MACHINE_FIT[ph.need].includes(model(m).cls))error='Vyberte vhodný stroj a strojníka.';
+      else error=calTransport(m,x,op);
+    }
+    if(x.kind==='haul'&&v?.cat!=='tipper')error='Vyberte sklápač 8×4.';
+    if(x.kind==='material'){
+      error=error||calCompatible(v,{eq:ph.eq,w:ph.w});
+      const left=ph.qty-ph.done-(ph.transit||0)-(ph.queued||0)-(ph.subQty||0)-calendarMaterialCount(p.id,ph.i,old?.id??null);
+      if(left<=0)error='Všetky jazdy už sú zadané alebo rezervované.';
+    }
+    title=ph.n+' – '+p.n;place=cn(p.city);
+  }else if(x.kind==='site'){
+    if(!o||(!old&&(o.exp<=S.t||x.start>o.exp))||x.start>o.startBy)return {error:'Vyberte platnú hodinovú stavbu a začiatok pred vypršaním ponuky.'};
+    if(o.need==='tipper'){
+      if(x.units.length!==o.units||new Set(x.units.map(u=>u.vid)).size!==o.units||new Set(x.units.map(u=>u.did)).size!==o.units)error='Vyberte všetky sklápače a rôznych vodičov.';
+      for(const u of x.units){if(V(u.vid)?.cat!=='tipper'||winterBound(V(u.vid)))error='Nevhodný sklápač.';else error=error||calLegalDriver(V(u.vid),P(u.did));}
+    }else{
+      x.units=[];
+      if(!m||!op||!isOp(op)||!D.MACHINE_FIT[o.need]?.includes(model(m).cls)||model(m).cls==='crane'&&!op.lic.includes('ZER'))error='Vyberte vhodný stroj a oprávneného strojníka.';else error=calTransport(m,x,op);
+    }
+    title=o.kind;place=cn(o.city);
+  }else{
+    const a=calResource(x.resource);
+    if(!a||x.kind==='service'&&x.resource.startsWith('p:'))error='Vyberte platný zdroj.';
+    if(x.kind==='block'&&x.note)title=x.note;
+    place=a?.city?cn(a.city):'';
+  }
+  if(error)return {error};
+  x.title=title;x.place=place;x.keys=[...new Set(calKeys(x))];
+  if(!x.keys.length||x.keys.some(k=>!calResource(k)))return {error:'Niektorý zdroj chýba.'};
+  if(!['service','block'].includes(x.kind)&&x.keys.some(k=>k.startsWith('v:')&&pendOf(calResource(k).id)))return {error:'Vozidlo má staršiu žiadosť o nasadenie po jazde. Najprv ju zrušte.'};
+  if(x.keys.some(k=>k.startsWith('v:')&&winterBound(calResource(k))))return {error:'Vozidlo je v zimnej pohotovosti.'};
+  const c=calendarConflict(x.keys,x.start,x.end,old?.id);
+  if(c)return {error:'Konflikt rezervácie: '+c.title+' · '+fmtT(c.start)+' – '+fmtT(c.end)+'.'};
+  return {x,o};
+}
+function saveCalendar(input,id=null){
+  const old=id!=null?calList().find(x=>x.id===id):null;
+  if(id!=null&&(!old||!calPending(old)))return 'Upraviť možno iba čakajúci plán.';
+  if(!old&&calList().filter(calLive).length>=250)return 'Najviac 250 otvorených plánov.';
+  const r=calNormalize(input,old);if(r.error)return r.error;
+  const x=r.x;x.id=old?.id??nid();x.status='planned';x.created=old?.created??S.t;
+  if(r.o){
+    x.offer=r.o;
+    if(!old){const k=x.kind==='order'?'orders':'sites';S.market[k]=S.market[k].filter(o=>o.id!==r.o.id);}
+  }
+  if(old)S.calendar=S.calendar.map(y=>y===old?x:y);else calList().push(x);
+  emit('info','Kalendár: '+x.title+' – '+fmtT(x.start)+'.');
+  return '';
+}
+function calReturnOffer(x){
+  if(x.actualStart!=null||!x.offer||x.offer.exp<=S.t||x.kind==='site'&&x.offer.startBy<=S.t+120)return;
+  const k=x.kind==='order'?'orders':'sites';
+  if(!S.market[k].some(o=>o.id===x.offer.id))S.market[k].push(x.offer);
+}
+function cancelCalendar(id){
+  const x=calList().find(p=>p.id===id);
+  if(!x||!calPending(x)&&!(x.kind==='block'&&x.status==='running'))return 'Rozbehnutá práca sa ruší v pôvodnom module.';
+  calReturnOffer(x);x.status='cancelled';x.finished=S.t;delete x.reason;
+  return '';
+}
+function calDone(x,status,reason=''){
+  x.status=status;x.finished=S.t;x.reason=reason;
+  if(status==='failed'){calReturnOffer(x);emit('warn','Kalendár: '+x.title+' – '+reason);}
+  else if(status==='done')emit('ok','Kalendár: '+x.title+' dokončené.');
+}
+function invalidateCalendarProject(pid,i,reason){
+  for(const x of calList())if(calPending(x)&&['dig','haul','material'].includes(x.kind)&&x.pid===pid&&(i==null||x.phase===i))calDone(x,'failed',reason);
+}
+function calReady(x){
+  if(x.keys.some(k=>!calResource(k)))return {fail:'Zdroj už nie je vo firme.'};
+  if(['dig','haul','material'].includes(x.kind)){
+    const p=P_(x.pid),ph=p?.phases[x.phase];
+    if(!p||!ph||p.status!=='active'||!phaseAvailable(p,ph))return {fail:'Projekt alebo fáza už nie je aktívna.'};
+    if(x.kind!=='material'&&ph.mode&&ph.mode!=='own')return {fail:'Fázu prevzala subdodávka.'};
+  }
+  if(x.kind==='site'&&S.t>x.offer.startBy)return {fail:'Termín nástupu na stavbu uplynul.'};
+  if(x.kind==='order'&&S.t>=(x.due??x.start+x.offer.dh*60))return {fail:'Termín rezervovanej prepravy uplynul.'};
+  if(!calKeys(x).every(k=>x.keys.includes(k))||calKeys(x).length!==x.keys.length)return {wait:'Zmenila sa súprava. Upravte rezerváciu.'};
+  for(const key of x.keys){
+    const a=calResource(key);
+    if(key.startsWith('p:')){if(a.busy||a.absent)return {wait:calResourceName(key)+': obsadený alebo neprítomný.'};}
+    else if(key.startsWith('t:')&&a.on&&V(a.on)?.status!=='idle')return {wait:calResourceName(key)+': súprava je obsadená.'};
+    else if(a.status!=='idle'&&a.status!=='coupled'||!a.city)return {wait:calResourceName(key)+': '+statusText(a)+'.'};
+    else if(key.startsWith('v:')&&x.kind!=='service'&&x.kind!=='block'){const f=vehicleIssue(a);if(f)return {wait:a.plate+': '+f+'.'};}
+  }
+  return {};
+}
+function calRun(x){
+  const before=new Set(S.jobs.map(j=>j.id)),deliveries=new Set(S.deliveries.map(d=>d.id));
+  let r='';
+  calExecuting=x.id;
+  try{
+    if(x.kind==='order'||x.kind==='site'){
+      const k=x.kind==='order'?'orders':'sites',o=x.offer;
+      if(S.market[k].some(y=>y.id===o.id))return 'Ponuka už bola pridelená.';
+      S.market[k].push(o);
+      if(x.kind==='order')r=acceptOrder(o.id,x.vid,x.did,x.did2);
+      else r=acceptSite(o.id,x.units.length?{tippers:x.units}:{mid:x.mid,opId:x.opId,transport:x.transport});
+      if(r)S.market[k]=S.market[k].filter(y=>y.id!==o.id);
+    }else if(x.kind==='move')r=V(x.vid).city===x.to?'':relocate(x.vid,x.did,x.to);
+    else if(x.kind==='machine')r=moveMachine(x.mid,x.to,x.transport);
+    else if(x.kind==='dig')r=ownDig(x.pid,x.phase,{mid:x.mid,opId:x.opId,transport:x.transport});
+    else if(x.kind==='haul')r=ownHaul(x.pid,x.phase,[{vid:x.vid,did:x.did}]);
+    else if(x.kind==='material')r=materialRun(x.pid,x.phase,x.vid,x.did);
+    else if(x.kind==='service'){const [k,i]=x.resource.split(':');r=service({v:'vehicle',t:'trailer',m:'machine'}[k],+i);}
+    if(r)return r;
+    x.jobs=S.jobs.filter(j=>!before.has(j.id)).map(j=>j.id);x.deliveries=S.deliveries.filter(d=>!deliveries.has(d.id)).map(d=>d.id);
+    // Termín pôvodnej rezervácie sa oneskoreným štartom neposunie.
+    if(x.kind==='order')for(const j of S.jobs.filter(j=>x.jobs.includes(j.id)))j.due=x.due??x.start+x.offer.dh*60;
+    x.actualStart=S.t;x.status='running';x.reason='';
+    if(x.kind==='block')x.actualEnd=S.t+x.end-x.start;
+    if(x.kind==='service')x.actualEnd=calResource(x.resource).until;
+    emit('info','Kalendár: '+x.title+' spustené'+(S.t>x.start?' s oneskorením '+(S.t-x.start)+' min.':'.'));
+    return '';
+  }finally{calExecuting=null;}
+}
+function calCheckRunning(x){
+  if(x.kind==='block')return S.t>=x.actualEnd?{done:true}:{};
+  if(x.kind==='service'){const a=calResource(x.resource);return !a?{fail:'Zdroj už nie je vo firme.'}:a.status==='service'?{}:{done:true};}
+  if(x.kind==='site'){
+    const a=SITE(x.offerId);return !a||a.status==='cancelled'?{fail:'Hodinová stavba zrušená.'}:a.status==='done'?{done:true}:{};
+  }
+  if(['dig','haul','material'].includes(x.kind)){
+    const p=P_(x.pid),ph=p?.phases[x.phase];
+    if(!p||p.status==='failed'||!ph)return {fail:'Projekt bol zrušený.'};
+    if(x.kind==='dig'||x.kind==='haul'){
+      const a=x.kind==='dig'?MA(x.mid):V(x.vid);
+      if(!a)return {fail:'Zdroj už nie je vo firme.'};
+      return a.proj===p.id?{}:projectPhaseFinished(ph)?{done:true}:{fail:'Nasadenie ukončené pred dokončením fázy.'};
+    }
+  }
+  return (x.jobs||[]).some(id=>J(id))||(x.deliveries||[]).some(id=>S.deliveries.some(d=>d.id===id))?{}:{done:true};
+}
+function tickCalendar(){
+  const all=calList();
+  // Odchod zamestnanca, dokončenie fázy či vypršanie termínu uvoľní zdroj aj pred plánovaným štartom.
+  for(const x of all.filter(calPending)){
+    if(x.keys.some(k=>!calResource(k))){calDone(x,'failed','Zdroj už nie je vo firme.');continue;}
+    if(['dig','haul','material'].includes(x.kind)){
+      const p=P_(x.pid),ph=p?.phases[x.phase];
+      if(!p||p.status!=='active'||!ph||ph.done>=ph.qty-1e-7||x.kind!=='material'&&ph.mode&&ph.mode!=='own')calDone(x,'failed','Projekt alebo fázu už nemožno zadať.');
+    }
+  }
+  for(const x of all.filter(x=>x.status==='running')){
+    const r=calCheckRunning(x);if(r.done)calDone(x,'done');else if(r.fail)calDone(x,'failed',r.fail);
+  }
+  const due=all.filter(x=>calPending(x)&&x.start<=S.t).sort((a,b)=>a.start-b.start||a.id-b.id),held=new Set();
+  for(const x of due){
+    // Staršia úloha má prednosť, ďalšia čaká na uvoľnenie zdrojov.
+    const locked=all.some(y=>y.id!==x.id&&y.status==='running'&&y.kind==='block'&&calIntersect(x.keys,y.keys));
+    const r=calReady(x);
+    if(r.fail){calDone(x,'failed',r.fail);continue;}
+    const wait=locked||x.keys.some(k=>held.has(k))?'Predchádzajúca rezervácia ešte nie je ukončená.':r.wait||calRun(x);
+    if(wait){if(x.status!=='waiting'||x.reason!==wait){x.status='waiting';x.reason=wait;}x.keys.forEach(k=>held.add(k));}
+    else {x.keys.forEach(k=>held.add(k));const done=calCheckRunning(x);if(done.done)calDone(x,'done');else if(done.fail)calDone(x,'failed',done.fail);}
+  }
+  if(S.t%1440===0)S.calendar=all.filter(x=>calLive(x)||S.t-(x.finished||S.t)<=60*1440);
+}
+function calendarActual(){
+  const rows=[];
+  for(const p of S.staff)if(p.absent)rows.push({title:ABS[p.absent.k]||'Neprítomnosť',place:'',keys:['p:'+p.id],start:S.t,end:p.absent.until,kind:'block',status:'running'});
+  for(const j of S.jobs){
+    const keys=[...(j.vid?calVehicleKeys(j.vid,j.did,j.did2):j.did?['p:'+j.did]:[]),...(j.mid?['m:'+j.mid]:[])];
+    rows.push({title:j.order?.title||jobLabel(j),place:j.order?cn(j.order.to):j.dest?cn(j.dest):'',keys,start:j.start,end:jobEta(j),kind:'order',status:'running'});
+  }
+  for(const a of [...S.vehicles,...S.machines,...S.trailers]){
+    const key=(a.cat==='machine'?'m:':a.cat==='trailer'?'t:':'v:')+a.id;
+    if(a.status==='service')rows.push({title:'Servis – '+assetName(a),place:cn(a.city),keys:[key],start:S.t,end:a.until,kind:'service',status:'running'});
+    else if(a.status==='site'){
+      const p=a.proj?P_(a.proj):SITE(a.siteId),person=a.cat==='machine'?(p?.phases?.flatMap(projectMachines).find(x=>x.mid===a.id)?.op||p?.res?.op):(p?.phases?.find(ph=>ph.res?.tippers?.includes(a.id))?.res?.drivers?.[p.phases.find(ph=>ph.res?.tippers?.includes(a.id)).res.tippers.indexOf(a.id)]||p?.res?.drivers?.[p.res.tippers?.indexOf(a.id)]);
+      rows.push({title:p?.n||p?.kind||'Nasadenie na stavbe',place:cn(a.city),keys:[key,...(person?['p:'+person]:[])],start:S.t,end:null,kind:'site',status:'running'});
+    }else if(['rented','transport','delivery','rail'].includes(a.status)&&!rows.some(x=>x.keys.includes(key)))rows.push({title:statusText(a)+' – '+assetName(a),place:a.city?cn(a.city):'',keys:[key],start:S.t,end:a.rent?.until||S.deliveries.find(d=>d.aid===a.id)?.eta||null,kind:'machine',status:'running'});
+  }
+  return rows;
+}
+
 /* ---------- hlavný krok: 1 minúta ---------- */
 function step() {
   S.t++;
@@ -3296,7 +3622,7 @@ function step() {
   // trh
   for (const o of S.market.orders) if (o.contractId && o.exp <= S.t) missedRun(o);
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
-  tickContracts(); tickStaff(); tickRfq();
+  tickCalendar(); tickContracts(); tickStaff(); tickRfq();
   if (S.t % 30 === 0) autoDispatch();
   if (S.t % 5 === 0 && S.pend && S.pend.length) tickPend();
   tickEvents();
@@ -3378,6 +3704,7 @@ window.ENGINE = {
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

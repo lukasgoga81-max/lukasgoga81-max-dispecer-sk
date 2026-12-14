@@ -16,6 +16,7 @@ Priorita: realistické riadenie stavebnej dopravy, funkčná mobilná verzia, ko
 - Prepojenie nákupu/dovozu materiálu a vývozu zeminy s projektmi; zachovanie starých zmlúv.
 
 ## v0.34 – Dispečerský kalendár
+Implementácia: [používateľský návod a pravidlá](DISPATCH_CALENDAR.md).
 - Denné a týždenné plánovanie vodičov, súprav, strojov, stavieb a presunov.
 - Budúce rezervácie a konflikty, presun plánu pri poruche alebo omeškaní.
 - Prehľad dostupnosti a termínov, jednoduché mobilné ovládanie.
