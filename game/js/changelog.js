@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.36.0', d: '2026-12-15', items: [
+    'Ekonomika zákaziek: detailná kalkulácia prepráv, hodinových stavieb, projektov a presunov. Odhad pred vypravením vrátane nákladov na vozidlo a posádku, porovnanie s výsledkom, ziskovosť a rozpis prázdnych/naložených kilometrov.',
+    'Prepojenie nových cestných prepráv s faktúrami, splatnosťou, úhradou, faktoringom, vymáhaním a odpisom pohľadávky. Prehľad splatných pohľadávok do 7/30 dní a záväzkov subdodávok.',
+    'Stavebné projekty: rozpočtový odhad zostávajúcich prác, zazmluvnené subdodávky bez dvojitého započítania, priradenie práce a nákladov techniky, upozornenie na riziko straty. Platby nezmenené.',
+    '20 modelových regionálnych predajcov v ôsmich krajoch Slovenska. Špecializácie podľa značiek, typu strojov či návesov, odlišné ceny a dodacie lehoty, vyhľadávanie podľa kraja, kategórie a vzdialenosti.',
+    'Kalkulácie sú manažérske herné odhady, nie ďalšie účtovanie. Údaje z predchádzajúcich verzií sa zachovajú; neexistujúce detailné historické merania nevytvárame.'
+  ] },
   { v: '0.35.1', d: '2026-12-15', items: [
     'Diagnostika celej flotily: stav a zvyšná životnosť komponentov, servisné sady, pneumatiky a STK, upozornenia, odhad úkonu, existujúci termín a priamy nákup kompatibilného dielu.',
     'Rezervácie dielov pre plánovaný servis zo skladu; prednosť najbližšieho termínu, kontrola príjmu a voľných sád. Naplánovať možno aj STK a pneuservis.',

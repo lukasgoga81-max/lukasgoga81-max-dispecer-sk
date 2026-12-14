@@ -27,7 +27,8 @@ Implementácia: [dielňa a obchodní partneri](WORKSHOP.md).
 - Poruchovosť, odstávky, plánovanie servisných kapacít a výmena strojov.
 - Náklady techniky a evidencia histórie.
 
-## v0.36 – Ekonomika zákaziek
+## v0.36 – Ekonomika zákaziek a regionálni predajcovia
+Implementácia: [kalkulácie a nákup techniky](JOB_ECONOMY.md).
 - Kalkulácia pred prijatím zákazky; náklady a výnosy vlastnej techniky aj subdodávok.
 - Ziskovosť zákazky, vozidla a firmy, cashflow, záväzky a pohľadávky.
 - Porovnanie plánu so skutočnosťou a upozornenia na stratové projekty.
