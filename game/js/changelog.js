@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.14.0', d: '2026-12-14', items: [
+    'Udalosti s rozhodnutím: expresné zákazky s prémiou, kontrola z inšpektorátu práce, žiadosti vodičov o voľno, blokády hraníc, zmeny cien nafty, skúsený vodič hľadá prácu, zvolávacie akcie výrobcov, krádeže nafty, sponzorstvo, váhové kontroly a ponuky od spokojných zákazníkov.',
+    'Hra sa pri udalosti pozastaví a počká na rozhodnutie. Ak sa nerozhodnete do 18 hodín herného času, použije sa predvolená voľba.',
+    'Na Prehľade karta „Čaká na rozhodnutie“ a posledné udalosti. V Nastaveniach frekvencia udalostí (aj vypnutie).'
+  ] },
   { v: '0.13.0', d: '2026-12-14', items: [
     'Nová sekcia Štatistiky: výnosy, náklady a príspevok k zisku každého vozidla a stroja, výkon zamestnancov (výnos na 1 € mzdy, meškania), druhy zákaziek a najlepšie trasy. Graf výsledkov po mesiacoch a upozornenie na stratové vozidlá.',
     'Vyváženie ekonomiky podľa simulácie 3 rokov hry: ťahače a nákladné autá zarábali približne dvojnásobok reality, sklápače ešte viac. Ceny domácich prepráv sú teraz realistickejšie, rast firmy je postupný.',

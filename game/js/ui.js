@@ -512,7 +512,7 @@ function header() {
   document.querySelectorAll('#spd button').forEach(x => x.classList.toggle('on', +x.dataset.v === s.speed));
   const nh = navHtml(); const nav = $('#nav'); if (nav.__h !== nh) { morph(nav, nh); nav.__h = nh; }
   document.querySelectorAll('#bnav [data-bn]').forEach(a => a.classList.toggle('on', a.dataset.bn === view));
-  const bc = { zakazky: '', dispecing: s.jobs.length || '', prehlad: alerts().filter(a => a[0] === 'bad').length || '' };
+  const bc = { zakazky: '', dispecing: s.jobs.length || '', prehlad: (alerts().filter(a => a[0] === 'bad').length + (s.events || []).length) || '' };
   document.querySelectorAll('#bnav [data-bnb]').forEach(i => { const v = bc[i.dataset.bnb] || ''; if (i.textContent !== String(v)) i.textContent = v; });
   void d;
 }
@@ -603,6 +603,29 @@ function weatherCard() {
    <p class="hint" style="margin-top:10px"><b>Sezóna: ${esc(E.season().n)}.</b> ${esc(E.season().d)}</p>
    <p class="hint" style="margin-top:6px">Sneh a poľadovica spomaľujú jazdu a zvyšujú riziko nehody, najmä s letnými pneumatikami. Unavený vodič (viac ako 8 h jazdy) jazdí rizikovejšie.</p></div></section>`;
 }
+function eventModal(id) {
+  const e = (S().events || []).find(x => x.id === id); if (!e) return;
+  openModal({ pause: true, title: esc(e.title), sub: `Rozhodnite do ${E.fmtT(e.exp)} – inak sa použije: ${esc((e.opts.find(o => o.id === e.def) || {}).n || '')}`,
+    body: () => `<p class="ev-text">${esc(e.text)}</p><div class="ev-opts">${e.opts.map(o => `<button type="button" class="ev-opt" data-a="ev-pick" data-id="${o.id}"><b>${esc(o.n)}</b>${o.d ? `<span>${esc(o.d)}</span>` : ''}</button>`).join('')}</div>`,
+    foot: () => `<button class="btn ghost" data-a="mclose">Rozhodnem neskôr</button>`,
+    act(a, b) { if (a === 'ev-pick') { const opt = b.dataset.id; closeModal(); E.resolveEvent(e.id, opt); saveGame(); if (e.kind === 'expres' && opt === 'ok') orderModal(e.data.oid); else render(); } }
+  });
+}
+let evSeen = new Set();
+function checkEvents() {
+  const s = S(); if (!s || MOD) return;
+  const fresh = (s.events || []).find(e => !evSeen.has(e.id));
+  if (!fresh) return;
+  evSeen.add(fresh.id);
+  if ((s.settings || {}).evPopup !== false) eventModal(fresh.id);
+}
+function eventsCard() {
+  const s = S(), ev = s.events || [], log = (s.evLog || []).slice(0, 4);
+  if (!ev.length && !log.length) return '';
+  return `<section class="card ${ev.length ? 'ev-card' : ''}"><div class="hd"><h2>${ev.length ? 'Čaká na rozhodnutie' : 'Posledné udalosti'}</h2>${ev.length ? badge(ev.length, 'warn') : ''}</div><div class="bd np">
+   ${ev.length ? `<ul class="alerts">${ev.map(e => `<li><span class="dot warn"></span><div class="grow"><b>${esc(e.title)}</b><small class="mute" style="display:block">do ${E.fmtT(e.exp)}</small></div><button class="btn sm pri" data-a="ev-open" data-id="${e.id}">Rozhodnúť</button></li>`).join('')}</ul>` : ''}
+   ${log.length ? `<ul class="evlog">${log.map(l => `<li><b>${esc(l.title)}</b><span>${esc(l.opt)}${l.auto ? ' (bez rozhodnutia)' : ''} – ${esc(l.res)}</span></li>`).join('')}</ul>` : ''}</div></section>`;
+}
 function guideCard() {
   const s = S(); if (s.guideDone) return '';
   const st = E.GUIDE.map(g => ({ g, ok: !!g[4](s) })), done = st.filter(x => x.ok).length;
@@ -628,6 +651,7 @@ function vPrehlad() {
    <section class="card"><div class="hd"><h2>Mapa prevádzky</h2><a class="btn sm" href="#mapa">Otvoriť mapu</a></div><div class="bd np"><div id="mapHost" data-keep style="height:380px"></div>${legend()}</div></section>
    <section class="card"><div class="hd"><h2>Aktívne jazdy</h2><span class="mute">${rows.length}</span></div><div class="bd np">${table(JOB_COLS, rows, { empty: 'Žiadne vozidlo nie je na trase. Prijmite zákazku v module Zákazky.' })}</div></section>
   </div><div class="stackv">
+   ${eventsCard()}
    ${guideCard()}
    <section class="card"><div class="hd"><h2>Upozornenia</h2>${al.length ? badge(al.length, al.some(a => a[0] === 'bad') ? 'bad' : 'warn') : badge('V poriadku', 'ok')}</div><div class="bd np">${al.length ? `<ul class="alerts">${al.slice(0, 12).map(a => `<li><span class="dot ${a[0]}"></span><span>${esc(a[1])}</span></li>`).join('')}</ul>` : '<div class="empty">Všetko je v poriadku.</div>'}</div></section>
    ${weatherCard()}
@@ -974,6 +998,9 @@ function vNastavenia() {
   return `<div class="vh"><div><h1>Nastavenia</h1><p>Firma, účet, vzhľad a záloha.</p></div></div>
   <div class="cols"><div class="stackv">
   <section class="card"><div class="hd"><h2>Firma</h2></div><div class="bd"><form id="cof"><div class="grid2"><div class="field"><label class="f" for="c-n">Obchodné meno</label><input id="c-n" type="text" value="${esc(s.company.name)}" maxlength="70"></div><div class="field"><label class="f">Sídlo</label><input type="text" value="${esc(cn(s.company.hq))}" disabled></div><div class="field"><label class="f">IČO</label><input type="text" value="${esc(s.company.ico)}" disabled></div><div class="field"><label class="f">DIČ</label><input type="text" value="${esc(s.company.dic)}" disabled></div></div><button class="btn pri" type="submit">Uložiť</button></form></div></section>
+  <section class="card"><div class="hd"><h2>Udalosti</h2></div><div class="bd"><p class="hint" style="margin-bottom:10px">Náhodné situácie, pri ktorých sa rozhodujete – expresné zákazky, kontroly, žiadosti zamestnancov, zmeny cien nafty a podobne.</p>
+   <div class="row" style="align-items:center;flex-wrap:wrap;gap:10px"><span>Frekvencia</span><div class="seg">${[[0, 'Vypnuté'], [0.5, 'Zriedka'], [1, 'Normálne'], [1.7, 'Často']].map(([v, n]) => `<button type="button" class="${(s.evRate == null ? 1 : s.evRate) === v ? 'on' : ''}" data-a="evrate" data-id="${v}">${n}</button>`).join('')}</div></div>
+   <label class="chk" style="margin-top:12px;display:flex;gap:8px;align-items:center"><input type="checkbox" data-a="evpop" ${(s.settings || {}).evPopup !== false ? 'checked' : ''}> Zobraziť udalosť hneď a pozastaviť hru, kým sa nerozhodnem</label></div></section>
   <section class="card"><div class="hd"><h2>Zobrazenie</h2></div><div class="bd"><div class="row"><button class="btn" data-a="fs">${fsEl() ? 'Ukončiť celú obrazovku' : 'Celá obrazovka'}</button><span class="hint">${IS_DESKTOP ? 'Kláves F11 prepína celú obrazovku.' : IS_ANDROID ? 'Lišty systému sa skryjú, potiahnutím od okraja sa ukážu.' : 'V prehliadači aj kláves F11.'}</span></div></div></section>
   <section class="card"><div class="hd"><h2>Vzhľad</h2></div><div class="bd"><div class="seg" role="radiogroup">${[['system', 'Podľa systému'], ['light', 'Svetlý'], ['dark', 'Tmavý']].map(([k, n]) => `<button type="button" class="${th === k ? 'on' : ''}" data-a="theme" data-v="${k}">${n}</button>`).join('')}</div></div></section>
   </div><div class="stackv">
@@ -1639,6 +1666,9 @@ document.addEventListener('click', e => {
     case 'd-stk': { const r = E.stk(b.dataset.k, id); toast(r || 'Vozidlo je na STK.', r ? 'warn' : 'ok'); saveGame(); render(); break; }
     case 'd-tyre': tyreModal(b.dataset.k, id); break;
     case 'rfq': rfqModal(id); break;
+    case 'ev-open': eventModal(id); break;
+    case 'evpop': S().settings.evPopup = !(S().settings.evPopup !== false); saveGame(); render(); break;
+    case 'evrate': S().evRate = +b.dataset.id; saveGame(); render(); break;
     case 'stp': filters.stP = b.dataset.id; render(); break;
     case 'auto-toggle': E.setAuto({ on: !(S().auto || {}).on }); saveGame(); toast(S().auto.on ? 'Autodispečer zapnutý – voľné vozidlá si budú brať zákazky samy.' : 'Autodispečer vypnutý.', 'ok'); render(); break;
     case 'yr': yearModal(+b.dataset.id); break;
@@ -1739,11 +1769,11 @@ function startLoop() {
   timer = setInterval(() => {
     const s = S(); if (!s) return;
     const now = performance.now(), dt = Math.min(now - lastT, 2000); lastT = now;
-    if (s.speed > 0) { acc += dt / 1000 * s.speed; let n = Math.floor(acc); acc -= n; n = Math.min(n, 300); while (n-- > 0) E.step(); }
+    if (s.speed > 0 && !(MOD && MOD.pause)) { acc += dt / 1000 * s.speed; let n = Math.floor(acc); acc -= n; n = Math.min(n, 300); while (n-- > 0) E.step(); }
     header();
     if (mapView && $('#mapHost') && now - lastMap > 250) { lastMap = now; mapView.update(mapData()); }
     const ae = document.activeElement, typing = ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.closest('#modal');
-    if (now - lastR > 1000 && !ptr && !MOD) { lastR = now; render(); }
+    if (now - lastR > 1000 && !ptr && !MOD) { lastR = now; render(); checkEvents(); }
     if (now - lastSave > 5000) { lastSave = now; checkAch(); saveGame(); }
   }, 100);
 }

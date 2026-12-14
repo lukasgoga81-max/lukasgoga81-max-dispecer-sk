@@ -127,6 +127,7 @@ function newState(user, company, pack, difficulty) {
   for (let i = 0; i < 3; i++) genTender();
   S.contracts = []; S.market.contracts = [];
   S.market.rentals = []; S.market.winter = []; S.winter = [];
+  S.events = []; S.evLog = [];
   S.perf = { v: {}, p: {}, k: {}, r: {} };
   S.diff = DIFF[difficulty] ? difficulty : 'normalna'; S.auto = { on: false, minProfit: 80, maxEmpty: 150, intl: true, off: [] };
   S.yearStart = { [date(0).getUTCFullYear()]: { done: 0, km: 0, late: 0 } };
@@ -577,7 +578,7 @@ function tickJob(job) {
     const w = wearOf(v);
     const riskTyre = !winterOk(v) && ['sneh', 'polado'].includes((S.weather || {})[krajOfJob(job)]) ? 3 : 1;
     if (rnd() < 0.000007 * k * (S.diff ? diff().risk : 1) * rf.risk * riskTyre * (1.4 - (p ? p.sk : 3) * 0.12) * (p && p.day > 480 ? 1.6 : 1)) { accident(job, v, p, rf); return; }
-    if (w > 95 && rnd() < (w - 95) / 100 * 0.004 * k * (S.diff ? diff().risk : 1)) {
+    if (w > 95 && rnd() < (w - 95) / 100 * 0.004 * k * (S.diff ? diff().risk : 1) * (v.recall ? 3 : 1)) {
       const assist = INS_PLANS[(S.insurance || {}).plan || 'standard'].assist;
       const r = round(D.CATS[v.cat].svcCost * (0.8 + rnd()) * (assist ? 0.6 : 1), 10);
       S.money -= r; ledgerAdd({ t: S.t, cat: 'servis', txt: `Oprava poruchy na ceste – ${v.plate}`, amt: -r });
@@ -888,7 +889,7 @@ function service(kind, id) {
   const price = round(c.svcCost * (0.75 + wearOf(a) / 200) * (S.company.perks && S.company.perks.dielna ? 0.75 : 1) * (baseHasSvc(a.city) ? 0.85 : 1), 10);
   post('servis', `Servis – ${assetName(a)}${a.plate ? ' ' + a.plate : ''}`, -price);
   logCost(a, 'servis', `pravidelný servis (${Math.round(wearOf(a))} % intervalu)`, price);
-  a.status = 'service'; a.until = S.t + c.svcH * 60; a.svcKind = 'svc';
+  a.status = 'service'; a.until = S.t + c.svcH * 60; a.svcKind = 'svc'; a.recall = false;
   emit('info', `${assetName(a)}: v servise do ${fmtT(a.until)}.`);
   return '';
 }
@@ -907,6 +908,7 @@ function tickService() {
     if (a.svcKind === 'winter') emit('ok', `${a.plate}: sypač a snehová radlica namontované.`);
     else if (a.svcKind === 'adr') { a.adr = true; emit('ok', `${a.plate}: ADR výbava namontovaná a schválená.`); }
     else if (a.svcKind === 'pneu') { a.tyres = a.newTyres; delete a.newTyres; emit('ok', `${a.plate || assetName(a)}: pneuservis hotový (${D.TYRES[a.tyres.type].toLowerCase()} pneumatiky).`); }
+    else if (a.svcKind === 'recall') emit('ok', `${a.plate}: oprava v rámci zvolávacej akcie hotová.`);
     else if (a.svcKind === 'stk') { a.stk = S.t + D.CATS[a.cat].stk * 30 * 1440; emit('ok', `${a.plate}: STK a EK vykonané, platné do ${fmtDate(a.stk)}.`); }
     else { a.svcAt = a.cat === 'machine' ? a.mth : a.odo; emit('ok', `${assetName(a)}: servis dokončený.`); }
   }
@@ -947,6 +949,7 @@ function migrate(st) {
   st.traffic = st.traffic || []; st.monthly = st.monthly || {};
   st.company.branches = st.company.branches || []; st.insurance = st.insurance || { plan: 'standard', claims: [] };
   st.market.rfq = st.market.rfq || []; st.rfqResults = st.rfqResults || [];
+  st.events = st.events || []; st.evLog = st.evLog || [];
   st.perf = st.perf || { v: {}, p: {}, k: {}, r: {} }; for (const v of st.vehicles) if (v.odoM == null) v.odoM = v.odo;
   st.diff = st.diff || 'normalna'; st.auto = st.auto || { on: false, minProfit: 80, maxEmpty: 150, intl: true, off: [] }; st.yearReports = st.yearReports || {};
   st.market.rentals = st.market.rentals || []; st.market.winter = st.market.winter || []; st.winter = st.winter || [];
@@ -1006,6 +1009,124 @@ function fire(pid) {
 
 
 
+
+
+/* ---------- udalosti s rozhodnutím ---------- */
+const freeDriver = () => S.staff.filter(p => p.role === 'driver' && !p.busy && !p.absent);
+const EVENTS = {
+  expres() {
+    const o = S.market.orders.filter(o => !o.intl && !o.projectId && !o.hot && o.eq !== 'lowbed' && o.km > 60 && S.vehicles.some(v => !orderFit(v, o) && km(v.city || S.company.hq, o.from) < 120)).sort((a, b) => b.pay - a.pay)[0];
+    if (!o) return null;
+    const pay = round(o.pay * 1.6, 5), dh = Math.max(4, Math.ceil(o.dh * 0.7));
+    return { title: 'Expresná zákazka s prémiou', text: `${o.client} súrne potrebuje prepraviť ${o.title.toLowerCase()} z mesta ${cn(o.from)} do mesta ${cn(o.to)} (${Math.round(o.km)} km). Ak to stihnete do ${dh} hodín, zaplatí ${pay.toLocaleString('sk-SK')} € namiesto ${o.pay.toLocaleString('sk-SK')} €. Za meškanie však zrazí 25 %.`, data: { oid: o.id, pay, dh },
+      opts: [{ id: 'ok', n: 'Prijať a vybrať vozidlo', d: 'Zákazka bude 3 hodiny vyhradená pre vás.' }, { id: 'no', n: 'Odmietnuť' }], def: 'no' };
+  },
+  inspekcia() {
+    if (S.staff.length < 3) return null;
+    return { title: 'Ohlásená kontrola z inšpektorátu práce', text: 'Inšpektorát práce oznámil na zajtra kontrolu pracovných zmlúv, evidencie pracovného času a záznamov z tachografov. Nájdené nedostatky môžu znamenať pokutu.', data: {},
+      opts: [{ id: 'coop', n: 'Pripraviť doklady sami', d: 'Bez nákladov, ale vyššie riziko pokuty.' }, { id: 'adv', n: 'Najať poradcu (450 €)', d: 'Poradca skontroluje doklady – riziko a výška pokuty klesnú.' }], def: 'coop' };
+  },
+  volno() {
+    const p = pick(freeDriver()); if (!p) return null;
+    return { title: `${p.n} žiada o voľno`, text: `${p.n} potrebuje kvôli rodinnej situácii 3 dni voľna, nástup hneď zajtra. Odmietnutie zníži spokojnosť a môže viesť k výpovedi.`, data: { pid: p.id },
+      opts: [{ id: 'ok', n: 'Schváliť 3 dni voľna', d: 'Spokojnosť +12.' }, { id: 'no', n: 'Zamietnuť', d: 'Spokojnosť −18.' }], def: 'ok' };
+  },
+  hranice() {
+    if (!S.company.euLicense) return null;
+    const c = pick(['HU', 'AT', 'PL', 'CZ']);
+    return { title: `Blokáda hraničných priechodov – ${D.COUNTRIES[c].n}`, text: `Farmári ohlásili na 2 dni blokádu hraničných priechodov a hlavných ciest (${D.COUNTRIES[c].n}). Kamióny budú stáť v kolónach, jazdy cez túto krajinu sa výrazne predĺžia.`, data: { c },
+      opts: [{ id: 'ok', n: 'Beriem na vedomie' }], def: 'ok' };
+  },
+  nafta() {
+    if (S.dieselShock && S.dieselShock.until > S.t) return null;
+    const up = rnd() < 0.7, pct = up ? rint(6, 11) : rint(5, 8);
+    return { title: up ? 'Nafta od polnoci zdražie' : 'Nafta od polnoci zlacnie', text: up ? `Distribútori ohlásili zdraženie nafty o ${pct} % od polnoci na približne 10 dní. Natankovať teraz sa oplatí.` : `Distribútori ohlásili zlacnenie nafty o ${pct} % od polnoci na približne 10 dní. S tankovaním sa oplatí počkať.`, data: { m: up ? 1 + pct / 100 : 1 - pct / 100 },
+      opts: up ? [{ id: 'fill', n: 'Natankovať voľné vozidlá teraz', d: 'Plné nádrže za dnešnú cenu.' }, { id: 'no', n: 'Nechať tak' }] : [{ id: 'no', n: 'Beriem na vedomie' }], def: 'no' };
+  },
+  odporucanie() {
+    const top = rint(1850, 2050);
+    return { title: 'Skúsený vodič hľadá prácu', text: `Kolega z konkurencie vám odporučil skúseného vodiča s oprávnením CE a ADR (hodnotenie 5/5). Za prechod k vám chce ${top} € mesačne – viac než je bežné, ale jazdí rýchlo, bezpečne a nemešká.`, data: { sal: top },
+      opts: [{ id: 'ok', n: `Prijať (${top} €/mes.)` }, { id: 'no', n: 'Poďakovať a odmietnuť' }], def: 'no' };
+  },
+  zvolavacka() {
+    const byM = {}; for (const v of S.vehicles) (byM[v.model] = byM[v.model] || []).push(v);
+    const mid = pick(Object.keys(byM)); if (!mid) return null;
+    const m = D.MI[mid], n = byM[mid].length;
+    return { title: `Zvolávacia akcia – ${m.brand} ${m.model}`, text: `Výrobca zvoláva vozidlá ${m.brand} ${m.model} na bezplatnú výmenu dielu riadenia. Týka sa ${n} ${n === 1 ? 'vášho vozidla' : 'vašich vozidiel'}. Kým oprava neprebehne, hrozia častejšie poruchy.`, data: { mid },
+      opts: [{ id: 'now', n: 'Poslať voľné vozidlá hneď', d: 'Zadarmo, každé stojí 5 hodín.' }, { id: 'later', n: 'Odložiť na najbližší servis', d: 'Poruchy sú 3× častejšie až do servisu.' }], def: 'later' };
+  },
+  kradez() {
+    if (S.company.cameras) return null;
+    const v = pick(S.vehicles.filter(v => v.status === 'idle' && v.city && !isBase(v.city) && !model(v).ev && v.fuel > 120)); if (!v) return null;
+    const l = Math.min(Math.round(v.fuel * 0.8), rint(150, 320));
+    v.fuel -= l;
+    return { title: 'Krádež nafty', text: `Z vozidla ${v.plate}, ktoré nocovalo v meste ${cn(v.city)} mimo základne, niekto v noci odčerpal približne ${l} litrov nafty (asi ${Math.round(l * S.diesel)} €).`, data: { vid: v.id, l },
+      opts: [{ id: 'police', n: 'Nahlásiť polícii', d: 'Bez nákladov.' }, { id: 'cam', n: 'Kamery a GPS alarm (1 800 €)', d: 'Krádeže nafty sa už nebudú opakovať.' }], def: 'police' };
+  },
+  sponzor() {
+    const club = pick(['FK', 'MFK', 'TJ', 'HK']) + ' ' + cn(S.company.hq).split(' ')[0];
+    return { title: 'Žiadosť o sponzorstvo', text: `Miestny klub ${club} hľadá partnera na novú sezónu. Za 1 500 € dostanete logo na dresy a mantinely – firma bude známejšia a o niečo viac zákazníkov vás osloví.`, data: { club },
+      opts: [{ id: 'ok', n: 'Podporiť klub (1 500 €)', d: 'Spoľahlivosť +3.' }, { id: 'no', n: 'Odmietnuť' }], def: 'no' };
+  },
+  vazenie() {
+    const j = pick(S.jobs.filter(j => j.order && !j.order.projectId && V(j.vid) && j.steps[j.si] && j.steps[j.si].loaded)); if (!j) return null;
+    const v = V(j.vid), fine = round(rint(400, 1600), 50);
+    return { title: 'Váhová kontrola', text: `Hliadka pri váhovej kontrole zistila, že súprava ${v.plate} má prekročené zaťaženie nápravy (zle rozložený náklad ${j.order.title.toLowerCase()}). Navrhuje pokutu ${fine} € na mieste.`, data: { fine, vid: v.id },
+      opts: [{ id: 'pay', n: `Zaplatiť ${fine} €` }, { id: 'appeal', n: 'Odvolať sa', d: '50 % šanca na zrušenie, inak pokuta a 250 € poplatky.' }], def: 'pay' };
+  },
+  vernost() {
+    if (S.stats.done < 40 || S.rep < 75) return null;
+    genContract(); const c = S.market.contracts[S.market.contracts.length - 1]; if (!c) return null;
+    c.pay = round(c.pay * 1.1, 5); c.exp = S.t + 4 * 1440; c.loyal = true;
+    return { title: 'Spokojný zákazník ponúka zmluvu', text: `${c.client} si všimol vašu spoľahlivosť a ponúka rámcovú zmluvu bez súťaže: ${c.title.toLowerCase()} ${cn(c.from)} → ${cn(c.to)}, ${c.pay} € za jazdu (o 10 % nad trhom).`, data: { cid: c.id },
+      opts: [{ id: 'ok', n: 'Pozrieť ponuku', d: 'Nájdete ju v Zákazky → Rámcové zmluvy.' }], def: 'ok' };
+  }
+};
+const EV_W = { expres: 3, inspekcia: 1, volno: 2, hranice: 1, nafta: 2, odporucanie: 1, zvolavacka: 1, kradez: 1, sponzor: 1, vazenie: 2, vernost: 1 };
+function genEvent(kind) {
+  if (!kind) { const ks = Object.keys(EV_W).filter(k => !(S.evCool || {})[k] || S.evCool[k] < S.t); let tot = ks.reduce((a, k) => a + EV_W[k], 0), r = rnd() * tot; for (const k of ks) { r -= EV_W[k]; if (r <= 0) { kind = k; break; } } }
+  if (!kind) return null;
+  const e = EVENTS[kind](); if (!e) return null;
+  Object.assign(e, { id: nid(), kind, t: S.t, exp: S.t + 18 * 60 });
+  S.events.push(e); S.evCool = S.evCool || {}; S.evCool[kind] = S.t + 6 * 1440;
+  emit('info', `Nová udalosť: ${e.title}.`);
+  return e;
+}
+function resolveEvent(id, opt, auto) {
+  const e = (S.events || []).find(x => x.id === id); if (!e) return 'Udalosť už nie je aktuálna.';
+  const d = e.data; let res = '';
+  const k = e.kind + ':' + opt;
+  if (k === 'expres:ok') { const o = S.market.orders.find(x => x.id === d.oid); if (o) { o.pay = d.pay; o.dh = d.dh; o.hot = true; o.exp = S.t + 180; res = 'Zákazka je pre vás vyhradená 3 hodiny – vyberte vozidlo.'; } else res = 'Zákazku medzitým vzal niekto iný.'; }
+  else if (k.startsWith('inspekcia:')) {
+    const lowMor = S.staff.filter(p => (p.mor || 70) < 45).length, risk = Math.min(0.85, 0.18 + lowMor * 0.1 + S.staff.length * 0.01) * (opt === 'adv' ? 0.4 : 1);
+    if (opt === 'adv') post('ostatne', 'Poradca – príprava na kontrolu inšpektorátu práce', -450);
+    if (rnd() < risk) { const f = round(rint(600, 2800) * (opt === 'adv' ? 0.3 : 1), 50); post('pokuty', 'Pokuta – inšpektorát práce (evidencia pracovného času)', -f); res = `Kontrola našla nedostatky v evidencii pracovného času. Pokuta ${f} €.`; }
+    else res = 'Kontrola prebehla bez zistení.';
+  }
+  else if (k === 'volno:ok') { const p = P(d.pid); if (p && !p.busy) { p.absent = { k: 'dovolenka', until: S.t + 3 * 1440 }; p.busy = 'abs'; S.vehicles.forEach(v => { if (v.drv === p.id && v.status === 'idle') {} }); } if (p) p.mor = Math.min(100, (p.mor || 70) + 12); res = 'Voľno schválené.'; }
+  else if (k === 'volno:no') { const p = P(d.pid); if (p) { p.mor = Math.max(0, (p.mor || 70) - 18); if (p.mor < 30 && rnd() < 0.35 && !p.busy) { S.staff = S.staff.filter(x => x !== p); S.vehicles.forEach(v => { if (v.drv === p.id) v.drv = null; }); res = `${p.n} sa urazil a dal výpoveď.`; } else res = `${p.n} nie je spokojný.`; } }
+  else if (k === 'hranice:ok') { S.traffic = S.traffic || []; S.traffic.push({ id: nid(), kraj: d.c, type: 'kolona', txt: `Blokáda hraničných priechodov – ${D.COUNTRIES[d.c].n}`, f: 0.45, until: S.t + 2 * 1440 }); res = 'Kolóny potrvajú 2 dni.'; }
+  else if (e.kind === 'nafta') { S.dieselShock = { m: d.m, until: S.t + 11 * 1440, from: S.t + (1440 - minOfDay(S.t)) }; if (opt === 'fill') { let n = 0; for (const v of S.vehicles) if (v.status === 'idle' && v.city && !refuelNow(v.id)) n++; res = `Natankovaných ${n} vozidiel.`; } else res = 'Cena nafty sa zmení o polnoci.'; }
+  else if (k === 'odporucanie:ok') { const p = genPerson('driver', ['B', 'C1', 'C', 'CE', 'ADR']); p.sk = 5; p.sal = d.sal; p.mor = 85; S.staff.push(p); res = `${p.n} nastupuje.`; }
+  else if (k === 'zvolavacka:now') { let n = 0; for (const v of S.vehicles) if (v.model === d.mid) { if (v.status === 'idle' && v.city) { v.status = 'service'; v.svcKind = 'recall'; v.until = S.t + 300; v.recall = false; n++; } else v.recall = true; } res = `${n} vozidiel ide na opravu${S.vehicles.some(v => v.recall) ? ', ostatné pri najbližšom servise' : ''}.`; }
+  else if (k === 'zvolavacka:later') { for (const v of S.vehicles) if (v.model === d.mid) v.recall = true; res = 'Oprava prebehne pri najbližšom servise.'; }
+  else if (k === 'kradez:cam') { post('nakup', 'Kamerový systém a GPS alarmy pre vozidlá', -1800); S.company.cameras = true; res = 'Kamery a alarmy sú nainštalované.'; }
+  else if (k === 'kradez:police') res = 'Polícia vec prešetruje.';
+  else if (k === 'sponzor:ok') { post('ostatne', `Sponzorstvo – ${d.club}`, -1500); S.rep = Math.min(100, S.rep + 3); res = 'Logo firmy bude na dresoch.'; }
+  else if (k === 'vazenie:pay') { post('pokuty', 'Pokuta – prekročené zaťaženie nápravy', -d.fine); res = `Pokuta ${d.fine} € zaplatená.`; }
+  else if (k === 'vazenie:appeal') { if (rnd() < 0.5) res = 'Odvolanie uspelo, pokuta zrušená.'; else { post('pokuty', 'Pokuta – prekročené zaťaženie nápravy (po odvolaní)', -(d.fine + 250)); res = `Odvolanie neuspelo, pokuta ${d.fine} € + 250 € poplatky.`; } }
+  else if (k === 'vernost:ok') res = 'Ponuka čaká v Zákazkách → Rámcové zmluvy.';
+  if (!res) res = opt === 'no' ? 'Odmietnuté.' : 'Hotovo.';
+  S.events = S.events.filter(x => x !== e);
+  S.evLog = [{ t: S.t, title: e.title, opt: (e.opts.find(o => o.id === opt) || {}).n || opt, res, auto: !!auto }, ...(S.evLog || [])].slice(0, 40);
+  if (res) emit(auto ? 'info' : 'ok', `${e.title}: ${auto ? 'bez rozhodnutia – ' : ''}${res}`);
+  return '';
+}
+function tickEvents() {
+  S.events = S.events || [];
+  for (const e of S.events.filter(x => x.exp <= S.t)) resolveEvent(e.id, e.def, true);
+  if (S.t % 60 === 0 && S.t > 720 && S.events.length < 2 && rnd() < 1 / 54 * (S.evRate == null ? 1 : S.evRate)) genEvent();
+}
 
 /* ---------- obtiažnosť ---------- */
 const DIFF = {
@@ -1877,6 +1998,7 @@ function step() {
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
   tickContracts(); tickStaff(); tickRfq();
   if (S.t % 30 === 0) autoDispatch();
+  tickEvents();
   if (S.t % 720 === 0) { const pw = Object.assign({}, S.weather); rollWeather(); winterWeatherCheck(pw); }
   tickWinter();
   S.market.rentals = (S.market.rentals || []).filter(x => x.exp > S.t);
@@ -1904,7 +2026,7 @@ function midnight() {
   parkingFees();
   dailyRentals();
   const d = date(S.t);
-  S.diesel = Math.round((1.49 + rnd() * 0.12) * 1000) / 1000;
+  S.diesel = Math.round((1.49 + rnd() * 0.12) * (S.dieselShock && S.dieselShock.until > S.t ? S.dieselShock.m : 1) * 1000) / 1000;
   if (d.getUTCDate() === 1) {
     const ins = insMonthly(), pl = INS_PLANS[(S.insurance || {}).plan || 'standard'], mf = pl.mult * insMalus();
     if (ins) post('poistenie', `Poistenie vozidiel – ${pl.n}${insMalus() > 1 ? ` (malus +${Math.round((insMalus() - 1) * 100)} %)` : ''}`, -ins);
@@ -1948,7 +2070,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();
