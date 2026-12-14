@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.25.0', d: '2026-12-14', items: [
+    'Povahy vodičov a strojníkov: šetrný, rýchly, spoľahlivý, nespoľahlivý, skúsený, ambiciózny a pohodár. Ovplyvňujú spotrebu, rýchlosť, nehody, pokuty, PN, spokojnosť aj plat. Povahu vidíte už pri nábore.',
+    'Obľúbené vozidlo: po 2 000 km na jednom vozidle si ho vodič obľúbi – ako stály vodič je spokojnejší a jazdí úspornejšie.',
+    'Ľudia starnú, s praxou im rastie kvalifikácia a v 64 rokoch odchádzajú do dôchodku (mesiac vopred upozornenie, odchodné).',
+    'Vodič mesiaca: každý mesiac podľa tržieb a dochvíľnosti, s možnosťou odmeny. Pohár pri mene v zozname.'
+  ] },
   { v: '0.24.0', d: '2026-12-14', items: [
     'Zvuk a hudba: zvuky motora pri vyrazení, faktúry, upozornení, nehôd, úspechov a povýšenia. Na stavenisku počuť bager, sklápače a stroje.',
     'Hudba sa tvorí priamo v hre a neopakuje sa dokola – pokojnejšia v menu, živšia počas hry.',

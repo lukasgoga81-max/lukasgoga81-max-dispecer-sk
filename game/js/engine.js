@@ -174,11 +174,69 @@ function addAsset(m, body, city, o = {}) {
   a.cost = {};
   S.vehicles.push(a); return a;
 }
+/* ---------- povahy vodičov a strojníkov, obľúbené vozidlo, vek, vodič mesiaca ---------- */
+const TRAITS = {
+  setrny: { n: 'Šetrný', d: 'Jazdí plynulo: spotreba o 8 % nižšia, jazda o 3 % pomalšia.', fuel: .92, spd: .97 },
+  rychly: { n: 'Rýchly', d: 'Jazdí svižne: o 5 % rýchlejší, ale spotreba +6 %, vyššie riziko nehody a pokút.', spd: 1.05, fuel: 1.06, acc: 1.3, vio: 1.5 },
+  spolahlivy: { n: 'Spoľahlivý', d: 'Takmer nebýva chorý a je stabilne spokojný.', pn: .5, mor: 3 },
+  nespolahlivy: { n: 'Nespoľahlivý', d: 'Častejšie PN a nižšia spokojnosť, zato lacnejší (plat −8 %).', pn: 1.7, mor: -4, sal: .92 },
+  skuseny: { n: 'Skúsený', d: 'Starý harcovník: riziko nehody o 30 % nižšie, menej pokút, plat +6 %.', acc: .7, vio: .7, sal: 1.06 },
+  ambiciozny: { n: 'Ambiciózny', d: 'Rýchlo sa učí – kvalifikácia rastie dvakrát rýchlejšie. Zo začiatku o niečo rizikovejší.', acc: 1.15, learn: 2 },
+  pohodar: { n: 'Pohodár', d: 'Stále dobrá nálada (+6 spokojnosť), jazdí pokojne (o 2 % pomalšie).', mor: 6, spd: .98 }
+};
+function pickTrait(age) {
+  const w = { setrny: 3, rychly: 3, spolahlivy: 3, nespolahlivy: 2, skuseny: age >= 45 ? 5 : age >= 35 ? 2 : 0, ambiciozny: age <= 30 ? 5 : age <= 40 ? 2 : 0, pohodar: 2 };
+  let r = rnd() * Object.values(w).reduce((a, b) => a + b, 0);
+  for (const [k, v] of Object.entries(w)) { r -= v; if (r <= 0) return k; }
+  return 'spolahlivy';
+}
+const trF = (p, k) => { const t = p && p.tr && TRAITS[p.tr]; const v = t && t[k]; return v != null ? v : (k === 'mor' ? 0 : 1); };
+function favOf(p) { if (!p || !p.vkm) return null; let best = null, km = 2000; for (const [id, k] of Object.entries(p.vkm)) if (k > km && V(+id)) { best = +id; km = k; } return best; }
+const favF = (p, v) => p && v && favOf(p) === v.id ? .97 : 1;
+function yearlyStaff() {
+  for (const p of S.staff) {
+    p.age = (p.age || 35) + 1;
+    if (p.age >= 64 && !p.retire) { p.retire = S.t + 30 * 1440; emit('warn', `${p.n} (${p.age} rokov) odchádza o mesiac do dôchodku. Pripravte si náhradu.`); }
+  }
+}
+function monthlySkill() {
+  for (const p of S.staff) {
+    if ((p.sk || 3) >= 5 || (p.age || 35) > 56) continue;
+    if (rnd() < 0.045 * trF(p, 'learn')) { p.sk++; emit('ok', `${p.n} získal skúsenosti – kvalifikácia ${p.sk}/5. Môže očakávať vyšší plat.`); }
+  }
+}
+function tickRetire() {
+  for (const p of S.staff.slice()) {
+    if (!p.retire || S.t < p.retire || p.busy) continue;
+    S.vehicles.forEach(v => { if (v.drv === p.id) v.drv = null; });
+    S.machines.forEach(m => { if (m.op === p.id) m.op = null; });
+    S.staff = S.staff.filter(x => x !== p);
+    post('mzdy', `Odchodné do dôchodku – ${p.n}`, -round(p.sal * 1, 10));
+    (S.retired = S.retired || []).unshift({ n: p.n, t: S.t, years: Math.round((S.t - (p.hired || 0)) / 525600 * 10) / 10 }); S.retired.length = Math.min(S.retired.length, 20);
+    emit('info', `${p.n} odišiel do dôchodku. Odchodné ${round(p.sal, 10).toLocaleString('sk-SK')} €. Ďakujeme za odvedenú prácu!`);
+  }
+}
+function driverOfMonth() {
+  const prev = monthKey(S.t - 1), P0 = (S.perf || {}).p || {};
+  let best = null, bs = -Infinity;
+  for (const p of S.staff) { const r = (P0[p.id] || {})[prev]; if (!r || !r[0]) continue; const sc = r[0] - r[2] * 400; if (sc > bs) { bs = sc; best = { p, r }; } }
+  if (!best) return;
+  const p = best.p; p.boost = Math.min(30, (p.boost || 0) + 6); p.dotm = (p.dotm || 0) + 1;
+  (S.dotm = S.dotm || []).unshift({ m: prev, id: p.id, n: p.n, rev: Math.round(best.r[0]), jobs: best.r[1], late: best.r[2], rewarded: false }); S.dotm.length = Math.min(S.dotm.length, 24);
+  emit('ok', `Vodič mesiaca: ${p.n} – tržby ${Math.round(best.r[0]).toLocaleString('sk-SK')} €, ${best.r[1]} jázd${best.r[2] ? `, ${best.r[2]} meškaní` : ' bez meškania'}. Môžete ho odmeniť (Zamestnanci).`);
+}
+function rewardDotm(amt) {
+  const d = (S.dotm || [])[0]; if (!d || d.rewarded) return 'Odmena už bola vyplatená.';
+  if (!P(d.id)) return 'Zamestnanec už vo firme nie je.';
+  const r = reward(d.id, amt); if (r) return r;
+  d.rewarded = amt; return '';
+}
 function genPerson(role, lic) {
   const f = role === 'driver' && rnd() < 0.12;
   const sk = pick([2, 3, 3, 3, 4, 4, 5]);
   const top = lic.includes('STROJ') ? 1600 : lic.includes('CE') ? 1750 : lic.includes('C') ? 1550 : lic.includes('C1') ? 1400 : 1250;
-  return { id: nid(), role, n: f ? pick(D.FIRST_F) + ' ' + pick(D.LAST_F) : pick(D.FIRST_M) + ' ' + pick(D.LAST_M), lic, sk, sal: round(top + (sk - 3) * 70, 10), day: 0, cont: 0, busy: null, hired: S.t, age: rint(23, 58), mor: rint(62, 80), vac: 25, wd: 0 };
+  const age = rint(23, 60), tr = pickTrait(age);
+  return { tr, id: nid(), role, n: f ? pick(D.FIRST_F) + ' ' + pick(D.LAST_F) : pick(D.FIRST_M) + ' ' + pick(D.LAST_M), lic, sk, sal: round((top + (sk - 3) * 70) * (TRAITS[tr].sal || 1), 10), day: 0, cont: 0, busy: null, hired: S.t, age, mor: rint(62, 80), vac: 25, wd: 0 };
 }
 const hasLic = (p, l) => !l || p.lic.includes(l) || (l === 'C1' && (p.lic.includes('C') || p.lic.includes('CE'))) || (l === 'C' && p.lic.includes('CE'));
 
@@ -560,7 +618,7 @@ function tickJob(job) {
   }
   if (v && !model(v).ev && v.fuel < D.OPS[v.cat].tank * 0.12) { job.pause = { left: 20, label: 'Tankovanie', refuel: true }; return; }
   const rf = roadFactor(krajOfJob(job));
-  const spd = (job.selfDrive ? model(mach).drive : speedOf(v)) * rf.spd;
+  const spd = (job.selfDrive ? model(mach).drive : speedOf(v)) * rf.spd * (p ? trF(p, 'spd') : 1);
   const k = Math.min(spd / 60, s.len - s.done);
   s.done += k;
   if (p) { p.day++; p.cont++; p.wd = (p.wd || 0) + 1; }
@@ -568,7 +626,8 @@ function tickJob(job) {
     v.odo += k; S.stats.km += k;
     if (model(v).ev) v.soc -= k;
     const tl = s.tollPerKm * k;
-    if (!model(v).ev) v.fuel = Math.max(0, v.fuel - fuelPerKm(v, s.loaded) * k);
+    if (!model(v).ev) v.fuel = Math.max(0, v.fuel - fuelPerKm(v, s.loaded) * k * (p ? trF(p, 'fuel') * favF(p, v) : 1));
+    if (p) { p.vkm = p.vkm || {}; p.vkm[v.id] = (p.vkm[v.id] || 0) + k; }
     if (tl > 0) { cost('myto', tl); s.toll += tl; }
     job.cost += runCostPerKm(v, s.loaded) * k + tl;
     v.tyres.km += k;
@@ -589,8 +648,8 @@ function tickJob(job) {
     }
     const w = wearOf(v);
     const riskTyre = !winterOk(v) && ['sneh', 'polado'].includes((S.weather || {})[krajOfJob(job)]) ? 3 : 1;
-    if (rnd() < 0.000007 * k * (S.diff ? diff().risk : 1) * rf.risk * riskTyre * (1.4 - (p ? p.sk : 3) * 0.12) * (p && p.day > 480 ? 1.6 : 1)) { accident(job, v, p, rf); return; }
-    if (p && !job.selfDrive && rnd() < 0.0000075 * k * (6 - (p.sk || 3)) * ((p.mor || 70) < 40 ? 1.6 : 1) * (S.diff ? diff().risk : 1)) violation(job, p, v);
+    if (rnd() < 0.000007 * k * (S.diff ? diff().risk : 1) * rf.risk * riskTyre * (1.4 - (p ? p.sk : 3) * 0.12) * (p && p.day > 480 ? 1.6 : 1) * trF(p, 'acc')) { accident(job, v, p, rf); return; }
+    if (p && !job.selfDrive && rnd() < 0.0000075 * k * (6 - (p.sk || 3)) * ((p.mor || 70) < 40 ? 1.6 : 1) * (S.diff ? diff().risk : 1) * trF(p, 'vio')) violation(job, p, v);
     if (w > 95 && rnd() < (w - 95) / 100 * 0.004 * k * (S.diff ? diff().risk : 1) * (v.recall ? 3 : 1)) {
       const assist = INS_PLANS[(S.insurance || {}).plan || 'standard'].assist;
       const r = round(D.CATS[v.cat].svcCost * (0.8 + rnd()) * (assist ? 0.6 : 1), 10);
@@ -967,6 +1026,7 @@ function refuelNow(vid) {
 function migrate(st) {
   const prev = S; S = st;
   st.costLog = st.costLog || [];
+  for (const p of [...(st.staff || []), ...((st.market && st.market.cand) || [])]) { if (!p.tr) p.tr = pickTrait(p.age || 35); if (p.age == null) p.age = 35; }
   st.market.projects = st.market.projects || []; st.market.tenders = st.market.tenders || [];
   st.projects = st.projects || []; st.bank = st.bank || { loans: [] };
   st.contracts = st.contracts || []; st.market.contracts = st.market.contracts || [];
@@ -2035,12 +2095,12 @@ function dailyStaff() {
   for (const p of S.staff.slice()) {
     if (p.mor == null) { p.mor = 70; p.vac = 25; p.wd = 0; }
     const ratio = p.sal / marketSalary(p);
-    let target = 68 + (p.boost || 0) + campusMorale() + (ratio - 1) * 220 - Math.max(0, (p.wd || 0) / 60 - 45) * 1.5 + (p.absent && p.absent.k === 'dovolenka' ? 10 : 0);
+    let target = 68 + (p.boost || 0) + campusMorale() + trF(p, 'mor') + (favOf(p) && S.vehicles.some(v => v.id === favOf(p) && v.drv === p.id) ? 4 : 0) + (ratio - 1) * 220 - Math.max(0, (p.wd || 0) / 60 - 45) * 1.5 + (p.absent && p.absent.k === 'dovolenka' ? 10 : 0);
     target = Math.max(5, Math.min(100, target));
     p.mor += (target - p.mor) * 0.12;
     if (monday) p.wd = 0;
     if (!p.busy && !p.absent) {
-      if (rnd() < 0.0035) { const d = rint(2, 8); p.absent = { k: 'pn', until: S.t + d * 1440 }; p.busy = 'abs'; emit('warn', `${p.n} je na PN (${d} dní).`); continue; }
+      if (rnd() < 0.0035 * trF(p, 'pn')) { const d = rint(2, 8); p.absent = { k: 'pn', until: S.t + d * 1440 }; p.busy = 'abs'; emit('warn', `${p.n} je na PN (${d} dní).`); continue; }
       if (p.vac >= 5 && rnd() < 0.012) { p.vac -= 5; p.absent = { k: 'dovolenka', until: S.t + 5 * 1440 }; p.busy = 'abs'; emit('info', `${p.n} čerpá 5 dní dovolenky.`); continue; }
       if (p.mor < 25 && rnd() < 0.08) {
         S.vehicles.forEach(v => { if (v.drv === p.id) v.drv = null; }); S.machines.forEach(m => { if (m.op === p.id) m.op = null; });
@@ -2477,7 +2537,8 @@ function midnight() {
   { const d = date(S.t); if (d.getUTCMonth() === 0 && d.getUTCDate() === 1 && S.t > 1440) { const y = d.getUTCFullYear() - 1; S.yearReports = S.yearReports || {}; if (!S.yearReports[y]) { S.yearReports[y] = yearReport(y); S.pendingReport = y; emit('ok', `Ročná účtovná závierka za rok ${y} je hotová – nájdete ju vo Financiách.`); } S.yearStart = S.yearStart || {}; S.yearStart[y + 1] = { done: S.stats.done, km: S.stats.km, late: S.stats.late || 0 }; } }
   { const d = date(S.t); if (d.getUTCDate() === 1) { const pm = monthKey(S.t - 1); for (const v of S.vehicles) { perfAdd('v', v.id, 2, Math.round(v.odo - (v.odoM == null ? (v.odoStart || 0) : v.odoM)), pm); v.odoM = v.odo; } } }
   { const d = date(S.t); if (d.getUTCDate() === 1) { S.monthly = S.monthly || {}; const prev = monthKey(S.t - 1); const m = S.monthly[prev] = S.monthly[prev] || {}; m._dep = Math.round(depreciationMonth()); if ([0, 3, 6, 9].includes(d.getUTCMonth())) quarterTax(); } }
-  dailyStaff();
+  dailyStaff(); tickRetire();
+  { const d0 = date(S.t); if (d0.getUTCMonth() === 0 && d0.getUTCDate() === 1 && S.t > 1440) yearlyStaff(); }
   dailyBank();
   parkingFees();
   dailyRentals();
@@ -2492,7 +2553,7 @@ function midnight() {
     const rent = (S.company.branches || []).reduce((a, b) => a + b.rent, 0);
     if (rent) post('prenajom', `Prenájom pobočiek (${S.company.branches.length})`, -rent);
     tickCompetitorsMonthly();
-    monthlyBank(); monthlyWinter(); monthlyFuel(); monthlyWarehouse(); monthlyPeople(); monthlyCampus();
+    monthlyBank(); monthlyWinter(); monthlyFuel(); monthlyWarehouse(); monthlyPeople(); monthlyCampus(); monthlySkill(); driverOfMonth();
     for (const l of S.leases) if (l.left > 0) { post('leasing', `Leasingová splátka – ${l.txt} (${49 - l.left}/48)`, -l.monthly); l.left--; }
   }
   if (weekday(S.t) === 1) { genCandidates(); genUsed(); }
@@ -2528,7 +2589,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

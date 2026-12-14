@@ -589,3 +589,11 @@ img.m3d[src^="data:image/gif"]{background:linear-gradient(90deg,var(--surface2),
 .mapview svg.night .m-city{fill:#fcd34d;stroke:#fde68a}
 .mapview svg.night .m-city-l{fill:#f8fafc;stroke:#0f172a}
 .mapview svg.night .m-unit .ring{opacity:.65}
+/* 0.25 povahy */
+.trait{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--surface2);color:var(--ink2);border:1px solid var(--line);vertical-align:1px;white-space:nowrap}
+.tr-setrny{background:#ecfdf5;color:#047857;border-color:#a7f3d0}.tr-rychly{background:#fef2f2;color:#b91c1c;border-color:#fecaca}.tr-spolahlivy{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}.tr-nespolahlivy{background:#fff7ed;color:#c2410c;border-color:#fed7aa}.tr-skuseny{background:#f5f3ff;color:#6d28d9;border-color:#ddd6fe}.tr-ambiciozny{background:#fefce8;color:#a16207;border-color:#fde68a}.tr-pohodar{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}.tr-cup{background:#fffbeb;color:#92400e;border-color:#fde68a}
+[data-theme=dark] .trait{background:var(--surface2)!important;border-color:var(--line)!important}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light]) .trait{background:var(--surface2)!important;border-color:var(--line)!important}}
+.dotm{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.dotm-cup{font-size:30px;line-height:1}
+.dotm .grow{display:flex;flex-direction:column}
