@@ -1,6 +1,13 @@
 package sk.dispecer.game
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -120,6 +127,24 @@ class MainActivity : ComponentActivity() {
             if (url.startsWith("https://github.com/")) runOnUiThread { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
         }
         @JavascriptInterface fun quit() { runOnUiThread { finish() } }
+        @JavascriptInterface fun notifyAllowed(): Boolean =
+            Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        @JavascriptInterface fun requestNotify() {
+            if (Build.VERSION.SDK_INT >= 33) runOnUiThread { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7) }
+        }
+        @JavascriptInterface fun notify(title: String, body: String) {
+            if (!notifyAllowed()) return
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            if (nm.getNotificationChannel("hra") == null)
+                nm.createNotificationChannel(NotificationChannel("hra", "Dispečer SK – udalosti v hre", NotificationManager.IMPORTANCE_DEFAULT))
+            val open = PendingIntent.getActivity(this@MainActivity, 0,
+                Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val n = Notification.Builder(this@MainActivity, "hra")
+                .setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(body)
+                .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(open).build()
+            nm.notify((System.currentTimeMillis() % 100000).toInt(), n)
+        }
     }
 
     private fun reply(cb: String, json: JSONObject) {

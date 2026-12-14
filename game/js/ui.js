@@ -185,6 +185,7 @@ const NAVI = {
   zamestnanci: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 0 1 0 8M22 21c0-3-1.5-5-4-6"/>',
   predajcovia: '<path d="M3 9l2-5h14l2 5M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>',
   bazar: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  prirucka: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 7h6M9 11h6"/>',
   kariera: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
   statistiky: '<path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 5-6"/>',
   financie: '<path d="M3 20h18M6 16V9M11 16V5M16 16v-6M21 16V8"/>',
@@ -462,7 +463,7 @@ const ROUTES = [
   ['Prevádzka', [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty']]],
   ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci'], ['pobocky', 'Pobočky']]],
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
-  ['Firma', [['kariera', 'Kariéra'], ['financie', 'Financie'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['nastavenia', 'Nastavenia']]]
+  ['Firma', [['kariera', 'Kariéra'], ['financie', 'Financie'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['prirucka', 'Príručka'], ['nastavenia', 'Nastavenia']]]
 ];
 const TITLES = {}; ROUTES.forEach(g => g[1].forEach(r => { TITLES[r[0]] = r[1]; }));
 let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy', dielna: 'plan', naklady: 'vozidla', projekty: 'aktivne' };
@@ -475,7 +476,7 @@ function startApp() {
   applyTheme(S().settings.theme || LS.get(K_THEME, 'system'));
   $('#root').innerHTML = `<div class="app" id="app">
    <aside class="side" id="side"><div class="brand"><span class="logo">${LOGO}</span>Dispečer SK</div>
-    <div class="co"><b id="co-name"></b><span id="co-sub"></span></div>
+    <div class="co"><span class="co-logo" id="co-logo"></span><div><b id="co-name"></b><span id="co-sub"></span></div></div>
     <nav id="nav"></nav><div class="foot">Verzia ${VER.startsWith('__') ? 'vývojová' : esc(VER)}<br>Mapa: Natural Earth</div></aside>
    <div class="mainw"><header class="top"><button class="btn sm menu-btn" data-a="menu" aria-label="Menu">☰</button><span class="ttl" id="ttl"></span>
      <div class="clock"><b id="clk"></b><span id="clk2"></span></div>
@@ -507,7 +508,9 @@ function navHtml() {
 }
 function header() {
   const s = S();
-  $('#co-name').textContent = s.company.name; $('#co-sub').textContent = `Úroveň ${E.level()} · ${E.LEVELS[E.level() - 1].n}`;
+  document.documentElement.style.setProperty('--livery', s.company.color || '#1d4ed8');
+  $('#co-name').textContent = s.company.name;
+  { const ini = s.company.ini || s.company.name.replace(/[^A-Za-zÁ-ž ]/g, '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); const lg = $('#co-logo'); if (lg && lg.textContent !== ini) lg.textContent = ini; } $('#co-sub').textContent = `Úroveň ${E.level()} · ${E.LEVELS[E.level() - 1].n}`;
   $('#ttl').textContent = TITLES[view] || '';
   const d = E.date(s.t);
   $('#clk').textContent = E.fmtT(s.t); $('#clk2').textContent = 'Nafta ' + nf2.format(s.diesel) + ' €/l';
@@ -941,6 +944,35 @@ function yearsCard() {
   if (!ys.length) return '';
   return `<section class="card" style="margin-top:16px"><div class="hd"><h2>Ročné závierky</h2></div><div class="bd np">${table([{ h: 'Rok', k: 'y' }, { h: 'Výnosy', k: 'r', num: true }, { h: 'Čistý zisk', k: 'n', num: true }, { h: '', k: 'a', act: true }], ys.map(y => { const r = S().yearReports[y]; return { y: `<b>${y}</b>`, r: eur(r.rev), n: `<b class="${r.net < 0 ? 'bad' : 'ok'}">${eur(r.net)}</b>`, a: `<button class="btn sm" data-a="yr" data-id="${y}">Otvoriť</button>` }; }))}</div></section>`;
 }
+
+/* ---------- Príručka ---------- */
+const HELP = [
+  ['Začíname', 'start', `<p>Hra beží v reálnom čase – rýchlosť nastavíte hore (1× až 60×). Pozastaviť sa dá kedykoľvek. Na <b>Prehľade</b> vidíte peniaze, vozidlá na trase, upozornenia a <b>Prvé kroky</b>.</p><p>Postup: v <b>Zákazkách</b> vyberte prepravu → hra navrhne najvhodnejšie vozidlo a vodiča → <b>Prijať a vypraviť</b>. Po vykládke sa vystaví faktúra.</p>`],
+  ['Zákazky a burza', 'zakazky', `<p>Na burze sú domáce a medzinárodné prepravy, prevoz techniky, hodinové stavby, rámcové zmluvy a výberové konania. Každá ponuka má platnosť – potom zmizne.</p><p><b>Doručiť do</b> = lehota od prijatia. Pri meškaní zákazník zrazí 25 % a klesne spoľahlivosť firmy. Pri prijatí môžete <b>vyjednať vyššiu cenu</b> (jeden pokus).</p>`],
+  ['Autodispečer', 'auto', `<p>V <b>Dispečingu</b> zapnete autodispečera: voľné vozidlá si samy berú zákazky s najvyšším ziskom za hodinu a s časovou rezervou. Môže sa starať aj o servis, STK a pneumatiky. Pre jednotlivé vozidlá ho vypnete v detaile vozidla.</p>`],
+  ['Vodiči, tachograf a body', 'vodici', `<p>Vodič smie jazdiť 9 h denne, po 4,5 h nasleduje 45 min prestávka a po 9 h jazdy 11 h denný odpočinok. <b>Dvojposádka</b> (dvaja vodiči) sa strieda a jazdí bez nočného odpočinku.</p><p>Za priestupky vodiči dostávajú body – pri 12 bodoch zákaz činnosti na 3 mesiace. Body ubúdajú pri jazde bez priestupkov. <b>Spokojnosť</b> závisí od mzdy oproti trhu, nadčasov, odmien a firemných akcií – nespokojní ľudia dávajú výpoveď.</p>`],
+  ['Oprávnenia a školenia', 'skolenia', `<p>B – osobné a dodávky, C1 – do 7,5 t, C – nákladné, CE – ťahač s návesom, ADR – nebezpečný tovar, preukaz strojníka a žeriavnika pre stroje. Školenia sa robia v <b>Zamestnancoch</b>; vlastné <b>školiace stredisko</b> ich zlacní o 40 %.</p>`],
+  ['Mýto', 'myto', `<p>Mýto sa platí za kilometre po diaľniciach, rýchlostných cestách a cestách I. triedy. Sadzba závisí od kategórie vozidla. V zahraničí platí sadzba podľa štátu – najdrahšie je Rakúsko a Nemecko. Elektrické ťahače platia o 75 % menej, ťahače na LNG o 40 % menej. Osobné autá a dodávky do 3,5 t mýto neplatia.</p>`],
+  ['Medzinárodná doprava a diéty', 'mkd', `<p>Na medzinárodnú dopravu treba <b>licenciu Spoločenstva</b> (1 200 €, 5 dní). Vodičovi patria zahraničné diéty 52 € za každý deň v zahraničí. Z cudziny sa oplatí brať <b>spätné vozby</b> – hra ich ponúka z miest, kde vaše vozidlo stojí. Pri flexibilnom termíne sa dá poslať len <b>náves vlakom</b>.</p>`],
+  ['Palivo', 'palivo', `<p>Vozidlá tankujú počas jazdy samy. Na vlastnej základni je nafta lacnejšia. <b>Palivová karta</b> dáva zľavu podľa mesačného odberu, <b>fixácia ceny</b> chráni pred zdražením (ale pri zlacnení platíte viac). Elektrické vozidlá sa nabíjajú cez noc – na základni lacnejšie.</p>`],
+  ['Faktúry, faktoring a vymáhanie', 'faktury', `<p>Zákazníci platia o 14 až 60 dní. Platitelia <b>A</b> platia včas, <b>B</b> občas meškajú, <b>C</b> často meškajú a výnimočne nezaplatia (preto platia o 8 % viac). Vo <b>Financiách</b> môžete faktúru predať <b>faktoringu</b> (peniaze hneď za poplatok 1–5 %) alebo po 14 dňoch po splatnosti dať <b>vymáhať</b>. Faktúry 100 dní po splatnosti sa odpisujú.</p>`],
+  ['Úvery, leasing a kontokorent', 'banka', `<p>Vozidlá sa dajú kúpiť za hotové alebo na <b>leasing</b>. V <b>Banke</b> si vezmete úver – výška závisí od hodnoty majetku, spoľahlivosti a v kariére aj od úrovne firmy. Pri zápornom zostatku sa platí úrok z kontokorentu 11,9 %.</p>`],
+  ['Dane, odpisy a závierka', 'dane', `<p>Daň z príjmov sa platí štvrťročne zo zisku po <b>odpisoch</b> (vozidlá 4 roky, stroje 6 rokov): 10 % pri ročných výnosoch do 100 000 €, inak 21 %. Strata sa prenáša. Nákup majetku a splátky istiny nie sú náklad. Na konci roka sa zostaví <b>ročná účtovná závierka</b>.</p>`],
+  ['Servis, STK a pneumatiky', 'servis', `<p>Každé vozidlo má servisný interval – po jeho prekročení rastie riziko poruchy. STK je povinná. Pneumatiky sa opotrebúvajú; v zime (november – marec) treba zimné alebo celoročné, inak je riziko nehody na snehu vyššie. Všetko nájdete v <b>Dielni</b>.</p>`],
+  ['Počasie, doprava a nehody', 'pocasie', `<p>Počasie sa mení po krajoch. Sneh a poľadovica spomaľujú a zvyšujú riziko nehody. Uzávierky a kolóny sú na mape. Pri nehode platíte spoluúčasť podľa <b>poistenia</b> – bez havarijného poistenia celú škodu.</p>`],
+  ['Stavby a projekty', 'stavby', `<p><b>Hodinové stavby</b>: stroj so strojníkom (alebo sklápače) pracujú na stavbe za hodinovú sadzbu. <b>Stavebné projekty</b>: klientske zákazky, verejné súťaže štátu a vlastné stavby – fázy robíte vlastnými strojmi a autami, alebo ich zadáte subdodávateľovi.</p>`],
+  ['Pobočky, sklad a parkovanie', 'pobocky', `<p>Vozidlá stojace mimo základne platia parkovné. <b>Pobočky</b> v iných mestách to riešia a prinášajú viac zákaziek v okolí; pobočka s dielňou má vlastnú naftu a lacnejší servis. <b>Sklad</b> so zbernou službou dáva prácu dodávkam a linkové prepravy kamiónom.</p>`],
+  ['Kariéra a úrovne', 'kariera', `<p>Firma rastie od živnostníka po medzinárodnú spoločnosť. Za splnené ciele sa odomykajú ďalšie možnosti a banka požičia viac. Vo voľnej hre je všetko odomknuté hneď.</p>`],
+  ['Udalosti', 'udalosti', `<p>Občas príde situácia na rozhodnutie – expresná zákazka, kontrola, žiadosť vodiča, zmena ceny nafty… Hra sa pozastaví a počká. Frekvenciu nastavíte v <b>Nastaveniach</b>.</p>`],
+  ['Aktualizácie a uloženie', 'update', `<p>Postup sa ukladá automaticky. Nové verzie hra stiahne sama a opýta sa pred inštaláciou – postup zostane zachovaný. Zálohu si môžete stiahnuť v Nastaveniach.</p>`]
+];
+function vPrirucka() {
+  const q = (filters.helpQ || '').toLowerCase();
+  const list = HELP.filter(([t, , h]) => !q || (t + ' ' + h.replace(/<[^>]+>/g, '')).toLowerCase().includes(q));
+  return `<div class="vh"><div><h1>Príručka</h1><p>Stručné vysvetlenie, ako funguje hra a reálne pravidlá dopravy, ktoré v nej platia.</p></div></div>
+  <input id="help-q" type="search" placeholder="Hľadať v príručke (napr. mýto, diéty, faktoring)" value="${esc(filters.helpQ || '')}" style="max-width:520px;margin-bottom:14px">
+  <section class="card"><div class="bd np help">${list.map(([t, id, h], i) => `<details ${q || i === 0 ? 'open' : ''} id="h-${id}"><summary>${esc(t)}</summary><div class="hb">${h}</div></details>`).join('') || '<p class="hint" style="padding:16px">Nič sa nenašlo.</p>'}</div></section>`;
+}
 /* ---------- Kariéra ---------- */
 function lockNote(f) {
   if (E.unlocked(f)) return '';
@@ -1038,6 +1070,23 @@ function drawChart() {
   <path class="ar" d="${line}L${X(x1).toFixed(1)},${Y(y0)}L${X(x0).toFixed(1)},${Y(y0)}Z"/><path class="ln" d="${line}"/>
   <text x="${pad[0]}" y="${h - 4}">${E.fmtDate(x0)}</text><text x="${w - pad[1]}" y="${h - 4}" text-anchor="end">${E.fmtDate(x1)}</text></svg>`;
 }
+const LIVERY = ['#1d4ed8', '#0f766e', '#15803d', '#b91c1c', '#c2410c', '#a16207', '#7c3aed', '#be185d', '#334155', '#0e7490'];
+function liveryCard() {
+  const s = S(), col = s.company.color || '#1d4ed8', ini = s.company.ini || s.company.name.replace(/[^A-Za-zÁ-ž ]/g, '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  return `<section class="card"><div class="hd"><h2>Polep vozidiel</h2></div><div class="bd"><div class="livery-prev" style="--livery:${col}"><span class="liv-logo">${esc(ini)}</span>${icon('tractor', 'lg')}${icon('van', 'lg')}</div>
+   <div class="swatches">${LIVERY.map(c => `<button type="button" class="sw ${c === col ? 'on' : ''}" style="background:${c}" data-a="livc" data-id="${c}" aria-label="Farba ${c}"></button>`).join('')}</div>
+   <label class="f" for="liv-ini" style="margin-top:10px">Iniciály na vozidlách (max. 3 znaky)</label><input id="liv-ini" maxlength="3" value="${esc(ini)}" style="max-width:120px">
+   <p class="hint" style="margin-top:8px">Farba firmy sa použije na ikonách vozidiel, na okraji značiek vozidiel na mape a v logu v bočnom paneli.</p></div></section>`;
+}
+function notifyCard() {
+  const c = notifyCfg(), ok = notifyPermitted(), sup = canNotify();
+  return `<section class="card"><div class="hd"><h2>Upozornenia</h2>${c.on && ok ? badge('Zapnuté', 'ok') : badge('Vypnuté')}</div><div class="bd">
+   <p class="hint" style="margin-bottom:10px">Systémové upozornenia, keď je hra na pozadí – minimalizovaná na počítači alebo v telefóne prepnete na inú aplikáciu.${ND && ND.kind === 'android' && !(window.DSKAndroid && DSKAndroid.notify) ? ' V mobile ich podporuje až nová verzia aplikácie (APK 0.19 a novšia).' : ''}</p>
+   ${!sup ? '<p class="hint">Toto zariadenie upozornenia nepodporuje.</p>' : `<label class="chk" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-a="ntf-on" ${c.on ? 'checked' : ''}> Posielať upozornenia</label>
+   <div class="ntf-cats">${Object.entries(NOTIFY_CATS).map(([k, [n]]) => `<label class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-a="ntf-cat" data-id="${k}" ${c[k] ? 'checked' : ''} ${c.on ? '' : 'disabled'}> ${esc(n)}</label>`).join('')}</div>
+   ${c.on && !ok ? '<p class="hint bad" style="margin-top:8px">Upozornenia nie sú povolené v systéme. <button class="btn sm" data-a="ntf-perm">Povoliť</button></p>' : ''}`}
+  </div></section>`;
+}
 function cloudCard() {
   if (!CLOUD_ON) return '';
   if (!USER.cloud) return `<section class="card"><div class="hd"><h2>Online účet</h2></div><div class="bd"><p class="hint">Tento účet je len v tomto zariadení. Odhláste sa a prihláste sa rovnakým e-mailom a heslom – účet sa prepojí s online účtom a postup sa prenesie, takže budete môcť hrať aj v mobile.</p></div></section>`;
@@ -1051,6 +1100,8 @@ function vNastavenia() {
   return `<div class="vh"><div><h1>Nastavenia</h1><p>Firma, účet, vzhľad a záloha.</p></div></div>
   <div class="cols"><div class="stackv">
   <section class="card"><div class="hd"><h2>Firma</h2></div><div class="bd"><form id="cof"><div class="grid2"><div class="field"><label class="f" for="c-n">Obchodné meno</label><input id="c-n" type="text" value="${esc(s.company.name)}" maxlength="70"></div><div class="field"><label class="f">Sídlo</label><input type="text" value="${esc(cn(s.company.hq))}" disabled></div><div class="field"><label class="f">IČO</label><input type="text" value="${esc(s.company.ico)}" disabled></div><div class="field"><label class="f">DIČ</label><input type="text" value="${esc(s.company.dic)}" disabled></div></div><button class="btn pri" type="submit">Uložiť</button></form></div></section>
+  ${notifyCard()}
+  ${liveryCard()}
   <section class="card"><div class="hd"><h2>Udalosti</h2></div><div class="bd"><p class="hint" style="margin-bottom:10px">Náhodné situácie, pri ktorých sa rozhodujete – expresné zákazky, kontroly, žiadosti zamestnancov, zmeny cien nafty a podobne.</p>
    <div class="row" style="align-items:center;flex-wrap:wrap;gap:10px"><span>Frekvencia</span><div class="seg">${[[0, 'Vypnuté'], [0.5, 'Zriedka'], [1, 'Normálne'], [1.7, 'Často']].map(([v, n]) => `<button type="button" class="${(s.evRate == null ? 1 : s.evRate) === v ? 'on' : ''}" data-a="evrate" data-id="${v}">${n}</button>`).join('')}</div></div>
    <label class="chk" style="margin-top:12px;display:flex;gap:8px;align-items:center"><input type="checkbox" data-a="evpop" ${(s.settings || {}).evPopup !== false ? 'checked' : ''}> Zobraziť udalosť hneď a pozastaviť hru, kým sa nerozhodnem</label></div></section>
@@ -1448,7 +1499,7 @@ function trainModal(pid) {
     act(a) { if (a === 'trn-go') modalAct(() => E.train(pid, st.k)); } });
 }
 
-const VIEWS = { kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
+const VIEWS = { prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
 /* Prekresľovanie bez výmeny prvkov: zachová tlačidlá pod kurzorom, fokus aj posun stránky,
    aby klik fungoval vždy na prvý raz. Prvky s data-keep sa nemenia (mapa, graf). */
 function morph(el, html) {
@@ -1703,7 +1754,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
   if (!b) { if (userMenu && !e.target.closest('.user')) { userMenu = false; $('#udd').hidden = true; } return; }
   const a = b.dataset.a, id = +b.dataset.id;
-  if (b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
+  if (b.tagName === 'SELECT' || (b.tagName === 'INPUT' && b.type !== 'checkbox')) return;
   if (MOD && b.closest('#modal')) {
     if (a === 'mclose') return MOD.noClose ? undefined : closeModal();
     if (MOD.act) MOD.act(a, b);
@@ -1742,6 +1793,10 @@ document.addEventListener('click', e => {
     case 'd-stk': { const r = E.stk(b.dataset.k, id); toast(r || 'Vozidlo je na STK.', r ? 'warn' : 'ok'); saveGame(); render(); break; }
     case 'd-tyre': tyreModal(b.dataset.k, id); break;
     case 'rfq': rfqModal(id); break;
+    case 'ntf-on': { const c = notifyCfg(); c.on = !c.on; saveGame(); if (c.on && !notifyPermitted()) notifyRequest().then(() => setTimeout(render, 600)); render(); break; }
+    case 'ntf-cat': { const c = notifyCfg(); c[b.dataset.id] = !c[b.dataset.id]; saveGame(); render(); break; }
+    case 'ntf-perm': notifyRequest().then(() => setTimeout(render, 600)); break;
+    case 'livc': S().company.color = b.dataset.id; saveGame(); render(); break;
     case 'st-rew': { const p = E.P(id); openModal({ title: `Odmena – ${esc(p.n)}`, sub: `Spokojnosť ${Math.round(p.mor || 70)} %`, body: () => '<p>Mimoriadna odmena zvýši spokojnosť a motiváciu. Väčšia odmena = väčší efekt.</p>', foot: () => [100, 250, 500].map(x => `<button class="btn ${x === 250 ? 'pri' : ''}" data-a="rw" data-id="${x}">${eur(x)}</button>`).join(''), act: (a, bb) => { if (a === 'rw') modalAct(() => E.reward(id, +bb.dataset.id)); } }); break; }
     case 'p13': confirmModal('Vyplatiť 13. plat?', `Spolu ${eur(S().staff.reduce((a, p) => a + p.sal, 0))} pre ${S().staff.length} zamestnancov.`, 'Vyplatiť', () => E.thirteenth()); break;
     case 'pteam': { const r = E.teamEvent(); if (r) toast(r, 'warn'); saveGame(); render(); break; }
@@ -1801,6 +1856,7 @@ document.addEventListener('change', e => {
   if (t.id === 'mapF') { filters.mapF = t.value; render(); }
   if (t.id === 'brc') { filters.brCity = t.value; render(); }
   if (t.id === 'fcc') { filters.cc = t.value; render(); }
+  if (t.id === 'liv-ini') { S().company.ini = t.value.trim().toUpperCase().slice(0, 3); saveGame(); render(); }
   if (t.id === 'au-min') { E.setAuto({ minProfit: +t.value }); saveGame(); }
   if (t.id === 'au-empty') { E.setAuto({ maxEmpty: +t.value }); saveGame(); }
   if (t.id === 'au-intl') { E.setAuto({ intl: t.checked }); saveGame(); }
@@ -1814,7 +1870,7 @@ document.addEventListener('change', e => {
   if (t.id === 'loanM') { filters.loan.months = +t.value; render(); }
   if (t.id === 'imp') importSave(t.files[0]);
 });
-document.addEventListener('input', e => { if (e.target.id === 'fq') { filters.q = e.target.value; clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const f = $('#fq'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); } });
+document.addEventListener('input', e => { if (e.target.id === 'help-q') { filters.helpQ = e.target.value; clearTimeout(window.__hq); window.__hq = setTimeout(() => { render(); const f = $('#help-q'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); return; } if (e.target.id === 'fq') { filters.q = e.target.value; clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const f = $('#fq'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); } });
 document.addEventListener('submit', e => {
   if (e.target.id === 'cof') { e.preventDefault(); const n = $('#c-n').value.trim(); if (n.length > 1) { S().company.name = n; saveGame(); render(); toast('Údaje firmy sú uložené.', 'ok'); } }
 });
@@ -1861,12 +1917,35 @@ function startLoop() {
     if (mapView && $('#mapHost') && now - lastMap > 250) { lastMap = now; mapView.update(mapData()); }
     const ae = document.activeElement, typing = ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.closest('#modal');
     if (now - lastR > 1000 && !ptr && !MOD) { lastR = now; render(); checkEvents(); }
-    if (now - lastSave > 5000) { lastSave = now; checkAch(); saveGame(); }
+    if (now - lastSave > 5000) { lastSave = now; checkAch(); saveGame(); if (s.money < 0 && (s._negDay || -1) !== Math.floor(s.t / 1440)) { s._negDay = Math.floor(s.t / 1440); sysNotify('bad', `Záporný zostatok na účte: ${Math.round(s.money).toLocaleString('sk-SK')} €.`); } }
   }, 100);
 }
 function stopLoop() { if (timer) clearInterval(timer); timer = null; }
 let quiet = false;
-E.on((type, msg) => { if (!quiet && (type === 'ok' || type === 'warn' || type === 'bad')) toast(msg, type); });
+E.on((type, msg) => { if (!quiet && (type === 'ok' || type === 'warn' || type === 'bad')) toast(msg, type); if (!quiet) sysNotify(type, msg); });
+/* ---------- systémové upozornenia ---------- */
+const NOTIFY_CATS = { arrive: ['Doručenia a voľné vozidlá', /doručené v meste|dorazil vlakom/], events: ['Udalosti a rozhodnutia', /Nová udalosť|Povýšenie|závierka/], problems: ['Problémy (nehody, poruchy, úrazy, zákazy, výpovede)', /nehoda|porucha|Porucha|úraz|zákaz činnosti|výpoveď|nevymožiteľná|odpísaná|nenastúpili/], money: ['Peniaze (faktúry po splatnosti, záporný zostatok)', /po splatnosti|Záporný zostatok/] };
+function notifyCfg() { const s = S(); s.settings.notify = s.settings.notify || { on: false, arrive: true, events: true, problems: true, money: true }; return s.settings.notify; }
+const canNotify = () => (ND && ND.kind === 'android' && window.DSKAndroid && DSKAndroid.notify) || ('Notification' in window);
+function notifyPermitted() { if (window.DSKAndroid && DSKAndroid.notifyAllowed) return DSKAndroid.notifyAllowed(); return 'Notification' in window && Notification.permission === 'granted'; }
+async function notifyRequest() {
+  if (window.DSKAndroid && DSKAndroid.requestNotify) { DSKAndroid.requestNotify(); return true; }
+  if ('Notification' in window) { try { return (await Notification.requestPermission()) === 'granted'; } catch (e) { return false; } }
+  return false;
+}
+let lastNote = 0;
+function sysNotify(type, msg) {
+  const s = S(); if (!s || !USER) return;
+  const c = notifyCfg(); if (!c.on) return;
+  if (!document.hidden && document.hasFocus()) return;
+  const cat = Object.keys(NOTIFY_CATS).find(k => c[k] && NOTIFY_CATS[k][1].test(msg)); if (!cat) return;
+  const now = Date.now(); if (now - lastNote < 4000) return; lastNote = now;
+  const title = 'Dispečer SK – ' + s.company.name;
+  try {
+    if (window.DSKAndroid && DSKAndroid.notify) DSKAndroid.notify(title, msg);
+    else if ('Notification' in window && Notification.permission === 'granted') { const n = new Notification(title, { body: msg, tag: 'dsk-' + cat, silent: type === 'info' }); n.onclick = () => { window.focus(); n.close(); }; }
+  } catch (e) {}
+}
 
 /* ---------- štart ---------- */
 (async function boot() {

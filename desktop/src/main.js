@@ -169,5 +169,6 @@ app.on('second-instance', (e, argv) => {
   const f = argv.find(a => /\.dsk$/i.test(a));
   if (f && win) installFromFile(f);
 });
+if (process.platform === 'win32') app.setAppUserModelId('sk.dispecer.desktop');
 app.whenReady().then(() => { Menu.setApplicationMenu(null); createWindow(); });
 app.on('window-all-closed', () => app.quit());

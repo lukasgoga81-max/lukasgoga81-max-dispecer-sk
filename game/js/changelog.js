@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.19.0', d: '2026-12-14', items: [
+    'Upozornenia (Nastavenia): keď je hra na pozadí, dostanete systémové upozornenie o doručeniach, udalostiach, problémoch a peniazoch. Kategórie si vyberiete. V mobile treba novú verziu aplikácie (APK 0.19).',
+    'Polep vozidiel: farba firmy a iniciály – na ikonách vozidiel, na mape a v logu firmy v bočnom paneli.',
+    'Príručka: stručné vysvetlenie hry a pravidiel – tachograf, mýto, diéty, palivo, faktúry, dane, úvery, servis, stavby, pobočky a kariéra. S vyhľadávaním.'
+  ] },
   { v: '0.18.0', d: '2026-12-14', items: [
     'Body vodičov: za prekročenie rýchlosti a porušenie tachografu dostávajú vodiči body, pri tachografe platí pokutu firma. Pri 12 bodoch zákaz činnosti na 3 mesiace. Body časom ubúdajú.',
     'Pracovné úrazy pri vykládke a na stavbách: PN a náhrada príjmu. Kurz bezpečnej jazdy riziko znižuje.',
