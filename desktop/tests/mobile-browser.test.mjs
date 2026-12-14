@@ -134,6 +134,11 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.ok(await ev("!!document.querySelector('.cal-event.cancelled')"));
       await go('dielna');
       assert.ok(await ev("document.querySelector('[data-a=d-svc]') && document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('[data-a=tab][data-g=dielna][data-v=diag]').click()");
+      assert.ok(await ev("document.body.innerText.includes('Diagnostika techniky') && !!document.querySelector('[data-a=work-diag-plan]') && document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('[data-a=work-diag-plan]').click()");
+      assert.ok(await ev("!!document.querySelector('#cal-service-city') && !!document.querySelector('#cal-maint-task')"));
+      await ev("document.querySelector('[data-a=mclose]').click()");
       await ev("document.querySelector('[data-a=work-tab][data-v=partneri]').click()");
       assert.equal(await ev("document.querySelectorAll('.work-partner').length"),6);
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));

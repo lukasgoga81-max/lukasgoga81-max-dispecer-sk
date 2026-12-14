@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.35.1', d: '2026-12-15', items: [
+    'Diagnostika celej flotily: stav a zvyšná životnosť komponentov, servisné sady, pneumatiky a STK, upozornenia, odhad úkonu, existujúci termín a priamy nákup kompatibilného dielu.',
+    'Rezervácie dielov pre plánovaný servis zo skladu; prednosť najbližšieho termínu, kontrola príjmu a voľných sád. Naplánovať možno aj STK a pneuservis.',
+    'Servis v centrále: plán sa nespustí v nesprávnom meste. Autodispečing kontroluje čas návratu vrátane rezervy a vodičských prestávok, uprednostňuje platené vyťaženie domov; bez vhodného nákladu použije prázdny návrat až pred termínom.',
+    'Kalendár a diagnostika ukazujú cieľ a orientačný najneskorší odchod. Zachované staršie plány; modelová diagnostika vychádza z herného opotrebenia, nie z reálnych vozidiel.'
+  ] },
   { v: '0.35.0', d: '2026-12-15', items: [
     'Dielňa 2.0: servis vozidiel, návesov aj strojov podľa kilometrov a motohodín, životnosť motora, pohonu, bŕzd, podvozku, hydrauliky a ďalších komponentov. Individuálna výmena a núdzové opravy s prestojom.',
     'Šesť modelových obchodných partnerov pre pneumatiky a náhradné diely – ekonomická, štandardná a prémiová kvalita, rôzne ceny, množstevné zľavy a dodacie lehoty. Výber preferovaného partnera.',
