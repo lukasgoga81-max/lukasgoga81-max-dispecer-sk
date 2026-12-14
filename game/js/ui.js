@@ -489,7 +489,7 @@ function startApp() {
    </header><main class="view" id="view"></main></div>
    <nav class="bnav" id="bnav" aria-label="Hlavné menu">${[['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['zakazky', 'Zákazky'], ['dispecing', 'Dispečing']].map(([k, n]) => `<a href="#${k}" data-bn="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg><span>${n}</span><i class="bdg" data-bnb="${k}"></i></a>`).join('')}<button type="button" data-a="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Viac</span></button></nav></div>`;
   const mh = document.createElement('div'); mh.style.height = '100%';
-  mapView = window.MapView(mh, { hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
+  mapView = window.MapView(mh, { layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
   route(); startLoop();
   if (USER.cloud) setTimeout(() => Sync.push(true), 1500);
   if (ND && ND.update && ND.update.onBeforeReload) ND.update.onBeforeReload(() => { saveGame(); stopLoop(); });
@@ -964,7 +964,8 @@ const HELP = [
   ['Pobočky, sklad a parkovanie', 'pobocky', `<p>Vozidlá stojace mimo základne platia parkovné. <b>Pobočky</b> v iných mestách to riešia a prinášajú viac zákaziek v okolí; pobočka s dielňou má vlastnú naftu a lacnejší servis. <b>Sklad</b> so zbernou službou dáva prácu dodávkam a linkové prepravy kamiónom.</p>`],
   ['Kariéra a úrovne', 'kariera', `<p>Firma rastie od živnostníka po medzinárodnú spoločnosť. Za splnené ciele sa odomykajú ďalšie možnosti a banka požičia viac. Vo voľnej hre je všetko odomknuté hneď.</p>`],
   ['Udalosti', 'udalosti', `<p>Občas príde situácia na rozhodnutie – expresná zákazka, kontrola, žiadosť vodiča, zmena ceny nafty… Hra sa pozastaví a počká. Frekvenciu nastavíte v <b>Nastaveniach</b>.</p>`],
-  ['Aktualizácie a uloženie', 'update', `<p>Postup sa ukladá automaticky. Nové verzie hra stiahne sama a opýta sa pred inštaláciou – postup zostane zachovaný. Zálohu si môžete stiahnuť v Nastaveniach.</p>`]
+  ['Aktualizácie a uloženie', 'update', `<p>Postup sa ukladá automaticky. Nové verzie hra stiahne sama a opýta sa pred inštaláciou – postup zostane zachovaný. Zálohu si môžete stiahnuť v Nastaveniach.</p>`],
+  ['Mapa: herná, reálna a satelitná', 'mapa', `<p>Na mape prepnete vľavo hore typ zobrazenia. <b>Herná</b> mapa funguje vždy, aj bez internetu. <b>Mapa</b> ukazuje skutočné cesty, obce, rieky a lesy z OpenStreetMap a dá sa priblížiť až na ulice. <b>Satelit</b> zobrazuje satelitné snímky Sentinel-2 s cestami a názvami. Reálna a satelitná mapa potrebujú internet – bez neho sa hra sama vráti na hernú mapu. Vo webovej verzii je k dispozícii len herná mapa.</p><p>Vozidlá, trasy, stavby a udalosti sú na všetkých typoch mapy. Na vozidlo kliknete rovnako ako predtým.</p>`]
 ];
 function vPrirucka() {
   const q = (filters.helpQ || '').toLowerCase();

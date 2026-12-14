@@ -18,7 +18,7 @@ test('verzia je doplnená', () => {
 });
 
 test('skripty sú platný JavaScript', () => {
-  for (const f of readdirSync(new URL('js/', root))) execFileSync(process.execPath, ['--check', fileURLToPath(new URL('js/' + f, root))]);
+  for (const f of readdirSync(new URL('js/', root)).filter(n => n.endsWith('.js'))) execFileSync(process.execPath, ['--check', fileURLToPath(new URL('js/' + f, root))]);
 });
 
 test('index.html nenačítava nič z internetu', () => {

@@ -526,3 +526,20 @@ a.btn{text-decoration:none}
 .help .hb{padding:0 16px 14px;font-size:13.5px;line-height:1.6;color:var(--ink2)}
 .help .hb p{margin:0 0 8px}
 .side .co .co-logo{color:#fff;font-size:13px}
+
+/* 0.20 reálna a satelitná mapa */
+.mapview .ml{position:absolute;inset:0}
+.mapview.ml-on svg{position:absolute;inset:0;pointer-events:none;background:none}
+.mapview.ml-on svg .m-unit,.mapview.ml-on svg .m-site{pointer-events:auto}
+.mapview.ml-on :is(.m-sea,.m-other,.m-land,.m-kraje,.m-water,.m-roads,.m-border,.m-shields){display:none}
+.mapview.ml-on .m-city-l{stroke:#fff;fill:#0f172a}
+.mapview.ml-sat .m-route{stroke:#facc15;opacity:.95}
+.mapview.ml-sat .m-route.empty{stroke:#e2e8f0}
+.map-tools,.map-layers,.map-note{z-index:3}
+.map-layers{position:absolute;left:10px;top:10px;display:flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--surface);box-shadow:0 1px 4px rgb(0 0 0 / .12)}
+.map-layers button{border:0;background:none;padding:0 11px;height:32px;font:600 12.5px Inter,sans-serif;color:var(--ink2);cursor:pointer}
+.map-layers button+button{border-left:1px solid var(--line2)}
+.map-layers button.on{background:var(--pri);color:#fff}
+.map-note{position:absolute;left:10px;top:52px;max-width:min(320px,calc(100% - 70px));max-width:calc(100% - 20px);background:var(--surface);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font-size:12.5px;color:var(--ink2);box-shadow:0 1px 4px rgb(0 0 0 / .12)}
+.mapview .maplibregl-ctrl-attrib{font-size:11px}
+.mapview .maplibregl-ctrl-bottom-right{z-index:3}

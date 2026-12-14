@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.20.0', d: '2026-12-14', items: [
+    'Reálna mapa: prepínač Herná / Mapa / Satelit vľavo hore na mape. Skutočné cesty, obce, rieky a lesy z OpenStreetMap s názvami po slovensky, priblíženie až na ulice.',
+    'Satelitná mapa: snímky Sentinel-2 (EOX) celej strednej Európy s cestami a názvami miest.',
+    'Vozidlá, trasy, stavby a udalosti sú na všetkých typoch mapy. Bez internetu sa hra sama vráti na hernú mapu.',
+    'Herná mapa používa rovnakú projekciu ako reálne mapy, takže poloha vozidiel sedí presne.'
+  ] },
   { v: '0.19.0', d: '2026-12-14', items: [
     'Upozornenia (Nastavenia): keď je hra na pozadí, dostanete systémové upozornenie o doručeniach, udalostiach, problémoch a peniazoch. Kategórie si vyberiete. V mobile treba novú verziu aplikácie (APK 0.19).',
     'Polep vozidiel: farba firmy a iniciály – na ikonách vozidiel, na mape a v logu firmy v bočnom paneli.',

@@ -2,12 +2,15 @@
 (function () {
 'use strict';
 const G = window.GEO;
-const BB = G.bbox, LON0 = BB[0], LAT1 = BB[3], KX = 0.661 * 200, KY = 200;
-const W = Math.round((BB[2] - LON0) * KX), H = Math.round((LAT1 - BB[1]) * KY);
-const SK0 = [(16.55 - LON0) * KX, (LAT1 - 49.75) * KY], SKW = (22.85 - 16.55) * KX, SKH = (49.75 - 47.55) * KY;
+// Projekcia Web Mercator – rovnaká ako reálna a satelitná mapa, aby vozidlá sedeli presne.
+const BB = G.bbox, LON0 = BB[0], LAT1 = BB[3], KX = 0.661 * 200, R2D = 180 / Math.PI;
+const MY = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * R2D, MY1 = MY(LAT1);
+const px = p => [(p[0] - LON0) * KX, (MY1 - MY(p[1])) * KX];
+const unpx = (x, y) => [x / KX + LON0, (2 * Math.atan(Math.exp((MY1 - y / KX) / R2D)) - Math.PI / 2) * R2D];
+const W = Math.round((BB[2] - LON0) * KX), H = Math.round((MY1 - MY(BB[1])) * KX);
+const SK0 = px([16.55, 49.75]), SKW = (22.85 - 16.55) * KX, SKH = px([16.55, 47.55])[1] - SK0[1];
 const SKVB = [SK0[0] - SKW * 0.02, SK0[1] - SKH * 0.04, SKW * 1.04, SKH * 1.08];
 const SKK = ['BA', 'TT', 'NR', 'TN', 'ZA', 'BB', 'PO', 'KE'];
-const px = p => [(p[0] - LON0) * KX, (LAT1 - p[1]) * KY];
 const f1 = n => Math.round(n * 10) / 10;
 const path = (pts, close) => 'M' + pts.map(p => { const q = px(p); return f1(q[0]) + ',' + f1(q[1]); }).join('L') + (close ? 'Z' : '');
 const NS = 'http://www.w3.org/2000/svg';
@@ -38,10 +41,48 @@ function staticSvg() {
 const COUNTRY_LABELS = [['Česko', 17.35, 49.55, 1], ['Poľsko', 20.0, 49.62, 1], ['Maďarsko', 19.4, 47.75, 1], ['Rakúsko', 16.75, 47.9, 1], ['Ukrajina', 22.62, 48.55, 1],
   ['ČESKO', 15.2, 49.85, 0], ['POĽSKO', 19.3, 51.7, 0], ['MAĎARSKO', 19.8, 46.95, 0], ['RAKÚSKO', 14.0, 47.45, 0], ['NEMECKO', 10.8, 50.9, 0], ['SLOVINSKO', 14.6, 46.3, 0], ['CHORVÁTSKO', 16.6, 45.9, 0], ['RUMUNSKO', 22.6, 46.6, 0], ['UKRAJINA', 22.9, 49.2, 0], ['SLOVENSKO', 19.6, 48.75, 0]];
 
+// Reálna (OpenFreeMap / OpenStreetMap) a satelitná (EOX Sentinel-2 cloudless 2016) mapa cez MapLibre.
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const SAT_URL = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
+const SAT_ATTR = '<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless – s2maps.eu</a> by <a href="https://eox.at" target="_blank" rel="noopener">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017)';
+const LAYERS = [['game', 'Herná'], ['real', 'Mapa'], ['sat', 'Satelit']];
+let LIBP = null;
+function loadLib() {
+  if (window.maplibregl) return Promise.resolve(window.maplibregl);
+  if (LIBP) return LIBP;
+  LIBP = new Promise((res, rej) => {
+    if (!document.querySelector('link[data-ml]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/maplibre-gl.css'; l.dataset.ml = '1'; document.head.appendChild(l); }
+    const sc = document.createElement('script'); sc.src = 'js/vendor/maplibre-gl.js';
+    sc.onload = () => window.maplibregl ? res(window.maplibregl) : rej(new Error('maplibre')); sc.onerror = () => { LIBP = null; rej(new Error('maplibre')); };
+    document.head.appendChild(sc);
+  });
+  return LIBP;
+}
+function getLayer() { try { const v = localStorage.getItem('dsk-maplayer'); return LAYERS.some(l => l[0] === v) ? v : 'game'; } catch (e) { return 'game'; } }
+function setLayerPref(v) { try { localStorage.setItem('dsk-maplayer', v); } catch (e) { /* */ } }
+const NAME_SK = ['coalesce', ['get', 'name:sk'], ['get', 'name'], ['get', 'name_en']];
+const SAT_KEEP = /^(road|bridge|tunnel)_(motorway|trunk_primary|secondary_tertiary)(_casing)?$|^boundary_[23]$/;
+function styleFor(ml, kind) {
+  const st = ml.getStyle(); if (!st) return;
+  for (const l of st.layers) {
+    if (l.type === 'symbol' && l.layout && l.layout['text-field'] && /label|name/.test(l.id) && !/shield/.test(l.id)) {
+      try { ml.setLayoutProperty(l.id, 'text-field', NAME_SK); } catch (e) { /* */ }
+    }
+    let vis = true;
+    if (/^poi_|building-3d|one_way/.test(l.id)) vis = false;
+    if (kind === 'sat') vis = vis && (l.type === 'symbol' || SAT_KEEP.test(l.id));
+    try { ml.setLayoutProperty(l.id, 'visibility', vis ? 'visible' : 'none'); } catch (e) { /* */ }
+  }
+  if (kind === 'sat' && !ml.getSource('sat')) {
+    ml.addSource('sat', { type: 'raster', tiles: [SAT_URL], tileSize: 256, maxzoom: 14, attribution: SAT_ATTR });
+    ml.addLayer({ id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 150 } }, st.layers[0] && st.layers[0].id);
+  }
+}
+
 function MapView(el, opts = {}) {
   el.classList.add('mapview');
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska a strednej Európy">${staticSvg()}<g class="m-labels"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
-  <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Stredná Európa" title="Stredná Európa">EU</button></div>`;
+  <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Stredná Európa" title="Stredná Európa">EU</button></div>${opts.layers ? `<div class="map-layers" role="group" aria-label="Typ mapy">${LAYERS.map(([k, n]) => `<button type="button" data-ly="${k}">${n}</button>`).join('')}</div><div class="map-note" hidden></div>` : ''}`;
   const svg = el.querySelector('svg');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
   let vb = SKVB.slice();
@@ -76,6 +117,7 @@ function MapView(el, opts = {}) {
     const fs = 11.5 * s, small = 10.5 * s;
     let h = '';
     for (const c of G.cities) {
+      if (ml && !(opts.hq && opts.hq() === c[0])) continue;
       const [x, y] = px([c[2], c[3]]);
       const ext = !SKK.includes(c[4]);
       if (x < vb[0] - 40 * s || x > vb[0] + vb[2] + 40 * s || y < vb[1] - 40 * s || y > vb[1] + vb[3] + 40 * s) continue;
@@ -86,7 +128,7 @@ function MapView(el, opts = {}) {
       h += `<circle class="m-city${hq ? ' hq' : ''}${ext ? ' ext' : ''}" cx="${f1(x)}" cy="${f1(y)}" r="${f1((hq ? 4.2 : c[5] >= 50 ? 3 : 2.2) * s)}"/>`;
       if (show || hq) h += `<text class="m-city-l${c[5] >= 50 ? ' big' : ''}" x="${f1(x + 5 * s)}" y="${f1(y - 4 * s)}" font-size="${f1(c[5] >= 50 ? fs : small)}">${esc(c[1])}${hq ? ' · sídlo' : ''}</text>`;
     }
-    for (const [n, lo, la, near] of COUNTRY_LABELS) { if ((near === 1) !== (z >= 0.75)) continue; const [x, y] = px([lo, la]); h += `<text class="m-country${near ? '' : ' far'}" x="${f1(x)}" y="${f1(y)}" font-size="${f1((near ? 12 : 13) * s)}">${n}</text>`; }
+    if (!ml) for (const [n, lo, la, near] of COUNTRY_LABELS) { if ((near === 1) !== (z >= 0.75)) continue; const [x, y] = px([lo, la]); h += `<text class="m-country${near ? '' : ' far'}" x="${f1(x)}" y="${f1(y)}" font-size="${f1((near ? 12 : 13) * s)}">${n}</text>`; }
     gL.innerHTML = h;
     svg.querySelectorAll('.m-shields g').forEach(g => {
       const t = g.getAttribute('transform').replace(/ scale\(.*\)/, '');
@@ -104,16 +146,18 @@ function MapView(el, opts = {}) {
   // ovládanie
   el.querySelector('.map-tools').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (ml) { const z = b.dataset.z; if (z === 'in') ml.zoomIn(); else if (z === 'out') ml.zoomOut(); else if (z === 'eu') ml.fitBounds([[BB[0], BB[1]], [BB[2], BB[3]]]); else ml.fitBounds([[16.55, 47.55], [22.85, 49.75]], { padding: 10 }); return; }
     const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2;
     if (b.dataset.z === 'in') zoomAt(1.6, cx, cy); else if (b.dataset.z === 'out') zoomAt(1 / 1.6, cx, cy); else if (b.dataset.z === 'eu') { fit([0, 0, W, H]); apply(); } else { fit(SKVB); apply(); }
   });
-  svg.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y); }, { passive: false });
+  svg.addEventListener('wheel', e => { if (ml) return; e.preventDefault(); const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y); }, { passive: false });
   const ptrs = new Map(); let pinch = null, moved = false, downAt = null;
-  svg.addEventListener('pointerdown', e => { svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = false; downAt = [e.clientX, e.clientY]; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), vb: vb.slice() }; } });
+  svg.addEventListener('pointerdown', e => { if (!ml) svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = false; downAt = [e.clientX, e.clientY]; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), vb: vb.slice() }; } });
   svg.addEventListener('pointermove', e => {
     if (!ptrs.has(e.pointerId)) return;
     const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) moved = true;
+    if (ml) return;
     if (ptrs.size === 2 && pinch) {
       const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       const mid = toSvg((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); zoomAt(d / pinch.d, mid[0], mid[1]); pinch.d = d; return;
@@ -131,18 +175,71 @@ function MapView(el, opts = {}) {
       const g = t && t.closest('[data-kind]');
       if (g && opts.onSelect) opts.onSelect(g.dataset.kind, +g.dataset.id);
     }
-    if (moved) drawLabels();
+    if (moved && !ml) drawLabels();
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-  svg.addEventListener('dblclick', e => { const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(1.8, x, y); });
+  svg.addEventListener('dblclick', e => { if (ml) return; const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(1.8, x, y); });
   let lastAsp = 0;
-  const ro = new ResizeObserver(() => { const a = asp(); if (Math.abs(a - lastAsp) > 0.01) { const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2; if (!lastAsp) fit(SKVB); else { vb[3] = vb[2] * a; vb[0] = cx - vb[2] / 2; vb[1] = cy - vb[3] / 2; } lastAsp = a; svg.setAttribute('viewBox', vb.map(f1).join(' ')); } drawLabels(); drawDynamic(); }); ro.observe(svg);
+  const ro = new ResizeObserver(() => { if (want !== 'game' && !ml && !starting && !failed && svg.clientWidth) startMl(want); if (ml) { sync(); return; } const a = asp(); if (Math.abs(a - lastAsp) > 0.01) { const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2; if (!lastAsp) fit(SKVB); else { vb[3] = vb[2] * a; vb[0] = cx - vb[2] / 2; vb[1] = cy - vb[3] / 2; } lastAsp = a; svg.setAttribute('viewBox', vb.map(f1).join(' ')); } drawLabels(); drawDynamic(); }); ro.observe(svg);
+  // --- reálna / satelitná mapa ---
+  let ml = null, want = opts.layers ? getLayer() : 'game', starting = false, failed = false, raf = 0;
+  const note = el.querySelector('.map-note');
+  const showNote = t => { if (!note) return; note.textContent = t || ''; note.hidden = !t; };
+  function markBtns() { el.querySelectorAll('[data-ly]').forEach(b => b.classList.toggle('on', b.dataset.ly === want)); }
+  function sync() {
+    if (!ml) return;
+    const b = ml.getBounds(), nw = px([b.getWest(), b.getNorth()]), se = px([b.getEast(), b.getSouth()]);
+    vb = [nw[0], nw[1], se[0] - nw[0], se[1] - nw[1]];
+    svg.setAttribute('viewBox', vb.map(v => Math.round(v * 100) / 100).join(' '));
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawLabels(); drawDynamic(); });
+  }
+  function stopMl() {
+    if (ml) { try { ml.remove(); } catch (e) { /* */ } ml = null; }
+    const d = el.querySelector('.ml'); if (d) d.remove();
+    el.classList.remove('ml-on', 'ml-real', 'ml-sat');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  }
+  function fallback(msg) {
+    const keep = vb.slice(); stopMl(); starting = false; failed = true; vb = keep; clampVb(); apply();
+    showNote(msg);
+  }
+  function startMl(kind) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { fallback('Bez internetu – zobrazujem hernú mapu.'); return; }
+    starting = true; showNote('');
+    loadLib().then(lib => {
+      if (want !== kind || ml) { starting = false; return; }
+      const d = document.createElement('div'); d.className = 'ml'; el.insertBefore(d, svg);
+      const a = unpx(vb[0], vb[1] + vb[3]), b = unpx(vb[0] + vb[2], vb[1]);
+      let loaded = false;
+      const to = setTimeout(() => { if (!loaded) fallback('Mapu sa nepodarilo načítať – zobrazujem hernú mapu.'); }, 15000);
+      try {
+        ml = new lib.Map({ container: d, style: STYLE_URL, bounds: [a, b], maxBounds: [[BB[0] - 3, BB[1] - 2], [BB[2] + 3, BB[3] + 2]], minZoom: 4.5, maxZoom: kind === 'sat' ? 15 : 17,
+          dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: false, attributionControl: { compact: true }, fadeDuration: 0 });
+      } catch (e) { clearTimeout(to); fallback('Toto zariadenie nevie zobraziť reálnu mapu (chýba WebGL).'); return; }
+      if (ml.touchZoomRotate) ml.touchZoomRotate.disableRotation();
+      el.classList.add('ml-on', 'ml-' + kind);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      ml.on('style.load', () => styleFor(ml, kind));
+      ml.on('load', () => { loaded = true; starting = false; clearTimeout(to); sync(); });
+      ml.on('error', () => { if (!loaded) { clearTimeout(to); fallback('Mapu sa nepodarilo načítať – skontrolujte pripojenie. Zobrazujem hernú mapu.'); } });
+      ml.on('move', sync); ml.on('resize', sync);
+      sync();
+    }).catch(() => fallback('Mapu sa nepodarilo načítať – zobrazujem hernú mapu.'));
+  }
+  function setLayer(k) {
+    want = k; failed = false; setLayerPref(k); markBtns(); showNote('');
+    const keep = vb.slice(); stopMl(); starting = false; vb = keep;
+    if (k === 'game') { clampVb(); apply(); } else if (svg.clientWidth) startMl(k);
+  }
+  el.querySelectorAll('[data-ly]').forEach(b => b.addEventListener('click', () => setLayer(b.dataset.ly)));
+  markBtns();
   apply();
   return {
     el,
     update(d) { data = d; drawDynamic(); },
-    focus(p, z = 3) { const [x, y] = px(p); const w = SKW / z; vb = [x - w / 2, y - w * asp() / 2, w, w * asp()]; clampVb(); apply(); },
-    destroy() { ro.disconnect(); }
+    focus(p, z = 3) { if (ml) { const sp = (22.85 - 16.55) / z / 2; ml.fitBounds([[p[0] - sp, p[1] - sp * 0.45], [p[0] + sp, p[1] + sp * 0.45]], { duration: 500 }); return; } const [x, y] = px(p); const w = SKW / z; vb = [x - w / 2, y - w * asp() / 2, w, w * asp()]; clampVb(); apply(); },
+    destroy() { ro.disconnect(); stopMl(); },
+    layer: () => (ml ? want : 'game')
   };
 }
 window.MapView = MapView;
