@@ -621,9 +621,15 @@ function buildCampus(st) {
       R.cons.push({ g, sc, b: bb, h: sz.y });
       const cr = window.M3D.build({ cat: 'machine', id: 'sub-crane', cls: 'crane', color: '#cfd5db' });
       if (cr) { cr.position.set(x + sz.x / 2 + 6, 0, z + sz.z / 2 + 6); cr.rotation.y = Math.PI * .75; S.add(cr); R.cranes.push({ obj: cr, rig: cr.userData.rig, t: Math.random() * 10 }); }
+      (bb.own || []).forEach((sp, i) => { const o = window.M3D.build(sp); if (!o) return; o.position.set(x - sz.x / 2 - 7 - i * 4, 0, z + sz.z / 2 + 3 + i * 5); o.rotation.y = i ? Math.PI / 2 : -Math.PI / 4; S.add(o); if (o.userData.rig && o.userData.rig.kind === 'dig') R.diggers = (R.diggers || []).concat([{ rig: o.userData.rig, t: Math.random() * 7 }]); });
       for (let i = 0; i < 4; i++) { const w = worker(i % 2 ? '#f97316' : '#facc15'); S.add(w); R.workers.push({ obj: w, box: [x - sz.x / 2 - 2, x + sz.x / 2 + 2, z - sz.z / 2 - 2, z + sz.z / 2 + 2], p: null, q: null, t: 0, sp: .9 + Math.random() * .6 }); }
     }
   }
+  { const pb2 = (st.build || []).find(b => b.k === 'park'); if (pb2) {
+    const sc = H.box(74, .05, 32, H.mat('#8b7355', { r: 1 }), 27, .03, 19); sc.castShadow = false; sc.scale.x = Math.max(.05, 1 - clamp(pb2.prog)); sc.position.x = 27 + 37 * clamp(pb2.prog); S.add(sc);
+    (pb2.own || []).forEach((sp, i) => { const o = window.M3D.build(sp); if (!o) return; o.position.set(40 + i * 9, 0, 24 - i * 6); o.rotation.y = i ? 0 : Math.PI; S.add(o); if (o.userData.rig && o.userData.rig.kind === 'dig') R.diggers = (R.diggers || []).concat([{ rig: o.userData.rig, t: Math.random() * 7 }]); });
+    if (!(pb2.own || []).length) { const r2 = window.M3D.build({ cat: 'machine', id: 'sub-roller', cls: 'roller', color: '#cfd5db' }); if (r2) { r2.position.set(30, 0, 19); S.add(r2); } }
+  } }
   // zaparkované vozidlá a stroje firmy
   const slots = []; for (const z of [12, 30]) for (let i = 0; i < 16; i++) slots.push([-6 + i * 4.4, z]);
   (st.parked || []).slice(0, slots.length).forEach((sp, i) => { const o = window.M3D.build(sp); if (!o) return; const [x, z] = slots[i]; o.rotation.y = z === 12 ? -Math.PI / 2 : Math.PI / 2; o.position.set(x, 0, z); S.add(o); });
@@ -634,6 +640,7 @@ function updateCampus(R, st, dt, time) {
   for (const c of R.cons) { const b = (st.build || []).find(x => x.k === c.b.k); const pr = b ? clamp(b.prog) : 1; c.g.scale.y = Math.max(.04, pr); c.sc.visible = pr < 1; }
   for (const c of R.cranes) { c.t += dt; const r = c.rig; if (!r || !r.upper) continue; r.upper.rotation.y = Math.sin(c.t * .25) * 1.2; r.boom.rotation.z = .7; r.hook.rotation.z = -.7; r.setCable(3 + Math.sin(c.t * .5) * 2); }
   for (const b of R.brushes) b.rotation.y += dt * 6;
+  for (const d of R.diggers || []) { d.t += dt; const [sw, b, st2, k] = digPose((d.t / 7) % 1); d.rig.upper.rotation.y = sw * Math.PI / 2; d.rig.boom.rotation.z = b; d.rig.stick.rotation.z = st2; d.rig.bucket.rotation.z = -k; }
   for (const w of R.workers) {
     const box = w.box;
     if (!w.p) { w.p = [lerp(box[0], box[1], Math.random()), box[3]]; w.q = w.p.slice(); }
@@ -643,7 +650,7 @@ function updateCampus(R, st, dt, time) {
     w.obj.position.x = w.p[0]; w.obj.position.z = w.p[1];
   }
 }
-const campusKey = st => JSON.stringify([st.lv, (st.build || []).map(b => b.k + b.to), (st.parked || []).length, st.color, st.ini, st.whHere]);
+const campusKey = st => JSON.stringify([st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).length, st.color, st.ini, st.whHere]);
 const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, amb: (R) => (R.cons.length ? .8 : .25), ambName: 'yard', dist: 140, pitch: .55, yaw: .9, target: [4, 0, 2], dmin: 30, dmax: 260 });
 window.SITE3D = { mount, campus: mountCampus };
 })();

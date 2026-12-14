@@ -1205,6 +1205,7 @@ const HELP = [
   ['Udalosti', 'udalosti', `<p>Občas príde situácia na rozhodnutie – expresná zákazka, kontrola, žiadosť vodiča, zmena ceny nafty… Hra sa pozastaví a počká. Frekvenciu nastavíte v <b>Nastaveniach</b>.</p>`],
   ['Aktualizácie a uloženie', 'update', `<p>Postup sa ukladá automaticky. Nové verzie hra stiahne sama a opýta sa pred inštaláciou – postup zostane zachovaný. Zálohu si môžete stiahnuť v Nastaveniach.</p>`],
   ['Povahy vodičov, dôchodok a vodič mesiaca', 'povahy', `<p>Každý vodič a strojník má <b>povahu</b>: šetrný (nižšia spotreba), rýchly (rýchlejší, ale rizikovejší), spoľahlivý (menej PN), nespoľahlivý (lacnejší, častejšie PN), skúsený (menej nehôd a pokút), ambiciózny (rýchlejšie sa učí) alebo pohodár (vyššia spokojnosť). Povahu vidíte už pri nábore.</p><p>Keď vodič na jednom vozidle najazdí vyše 2 000 km, stane sa jeho <b>obľúbeným</b> – ak je naň pridelený ako stály vodič, je spokojnejší a jazdí o 3 % úspornejšie. Ľudia starnú, s praxou im rastie kvalifikácia a v 64 rokoch odchádzajú do dôchodku (mesiac vopred vás upozorníme). Každý mesiac sa vyhlasuje <b>vodič mesiaca</b> podľa tržieb a dochvíľnosti – môžete ho odmeniť.</p>`],
+  ['Nafta, nádrž a kúpa firiem', 'nafta', `<p>Cena nafty sa mení každý deň – v zime býva vyššia. V <b>Areáli</b> je graf vývoja a <b>firemná nádrž</b>: naftu kúpite vo veľkoodbere o 5 centov lacnejšie a vozidlá, ktoré tankujú v sídle, ju berú najprv zo zásoby. Väčšiu nádrž dá čerpacia stanica v areáli.</p><p>Budovy areálu môžu stavať aj <b>vaše stroje</b> – stačí mať v sídle voľné rýpadlo alebo nakladač a sklápač (o 12 % lacnejšie). Od úrovne 4 môžete v menu <b>Trh a konkurencia</b> kúpiť konkurenčnú firmu aj s vozidlami, vodičmi a pobočkou.</p>`],
   ['Areál firmy a regionálne centrá', 'areal', `<p>V menu <b>Areál firmy</b> budujete sídlo. Každá budova má niekoľko úrovní: administratíva zvyšuje ceny zákaziek a spokojnosť, dielňa zlacňuje a zrýchľuje servis v sídle, parkovisko určuje počet miest (nad kapacitu sa platí parkovné), čerpacia stanica zlacňuje naftu, sklad pridáva zberné zásielky a školiace stredisko zlacňuje školenia. Výstavba trvá niekoľko dní a naraz sa dajú stavať dve budovy. Každá úroveň má mesačnú prevádzku.</p><p><b>Regionálne centrum</b> (od úrovne 4) vznikne rozšírením pobočky s dielňou: nafta o 8 centov a servis o 25 % lacnejší a každý pracovný deň zásielky zberu a rozvozu v okolí 70 km.</p>`],
   ['Mapa: herná, reálna a satelitná', 'mapa', `<p>Na mape prepnete vľavo hore typ zobrazenia. <b>Herná</b> mapa funguje vždy, aj bez internetu. <b>Mapa</b> ukazuje skutočné cesty, obce, rieky a lesy z OpenStreetMap a dá sa priblížiť až na ulice. <b>Satelit</b> zobrazuje satelitné snímky Sentinel-2 s cestami a názvami. Reálna a satelitná mapa potrebujú internet – bez neho sa hra sama vráti na hernú mapu. Vo webovej verzii je k dispozícii len herná mapa.</p><p>Vozidlá, trasy, stavby a udalosti sú na všetkých typoch mapy. Na vozidlo kliknete rovnako ako predtým.</p>`]
 ];
@@ -1652,9 +1653,30 @@ function whCard() {
 function campusState() {
   const s = S(), c = E.campus(), lv = {};
   for (const k of Object.keys(E.CAMPUS)) lv[k] = E.cLv(k);
-  const build = c.build.map(b => ({ k: b.k, to: b.to, prog: (s.t - b.start) / Math.max(1, b.end - b.start) }));
+  const build = c.build.map(b => ({ k: b.k, to: b.to, prog: (s.t - b.start) / Math.max(1, b.end - b.start), own: b.own && !b.own.done ? [E.MA(b.own.mid), E.V(b.own.vid)].filter(Boolean).map(x => spec3(x)) : null }));
   const atHq = [...s.vehicles.filter(v => v.status === 'idle' && v.city === s.company.hq).sort((a, b) => (a.cat === 'car') - (b.cat === 'car')), ...s.machines.filter(m => m.status === 'idle' && m.city === s.company.hq)];
   return Object.assign(s3dBase(), { lv, build, parked: atHq.slice(0, 32).map(x => spec3(x)).filter(Boolean), whHere: !s.company.wh || s.company.wh.city === s.company.hq, name: s.company.name });
+}
+function tankCard() {
+  const s = S(), t = E.tank(), cap = E.tankCap(), h = s.dieselHist || [];
+  const pts = h.slice(-60), mn = Math.min(...pts.map(x => x[1]), s.diesel) - .02, mx = Math.max(...pts.map(x => x[1]), s.diesel) + .02;
+  const W = 300, Hh = 60, path = pts.map((x, i) => `${(i / Math.max(1, pts.length - 1) * W).toFixed(1)},${(Hh - (x[1] - mn) / (mx - mn) * Hh).toFixed(1)}`).join(' ');
+  const old = pts.length > 7 ? pts[pts.length - 8][1] : s.diesel, tr = s.diesel - old;
+  const avg = t.l ? t.cost / t.l : 0, free = cap - t.l;
+  return `<section class="card" style="margin-bottom:14px"><div class="hd"><h2>Nafta a firemná nádrž</h2><span class="mute">${cn(s.company.hq)}</span></div><div class="bd"><div class="tank">
+    <div><span class="sub">Cena na trhu</span><b class="big">${s.diesel.toFixed(3).replace('.', ',')} €/l</b><span class="sub ${tr > 0.005 ? 'bad' : tr < -0.005 ? 'ok' : ''}">${tr > 0.005 ? '▲' : tr < -0.005 ? '▼' : '▬'} ${Math.abs(tr).toFixed(3).replace('.', ',')} € za týždeň</span>
+      ${pts.length > 2 ? `<svg class="spark" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-label="Vývoj ceny nafty"><polyline points="${path}" fill="none" stroke="var(--pri)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span class="sub">posledných ${pts.length} dní · ${mn.toFixed(2).replace('.', ',')} – ${mx.toFixed(2).replace('.', ',')} €</span>` : '<span class="sub">História cien sa zbiera každý deň.</span>'}</div>
+    <div><span class="sub">Nádrž v sídle</span><b class="big">${nf0.format(Math.round(t.l))} / ${nf0.format(cap)} l</b>${bar(t.l / cap * 100, 'pri')}<span class="sub">${t.l ? `priemerná cena ${avg.toFixed(3).replace('.', ',')} €/l` : 'prázdna'} · veľkoodber za ${E.wholesale().toFixed(3).replace('.', ',')} €/l</span>
+      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${[[.25, 'štvrtinu'], [.5, 'polovicu'], [1, 'doplniť']].map(([f, n]) => { const L = Math.floor(Math.min(free, cap * f)); return `<button class="btn sm ${f === 1 ? 'pri' : ''}" data-a="tank-buy" data-id="${L}" ${L < 500 ? 'disabled' : ''}>${f === 1 ? 'Doplniť' : 'Kúpiť ' + n} (${eur(L * E.wholesale())})</button>`; }).join('')}</div></div>
+  </div><p class="hint" style="margin-top:10px">Vozidlá, ktoré tankujú v sídle, berú naftu najprv z firemnej nádrže za cenu, za ktorú ste ju kúpili. Keď je nafta lacná, oplatí sa nakúpiť do zásoby. Väčšiu nádrž dá čerpacia stanica v areáli.</p></div></section>`;
+}
+function acqModal(id) {
+  const c = (S().competitors || []).find(x => x.id === id); if (!c) return;
+  const price = E.acqPrice(c), n = Math.min(c.fleet, 30);
+  openModal({ title: `Kúpa firmy ${esc(c.n)}`, sub: `Sídlo ${cn(c.hq)} · ${c.fleet} vozidiel · spoľahlivosť ${Math.round(c.rep)} %`,
+    body: () => `<dl class="dl"><dt>Kúpna cena</dt><dd><b>${eur(price)}</b></dd><dt>Tržby za 30 dní</dt><dd>${eur(c.rev)}</dd><dt>Získate</dt><dd>${n} jazdených vozidiel (ťahače s návesmi, nákladiaky, dodávky) s vodičmi${c.hq !== S().company.hq ? `, pobočku s dielňou v meste ${cn(c.hq)}` : ''}</dd><dt>Trh</dt><dd>firma zmizne z rebríčka, spoľahlivosť +2 %</dd></dl>${MOD && MOD.err ? `<p class="err">${esc(MOD.err)}</p>` : ''}`,
+    foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="acq-ok">Kúpiť za ${eur(price)}</button>`,
+    act(a) { if (a === 'acq-ok') modalAct(() => E.buyCompany(id)); } });
 }
 function vAreal() {
   const s = S(), c = E.campus(), hq = s.company.hq;
@@ -1666,7 +1688,7 @@ function vAreal() {
     return `<section class="card bld"><div class="hd"><h2>${esc(B.n)}</h2><span class="badge ${cur ? 'pri' : ''}">${cur} / ${B.lv.length - 1}</span></div><div class="bd">
       <p><b>${esc(B.lv[cur].n)}</b><br><span class="mute">${esc(B.lv[cur].d || '')}</span>${k === 'sklad' && s.company.wh && s.company.wh.city !== hq ? `<br><span class="hint">Sklad stojí v meste ${cn(s.company.wh.city)}.</span>` : ''}</p>
       ${bb ? `<div class="bld-nx"><span>Stavia sa: <b>${esc(B.lv[bb.to].n)}</b></span>${bar(prog * 100, 'pri')}<span class="hint">Hotové ${E.fmtT(bb.end)} · ${Math.round(prog * 100)} %</span></div>`
-        : nx ? `<div class="bld-nx"><span>Ďalšia úroveň: <b>${esc(nx.n)}</b></span><span class="mute">${esc(nx.d)}</span><div class="row sp" style="margin-top:8px;align-items:center"><span class="sub">${eur(nx.price)} · ${nx.days} dní${nx.up ? ` · prevádzka ${eur(nx.up)} mesačne` : ''}</span><button class="btn sm ${err ? '' : 'pri'}" data-a="cmp-up" data-v="${k}" ${err ? 'disabled' : ''}>${cur ? 'Rozšíriť' : 'Postaviť'}</button></div>${err ? `<span class="hint">${esc(err)}</span>` : ''}</div>`
+        : nx ? `<div class="bld-nx"><span>Ďalšia úroveň: <b>${esc(nx.n)}</b></span><span class="mute">${esc(nx.d)}</span><div class="row sp" style="margin-top:8px;align-items:center"><span class="sub">${eur(nx.price)} · ${nx.days} dní${nx.up ? ` · prevádzka ${eur(nx.up)} mesačne` : ''}</span><div class="row" style="gap:6px">${!err && E.ownCrew() ? `<button class="btn sm" data-a="cmp-own" data-v="${k}" title="Zemné práce urobí váš voľný stroj a sklápač v sídle">Vlastnými strojmi −12 %</button>` : ''}<button class="btn sm ${err ? '' : 'pri'}" data-a="cmp-up" data-v="${k}" ${err ? 'disabled' : ''}>${cur ? 'Rozšíriť' : 'Postaviť'}</button></div></div>${err ? `<span class="hint">${esc(err)}</span>` : ''}</div>`
         : '<p class="hint">Najvyššia úroveň.</p>'}
     </div></section>`;
   }).join('');
@@ -1674,6 +1696,7 @@ function vAreal() {
   return `<div class="vh"><div><h1>Areál firmy</h1><p>Sídlo v meste ${cn(hq)}. Budovy rozširujete postupne – každá úroveň prináša výhodu. Naraz sa dajú stavať dve budovy.</p></div></div>
   <div class="c3d" id="c3d" data-keep><span class="m3dh">Ťahaním otočíte, kolieskom priblížite</span></div>
   <div class="kpis"><div class="kpi"><span>Úroveň areálu</span><b>${lvSum} / ${lvMax}</b><small>${c.build.length ? `stavia sa ${c.build.length}` : 'nič sa nestavia'}</small></div><div class="kpi"><span>Investície do areálu</span><b>${eur(E.campusValue())}</b></div><div class="kpi"><span>Prevádzka mesačne</span><b>${eur(E.campusUpkeep())}</b></div><div class="kpi"><span>Parkovisko v sídle</span><b class="${atHq > cap ? 'bad' : ''}">${atHq} / ${cap}</b><small>${atHq > cap ? 'nad kapacitu sa platí parkovné' : 'voľné vozidlá a stroje'}</small></div></div>
+  ${tankCard()}
   <div class="bgrid">${cards}</div>
   <section class="card" style="margin-top:14px"><div class="hd"><h2>Areály v pobočkách</h2><a class="btn sm" href="#pobocky">Pobočky</a></div><div class="bd">${br.length ? `<div class="opts">${br.map(b => `<div class="opt"><div class="grow"><b>${cn(b.city)}</b><span>${esc(E.BRANCH_TYPES[b.type].n)} · nájom ${eur(b.rent)} mesačne</span></div></div>`).join('')}</div>` : '<p class="mute">Zatiaľ nemáte pobočky. Odstavná plocha → pobočka s dielňou → regionálne centrum so skladom a vlastnými zásielkami.</p>'}</div></section>`;
 }
@@ -1705,8 +1728,9 @@ function vTrh() {
   const s = S(), rk = E.ranking(), me = rk.find(r => r.me);
   return `<div class="vh"><div><h1>Trh a konkurencia</h1><p>Rebríček dopravcov podľa tržieb za posledných 30 dní. Konkurenti súperia o výberové konania a súťaže.</p></div></div>
   <div class="kpis"><div class="kpi"><span>Vaše poradie</span><b>${me.pos}. z ${rk.length}</b></div><div class="kpi"><span>Podiel na trhu</span><b>${(me.share * 100).toFixed(1).replace('.', ',')} %</b></div><div class="kpi"><span>Tržby 30 dní</span><b>${eur(me.rev)}</b></div><div class="kpi"><span>Na ďalšie miesto</span><b>${me.pos > 1 ? eur(rk[me.pos - 2].rev - me.rev) : '–'}</b><small>${me.pos > 1 ? esc(rk[me.pos - 2].n) : 'ste jednotka na trhu'}</small></div></div>
-  <section class="card"><div class="hd"><h2>Rebríček</h2></div><div class="bd np">${table([{ h: '#', k: 'p' }, { h: 'Firma', k: 'n' }, { h: 'Sídlo', k: 'c' }, { h: 'Vozidlá', k: 'f', num: true }, { h: 'Spoľahlivosť', k: 'r', num: true }, { h: 'Tržby 30 dní', k: 'v', num: true }, { h: 'Podiel', k: 's' }],
-    rk.map(r => ({ p: `<b>${r.pos}.</b>`, n: r.me ? `<b>${esc(r.n)}</b> ${badge('Vy', 'pri')}` : `${esc(r.n)}${r.trend ? `<span class="sub ${r.trend > 0 ? 'ok' : 'bad'}">${r.trend > 0 ? '▲' : '▼'} ${Math.abs(Math.round(r.trend * 100))} % za mesiac</span>` : ''}`, c: cn(r.hq), f: r.fleet, r: Math.round(r.rep) + ' %', v: eur(r.rev), s: `<div style="min-width:90px">${bar(r.share * 100 / Math.max(rk[0].share, 0.01))}<span class="sub">${(r.share * 100).toFixed(1).replace('.', ',')} %</span></div>` })))}</div></section>`;
+  <section class="card"><div class="hd"><h2>Rebríček</h2></div><div class="bd np">${table([{ h: '#', k: 'p' }, { h: 'Firma', k: 'n' }, { h: 'Sídlo', k: 'c' }, { h: 'Vozidlá', k: 'f', num: true }, { h: 'Spoľahlivosť', k: 'r', num: true }, { h: 'Tržby 30 dní', k: 'v', num: true }, { h: 'Podiel', k: 's' }, { h: '', k: 'a', act: true }],
+    rk.map(r => ({ p: `<b>${r.pos}.</b>`, n: r.me ? `<b>${esc(r.n)}</b> ${badge('Vy', 'pri')}` : `${esc(r.n)}${r.trend ? `<span class="sub ${r.trend > 0 ? 'ok' : 'bad'}">${r.trend > 0 ? '▲' : '▼'} ${Math.abs(Math.round(r.trend * 100))} % za mesiac</span>` : ''}`, c: cn(r.hq), f: r.fleet, r: Math.round(r.rep) + ' %', v: eur(r.rev), s: `<div style="min-width:90px">${bar(r.share * 100 / Math.max(rk[0].share, 0.01))}<span class="sub">${(r.share * 100).toFixed(1).replace('.', ',')} %</span></div>`, a: r.me ? '' : `<button class="btn sm" data-a="acq" data-id="${r.id}" ${E.unlocked('akvizicie') ? '' : 'disabled title="Od úrovne 4"'}>Kúpiť</button>` })))}</div></section>
+  <p class="hint" style="margin-top:10px">${E.unlocked('akvizicie') ? 'Konkurenčnú firmu môžete kúpiť – získate jej vozidlá s vodičmi a pobočku v jej sídle, firma zmizne z trhu.' : 'Kúpa konkurenčných firiem sa odomkne na úrovni 4 – Celoslovenská spoločnosť.'}</p>`;
 }
 function phaseModal(pid, i) {
   const s = S(), p = E.P_(pid), ph = p.phases[i];
@@ -2120,6 +2144,9 @@ document.addEventListener('click', e => {
     case 'dotm': { const r = E.rewardDotm(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'claim': { const r = E.claimMission(b.dataset.v); if (r) toast(r, 'warn'); else if (window.AUDIO) AUDIO.play('coin'); saveGame(); render(); break; }
     case 'tut-restart': S().tut = { i: 0 }; location.hash = 'prehlad'; saveGame(); break;
+    case 'cmp-own': { const r = E.campusUpgrade(b.dataset.v, true); if (r) toast(r, 'warn'); saveGame(); render(); break; }
+    case 'tank-buy': { const r = E.buyTank(id); if (r) toast(r, 'warn'); else if (window.AUDIO) AUDIO.play('coin'); saveGame(); render(); break; }
+    case 'acq': acqModal(id); break;
     case 'cmp-up': { const r = E.campusUpgrade(b.dataset.v); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'br-c': { const b2 = S().company.branches.find(x => x.id === id); const r = E.openBranch(b2.city, 'centrum'); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'br-up': { const b = S().company.branches.find(x => x.id === id); const r = E.openBranch(b.city, 'pobocka'); if (r) toast(r, 'warn'); saveGame(); render(); break; }

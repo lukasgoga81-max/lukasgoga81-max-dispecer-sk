@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.27.0', d: '2026-12-14', items: [
+    'Trh s naftou: cena sa každý deň hýbe podľa trhu a sezóny (v zime drahšia), v Areáli vidíte graf vývoja za posledné dni.',
+    'Firemná nádrž v sídle: naftu nakúpite vo veľkoodbere do zásoby (5 000 l, s čerpacou stanicou až 60 000 l). Vozidlá tankujúce v sídle berú najprv zo zásoby za nákupnú cenu.',
+    'Výstavba areálu vlastnými strojmi: ak máte v sídle voľné rýpadlo alebo nakladač a sklápač, urobia zemné práce – budova je o 12 % lacnejšia a o 10 % rýchlejšia. V 3D ich vidíte pracovať.',
+    'Kúpa konkurenčných firiem (od úrovne 4, Trh a konkurencia): získate ich vozidlá s vodičmi a pobočku v ich sídle, firma zmizne z trhu.'
+  ] },
   { v: '0.26.0', d: '2026-12-14', items: [
     'Interaktívny návod pre novú hru: dispečer Jozef ťa prevedie prvou zákazkou – zvýrazní, kam kliknúť, od burzy cez vypravenie vozidla po faktúru. Dá sa preskočiť a v Kampani spustiť znova.',
     'Kampaň (menu Firma): päť kapitol s príbehom od živnostníka po dopravné impérium, v každej 5 úloh s odmenami a bonus za celú kapitolu.',
