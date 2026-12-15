@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../app/game/', import.meta.url));
 const seed = `
 const user = {id:'mobile-test', name:'Test Dispečer', email:'test@example.invalid'};
 const E = window.ENGINE, D = window.DATA;
-const s = E.newState(user, {name:'Stavebná doprava – test', hq:'ZA', ico:'12345678'}, D.START_PACKS[1], 'normalna', 'free');
+const s = E.newState(user, {name:'Stavebná doprava – test', hq:'ZA', ico:'12345678'}, {...D.START_PACKS[1],items:[...D.START_PACKS[1].items,['jcb-3cx'],['man-tgs-41']],staff:[...D.START_PACKS[1].staff,['operator',['B','STROJ']],['driver',['B','C1','C']]]}, 'normalna', 'free');
 s.speed = 0; s.tut = {done:true}; s.settings.evPopup = false; s.events = [];
 s.settings.seenVer = null;
 const truck=s.vehicles[0], payload=E.equipOf(truck).eq[0];
@@ -117,6 +117,16 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("(()=>{const s=document.querySelector('#proj-dest');s.value='-127';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
       await ev("document.querySelector('[data-a=ps-save]').click()");
       assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('Kamenná') && document.querySelector('#modal').hidden"));
+      const units=await ev("(()=>{const E=ENGINE,p=E.S.projects.find(x=>x.status==='active'),m=E.S.machines[0],v=E.S.vehicles.find(v=>v.cat==='tipper');const a=E.ownDig(p.id,0,{mid:m.id,opId:m.op,transport:{method:'external'}}),b=E.ownHaul(p.id,1,[{vid:v.id,did:v.drv}]);for(let i=0;i<20&&v.status!=='site';i++)E.step();return {a,b,m:m.id,v:v.id,p:p.id};})()");
+      assert.equal(units.a,'');assert.equal(units.b,'');
+      await go('materialy');await go('projekty');
+      assert.ok(await ev("document.querySelectorAll('[data-a=p-remove-resource]').length===2 && document.documentElement.scrollWidth<=innerWidth+1"));
+      for(const id of [units.m,units.v]){
+        await ev(`document.querySelector('[data-a=p-remove-resource][data-id="${id}"]').click()`);
+        assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#modal').innerText.includes('Odobrať zo stavby') && document.documentElement.scrollWidth<=innerWidth+1"));
+        await ev("document.querySelector('[data-a=m-ok]').click()");
+        assert.ok(await ev(`!(ENGINE.MA(${id})||ENGINE.V(${id})).proj && !document.querySelector('[data-a=p-remove-resource][data-id="${id}"]')`));
+      }
       await ev("(()=>{const p=ENGINE.S.projects.find(x=>x.status==='active'),i=p.phases.find(x=>x.k==='build').i;[...document.querySelectorAll('[data-a=p-sub]')].find(x=>+x.dataset.i===i).click();})()");
       assert.ok(await ev("!!document.querySelector('.sub-negotiation') && document.querySelectorAll('.sub-offer').length>=5 && document.querySelector('#modal').innerText.includes('vopred') && document.documentElement.scrollWidth<=innerWidth+1"));
       const sb=await ev("(()=>{const p=ENGINE.S.projects.find(x=>x.status==='active'),i=p.phases.find(x=>x.k==='build').i,id=document.querySelector('input[name=sub-partner]:checked').value,q=ENGINE.subOffers(p.id,i).find(x=>x.id===id);return {p:p.id,i,id,price:q.price,cash:ENGINE.S.money,due:ENGINE.projectSubDue(p)};})()");

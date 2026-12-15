@@ -3865,15 +3865,15 @@ function earthworkStock(p) {
 function projectLogistics(p) {
   if (!p.earthwork) return null;
   const dig = p.phases.find(ph => ph.k === 'dig'), haul = p.phases.find(ph => ph.k === 'haul'), stock = earthworkStock(p);
-  const excavators = dig ? projectMachines(dig).map(u => ({ m: MA(u.mid), d: P(u.op) })).filter(x => x.m && x.d && !x.d.absent) : [];
+  const excavators = dig ? projectMachines(dig).filter(u=>!projectReleasePending(dig,u.mid)).map(u => ({ m: MA(u.mid), d: P(u.op) })).filter(x => x.m && x.d && !x.d.absent) : [];
   const fleet = haul?.res?.tippers || [], drivers = haul?.res?.drivers || [];
   const trucks = fleet.map((id,i) => {
     const v = V(id), d = P(drivers[i]), c = haul.res.cycles?.[id];
-    return v && { id, plate: v.plate, capacity: tipperCapacity(v), attached: v.status === 'site', available: !!d && !d.absent, stage: c?.stage || (v.status === 'site' ? 'waiting' : 'arrival'), rest: c?.rest || 0, remaining: c?.remaining || 0, routeKm: c?.routeKm || p.earthwork.distance, load: c?.load || 0, trips: c?.trips || 0 };
+    return v && { id, plate: v.plate, releasing:projectReleasePending(haul,id), capacity: tipperCapacity(v), attached: v.status === 'site', available: !!d && !d.absent, stage: c?.stage || (v.status === 'site' ? 'waiting' : 'arrival'), rest: c?.rest || 0, remaining: c?.remaining || 0, routeKm: c?.routeKm || p.earthwork.distance, load: c?.load || 0, trips: c?.trips || 0 };
   }).filter(Boolean);
   const digRate = dig?.subQty ? (dig.subContract?.volumeRate?dig.subContract.volumeRate*60:earthworkRate(p,dig)) : excavators.reduce((a,x)=>a+machineOutput(x.m),0);
   const dest=haulDestination(p);const cycle = EARTH_LOAD + EARTH_UNLOAD + (dest?4:0) + p.earthwork.distance * 120 / EARTH_SPEED;
-  const haulRate = haul?.subQty ? (haul.subContract?.volumeRate?haul.subContract.volumeRate*60:earthworkRate(p,haul)) : Math.min(trucks.filter(t=>t.available).reduce((a,t)=>a+t.capacity*60/cycle,0), trucks.length ? 60/EARTH_LOAD * Math.max(...trucks.map(t=>t.capacity)) : 0);
+  const haulRate = haul?.subQty ? (haul.subContract?.volumeRate?haul.subContract.volumeRate*60:earthworkRate(p,haul)) : Math.min(trucks.filter(t=>t.available&&!t.releasing).reduce((a,t)=>a+t.capacity*60/cycle,0), trucks.some(t=>t.available&&!t.releasing) ? 60/EARTH_LOAD * Math.max(...trucks.filter(t=>t.available&&!t.releasing).map(t=>t.capacity)) : 0);
   const digRemaining = Math.max(0,(dig?.qty||0)-stock.dug), haulRemaining = Math.max(0,(haul?.qty||0)-stock.hauled);
   const digMins = digRemaining <= EARTH_EPS ? 0 : digRate ? Math.ceil(digRemaining/digRate*60) : null, haulMins = haulRemaining <= EARTH_EPS ? 0 : haulRate ? Math.ceil(haulRemaining/haulRate*60) : null;
   // Kapacitný odhad, agregovaný: nie garantovaný termín, nezahŕňa prestoje ani príjazd.
@@ -3891,6 +3891,67 @@ function setProjectWeekend(pid, enabled) {
 function projectMachines(ph) {
   return ph.res ? ph.res.machines || (ph.res.mid != null ? [{ mid: ph.res.mid, op: ph.res.op }] : []) : [];
 }
+// Uvoľnenie jednotlivého zdroja zachová vykonaný objem, náklady a históriu jázd.
+function projectReleasePending(ph,id){return !!ph?.res?.releasing?.includes(id);}
+function projectReleaseWhen(p,ph,id){
+  if(ph.k==='dig'){
+    const m=MA(id);
+    return m&&(m.status==='transport'||S.jobs.some(j=>j.mid===id)||S.deliveries.some(d=>d.kind==='machine'&&d.aid===id))?'arrival':'now';
+  }
+  const v=V(id),c=ph.res?.cycles?.[id];
+  if(v&&(v.status==='job'||S.jobs.some(j=>j.vid===id)||v.status==='delivery'||v.status==='rail'))return 'arrival';
+  return ph.unit==='m3'&&c&&(c.stage!=='waiting'||c.load>EARTH_EPS)?'cycle':'now';
+}
+function resetEmptyProjectPhase(p,ph){
+  if(!p||!ph||ph.mode!=='own'||!['dig','haul'].includes(ph.k))return;
+  if(projectMachines(ph).length||(ph.res?.tippers||[]).length||(S.pend||[]).some(q=>q.pid===p.id&&q.i===ph.i&&q.kind==='haul'))return;
+  ph.res=null;ph.mode=null;
+}
+function detachProjectResource(p,ph,id){
+  const rs=ph.res;if(!rs)return;
+  const isMachine=ph.k==='dig';
+  let a,person;
+  if(isMachine){
+    const units=projectMachines(ph),u=units.find(x=>x.mid===id);if(!u)return;
+    a=MA(id);person=P(u.op);rs.machines=units.filter(x=>x.mid!==id);delete rs.mid;delete rs.op;
+  }else{
+    const i=rs.tippers?.indexOf(id)??-1;if(i<0)return;
+    a=V(id);person=P(rs.drivers[i]);rs.tippers.splice(i,1);rs.drivers.splice(i,1);
+    // Odovzdaný cyklus už je v súhrnnej štatistike. Náklad nesmie zmiznúť.
+    if(rs.cycles)delete rs.cycles[id];
+  }
+  if(rs.releasing)rs.releasing=rs.releasing.filter(x=>x!==id);
+  if(a?.proj===p.id){a.proj=null;a.siteId=null;if(a.status==='site')a.status='idle';}
+  if(person?.busy==='proj:'+p.id)person.busy=null;
+  for(const plan of calList())if(plan.status==='running'&&plan.pid===p.id&&plan.phase===ph.i&&(isMachine?plan.kind==='dig'&&plan.mid===id:plan.kind==='haul'&&plan.vid===id)){
+    calDone(plan,projectPhaseFinished(ph)?'done':'cancelled','Zdroj uvoľnený zo stavby.');
+  }
+  resetEmptyProjectPhase(p,ph);
+  if(a)emit('info',(a.plate||assetName(a))+': uvoľnené zo stavby '+p.n+'.');
+}
+function releaseProjectResource(pid,i,id){
+  const p=P_(pid),ph=p?.phases[i];
+  if(!ph||p.status!=='active'||!['dig','haul'].includes(ph.k))return 'Projekt alebo fáza nie je aktívna.';
+  const pending=(S.pend||[]).find(q=>q.pid===pid&&q.i===i&&q.vid===id&&q.kind==='haul');
+  if(ph.k==='haul'&&pending){cancelPend(pending.id);return '';}
+  if(ph.mode!=='own'||!(ph.k==='dig'?projectMachines(ph).some(u=>u.mid===id):ph.res?.tippers?.includes(id)))return 'Zdroj nie je nasadený na tejto fáze.';
+  if(projectReleasePending(ph,id))return 'Uvoľnenie je už naplánované.';
+  if(projectReleaseWhen(p,ph,id)==='now'){
+    detachProjectResource(p,ph,id);if(projectPhaseFinished(ph))phaseDone(p,ph);
+  }else{
+    (ph.res.releasing||(ph.res.releasing=[])).push(id);
+    const a=ph.k==='dig'?MA(id):V(id);emit('info',(a?.plate||(a?assetName(a):'Zdroj'))+': uvoľní sa po dokončení presunu alebo odvozného cyklu.');
+  }
+  return '';
+}
+function retainProjectResource(pid,i,id){
+  const p=P_(pid),ph=p?.phases[i];if(!p||p.status!=='active'||!projectReleasePending(ph,id))return 'Zdroj nemá naplánované uvoľnenie.';
+  ph.res.releasing=ph.res.releasing.filter(x=>x!==id);return '';
+}
+function tickProjectReleases(p,ph){
+  for(const id of (ph.res?.releasing||[]).slice())if(projectReleaseWhen(p,ph,id)==='now')detachProjectResource(p,ph,id);
+}
+
 function subcontractLeft(ph) {
   const p=ph.k==='material'?(S.projects||[]).find(p=>p.phases.includes(ph)):null;
   return Math.max(0,ph.qty-ph.done-(ph.transit||0)-(ph.queued||0)-(ph.subQty||0)-(p?calendarMaterialCount(p.id,ph.i):0));
@@ -4053,7 +4114,7 @@ function ownDig(pid, i, plan) {
   if (!ph || ph.k !== 'dig' || !phaseAvailable(p, ph) || (ph.mode && ph.mode !== 'own')) return 'Fázu teraz nemožno zadať.';
   if (!plan || !plan.transport) return 'Vyberte stroj a spôsob prepravy.';
   const m = MA(plan.mid), op = P(plan.opId);
-  if (!m || m.status !== 'idle' || !m.city || projectMachines(ph).some(x => x.mid === m.id)) return 'Stroj nie je voľný.';
+  if (!m || m.status !== 'idle' || !m.city || m.proj || m.siteId || projectMachines(ph).some(x => x.mid === m.id)) return 'Stroj nie je voľný.';
   if(wearOf(m)>=110||componentIssue(m))return componentIssue(m)||'Stroj potrebuje servis.';
   if (!D.MACHINE_FIT[ph.need].includes(model(m).cls)) return 'Stroj nevyhovuje fáze.';
   if (!op || logisticsDriver(op) || !isOp(op) || op.busy || op.absent || projectMachines(ph).some(x => x.op === op.id)) return 'Vyberte voľného strojníka.';
@@ -4062,7 +4123,7 @@ function ownDig(pid, i, plan) {
   m.siteId = p.id; m.proj = p.id; op.busy = 'proj:' + p.id;
   const r = moveMachine(m.id, p.city, plan.transport.method === 'self' ? { method: 'self', did: op.id } : plan.transport);
   if (r) { m.siteId = null; m.proj = null; op.busy = null; return r; }
-  ph.mode = 'own'; ph.res = { machines: [...projectMachines(ph), { mid: m.id, op: op.id }] };
+  ph.mode = 'own'; ph.res = { ...(ph.res||{}), machines: [...projectMachines(ph), { mid: m.id, op: op.id }] };delete ph.res.mid;delete ph.res.op;
   return '';
 }
 function ownHaul(pid, i, units) {
@@ -4075,7 +4136,7 @@ function ownHaul(pid, i, units) {
     if (vids.has(v.id)) return 'Každý sklápač možno zadať len raz.';
     vids.add(v.id);
     const cGuard=calendarGuard(calVehicleKeys(v.id,u.did),p.earthwork?calendarPhaseEnd(p,ph,earthworkRate(p,ph)/2,240):calendarPhaseEnd(p,ph,1,240));if(cGuard)return cGuard;
-    if ((ph.res && ph.res.tippers || []).includes(v.id) || pendOf(v.id)) return `${v.plate} už je na túto stavbu zadaný.`;
+    if (v.proj || v.siteId || (ph.res && ph.res.tippers || []).includes(v.id) || pendOf(v.id)) return `${v.plate} už je na túto stavbu zadaný.`;
     if(logisticsVehicle(v)||logisticsDriver(d))return 'Zdroj je vyhradený zmluvnej flotile.';
     if (busyForQueue(v)) { later.push(u); continue; }
     const iss = vehicleIssue(v); if (iss) return `${v.plate}: ${iss}`; const df = driverFit(d, v); if (df) return `${d ? d.n : 'Vodič'}: ${df}`; if (dids.has(d.id)) return 'Každý sklápač potrebuje vlastného vodiča.'; dids.add(d.id); now.push(u);
@@ -4105,7 +4166,7 @@ function queueProj(kind, p, ph, vid, did) {
   emit('info', `${V(vid).plate}: po dokončení jazdy pôjde na stavbu ${p.n} (${cn(p.city)}).`);
   return '';
 }
-function cancelPend(id) { const q = (S.pend || []).find(x => x.id === id); if (!q) return ''; const p = P_(q.pid), ph = p && p.phases[q.i]; if (ph && q.kind === 'material') ph.queued = Math.max(0, (ph.queued || 0) - 1); S.pend = S.pend.filter(x => x !== q); return ''; }
+function cancelPend(id) { const q = (S.pend || []).find(x => x.id === id); if (!q) return ''; const p = P_(q.pid), ph = p && p.phases[q.i]; if (ph && q.kind === 'material') ph.queued = Math.max(0, (ph.queued || 0) - 1); S.pend = S.pend.filter(x => x !== q); if(q.kind==='haul')resetEmptyProjectPhase(p,ph); return ''; }
 function tickPend() {
   for (const q of (S.pend || []).slice()) {
     const p = P_(q.pid), ph = p && p.phases[q.i], v = V(q.vid);
@@ -4366,6 +4427,7 @@ function tickVolumeDig(p, ph, work) {
   if (!work || !ph.res || ph.mode !== 'own' || ph.done >= ph.qty-EARTH_EPS) return;
   for (const u of projectMachines(ph)) {
     const m = MA(u.mid), op = P(u.op);
+    if(projectReleasePending(ph,u.mid))continue;
     if (!m || m.status !== 'site' || m.city !== p.city || !op || op.absent || op.busy !== 'proj:'+p.id) continue;
     if(fieldRepair(m,p))continue;
     const rate = machineOutput(m), amount = Math.min(rate/60, ph.qty-ph.done);
@@ -4392,6 +4454,7 @@ function tickVolumeHaul(p, ph, work) {
     if(!work || !d || d.absent || d.busy!=='proj:'+p.id||fieldRepair(v,p))continue;
     ecoUse(ecoData(p),v,d,1,0);
     if(c.stage==='waiting'){
+      if(projectReleasePending(ph,v.id))continue;
       const st=earthworkStock(p),capacity=tipperCapacity(v),remaining=Math.max(0,ph.qty-ph.done-st.onTruck);
       const load=Math.min(capacity,remaining,st.stock,dest?freeSoil(dest)/soilDensity:Infinity);
       if(loading || load<=EARTH_EPS || load<capacity-EARTH_EPS && !st.digDone && load<remaining-EARTH_EPS){if(remaining>EARTH_EPS)stats.waiting++;continue;}
@@ -4425,6 +4488,7 @@ function tickVolumeHaul(p, ph, work) {
       }
     }
   }
+  tickProjectReleases(p,ph);
   if(projectPhaseFinished(ph))phaseDone(p,ph);
 }
 function tickProjects() {
@@ -4440,6 +4504,7 @@ function tickProjects() {
     const work = projectWorkNow(p);
     for (const ph of p.phases) {
       if (p.status !== 'active') break;
+      tickProjectReleases(p,ph);
       const sc=ph.subContract,subReady=!sc?.partner||(S.t>=sc.ready&&phaseAvailable(p,ph));
       if(sc?.partner&&subReady&&work&&sc.started==null){sc.started=S.t;ph.subEnd=subWorkEnd(p,ph);}
       if (p.earthwork && ph.unit === 'm3') {
@@ -4458,6 +4523,7 @@ function tickProjects() {
       if (!work || ph.mode !== 'own' || !ph.res || ph.done >= ph.qty) continue;
       for (const unit of projectMachines(ph)) {
         const m = MA(unit.mid), op = P(unit.op);
+        if(projectReleasePending(ph,unit.mid))continue;
         if (!m || m.status !== 'site' || m.city !== p.city || !op || op.absent) continue;
         if(fieldRepair(m,p))continue;
         const h = Math.min(1 / 60, ph.qty - ph.done);
@@ -4466,6 +4532,7 @@ function tickProjects() {
       }
       if (ph.res.tippers) {
         for (const id of ph.res.tippers) {
+          if(projectReleasePending(ph,id))continue;
           const v = V(id);
           if (!v || v.status !== 'site' || v.city !== p.city) continue;
           if(fieldRepair(v,p))continue;
@@ -4933,6 +5000,6 @@ window.ENGINE = {
   LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
-  materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
+  materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

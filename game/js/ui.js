@@ -1887,11 +1887,16 @@ function phaseRows(p) {
     if(p.status==='active'&&(avail||ph.k==='build')&&!ph.subQty&&!(ph.mode==='own'&&ph.k!=='material')&&left>0){act+=`<button class="btn sm ${ph.k==='build'?'pri':''}" data-a="p-sub" data-p="${p.id}" data-i="${ph.i}">${avail?'Ponuky subdodávateľov':'Zazmluvniť vopred'}</button>`;
     }
     const pq = (S().pend || []).filter(q => q.pid === p.id && q.i === ph.i);
-    const pqTxt = pq.length ? `<span class="sub">Po jazde príde: ${pq.map(q => { const v = E.V(q.vid); return v ? `${esc(v.plate)} <button class="lnk" data-a="pend-x" data-id="${q.id}" title="Zrušiť">×</button>` : ''; }).join(', ')}</span>` : '';
-    const machineTxt = units.map(({ mid, op }) => { const m = E.MA(mid), d = E.P(op); return m ? `<span class="sub">${esc(E.assetName(m))} · ${d ? esc(d.n) : 'bez strojníka'} · ${m.status === 'site' && m.city === p.city ? 'na stavbe' : esc(E.statusText(m))}${ph.unit === 'm3' ? ' · ' + E.machineOutput(m) + ' m³/h' : ''}</span>` : ''; }).join('');
-    const haulRows = ph.unit === 'm3' && ph.k === 'haul' ? E.projectLogistics(p).trucks.map(t => {
-      const stage = {waiting:'Čaká na zeminu / nakládku',loading:'Nakladá',out:'Na skládku',unloading:'Vykladá',return:'Späť na stavbu',arrival:'Presun na stavbu'}[t.stage] || '';
-      return `<span class="sub">${esc(t.plate)} · ${nf1.format(t.capacity)} m³ · ${t.rest ? 'Prestávka' : stage}${t.load ? ' · ' + nf1.format(t.load) + ' m³' : ''}</span>`;
+    const pqTxt = pq.length ? `<span class="sub">Po jazde príde: ${pq.map(q => { const v = E.V(q.vid); return v ? `${esc(v.plate)} <button class="lnk" data-a="pend-x" data-id="${q.id}" title="Zrušiť rezerváciu" aria-label="Zrušiť rezerváciu ${esc(v.plate)}">×</button>` : ''; }).join(', ')}</span>` : '';
+    const removeAction=id=>{
+      if(p.status!=='active')return '';
+      const release=E.projectReleasePending(ph,id),when=E.projectReleaseWhen(p,ph,id);
+      return release?`<span class="badge warn">${when==='arrival'?'Uvoľní sa po príjazde':'Uvoľní sa po cykle'}</span><button class="btn sm ghost" data-a="p-keep-resource" data-p="${p.id}" data-i="${ph.i}" data-id="${id}">Ponechať</button>`:`<button class="btn sm danger" data-a="p-remove-resource" data-p="${p.id}" data-i="${ph.i}" data-id="${id}">Odobrať</button>`;
+    };
+    const machineTxt = units.map(({ mid, op }) => { const m = E.MA(mid), d = E.P(op); return m ? `<div class="project-resource"><span class="sub">${esc(E.assetName(m))} · ${d ? esc(d.n) : 'bez strojníka'} · ${m.status === 'site' && m.city === p.city ? 'na stavbe' : esc(E.statusText(m))}${ph.unit === 'm3' ? ' · ' + E.machineOutput(m) + ' m³/h' : ''}</span>${removeAction(mid)}</div>` : ''; }).join('');
+    const haulRows = ph.k === 'haul' ? (ph.unit==='m3'?E.projectLogistics(p).trucks:(ph.res?.tippers||[]).map(id=>{const v=E.V(id);return v&&{id,plate:v.plate,capacity:null,stage:v.status==='site'?'working':'arrival'};}).filter(Boolean)).map(t => {
+      const stage = {waiting:'Čaká na zeminu / nakládku',loading:'Nakladá',out:'Na skládku',unloading:'Vykladá',return:'Späť na stavbu',arrival:'Presun na stavbu',working:'Na stavbe'}[t.stage] || '';
+      return `<div class="project-resource"><span class="sub">${esc(t.plate)}${t.capacity!=null?' · '+nf1.format(t.capacity)+' m³':''} · ${t.rest ? 'Prestávka' : stage}${t.load ? ' · ' + nf1.format(t.load) + ' m³' : ''}</span>${removeAction(t.id)}</div>`;
     }).join('') : '';
     if(avail&&['dig','haul','material'].includes(ph.k)&&(!ph.mode||ph.mode==='own'||ph.k==='material')&&(ph.k!=='material'||left>0))act+=` <button class="btn sm ghost" data-a="cal-project" data-v="${ph.k}" data-p="${p.id}" data-i="${ph.i}">Naplánovať</button>`;
     const src=ph.k==='material'?E.projectSource(p,ph):null;
@@ -2863,6 +2868,14 @@ document.addEventListener('click', e => {
     case 'fac-rubble': facilityStockModal(id,'rubble');break;
     case 'fac-sell': facilityStockModal(id,b.dataset.v);break;
     case 'p-own': phaseModal(+b.dataset.p, +b.dataset.i); break;
+    case 'p-remove-resource': {
+      const p=E.P_(+b.dataset.p),ph=p?.phases[+b.dataset.i];if(!ph)break;
+      const asset=ph.k==='dig'?E.MA(id):E.V(id);if(!asset)break;
+      const when=E.projectReleaseWhen(p,ph,id),name=asset.plate||E.assetName(asset);
+      confirmModal('Odobrať zo stavby: '+name+'?',when==='arrival'?'Technika dokončí rozbehnutý presun a potom sa uvoľní spolu s obsluhou.':when==='cycle'?'Sklápač dokončí nakládku, vykládku a návrat na stavbu. Nový cyklus už nezačne.':'Technika aj obsluha sa uvoľnia ihneď. Doterajší postup a náklady zostanú zachované.','Odobrať',()=>E.releaseProjectResource(p.id,ph.i,id));break;
+    }
+    case 'p-keep-resource': {const err=E.retainProjectResource(+b.dataset.p,+b.dataset.i,id);if(err)toast(err,'warn');saveGame();render();break;}
+
     case 'p-cancel': { const pr = E.P_(id); confirmModal(pr.src === 'own' ? 'Zastaviť vlastnú stavbu?' : 'Odstúpiť od projektu?', (pr.src === 'own' ? 'Pozemok ani vynaložené náklady sa nevrátia.' : `Zaplatíte zmluvnú pokutu ${eur(pr.price * 0.2)} a klesne spoľahlivosť firmy.`) + ' Uhradia sa aj už vykonané subdodávky.', pr.src === 'own' ? 'Zastaviť' : 'Odstúpiť', () => E.cancelProject(id)); break; }
     case 'p-own-start': { const k = b.dataset.v, city = filters.ownCity || S().company.hq; confirmModal(`Začať: ${D.PROJECTS[k].n}?`, `Kúpite pozemok v meste ${cn(city)} za ${eur(E.landPrice(k, city))}. Fázy potom zadáte vlastnou technikou alebo subdodávkami v karte Rozbehnuté.`, 'Kúpiť pozemok', () => { const r = E.startOwn(k, city); if (!r) tabs.projekty = 'aktivne'; return r; }); break; }
     case 'projfocus': { const pr = E.P_(id); mapSel = { k: 'site', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus([E.CITY[pr.city].lon, E.CITY[pr.city].lat], 4), 30); break; }

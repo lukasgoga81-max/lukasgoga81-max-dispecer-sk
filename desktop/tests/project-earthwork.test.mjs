@@ -90,3 +90,67 @@ test('nové pracovné režimy a víkend sú voliteľné; staré aktívne projekt
   assert.equal(E.P_(old.id).phases[0].done,3);assert.equal(E.P_(old.id).earthwork,undefined);
   const newOffer=E.S.market.projects.find(q=>q.id===offer.id);assert.equal(newOffer.earthwork.version,1);assert.equal(newOffer.price,price);
 });
+test('odobratie rýpadla zachová postup a zvyšné rýpadlo pokračuje; možno ho znovu nasadiť',()=>{
+  const {E,S,p,dig}=fixture(1000);digWith(E,S,p,2);
+  for(let i=0;i<60;i++)E.step();
+  const [a,b]=S.machines,done=dig.done,cost=p.cost,mth=a.mth;
+  assert.equal(E.releaseProjectResource(p.id,0,a.id),'');
+  close(dig.done,done);close(p.cost,cost);assert.equal(a.status,'idle');
+  assert.equal(E.P(a.op).busy,null);assert.equal(a.proj,null);
+  assert.equal(E.projectMachines(dig).length,1);
+  for(let i=0;i<60;i++)E.step();
+  close(a.mth,mth);close(dig.done,done+E.machineOutput(b));
+  assert.equal(E.releaseProjectResource(p.id,0,b.id),'');
+  assert.equal(dig.mode,null);assert.equal(dig.res,null);
+  assert.equal(E.subCanOrder(p,dig),'');
+  assert.equal(E.ownDig(p.id,0,{mid:a.id,opId:a.op,transport:{method:'external'}}),'');
+  assert.equal(E.projectMachines(dig).length,1);
+});
+test('naložený sklápač dokončí jediný cyklus, aj po načítaní hry; bilancia a náklady zostanú',()=>{
+  let {E,S,p,haul}=fixture(1000,12);digWith(E,S,p);haulWith(E,S,p);
+  for(let i=0;i<220&&E.projectLogistics(p).trucks[0]?.stage!=='out';i++)E.step();
+  const id=S.vehicles[0].id,x=balance(E,p);
+  assert.equal(x.trucks[0].stage,'out');assert.ok(x.onTruck>0);
+  assert.equal(E.releaseProjectResource(p.id,1,id),'');
+  assert.ok(E.projectReleasePending(haul,id));assert.equal(E.projectLogistics(p).haulRate,0);
+  assert.equal(E.retainProjectResource(p.id,1,id),'');
+  assert.equal(E.projectReleasePending(haul,id),false);
+  assert.equal(E.releaseProjectResource(p.id,1,id),'');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=E.P_(p.id);haul=p.phases[1];
+  assert.ok(E.projectReleasePending(haul,id));
+  for(let i=0;i<2000&&E.V(id).proj;i++){E.step();balance(E,p);}
+  const v=E.V(id);assert.equal(v.proj,null);assert.equal(v.status,'idle');assert.equal(E.P(v.drv).busy,null);
+  close(haul.done,x.onTruck);assert.equal(haul.haulStats.trips,1);close(haul.haulStats.km,24);
+  assert.equal(haul.res,null);assert.equal(haul.mode,null);
+  assert.equal(E.ownHaul(p.id,1,[{vid:S.vehicles[1].id,did:S.vehicles[1].drv}]),'');
+  assert.equal(haul.res.tippers.length,1);
+});
+test('čakajúci sklápač sa uvoľní hneď a rezervované vozidlo možno zrušiť bez prerušenia prepravy',()=>{
+  const {E,S,p,haul}=fixture(1000);
+  haulWith(E,S,p);for(let i=0;i<10;i++)E.step();
+  const [v,w]=S.vehicles;
+  assert.equal(E.projectReleaseWhen(p,haul,v.id),'now');
+  assert.equal(E.releaseProjectResource(p.id,1,v.id),'');assert.equal(haul.mode,null);
+  assert.equal(E.relocate(w.id,w.drv,'KE'),'');
+  assert.equal(E.ownHaul(p.id,1,[{vid:w.id,did:w.drv}]),'');
+  assert.ok(S.pend.some(q=>q.vid===w.id));
+  const job=S.jobs.find(j=>j.vid===w.id);assert.ok(job);
+  assert.equal(E.releaseProjectResource(p.id,1,w.id),'');
+  assert.equal(haul.mode,null);assert.equal(haul.res,null);assert.ok(!S.pend.some(q=>q.vid===w.id));
+  assert.equal(S.jobs.find(j=>j.vid===w.id),job);assert.equal(w.status,'job');
+});
+test('technika na presune sa uvoľní až po príchode a nezačne pracovať',()=>{
+  const {E,S,p,dig,haul}=fixture(1000);p.city='KE';
+  const m=S.machines[0],v=S.vehicles[0];
+  assert.equal(E.ownDig(p.id,0,{mid:m.id,opId:m.op,transport:{method:'self'}}),'');
+  haulWith(E,S,p);
+  for(const [i,a] of [[0,m],[1,v]]){
+    assert.equal(E.projectReleaseWhen(p,p.phases[i],a.id),'arrival');
+    assert.equal(E.releaseProjectResource(p.id,i,a.id),'');
+    assert.ok(E.projectReleasePending(p.phases[i],a.id));
+  }
+  for(let i=0;i<2000&&(m.proj||v.proj);i++)E.step();
+  for(const a of [m,v]){assert.equal(a.status,'idle');assert.equal(a.proj,null);assert.equal(a.city,'KE');}
+  assert.equal(E.P(m.op).busy,null);assert.equal(E.P(v.drv).busy,null);
+  assert.equal(dig.done,0);assert.equal(haul.done,0);assert.equal(dig.mode,null);assert.equal(haul.mode,null);
+});
