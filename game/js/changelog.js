@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.39.1', d: '2026-12-15', items: [
+    'Obstaranie zmluvnej flotily priamo pri podpise a výmene kapacity: výber kompatibilnej techniky na leasing vrátane návesu, 20 % akontácia, 48 splátok a dodanie od herných predajcov.',
+    'Agentúrny nábor kvalifikovaných vodičov na jednotlivé zmeny, jednorazový poplatok a pravidelná mzda. Funkcia Doplniť chýbajúce zdroje, rozpočet akontácií, náboru, mesačných záväzkov a orientačného príjmu.',
+    'Pri výberových konaniach sa obstaranie vykoná až po výhre a opätovnej kontrole celej kapacity a hotovosti. Príprava flotily pred začiatkom kontraktu, ochrana objednaných zdrojov. Leasing a pracovné pomery pokračujú aj po skončení zmluvy.'
+  ] },
   { v: '0.39.0', d: '2026-12-15', items: [
     'Contract & Logistics Expansion: rámcová zmluva vyhradí konkrétne vozidlá a samostatných vodičov na jednotlivé zmeny počas celej doby kontraktu (1 až 24 mesiacov). Zákazník automaticky vypravuje logistické okruhy, aj keď je firemný autodispečing vypnutý.',
     '20 modelových klientov, 32 nových rámcových ponúk pri štarte a 5 výberových konaní. Automobilky Volkswagen, Kia, Stellantis, Jaguar Land Rover, Volvo Cars; Lidl, Tesco, Kaufland, Billa, COOP a regionálna distribúcia.',

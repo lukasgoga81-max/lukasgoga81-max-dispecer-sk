@@ -130,3 +130,47 @@ test('garantovaná odmena sa doplatí len za skutočnú dostupnosť a ani pri ď
   const top=c.pending.filter(x=>x.key.startsWith('lg:'));assert.equal(top.length,1);near(top[0].amount,floor-earned);
   const rev=c.revenue;steps(E,10);near(c.revenue,rev);
 });
+
+test('obstaranie: všetky triedy kontraktov majú kompatibilný leasingový katalóg; nábor a cenová ponuka bez zmien stavu',()=>{
+  const {E,D,S}=fixture();const snapshot=JSON.stringify(S);
+  for(const c of [...S.market.contracts,...S.market.rfq]){
+    const opts=E.logisticsLeaseOptions(c);assert.ok(opts.length,c.cls+' '+c.eq);
+    for(const q of opts){assert.ok(q.down>0&&q.monthly>0&&q.minutes>0);const [v,tr]=q.items.map(x=>D.MI[x.model]);assert.equal(v.cat,c.cls);
+      if(c.cls==='tractor'){assert.equal(tr.cat,'trailer');assert.ok(tr.eq.includes(c.eq)&&tr.pay>=c.w);}else assert.ok(v.pay>=c.w);
+      near(q.down,q.items.reduce((n,a)=>n+Math.round(a.price*.2),0));
+    }
+    const a=Array.from({length:c.lanes},()=>({lease:opts[0].key,drivers:Array(c.shifts).fill('hire')})),p=E.logisticsPlan(c,a);
+    assert.equal(p.nHire,c.lanes*c.shifts);assert.ok(p.upfront>p.down);assert.ok(p.salary>0);assert.ok(p.monthly>0);
+  }
+  assert.equal(JSON.stringify(S),snapshot);
+});
+test('podpis s leasingom a náborom je atómový, technika chránená, zmluva začne po dodaní a mzdy sa účtujú bežne',()=>{
+  const {E,S}=fixture(1,'BA'),c=plant(S),q=E.logisticsLeaseOptions(c)[0],a=[{lease:q.key,drivers:['hire']}];
+  const money0=S.money;S.money=1;const snapshot=JSON.stringify(S);assert.match(E.acceptContract(c.id,a),/hotovosti/);assert.equal(JSON.stringify(S),snapshot);
+  S.money=Math.max(money0,100000);const n=S.vehicles.length,pn=S.staff.length,ln=S.leases.length,balance=S.money,plan=E.logisticsPlan(c,a);
+  assert.equal(E.acceptContract(c.id,a),'');near(balance-S.money,plan.upfront);assert.equal(S.vehicles.length,n+1);assert.equal(S.staff.length,pn+1);assert.equal(S.leases.length,ln+1);
+  const v=E.V(c.slots[0].vid),p=E.P(c.slots[0].drivers[0]);assert.equal(v.status,'delivery');assert.equal(p.sal,plan.salary);assert.ok(E.hasLic(p,'C'));assert.equal(E.logisticsVehicle(v),c);assert.equal(E.logisticsDriver(p),c);assert.equal(c.start,plan.minutes);assert.equal(c.until-c.start,c.months*30*1440);assert.equal(c.procurement[0].upfront,plan.upfront);
+  assert.notEqual(E.fire(p.id),'');steps(E,c.start-1);assert.equal(c.runs,0);assert.equal(c.missed,0);assert.equal(v.status,'delivery');
+  steps(E,1440);assert.ok(c.runs>0);assert.equal(E.cancelContract(c.id),'');while(c.status==='closing')steps(E,1);assert.ok(S.staff.includes(p)&&S.leases.some(l=>l.aid===v.id&&l.left>0));assert.equal(E.logisticsVehicle(v),null);
+});
+test('leasing ťahača aj návesu: obe dodávky, správna výbava, výmena a pretrvanie záväzkov po výpovedi',()=>{
+  const {E,S}=fixture(),c=S.market.contracts.find(c=>c.cls==='tractor'&&c.lanes===1),q=E.logisticsLeaseOptions(c)[0],a=[{lease:q.key,drivers:Array(c.shifts).fill('hire')}];S.money=500000;
+  const old=S.leases.length;assert.equal(E.acceptContract(c.id,a),'');const v=E.V(c.slots[0].vid),t=E.T(v.trl);assert.equal(S.leases.length,old+2);assert.equal(t.on,v.id);assert.equal(t.status,'delivery');assert.equal(v.status,'delivery');assert.ok(E.equipOf(v).eq.includes(c.eq));assert.notEqual(E.sell('trailer',t.id),'');assert.notEqual(E.uncouple(v.id),'');
+  const saved=JSON.parse(JSON.stringify(S));E.S=E.migrate(saved);const cc=E.S.contracts.find(x=>x.id===c.id);assert.equal(E.logisticsVehicle(E.V(v.id)),cc);assert.equal(E.T(t.id).on,v.id);
+  steps(E,cc.start+1440);assert.ok(cc.runs>=1);while(E.V(v.id).status==='job')steps(E,1);const before=E.S.leases.length;
+  assert.equal(E.replaceLogistics(cc.id,0,{lease:q.key,drivers:cc.slots[0].drivers.slice()}),'');assert.equal(E.S.leases.length,before+2);assert.notEqual(cc.slots[0].vid,v.id);assert.equal(E.logisticsVehicle(E.V(v.id)),null);
+});
+test('tender s obstaraním: žiadne poplatky pred výhrou, výhra vykoná celý plán; nedostatok hotovosti ho zamietne',()=>{
+  for(const fund of [true,false]){
+    const {E,S}=fixture();S.money=900000;S.rep=100;const q=S.market.rfq[0],option=E.logisticsLeaseOptions(q)[0],allocation=Array.from({length:q.lanes},()=>({lease:option.key,drivers:Array(q.shifts).fill('hire')}));const counts=[S.vehicles.length,S.staff.length,S.leases.length],cash=S.money;
+    assert.equal(E.rfqBid(q.id,Math.ceil(q.base*.6),allocation),'');assert.deepEqual([S.vehicles.length,S.staff.length,S.leases.length],counts);assert.equal(S.money,cash);assert.equal(q.allocation[0].drivers[0],'hire');
+    if(!fund)S.money=0;q.deadline=S.t+1;E.step();const result=S.rfqResults.find(r=>r.id===q.id);assert.equal(result.won,fund);
+    if(fund){const c=S.contracts.find(x=>x.id!==q.id&&x.big);assert.ok(c);assert.equal(c.slots.length,q.lanes);assert.equal(S.staff.length,counts[1]+q.lanes*q.shifts);assert.equal(S.vehicles.length,counts[0]+q.lanes);}
+    else{assert.match(result.reason,/hotovosti/);assert.deepEqual([S.vehicles.length,S.staff.length,S.leases.length],counts);}
+  }
+});
+
+test('neúspešný tender nespôsobí nákup ani nábor',()=>{
+  const {E,S}=fixture();S.money=900000;S.rep=100;const q=S.market.rfq[0],option=E.logisticsLeaseOptions(q)[0],a=Array.from({length:q.lanes},()=>({lease:option.key,drivers:Array(q.shifts).fill('hire')})),counts=[S.vehicles.length,S.staff.length,S.leases.length];
+  assert.equal(E.rfqBid(q.id,Math.floor(q.base*1.6),a),'');q.deadline=S.t+1;E.step();assert.equal(S.rfqResults.find(r=>r.id===q.id).won,false);assert.deepEqual([S.vehicles.length,S.staff.length,S.leases.length],counts);
+});

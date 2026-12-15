@@ -58,3 +58,6 @@ Implementácia: [zmluvná flotila a logistika](CONTRACT_LOGISTICS.md).
 Každú verziu samostatne otestovať: simulačné invarianty, migrácia uložených hier,
 mobilné/desktopové UI, regresné testy, Android/Windows build a kontrola podpísaného
 aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neoverené zmeny.
+
+## v0.39.1 – Obstaranie zmluvnej kapacity
+- Integrovaný leasing vhodných vozidiel a návesov, agentúrny nábor na každú chýbajúcu zmenu, kalkulácia hotovosti a mesačných záväzkov. Tender obstaráva až po výhre. Existujúca flotila, účtovníctvo, dodanie a mzdy sa používajú bez duplicitných platieb. Pozri [pravidlá](CONTRACT_LOGISTICS.md).
