@@ -326,3 +326,52 @@ test('skladník vyberie rýchlejšieho dodávateľa ak preferovaný nestihne ter
   const old=JSON.parse(JSON.stringify(S));delete old.workshop.clerk;E.S=E.migrate(old);S=E.S;
   assert.equal(E.warehouseClerkInfo().limit,30000);assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,1);
 });
+function hireGarage(E,S){
+  assert.equal(E.advertise('garazmajster'),'');
+  const p=S.market.cand.find(x=>x.job==='garazmajster');assert.ok(p);
+  assert.equal(E.hire(p.id),'');return p;
+}
+function healthyGarageFleet(E,S){
+  for(const a of [...S.vehicles,...S.machines,...S.trailers]){
+    const meter=a.cat==='machine'?a.mth:a.odo;a.svcAt=meter;
+    if(a.tyres){a.tyres.type='celorocne';a.tyres.km=0;a.tyres.wearKm=0;a.stk=S.t+180*1440;}
+    for(const c of Object.values(a.components)){c.used=0;c.at=meter;}
+  }
+}
+function setGarageWear(E,D,a,task,ratio){a.components[task].used=D.CATS[a.cat].svc*E.COMP_DEFS[task].life*ratio;}
+test('garážmajster: požiadavka bez výdavku, schválenie až potom plán, diely a dokončenie',()=>{
+  let {E,D,S,v}=fixture();healthyGarageFleet(E,S);hireClerk(E,S);clerkConfig(E,{diagnostics:true});
+  setGarageWear(E,D,v,'brakes',.97);setGarageWear(E,D,v,'turbo',.89);
+  const p=hireGarage(E,S),info=E.garageInfo(),r=info.requests.find(r=>r.resource==='v:'+v.id);
+  assert.ok(r);assert.equal(r.author,p.id);assert.equal(r.tasks.length,2);
+  const money=S.money;assert.equal(E.runGarageMaster(),'');assert.equal(E.garageInfo().pending,1);assert.equal(E.calendarPlans().length,0);
+  assert.equal(E.runWarehouseClerk(),'');assert.equal(S.workshop.orders.length,0);assert.equal(S.money,money);
+  let d=E.garageRequestDetails(r.id);assert.equal(d.estimate.unconfirmed,2);assert.ok(d.estimate.slot.start>=d.estimate.earliest);assert.ok(d.estimate.q.total>0);
+  assert.ok(E.approveGarageRequest(r.id,S.t+1));assert.equal(r.status,'pending');
+  assert.equal(E.approveGarageRequest(r.id,d.estimate.slot.start,d.rows.map(x=>x.task)),'');assert.equal(S.money,money);
+  assert.equal(r.status,'approved');const plan=E.calendarPlans().find(x=>x.id===r.planId);assert.ok(plan);assert.equal(plan.tasks.length,2);assert.ok(plan.tasks.every(t=>t.source==='stock'));
+  assert.ok(E.approveGarageRequest(r.id,d.estimate.slot.start));assert.equal(E.calendarPlans().length,1);
+  assert.equal(E.runWarehouseClerk(),'');assert.equal(S.workshop.orders.length,2);
+  assert.ok(S.workshop.orders.every(o=>o.eta<=plan.start));
+  steps(E,plan.end+60-S.t);assert.equal(plan.status,'done');assert.ok(E.componentRows(v).find(x=>x.key==='brakes').wear<1);assert.ok(E.componentRows(v).find(x=>x.key==='turbo').wear<1);assert.equal(E.garageInfo().pending,0);
+});
+test('garážmajster: neprítomnosť, odloženie a kritická eskalácia bez duplicít, migrácia',()=>{
+  let {E,D,S,m,v}=fixture();healthyGarageFleet(E,S);const p=hireGarage(E,S);assert.equal(E.garageInfo().pending,0);
+  p.absent={k:'dovolenka',until:S.t+1440};setGarageWear(E,D,m,'hydraulic',.89);assert.ok(E.runGarageMaster());steps(E,60);assert.equal(E.garageInfo().pending,0);
+  p.absent=null;steps(E,60);const r=E.garageInfo().requests[0];assert.equal(r.resource,'m:'+m.id);assert.equal(E.declineGarageRequest(r.id),'');assert.equal(E.runGarageMaster(),'');assert.equal(E.garageInfo().pending,0);
+  setGarageWear(E,D,m,'hydraulic',1.12);assert.equal(E.runGarageMaster(),'');assert.equal(E.garageInfo().pending,1);const next=E.garageInfo().requests[0];assert.notEqual(next.id,r.id);assert.equal(next.priority,0);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;assert.equal(E.garageInfo().pending,1);assert.equal(E.runGarageMaster(),'');assert.equal(E.garageInfo().pending,1);
+  assert.equal(E.declineGarageRequest(next.id),'');S.t+=7*1440;assert.equal(E.runGarageMaster(),'');assert.equal(E.garageInfo().pending,1);
+  const newR=E.garageInfo().requests.find(x=>x.status==='pending');assert.equal(E.fire(p.id),'');
+  assert.ok(E.runGarageMaster());assert.equal(E.declineGarageRequest(newR.id),'');assert.equal(E.garageInfo().pending,0);
+  const old=JSON.parse(JSON.stringify(S));delete old.workshop.garage;E.S=E.migrate(old);assert.equal(E.garageInfo().pending,0);
+});
+test('garážmajster: nový konflikt a ručne naplánovaný úkon zneplatňujú schválenie',()=>{
+  const {E,D,S,v}=fixture();healthyGarageFleet(E,S);setGarageWear(E,D,v,'brakes',.98);hireGarage(E,S);
+  const r=E.garageInfo().requests[0],d=E.garageRequestDetails(r.id);assert.ok(d.estimate.slot);
+  const {start,end}=d.estimate.slot;assert.equal(E.saveCalendar({kind:'block',resource:'v:'+v.id,start,end,note:'Práca'}),'');
+  assert.ok(E.approveGarageRequest(r.id,start));assert.equal(r.status,'pending');
+  const next=E.garageRequestDetails(r.id).estimate.slot;assert.ok(next.start>=end);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'local',serviceCity:S.company.hq,start:next.start,end:next.end}),'');
+  assert.ok(E.approveGarageRequest(r.id,next.start));assert.equal(E.runGarageMaster(),'');assert.equal(r.status,'obsolete');assert.equal(E.garageInfo().pending,0);
+});

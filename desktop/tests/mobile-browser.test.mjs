@@ -419,5 +419,27 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   const orderCount=await ev("ENGINE.S.workshop.orders.filter(o=>o.placedBy).length");
   await ev("document.querySelector('[data-a=clerk-now]').click()");
   assert.equal(await ev("ENGINE.S.workshop.orders.filter(o=>o.placedBy).length"),orderCount);
+  // Garážmajster: kompletné schválenie cez používateľské rozhranie pri rozlíšení telefónu.
+  await go('dielna');
+  await ev("document.querySelector('[data-a=tab][data-g=dielna][data-v=schvalenie]').click()");
+  assert.ok(await ev("document.querySelector('.garage-card').innerText.includes('Nenajatý')"));
+  await ev("document.querySelector('.garage-card [data-a=clerk-recruit]').click()");
+  await until(()=>ev("location.hash==='#zamestnanci' && !!document.querySelector('[data-a=advert][data-id=garazmajster]')"));
+  const resource=await ev(`(()=>{const E=ENGINE,v=E.S.vehicles.find(a=>a.cat==='tipper'&&a.id!==E.S.leases.find(l=>l.id===${leased.id}).aid);v.components.brakes.used=DATA.CATS[v.cat].svc*E.COMP_DEFS.brakes.life*.98;v.tyres.type='celorocne';return 'v:'+v.id;})()`);
+  await ev("document.querySelector('[data-a=advert][data-id=garazmajster]').click()");
+  const masterId=await ev("ENGINE.S.market.cand.find(p=>p.job==='garazmajster').id");
+  await ev(`document.querySelector('[data-a=hire][data-id="${masterId}"]').click()`);
+  assert.equal(await ev("ENGINE.officeN('garazmajster')"),1);
+  await go('dielna');
+  const reqId=await ev("ENGINE.garageInfo().requests.find(r=>r.status==='pending'&&r.resource==="+JSON.stringify(resource)+").id");
+  const prePlans=await ev("ENGINE.calendarPlans().length"),preOrders=await ev("ENGINE.S.workshop.orders.length");
+  await ev(`document.querySelector('[data-a=garage-review][data-id="${reqId}"]').click()`);
+  assert.ok(await ev("!!document.querySelector('#garage-start') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  assert.equal(await ev("ENGINE.calendarPlans().length"),prePlans);
+  assert.equal(await ev("ENGINE.S.workshop.orders.length"),preOrders);
+  await ev("document.querySelector('[data-a=garage-approve]').click()");
+  assert.equal(await ev(`ENGINE.garageInfo().requests.find(r=>r.id===${reqId}).status`),'approved');
+  assert.equal(await ev("ENGINE.calendarPlans().length"),prePlans+1);
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   assert.deepEqual(errors,[]);
 });

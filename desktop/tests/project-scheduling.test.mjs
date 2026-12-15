@@ -279,3 +279,24 @@ test('3D synchronizácia spravuje viac rýpadiel a korektne ich odstráni', () =
   context.syncActors(R,{actors:{}});
   assert.equal(scene.size,0);
 });
+test('dovoz materiálu po jazde s budúcim servisom: jazdu povolí ak sa stihne návrat',()=>{
+  const {E,S,p,tippers}=fixture(),ph=p.phases[2],v=tippers[0];
+  ph.qty=3;ph.w=10;ph.from='KE';S.market.orders=[];
+  const serviceStart=S.t+8*1440;
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'local',serviceCity:S.company.hq,start:serviceStart,end:serviceStart+420}),'');
+  assert.equal(E.relocate(v.id,v.drv,'KE'),'');steps(E,2);
+  assert.equal(v.city,null,'vozidlo je fyzicky na trase');
+  assert.equal(E.materialRun(p.id,ph.i,v.id,v.drv),'');assert.equal(ph.queued,1);
+  steps(E,1800);assert.equal(ph.queued,0);assert.equal(ph.done,1);assert.equal(E.calendarPlans()[0].status,'planned');
+});
+test('dovoz po jazde sa zamietne pri skutočnom konflikte; oneskorená požiadavka uvoľní vozidlo pre servis',()=>{
+  const {E,S,p,tippers}=fixture(),ph=p.phases[2],v=tippers[0],w=tippers[1];
+  ph.qty=3;ph.w=10;ph.from='KE';
+  assert.equal(E.relocate(v.id,v.drv,'KE'),'');steps(E,2);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'local',serviceCity:S.company.hq,start:S.t+70,end:S.t+500}),'');
+  assert.match(E.materialRun(p.id,ph.i,v.id,v.drv),/kalendári|servis/);assert.equal(ph.queued||0,0);
+  assert.equal(E.relocate(w.id,w.drv,'KE'),'');steps(E,2);
+  assert.equal(E.materialRun(p.id,ph.i,w.id,w.drv),'');assert.equal(ph.queued,1);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+w.id,task:'brakes',source:'local',serviceCity:S.company.hq,start:S.t+70,end:S.t+500}),'');
+  steps(E,600);assert.equal(ph.queued,0);assert.ok(!E.pendOf(w.id));assert.equal(ph.done,0);assert.ok(S.log.some(x=>x.msg.includes('čakajúci dovoz zrušený')));
+});
