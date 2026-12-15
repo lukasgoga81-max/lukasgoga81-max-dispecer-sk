@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.45.0',d:'2026-12-15',items:[
+    'Zamestnanci → Delegovanie: pracovné zmeny dispečerov, garážmajstrov, mechanikov, skladníkov, účtovníkov, stavbyvedúcich a ekonómov. Dostupná náhrada rovnakej pozície preberá automatiku; existujúce uloženia zachovávajú pôvodný neobmedzený režim.',
+    'Nová pozícia ekonóma: porovnanie subdodávok. Stavbyvedúci pripravuje nasadenie kompatibilnej vlastnej čaty podľa schváleného scenára projektu. Ručný režim, návrhy na schválenie alebo automatika v rámci poverenia.',
+    'Automatické rozhodnutia kontrolujú cieľovú maržu po rezerve, limit jednej objednávky, mesačný limit, hotovosť, záväzky a aktuálnu dostupnosť. Zmenené ponuky sa musia znovu schváliť. História rozhodnutí a zachovanie uložených hier.'
+  ]},
   {v:'0.44.0',d:'2026-12-15',items:[
     'Ekonomika stavieb: pred prijatím zákazky alebo súťaže zvoľte plán realizácie, cieľovú maržu a rizikovú rezervu. Odporúčaná minimálna cena, rozpis fáz a porovnanie troch scenárov. Pôvodný plán sa zachová pri uložení kariéry.',
     'Vlastná realizácia sa pri dostupných kapacitách oceňuje podľa skutočných modelov strojov, vozidiel, výkonu, spotreby, miezd, údržby, odpisov, materiálu a skládky. Chýbajúca kapacita je označená ako orientačný odhad.',

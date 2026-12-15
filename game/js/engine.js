@@ -366,11 +366,24 @@ const OFFICE = {
   stavbyveduci: { n: 'Stavbyvedúci', sal: 2300, d: 'Riadi vlastnú stavebnú čatu a organizuje výstavbu.' },
   stavmajster: { n: 'Stavebný majster', sal: 1800, d: 'Vedie pracovníkov a kontroluje realizáciu.' },
   stavprac: { n: 'Stavebný pracovník', sal: 1450, d: 'Vykonáva stavebné a dokončovacie práce vo vlastnej čate.' },
+  ekonom: { n: 'Ekonóm', sal: 1900, d: 'Kontroluje rozpočet stavieb, porovnáva subdodávateľov a predkladá objednávky podľa poverenia.' },
   garazmajster: { n: 'Garážmajster', sal: 1700, d: 'Sleduje technický stav a predkladá návrhy odstávok a opráv na schválenie vedením.' }
 };
 const officeN = job => S.staff.filter(p => p.role === 'office' && p.job === job && !p.absent).length;
-const autoCap = () => officeN('dispecer') * 5;
-const mechF = () => cLv('dielna') >= 1 ? Math.min(3,S.staff.filter(p=>p.role==='office'&&p.job==='mechanik'&&!p.absent&&!p.busy).length) : 0;
+const OFFICE_SHIFTS={always:'Bez obmedzenia (pôvodný režim)',day:'Ranná 06:00 – 14:00',late:'Poobedná 14:00 – 22:00',night:'Nočná 22:00 – 06:00',week:'Pracovné dni 06:00 – 14:00'};
+const MANAGEMENT_ROLES=['dispecer','garazmajster','mechanik','skladnik','uctovnicka','stavbyveduci','ekonom'];
+function officeOnDuty(p,t=S.t){
+  if(!p||p.role!=='office'||p.absent||p.busy)return false;
+  const h=minOfDay(t),shift=p.officeShift||'always';
+  return shift==='always'||shift==='day'&&h>=360&&h<840||shift==='late'&&h>=840&&h<1320||shift==='night'&&(h>=1320||h<360)||shift==='week'&&isWorkday(t)&&h>=360&&h<840;
+}
+const officeDuty=job=>S.staff.filter(p=>p.job===job&&officeOnDuty(p));
+function setOfficeShift(id,shift){
+  const p=P(id);if(!p||p.role!=='office'||!MANAGEMENT_ROLES.includes(p.job)||!Object.hasOwn(OFFICE_SHIFTS,shift))return 'Neplatný zamestnanec alebo zmena.';
+  p.officeShift=shift;return '';
+}
+const autoCap = () => officeDuty('dispecer').length * 5;
+const mechF = () => cLv('dielna') >= 1 ? Math.min(3,officeDuty('mechanik').length) : 0;
 function genOffice(job) {
   const p = genPerson('office', job==='mechanik'?['B']:[]); p.job = job; p.sal = round((OFFICE[job].sal + (p.sk - 3) * 60) * (TRAITS[p.tr].sal || 1), 10); return p;
 }
@@ -378,7 +391,7 @@ function monthlyOffice() {
   if (!officeN('uctovnicka')) { const fee = round(250 + Math.max(0, playerRev30()) * 0.005, 10); post('ostatne', 'Externé účtovníctvo a mzdová agenda', -fee); }
 }
 function dailyOffice() {
-  if (officeN('uctovnicka')) for (const inv of S.recv || []) if (inv.status === 'open' && !inv.collect && S.t >= inv.due + 14 * 1440) { const r = collect(inv.id); if (!r) emit('info', `Účtovníčka odovzdala faktúru ${inv.no} na vymáhanie.`); }
+  if (officeDuty('uctovnicka').length) for (const inv of S.recv || []) if (inv.status === 'open' && !inv.collect && S.t >= inv.due + 14 * 1440) { const r = collect(inv.id); if (!r) emit('info', `Účtovníčka odovzdala faktúru ${inv.no} na vymáhanie.`); }
 }
 /* rámcová zmluva: kedy musí byť vozidlo voľné na najbližšiu pravidelnú jazdu */
 function contractSlots(v) {
@@ -600,7 +613,7 @@ function warehouseClerkState(){
   return c;
 }
 function warehouseClerkAvailable(){
-  const staff=S.staff.filter(p=>p.role==='office'&&p.job==='skladnik'&&!p.absent&&!p.busy);
+  const staff=officeDuty('skladnik');
   return staff.length&&warehouseClerkState().enabled?staff:[];
 }
 function warehouseClerkInfo(){
@@ -878,7 +891,7 @@ function garageState(){
   return w.garage||(w.garage={requests:[],last:null});
 }
 function garageStaff(){return S.staff.filter(p=>p.role==='office'&&p.job==='garazmajster');}
-function garageAvailable(){return garageStaff().filter(p=>!p.absent&&!p.busy);}
+function garageAvailable(){return officeDuty('garazmajster');}
 function garageInfo(){
   const g=garageState(),staff=garageStaff(),available=garageAvailable();
   return {staff,available,last:g.last,requests:g.requests,pending:g.requests.filter(r=>r.status==='pending').length};
@@ -5753,6 +5766,7 @@ function step() {
   if (S.company.euLicensePending && S.t >= S.company.euLicensePending) { S.company.euLicense = true; S.company.euLicensePending = null; emit('ok', 'Licencia Spoločenstva vydaná. Môžete vykonávať medzinárodnú kamiónovú dopravu.'); }
   if (S.t % 150 === 0 && S.market.sites.length < 8) genSite();
   tickProjects();
+  if(S.t%60===0){dailyOffice();if(S.management&&(S.management.policy.subMode!=='manual'||S.management.policy.crewMode!=='manual'||S.management.requests.some(r=>r.status==='pending')))runManagement();}
   // mzdy priebežne
   const daySal = S.staff.reduce((s, p) => s + p.sal, 0) / 30 / 1440;
   cost('mzdy', daySal);
@@ -5763,7 +5777,7 @@ function midnight() {
   { const d = date(S.t); if (d.getUTCMonth() === 0 && d.getUTCDate() === 1 && S.t > 1440) { const y = d.getUTCFullYear() - 1; S.yearReports = S.yearReports || {}; if (!S.yearReports[y]) { S.yearReports[y] = yearReport(y); S.pendingReport = y; emit('ok', `Ročná účtovná závierka za rok ${y} je hotová – nájdete ju vo Financiách.`); } S.yearStart = S.yearStart || {}; S.yearStart[y + 1] = { done: S.stats.done, km: S.stats.km, late: S.stats.late || 0 }; } }
   { const d = date(S.t); if (d.getUTCDate() === 1) { const pm = monthKey(S.t - 1); for (const v of S.vehicles) { perfAdd('v', v.id, 2, Math.round(v.odo - (v.odoM == null ? (v.odoStart || 0) : v.odoM)), pm); v.odoM = v.odo; } } }
   { const d = date(S.t); if (d.getUTCDate() === 1) { S.monthly = S.monthly || {}; const prev = monthKey(S.t - 1); const m = S.monthly[prev] = S.monthly[prev] || {}; m._dep = Math.round(depreciationMonth()); if ([0, 3, 6, 9].includes(d.getUTCMonth())) quarterTax(); } }
-  dailyStaff(); tickRetire(); dailyOffice();
+  dailyStaff(); tickRetire();
   { const d0 = date(S.t); if (d0.getUTCMonth() === 0 && d0.getUTCDate() === 1 && S.t > 1440) yearlyStaff(); }
   dailyBank();
   parkingFees();
@@ -5792,6 +5806,106 @@ function catchUp(maxMin) {
   return mins;
 }
 
+/* ---------- delegovanie právomocí vedenia ---------- */
+const MANAGEMENT_DEFAULT={subMode:'manual',crewMode:'manual',maxOrder:10000,monthLimit:30000,reserve:20000};
+function managementState(){
+  return S.management||(S.management={policy:{...MANAGEMENT_DEFAULT},requests:[],month:monthKey(S.t),spent:0,last:null});
+}
+function setManagement(opts){
+  if(!opts||!['manual','approval','auto'].includes(opts.subMode)||!['manual','approval','auto'].includes(opts.crewMode)||
+      ![opts.maxOrder,opts.monthLimit,opts.reserve].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000000))return 'Neplatný režim alebo finančné limity.';
+  managementState().policy={subMode:opts.subMode,crewMode:opts.crewMode,maxOrder:opts.maxOrder,monthLimit:opts.monthLimit,reserve:opts.reserve};return '';
+}
+function managementInfo(){
+  const m=managementState();
+  return {policy:{...m.policy},requests:m.requests,spent:m.month===monthKey(S.t)?m.spent:0,last:m.last,
+    roles:MANAGEMENT_ROLES.map(job=>({job,staff:S.staff.filter(p=>p.role==='office'&&p.job===job),available:officeDuty(job)})),
+    commitments:(S.projects||[]).filter(p=>p.status==='active').reduce((n,p)=>n+projectSubDue(p),0)};
+}
+function managementKind(p,ph){
+  const scenario=p.costPlan?.scenario||'sub';
+  if(ph.k==='build'&&['mixed','own'].includes(scenario))return 'crew';
+  return scenario==='sub'||scenario==='mixed'&&ph.k!=='build'?'sub':null;
+}
+function managementCandidate(p,ph,kind,selection=null){
+  if(!p||!ph||p.src==='own'||!phaseAvailable(p,ph)||ph.mode||ph.subQty||managementKind(p,ph)!==kind)return null;
+  if(calList().some(x=>calLive(x)&&x.pid===p.id&&x.phase===ph.i))return null;
+  if(kind==='crew'){
+    const c=constructionCrews().find(c=>(selection==null||selection===c.id)&&!constructionCheck(p,ph,c));
+    if(!c)return null;
+    const q=constructionQuote(p,ph,c);
+    return {selection:c.id,name:c.name,price:money2(q.total),cash:money2(q.material+q.operating),scope:[ph.qty,ph.done,c.kit,...c.members].join('|')};
+  }
+  const q=subOffers(p.id,ph.i).find(q=>!q.error&&(selection==null||selection===q.id));
+  return q?{selection:q.id,name:q.name,price:q.price,cash:q.price,scope:q.scope}:null;
+}
+function managementImpact(p,ph,q,kind){
+  const e=projectEconomy(p),row=e.remainingRows.find(r=>r.i===ph.i);
+  const remaining=Math.max(0,e.remaining-(row?.openCost||0)+(kind==='sub'?0:q.price));
+  const profit=e.forecastProfit==null?null:e.forecastProfit+(row?.openCost||0)-q.price-remaining*(p.costPlan?.reserve||0)/100;
+  return profit==null||!(p.price>0)?null:profit/p.price*100;
+}
+function managementAutoBlock(p,q,kind,margin){
+  const m=managementState(),v=m.policy,spent=m.month===monthKey(S.t)?m.spent:0;
+  if(!p.costPlan)return 'Staršia stavba bez schváleného rozpočtu vyžaduje súhlas vedenia.';
+  if(margin==null||margin+1e-8<p.costPlan.margin)return 'Odhadovaná marža po rezerve je pod cieľom.';
+  if(q.cash>v.maxOrder)return 'Prekročený limit jedného rozhodnutia.';
+  if(spent+q.cash>v.monthLimit)return 'Prekročený mesačný limit delegovaných záväzkov.';
+  const obligations=(S.projects||[]).filter(x=>x.status==='active').reduce((n,x)=>n+projectSubDue(x),0);
+  if(S.money-obligations-q.cash<v.reserve)return 'Nedostatočná hotovostná rezerva po záväzkoch.';
+  return '';
+}
+function managementResolve(id,approve,automatic=false){
+  const m=managementState(),r=m.requests.find(q=>q.id===id&&q.status==='pending');
+  if(!r)return 'Žiadosť už nie je otvorená.';
+  const close=(status,reason='')=>{r.status=status;r.closed=S.t;r.reason=reason;};
+  if(!approve){close('declined','Zamietlo vedenie.');return '';}
+  const p=P_(r.pid),ph=p?.phases[r.i],q=managementCandidate(p,ph,r.kind,r.selection);
+  if(!q||S.t>=r.expires||q.price!==r.price||q.scope!==r.scope||q.cash!==r.cash){
+    const reason='Ponuka, rozsah alebo kapacita sa zmenili. Vyžiadajte si nový návrh.';close('obsolete',reason);return reason;
+  }
+  r.margin=managementImpact(p,ph,q,r.kind);
+  if(automatic){
+    if(m.policy[r.kind+'Mode']!=='auto'||!officeDuty(r.kind==='sub'?'ekonom':'stavbyveduci').length)return 'Poverený pracovník nie je na zmene.';
+    const block=managementAutoBlock(p,q,r.kind,r.margin);
+    if(block){r.reason=block;return block;}
+  }
+  const err=r.kind==='sub'?subcontract(r.pid,r.i,r.selection,r.price):assignConstruction(r.pid,r.i,r.selection);
+  if(err){close('obsolete',err);return err;}
+  if(automatic){const month=monthKey(S.t);if(m.month!==month){m.month=month;m.spent=0;}m.spent=money2(m.spent+r.cash);}
+  r.automatic=automatic;close('approved',automatic?'Schválené v rámci poverenia.':'Schválilo vedenie.');return '';
+}
+function runManagement(){
+  const m=managementState();
+  // Zmenené, expirované alebo ručne vybavené návrhy nezostávajú v schvaľovaní.
+  for(const r of m.requests.filter(r=>r.status==='pending')){
+    const p=P_(r.pid),ph=p?.phases[r.i],q=managementCandidate(p,ph,r.kind,r.selection);
+    if(!q||r.expires<=S.t||q.price!==r.price||q.scope!==r.scope||q.cash!==r.cash){
+      r.status='obsolete';r.closed=S.t;r.reason='Ponuka alebo dostupnosť sa zmenila.';
+    }else{
+      r.margin=managementImpact(p,ph,q,r.kind);
+      if(m.policy[r.kind+'Mode']==='auto'&&officeDuty(r.kind==='sub'?'ekonom':'stavbyveduci').length)managementResolve(r.id,true,true);
+    }
+  }
+  let created=0;
+  for(const p of (S.projects||[]).filter(p=>p.status==='active'&&p.src!=='own')){
+    // Najviac jedna nová žiadosť na stavbu pri každej kontrole.
+    for(const ph of p.phases){
+      const kind=managementKind(p,ph);if(!kind||m.policy[kind+'Mode']==='manual')continue;
+      const employee=officeDuty(kind==='sub'?'ekonom':'stavbyveduci')[0];if(!employee)continue;
+      if(m.requests.some(r=>r.pid===p.id&&r.i===ph.i&&(r.status==='pending'||r.status==='declined'&&r.closed>S.t-1440)))continue;
+      const q=managementCandidate(p,ph,kind);if(!q)continue;
+      const margin=managementImpact(p,ph,q,kind),r={id:nid(),kind,pid:p.id,i:ph.i,project:p.n,phase:ph.n,employee:employee.n,employeeId:employee.id,...q,margin,created:S.t,expires:S.t+1440,status:'pending'};
+      m.requests.unshift(r);created++;
+      if(m.policy[kind+'Mode']==='auto')managementResolve(r.id,true,true);
+      if(r.status==='pending')emit('info',employee.n+': žiadosť na schválenie – '+p.n+' / '+ph.n+'.');
+      break;
+    }
+  }
+  m.requests=[...m.requests.filter(r=>r.status==='pending'),...m.requests.filter(r=>r.status!=='pending').slice(0,100)].sort((a,b)=>b.id-a.id);
+  m.last={t:S.t,created};return '';
+}
+
 /* ---------- pozície pre mapu ---------- */
 function posOf(kind, a) {
   if (a.city) { const c = CITY[a.city]; return [c.lon, c.lat]; }
@@ -5818,6 +5932,7 @@ window.ENGINE = {
   buy, dealerModels, dealerQuote, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
+  OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, managementInfo, setManagement, runManagement, managementResolve,
   CONSTRUCTION_KITS, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm

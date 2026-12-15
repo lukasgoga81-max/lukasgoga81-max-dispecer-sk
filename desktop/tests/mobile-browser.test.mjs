@@ -453,5 +453,18 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev(`ENGINE.garageInfo().requests.find(r=>r.id===${reqId}).status`),'approved');
   assert.equal(await ev("ENGINE.calendarPlans().length"),prePlans+1);
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  // Nová karta delegovania – zmena osoby a finančné nastavenia cez reálne UI.
+  await go('zamestnanci');
+  await ev("document.querySelector('[data-a=tab][data-g=zamestnanci][data-v=delegovanie]').click()");
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Vedenie a delegovanie') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev(`document.querySelector('[data-a=mg-shift][data-id="${masterId}"]').click()`);
+  await ev("document.querySelector('#mg-shift').value='night';document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.equal(await ev(`ENGINE.P(${masterId}).officeShift`),'night');
+  await ev("document.querySelector('[data-a=mg-settings]').click()");
+  assert.ok(await ev("document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1 && !!document.querySelector('#mg-month')"));
+  await ev("document.querySelector('#mg-sub').value='approval';document.querySelector('#mg-max').value='12345';document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.equal(await ev("ENGINE.managementInfo().policy.subMode"),'approval');
+  assert.equal(await ev("ENGINE.managementInfo().policy.maxOrder"),12345);
+  assert.ok(await ev("document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
   assert.deepEqual(errors,[]);
 });
