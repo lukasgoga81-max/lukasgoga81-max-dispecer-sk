@@ -119,7 +119,24 @@ const MODELS = [
   { id: 'bomag-bw213', cat: 'machine', brand: 'Bomag', model: 'BW 213 D-5', spec: 'zhutňovací valec 13 t', w: 13.2, fh: 7, rate: 52, cls: 'roller', price: 138000 },
   { id: 'liebherr-ltm1050', cat: 'machine', brand: 'Liebherr', model: 'LTM 1050-3.1', spec: 'mobilný žeriav 50 t, 3 nápravy', w: 36, fh: 14, rate: 125, cls: 'crane', drive: 70, price: 690000 },
   { id: 'tadano-ac3055', cat: 'machine', brand: 'Tadano', model: 'AC 3.055-1', spec: 'mobilný žeriav 55 t, 3 nápravy', w: 36, fh: 15, rate: 130, cls: 'crane', drive: 70, price: 745000 },
-  { id: 'liebherr-ltm1090', cat: 'machine', brand: 'Liebherr', model: 'LTM 1090-4.2', spec: 'mobilný žeriav 90 t, 4 nápravy', w: 48, fh: 18, rate: 175, cls: 'crane', drive: 70, price: 1150000 }
+  { id: 'liebherr-ltm1090', cat: 'machine', brand: 'Liebherr', model: 'LTM 1090-4.2', spec: 'mobilný žeriav 90 t, 4 nápravy', w: 48, fh: 18, rate: 175, cls: 'crane', drive: 70, price: 1150000 },
+  // Modelové herné hmotnosti, spotreby, ceny a hodinové sadzby.
+  {"id":"cat-140","cat":"machine","brand":"CAT","model":"140","spec":"motorový grejder","w":19,"fh":14,"rate":100,"cls":"grader","price":310000},
+  {"id":"komatsu-gd655","cat":"machine","brand":"Komatsu","model":"GD655-7","spec":"motorový grejder","w":18,"fh":13,"rate":105,"cls":"grader","price":325000},
+  {"id":"vogele-super1800","cat":"machine","brand":"Vögele","model":"SUPER 1800-3i","spec":"pásový finišer","w":20,"fh":15,"rate":145,"cls":"paver","price":410000},
+  {"id":"cat-ap655","cat":"machine","brand":"CAT","model":"AP655","spec":"pásový finišer","w":22,"fh":17,"rate":155,"cls":"paver","price":455000},
+  {"id":"wirtgen-w210","cat":"machine","brand":"Wirtgen","model":"W 210 Fi","spec":"velkoplošná cestná fréza","w":28,"fh":30,"rate":180,"cls":"milling","price":585000},
+  {"id":"cat-pm620","cat":"machine","brand":"CAT","model":"PM620","spec":"cestná fréza","w":33,"fh":32,"rate":175,"cls":"milling","price":565000},
+  {"id":"wirtgen-wr240","cat":"machine","brand":"Wirtgen","model":"WR 240","spec":"stabilizátor zeminy","w":29,"fh":28,"rate":165,"cls":"stabilizer","price":490000},
+  {"id":"bomag-rs500","cat":"machine","brand":"Bomag","model":"RS 500","spec":"recyklátor a stabilizátor","w":25,"fh":24,"rate":155,"cls":"stabilizer","price":450000},
+  {"id":"jcb-540170","cat":"machine","brand":"JCB","model":"540-170","spec":"teleskopický manipulátor","w":12,"fh":7,"rate":60,"cls":"telehandler","price":145000},
+  {"id":"manitou-mt1840","cat":"machine","brand":"Manitou","model":"MT 1840","spec":"teleskopický manipulátor","w":12,"fh":8,"rate":66,"cls":"telehandler","price":158000},
+  {"id":"kleemann-mc110","cat":"machine","brand":"Kleemann","model":"MC 110","spec":"mobilný čeľusťový drvič","w":42,"fh":29,"rate":185,"cls":"crusher","price":550000},
+  {"id":"metso-lt106","cat":"machine","brand":"Metso","model":"Lokotrack LT106","spec":"mobilný čeľusťový drvič","w":42,"fh":28,"rate":175,"cls":"crusher","price":535000},
+  {"id":"bauer-bg28","cat":"machine","brand":"Bauer","model":"BG 28","spec":"rotačná pilotážna súprava","w":65,"fh":38,"rate":260,"cls":"drill","price":850000},
+  {"id":"soilmec-sr65","cat":"machine","brand":"Soilmec","model":"SR-65","spec":"rotačná pilotážna súprava","w":62,"fh":35,"rate":245,"cls":"drill","price":790000},
+  {"id":"powerscreen-chieftain","cat":"machine","brand":"Powerscreen","model":"Chieftain 1700","spec":"mobilný triedič","w":28,"fh":13,"rate":120,"cls":"screener","price":295000},
+  {"id":"kleemann-ms953","cat":"machine","brand":"Kleemann","model":"MS 953","spec":"mobilný triedič","w":34,"fh":16,"rate":130,"cls":"screener","price":360000}
 ];
 const MI = {}; MODELS.forEach(m => { MI[m.id] = m; });
 
@@ -130,7 +147,7 @@ const DEALERS = [
   { id: 'd-truck-za', n: 'Truck Centrum Žilina', city: 'ZA', cats: ['c75', 'c12', 'tractor'], txt: 'Nákladné vozidlá a ťahače, servis a financovanie' },
   { id: 'd-truck-ke', n: 'Nákladné vozidlá Východ', city: 'KE', cats: ['tractor', 'tipper'], txt: 'Ťahače, sklápače 8x4, ťažká doprava' },
   { id: 'd-navesy', n: 'Návesy a prívesy Nitra', city: 'NR', cats: ['trailer'], txt: 'Plachtové, chladiarenské, sklápacie a podvalníky' },
-  { id: 'd-stroje', n: 'Stavebné stroje Zvolen', city: 'ZV', cats: ['machine'], txt: 'Rýpadlá, nakladače, buldozéry, valce a mobilné žeriavy' },
+  { id: 'd-stroje', n: 'Stavebné stroje Zvolen', city: 'ZV', cats: ['machine'], txt: 'Kompletný sortiment zemnej, cestnej, zdvíhacej a recyklačnej techniky' },
   { id:'d-truck-sc', n:'Diaľničné úžitkové centrum Senec',city:'SC',cats:['tractor','c12','c75'],brands:['Volvo','DAF','Mercedes-Benz'],priceFactor:1.025,leadHours:8,txt:'Diaľkové súpravy, elektrické ťahače a distribučné vozidlá' },
   { id:'d-truck-tn', n:'Považský TruckPoint',city:'TN',cats:['tractor','c75','c12','tipper'],brands:['MAN','Iveco','Renault Trucks'],priceFactor:.98,leadHours:24,txt:'Ťahače, komunálne a stavebné nákladné vozidlá' },
   { id:'d-truck-po', n:'Šariš Truck & Construction',city:'PO',cats:['tractor','tipper'],brands:['Scania','Tatra','MAN','Mercedes-Benz'],priceFactor:1.01,leadHours:12,txt:'Ťažká stavebná doprava, sklápače a ťahače' },
@@ -139,11 +156,11 @@ const DEALERS = [
   { id:'d-van-pp', n:'Tatry Auto & Van',city:'PP',cats:['van','car'],brands:['Mercedes-Benz','Volkswagen','Toyota','Peugeot'],priceFactor:1.015,leadHours:10,txt:'Dodávky, elektrické vozidlá a pick-upy' },
   { id:'d-trailer-tt',n:'Trailer Hub Trnava',city:'TT',cats:['trailer'],brands:['Krone','Kögel','Schmitz Cargobull'],priceFactor:.975,leadHours:24,txt:'Plachtové a chladiarenské návesy' },
   { id:'d-trailer-ke',n:'SteelRoad Návesy Košice',city:'KE',cats:['trailer'],brands:['Schwarzmüller','Faymonville','Goldhofer'],priceFactor:1.02,leadHours:12,txt:'Sklápacie návesy a podvalníky pre nadrozmernú techniku' },
-  { id:'d-mach-nr',n:'AgroStav Technik Nitra',city:'NR',cats:['machine'],classes:['mini','backhoe','wheeled','loader'],priceFactor:.985,leadHours:22,txt:'Mini- a kolesové rýpadlá, rýpadlo-nakladače a nakladače' },
-  { id:'d-mach-ke',n:'Východ Mechanizácia Košice',city:'KE',cats:['machine'],classes:['excavator','dozer','loader'],priceFactor:1.01,leadHours:12,txt:'Pásové rýpadlá, buldozéry a veľké nakladače' },
+  { id:'d-mach-nr',n:'AgroStav Technik Nitra',city:'NR',cats:['machine'],classes:['mini','backhoe','wheeled','loader','telehandler'],priceFactor:.985,leadHours:22,txt:'Mini- a kolesové rýpadlá, rýpadlo-nakladače a nakladače' },
+  { id:'d-mach-ke',n:'Východ Mechanizácia Košice',city:'KE',cats:['machine'],classes:['excavator','dozer','loader','crusher','screener'],priceFactor:1.01,leadHours:12,txt:'Pásové rýpadlá, buldozéry a veľké nakladače' },
   { id:'d-mach-pp',n:'Tatry Kompakt Technik',city:'PP',cats:['machine'],classes:['mini','backhoe','roller','wheeled'],priceFactor:1.015,leadHours:10,txt:'Kompaktné stavebné stroje a zhutňovacia technika' },
-  { id:'d-mach-za',n:'Sever Heavy Lift Žilina',city:'ZA',cats:['machine'],classes:['crane','excavator','loader'],priceFactor:1.025,leadHours:36,txt:'Mobilné žeriavy, ťažké rýpadlá a nakladače' },
-  { id:'d-mach-lc',n:'Novohrad Zemné Stroje',city:'LC',cats:['machine'],classes:['excavator','roller','dozer'],priceFactor:.97,leadHours:36,txt:'Zemné práce a zhutňovanie, úsporná obstarávacia cena' },
+  { id:'d-mach-za',n:'Sever Heavy Lift Žilina',city:'ZA',cats:['machine'],classes:['crane','excavator','loader','drill','telehandler'],priceFactor:1.025,leadHours:36,txt:'Mobilné žeriavy, ťažké rýpadlá a nakladače' },
+  { id:'d-mach-lc',n:'Novohrad Zemné Stroje',city:'LC',cats:['machine'],classes:['excavator','roller','dozer','grader','paver','milling','stabilizer'],priceFactor:.97,leadHours:36,txt:'Zemné práce a zhutňovanie, úsporná obstarávacia cena' },
   { id:'d-mach-he',n:'Horný Zemplín StavTech',city:'HE',cats:['machine'],classes:['mini','backhoe','loader','excavator'],priceFactor:.99,leadHours:18,txt:'Rýpadlá a nakladače pre regionálne stavby' }
 ];
 
@@ -379,6 +396,12 @@ const MACHINE_FIT = {
 };
 const NEED_N = { excavator: 'Pásové rýpadlo 20 t+', wheeled: 'Kolesové alebo pásové rýpadlo', backhoe: 'Rýpadlo-nakladač', mini: 'Minirýpadlo', loader: 'Kolesový nakladač', dozer: 'Buldozér', roller: 'Zhutňovací valec', crane: 'Mobilný žeriav' };
 const MCLS_N = { excavator: 'Pásové rýpadlá', wheeled: 'Kolesové rýpadlá', backhoe: 'Rýpadlo-nakladače', mini: 'Minirýpadlá', loader: 'Kolesové nakladače', dozer: 'Buldozéry', roller: 'Valce', crane: 'Mobilné žeriavy' };
+// Špecializácie netvoria zameniteľné stroje; každá má vlastné zákazky.
+const SPECIAL_MACHINES = {"grader":{"n":"Grejder","plural":"Grejdre","work":"Profilovanie a nivelácia podložia","rate":102},"paver":{"n":"Asfaltový finišer","plural":"Asfaltové finišery","work":"Pokládka asfaltovej zmesi","rate":145},"milling":{"n":"Cestná fréza","plural":"Cestné frézy","work":"Frézovanie asfaltového povrchu","rate":175},"stabilizer":{"n":"Stabilizátor zeminy","plural":"Stabilizátory zeminy","work":"Stabilizácia a recyklácia podložia","rate":160},"telehandler":{"n":"Teleskopický manipulátor","plural":"Teleskopické manipulátory","work":"Manipulácia s paletami a debnením","rate":63},"crusher":{"n":"Mobilný drvič","plural":"Mobilné drviče","work":"Drvenie stavebnej sute","rate":180},"drill":{"n":"Pilotážna súprava","plural":"Pilotážne súpravy","work":"Vŕtanie základových pilót","rate":250},"screener":{"n":"Mobilné triediace zariadenie","plural":"Mobilné triediče","work":"Triedenie stavebného recyklátu","rate":125}};
+for(const [k,v] of Object.entries(SPECIAL_MACHINES)){
+  MACHINE_FIT[k]=[k]; NEED_N[k]=v.n; MCLS_N[k]=v.plural;
+}
+SITE_KINDS.push(...[{"n":"Profilovanie a nivelácia podložia","need":"grader","hours":[6,10],"days":[2,6]},{"n":"Úprava krajnice a odvodnenia","need":"grader","hours":[6,10],"days":[2,6]},{"n":"Pokládka asfaltovej zmesi","need":"paver","hours":[6,10],"days":[2,6]},{"n":"Asfaltovanie parkoviska","need":"paver","hours":[6,10],"days":[2,6]},{"n":"Frézovanie asfaltového povrchu","need":"milling","hours":[6,10],"days":[2,6]},{"n":"Odstránenie poškodeného asfaltu","need":"milling","hours":[6,10],"days":[2,6]},{"n":"Stabilizácia a recyklácia podložia","need":"stabilizer","hours":[6,10],"days":[2,6]},{"n":"Miešanie podkladovej vrstvy","need":"stabilizer","hours":[6,10],"days":[2,6]},{"n":"Manipulácia s paletami a debnením","need":"telehandler","hours":[6,10],"days":[2,6]},{"n":"Zásobovanie montáže haly","need":"telehandler","hours":[6,10],"days":[2,6]},{"n":"Drvenie stavebnej sute","need":"crusher","hours":[6,10],"days":[2,6]},{"n":"Drvenie kameniva na stavbe","need":"crusher","hours":[6,10],"days":[2,6]},{"n":"Vŕtanie základových pilót","need":"drill","hours":[6,10],"days":[2,6]},{"n":"Zakladanie oporných konštrukcií","need":"drill","hours":[6,10],"days":[2,6]},{"n":"Triedenie stavebného recyklátu","need":"screener","hours":[6,10],"days":[2,6]},{"n":"Triedenie kameniva na frakcie","need":"screener","hours":[6,10],"days":[2,6]}]);
 const WINTER_KIT = { c12: 16500, tipper: 21000 };
 
 const CLIENT_PREFIX = ['Agro', 'Betón', 'Drevo', 'Elektro', 'Kovo', 'Logis', 'Mlyn', 'Nápoje', 'Plasty', 'Potraviny', 'Sklad', 'Stavby', 'Štrkopiesky', 'Textil', 'Autodiely', 'Papier'];
@@ -435,6 +458,11 @@ const PROJECTS = {
   mur: { src: 'client', n: 'Oporný múr a terénne úpravy', phases: [['dig', [12, 24], 'excavator'], ['material', [2, 3], 'concrete'], ['build', [3, 5], 1700]], days: [10, 18] },
   parkovisko: { src: 'client', n: 'Parkovisko pre 20 áut', phases: [['dig', [16, 30], 'excavator'], ['haul', [12, 24]], ['material', [2, 4], 'gravel'], ['material', [2, 3], 'asphalt'], ['build', [3, 5], 2200]], days: [14, 24] },
   garaz: { src: 'client', n: 'Základy garáže a dielne', phases: [['dig', [8, 14], 'backhoe'], ['material', [2, 3], 'pallets'], ['build', [4, 6], 1600]], days: [10, 16] },
+  // Špecializované projekty: materiál možno privážať súbežne, strojné fázy rešpektujú technologické poradie.
+  asphaltRenewal:{src:'client',n:'Obnova asfaltového povrchu areálu',sequential:true,phases:[['dig',[12,24],'milling'],['material',[3,5],'asphalt'],['dig',[12,24],'paver'],['dig',[8,16],'roller'],['build',[2,3],1800]],days:[16,26]},
+  stabilizedBase:{src:'client',n:'Stabilizácia a nivelácia podložia areálu',sequential:true,phases:[['material',[3,5],'gravel'],['dig',[16,30],'stabilizer'],['dig',[12,22],'grader'],['dig',[12,20],'roller'],['build',[2,3],1800]],days:[16,28]},
+  recyclingJob:{src:'client',n:'Mobilná recyklácia stavebnej sute',sequential:true,phases:[['dig',[24,48],'crusher'],['dig',[16,30],'screener'],['build',[1,2],1200]],days:[15,25]},
+  pilingJob:{src:'client',n:'Pilotáž a zásobovanie základovej stavby',sequential:true,phases:[['material',[2,4],'steel'],['dig',[18,36],'drill'],['dig',[12,24],'telehandler'],['material',[3,5],'concrete'],['build',[4,6],4200]],days:[24,38]},
   // štátne a samosprávne zákazky (verejné obstarávanie)
   chodnik: { src: 'state', n: 'Chodník a cyklotrasa', phases: [['dig', [30, 60], 'backhoe'], ['haul', [24, 40]], ['material', [3, 6], 'gravel'], ['material', [2, 4], 'asphalt'], ['build', [6, 10], 2600]], days: [25, 40], minRep: 50 },
   cesta3: { src: 'state', n: 'Oprava cesty III. triedy', phases: [['dig', [40, 80], 'wheeled'], ['haul', [40, 70]], ['material', [5, 9], 'gravel'], ['material', [6, 10], 'asphalt'], ['build', [8, 14], 4200]], days: [30, 50], minRep: 60 },
@@ -534,5 +562,5 @@ const LOGISTICS_TYPES = {
   parcel:{n:'Rozvoz menších prevádzok a dep',billing:'cycle',handling:15,returnLoad:true}
 };
 
-window.DATA = { LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { SPECIAL_MACHINES, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();
