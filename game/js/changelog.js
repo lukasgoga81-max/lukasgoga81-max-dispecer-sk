@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.43.1',d:'2026-12-15',items:[
+    'Zmluvné vozidlá a návesy: nočný zákazkový list v depe zákazníka mimo zmluvnej zmeny, aj návrhy garážmajstra. Pri zmeškaní sa čaká na vhodnú odstávku; kontrakt ostáva aktívny.',
+    'Výjazd mobilnej dielne alebo pneuservisu k odstavenej zmluvnej súprave bez ukončenia kontraktu. Počas opravy je cieľ rezervovaný; po oprave pokračuje kontrakt. Výjazdy sa evidujú v dielenskej histórii.',
+    'Dielňa → Servisná flotila: samostatná tabuľka servisných vozidiel, prebiehajúcich výjazdov a techniky, ku ktorej možno vyslať servis. Výjazdy nie sú medzi komerčnými jazdami; mechanici s B môžu viesť servisnú dodávku.'
+  ]},
   {v:'0.43.0',d:'2026-12-15',items:[
     'Stavebná divízia: nábor stavbyvedúcich, stavebných majstrov a pracovníkov, vlastné čaty a tri úrovne znovupoužiteľnej stavebnej výbavy.',
     'Vlastné stavebné práce namiesto povinnej subdodávky. Čata rešpektuje prípravné fázy, zmeny, dostupnosť ľudí, hotovosť, rezervácie a uvoľní sa po dokončení či zrušení. Materiál, prevádzka, mzdy a odpisy vstupujú do kalkulácie.',

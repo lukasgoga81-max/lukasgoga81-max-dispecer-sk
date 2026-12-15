@@ -174,3 +174,29 @@ test('neúspešný tender nespôsobí nákup ani nábor',()=>{
   const {E,S}=fixture();S.money=900000;S.rep=100;const q=S.market.rfq[0],option=E.logisticsLeaseOptions(q)[0],a=Array.from({length:q.lanes},()=>({lease:option.key,drivers:Array(q.shifts).fill('hire')})),counts=[S.vehicles.length,S.staff.length,S.leases.length];
   assert.equal(E.rfqBid(q.id,Math.floor(q.base*1.6),a),'');q.deadline=S.t+1;E.step();assert.equal(S.rfqResults.find(r=>r.id===q.id).won,false);assert.deepEqual([S.vehicles.length,S.staff.length,S.leases.length],counts);
 });
+
+test('zmluvná flotila: nočný zákazkový list na depe nevyžaduje zrušenie kontraktu',()=>{
+  const {E,S}=fixture(),c=plant(S),v=vehicle(S,'c12');
+  v.city=c.from;assert.equal(E.acceptContract(c.id,allocate(S,v)),'');
+  v.svcAt=v.odo-15000;
+  const tasks=[{task:'service',source:'local'}],slot=E.suggestWorkshopSlot('vehicle',v.id,tasks,S.t+1);
+  assert.ok(slot);assert.equal(slot.city,c.from);assert.equal(E.contractServiceFree(v,slot.start,slot.end),true);
+  assert.equal(E.saveWorkshopBundle('vehicle',v.id,tasks,slot.start),'');
+  const plan=E.calendarPlans().find(x=>x.resource==='v:'+v.id);assert.equal(plan.serviceCity,c.from);
+  steps(E,slot.end-S.t+1);assert.equal(plan.status,'done');assert.equal(E.logisticsVehicle(v),c);assert.equal(E.wearOf(v),0);
+});
+test('zmluvné vozidlo: mobilný servis v depe, zákazka sa nezruší a výjazd sa eviduje v dielni',()=>{
+  const {E,S}=fixture(),c=plant(S),v=vehicle(S,'c12');
+  v.city=c.from;assert.equal(E.acceptContract(c.id,allocate(S,v)),'');
+  const support=addCopy(S,v);support.cat='van';support.model='service-sprinter';support.city=c.from;support.svcAt=support.odo;support.components={};support.tyres={type:'celorocne',km:0,life:1};support.fuel=60;
+  const d=addDriver(S,driver(S,v));d.lic=['B'];
+  v.svcAt-=10000;
+  assert.equal(E.serviceFleet(support),true);
+  assert.notEqual(E.orderFit(support,{eq:'express',w:0}),'');
+  const r=E.supportQuote('vehicle',v.id,support.id,d.id,'service');assert.ok(!r.error,r.error);
+  assert.equal(E.dispatchSupport('vehicle',v.id,support.id,d.id,'service'),'');
+  assert.equal(v.status,'field-service');assert.equal(E.logisticsVehicle(v),c);
+  assert.ok(S.jobs.some(j=>E.workshopJourney(j)&&j.support?.id===v.id));
+  steps(E,r.eta-S.t+1);assert.notEqual(v.status,'field-service');assert.ok(E.wearOf(v)<1);assert.ok(!S.jobs.some(j=>j.support?.id===v.id));
+  assert.equal(E.logisticsVehicle(v),c);assert.ok(E.workshopState().history.some(x=>x.aid===v.id&&x.status==='done'));
+});
