@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.42.0',d:'2026-12-15',items:[
+    'Dielňa 3.0: detailné skupiny komponentov vozidiel, návesov a strojov (elektrika, chladenie, pohon, turbo, emisie, EBS, hydraulika, čapy a ďalšie podľa techniky). Simulované chybové kódy a príznaky, filter odporúčaných prác a predpoveď termínov zo skutočného herného nájazdu/motohodín za posledných najviac 31 dní.',
+    'Servisný zákazkový list: viac rôznych úkonov vrátane pravidelného servisu, komponentov, pneumatík a STK v jednej odstávke. Každý úkon má vlastný zdroj dielov; kalendár rezervuje techniku a servisné miesto v centrále, pri štarte sa overí celý sklad a rozpočet, bežiace listy sa uložia a dokončia bez dvojitého odpisu.',
+    'Inteligentný návrh voľného termínu zohľadňuje prekrytie zdrojov, kapacitu dielne, potvrdené dodanie dielov a odhad návratu vozidla. Zoznam chýbajúcich sád podľa termínov rezervácií a nákup priamo zo zoznamu; existujúci autodispečing využíva aj zákazkové listy ako termín návratu.',
+    'Zachované existujúce servisné plány, nájazd a opotrebenie; novým komponentom sa priradí modelový konzervatívny stav, nie vymyslená servisná história. Pneumatiky sú zatiaľ evidované po sadách, nie po jednotlivých kolesách.'
+  ]},
   {v:'0.41.1',d:'2026-12-15',items:[
     'Stavebné projekty: individuálne pridávanie a odoberanie sklápačov a rýpadiel. Odobratie počas prepravy počká na príjazd; pri odvoze zeminy sa dokončí aktuálny cyklus vrátane návratu. Plánované uvoľnenie možno zrušiť.',
     'Vykonaný postup, náklady, zásoby a vykládky zostávajú zachované. Pri odobratí posledného zdroja možno fázu znovu obsadiť vlastnou technikou alebo zadať subdodávku; súvisiace rezervácie sa korektne uvoľnia.'

@@ -76,3 +76,27 @@ vráti naprázdno. Ručné zadanie tiež kontroluje návrat pri preprave. Prípa
 omeškanie, porucha, neprítomný vodič, iné rezervácie a zmena súpravy môžu termín
 posunúť; servis sa nikdy nespustí mimo plánovanej centrály. Samostatný presun
 stroja či odpojeného návesu je potrebné naplánovať ručne.
+
+## Dielňa 3.0 – v0.42.0
+- Diagnostika rozlišuje ďalšie kompatibilné skupiny komponentov podľa druhu
+  techniky. Kódy SIM a príznaky sú herné, nie skutočná diagnostika výrobcu.
+  Nové komponenty pri migrácii používajú konzervatívny modelový stav,
+  pôvodné hodnoty a rozbehnutá údržba zostávajú.
+- Predpoveď čerpá najviac 31 dní denných snímok skutočného nájazdu/motohodín.
+  Bez aspoň jedného dňa histórie alebo bez využitia sa dátum nevymýšľa.
+  STK má svoj pevný termín. Predpoveď nie je garanciou životnosti.
+- Dielňa → Zákazkové listy alebo Diagnostika → Vytvoriť zákazkový list:
+  vyberte jednotlivé úkony a zdroj každej sady, nástup v centrále a poznámku.
+  Návrh voľného termínu kontroluje existujúce rezervácie, kapacitu, príchod
+  vozidla a príjem skladových dielov. Možno uložiť aj list s chýbajúcim
+  dielom, ktorý počká na príjem. Stroj/odpojený náves treba dopraviť zvlášť.
+- Všetky sady a hotovosť sa kontrolujú pred začiatkom, spotrebujú iba raz.
+  Priame dodávky sa časovo prekrývajú, montáže sú postupné. Celý list drží
+  jedno miesto a aktívne úkony sa ukončia spolu; história obsahuje položky
+  a ich ceny. Odhady neúčtujú ďalší samostatný poplatok za zákazkový list.
+- Chýbajúce skladové sady sa vypočítajú z potvrdených dodávok a chronologických
+  rezervácií, nie z celkového množstva na ceste. Zrušenie čakajúceho listu
+  uvoľní rezervácie. Objednanie dielov je samostatné a vyžaduje potvrdenie.
+- Individuálne plánovanie mechanikov, externé servisné ponuky a detailné
+  pneumatiky po kolesách zostávajú na ďalšie rozšírenie. Existujúci model
+  kapacity dielne a mechanikov sa používa aj pre nové listy.

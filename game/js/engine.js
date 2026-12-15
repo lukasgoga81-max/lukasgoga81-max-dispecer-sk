@@ -473,19 +473,37 @@ const WORKSHOP_PARTNERS = [
 const COMP_DEFS = {
   brakes:{n:'Brzdy',life:2.1,price:.85,h:5},suspension:{n:'Podvozok a riadenie',life:3.4,price:1.35,h:7},
   driveline:{n:'Pohon a prevody',life:5.2,price:2.5,h:12},axles:{n:'Nápravy a ložiská',life:3.8,price:1.6,h:7},
-  hydraulic:{n:'Hydraulika',life:2.9,price:1.7,h:8},undercarriage:{n:'Podvozok a pojazd',life:4.2,price:2.4,h:12},cooling:{n:'Motor a chladenie',life:5.2,price:2.1,h:10}
+  hydraulic:{n:'Hydraulika',life:2.9,price:1.7,h:8},undercarriage:{n:'Podvozok a pojazd',life:4.2,price:2.4,h:12},cooling:{n:'Chladenie',life:5.2,price:2.1,h:10},
+  engine:{n:'Motor a vstrekovanie',life:7.8,price:4.2,h:16},turbo:{n:'Turbo a sanie',life:5.1,price:2.3,h:8},
+  emissions:{n:'DPF / SCR / AdBlue',life:4.5,price:2.0,h:6},electrical:{n:'Elektroinštalácia a snímače',life:4.1,price:.65,h:4},
+  air:{n:'Pneumatika a kompresor',life:4.3,price:1.2,h:5},ebs:{n:'EBS a snímače ABS',life:4.8,price:.85,h:4},
+  coupling:{n:'Spojovacie a zaisťovacie prvky',life:5.5,price:1.0,h:5},hoses:{n:'Hydraulické hadice a tesnenia',life:2.5,price:.72,h:4},
+  pins:{n:'Čapy, puzdrá a pracovné náradie',life:3.1,price:1.05,h:6},slew:{n:'Otočový mechanizmus a prevody',life:5.0,price:2.2,h:10},
+  battery:{n:'Trakčný akumulátor a menič',life:12,price:6,h:16}
 };
-const componentKeys = cat => cat==='machine'?['hydraulic','undercarriage','cooling']:cat==='trailer'?['brakes','suspension','axles']:['brakes','suspension','driveline'];
+const componentKeys = cat => cat==='machine'?['hydraulic','undercarriage','cooling','engine','electrical','hoses','pins','slew']:cat==='trailer'?['brakes','suspension','axles','electrical','air','ebs','coupling','hoses']:['brakes','suspension','driveline','cooling','engine','turbo','electrical','battery',...(['tractor','tipper','c12','c75'].includes(cat)?['emissions','air','ebs','axles',...(cat==='tipper'?['hydraulic','hoses']:['coupling'])]:[])];
+function assetComponentKeys(a){
+  const m=model(a);
+  return componentKeys(a.cat).filter(k=>{
+    if(k==='battery')return !!m.ev;
+    if(m.ev&&['engine','turbo','emissions'].includes(k))return false;
+    if(k==='slew')return ['excavator','wheeled','mini','crane'].includes(m.cls);
+    if(k==='hoses'&&a.cat==='trailer')return (m.eq||[]).includes('tipper')||(m.eq||[]).includes('lowbed');
+    return true;
+  });
+}
+const DIAG_SYMPTOMS={brakes:'Znížený účinok alebo nerovnomerné brzdenie',suspension:'Vibrácie, vôľa alebo nerovnomerné opotrebenie',driveline:'Hluk alebo rázy pri prenose výkonu',cooling:'Riziko zvýšenej teploty',engine:'Pokles výkonu alebo nepravidelný chod',turbo:'Odchýlka plniaceho tlaku',emissions:'Varovanie emisného systému',electrical:'Výpadok snímača alebo elektrického okruhu',air:'Pokles tlaku vzduchu',ebs:'Výstraha ABS/EBS',axles:'Vôľa alebo hluk ložiska',coupling:'Vôľa zaisťovacieho mechanizmu',hydraulic:'Pokles tlaku hydrauliky',hoses:'Netesnosť hydraulického okruhu',undercarriage:'Opotrebenie pojazdu',pins:'Vôľa pracovného náradia',slew:'Vôľa alebo hluk pri otáčaní',battery:'Pokles kapacity alebo výkonu'};
+
 const meterOf = a=>a.cat==='machine'?a.mth:a.odo;
 const money2 = x=>Math.round(x*100)/100;
 function workshopState(){
   const w=S.workshop||(S.workshop={});
-  w.stock=w.stock||[];w.orders=w.orders||[];w.preferred=w.preferred||{};w.history=w.history||[];
+  w.stock=w.stock||[];w.orders=w.orders||[];w.preferred=w.preferred||{};w.history=w.history||[];w.meters=w.meters||{};
   return w;
 }
 function ensureComponents(a) {
   const meter=meterOf(a),c=D.CATS[a.cat],out=a.components||{};
-  for(const k of componentKeys(a.cat)){
+  for(const k of assetComponentKeys(a)){
     const interval=c.svc*COMP_DEFS[k].life;
     if(!out[k])out[k]={at:meter,used:Math.max(0,Math.min(meter,interval*.7)),life:1,supplier:'local'};
   }
@@ -493,12 +511,12 @@ function ensureComponents(a) {
 }
 function componentRows(a){
   const c=D.CATS[a.cat],states=ensureComponents(a);
-  return componentKeys(a.cat).map(k=>{
+  return assetComponentKeys(a).map(k=>{
     const d=COMP_DEFS[k],v=states[k],interval=c.svc*d.life*(v.life||1),used=Math.max(0,(v.used||0)+meterOf(a)-v.at);
     return {key:k,n:d.n,wear:used/interval*100,left:Math.max(0,interval-used),interval,supplier:v.supplier||'local'};
   });
 }
-function criticalComponent(a){return componentRows(a).find(c=>c.wear>=110);}
+function criticalComponent(a){return componentRows(a).filter(c=>c.wear>=110).sort((a,b)=>b.wear-a.wear)[0];}
 function serviceDue(a){return Math.max(0,D.CATS[a.cat].svc*(a.svcLife||1)-(meterOf(a)-a.svcAt));}
 function componentIssue(a){const c=criticalComponent(a);return c?'Nutná výmena: '+c.n:'';}
 function tyreData(x){
@@ -535,14 +553,31 @@ function workshopPreferred(type,id){
   workshopState().preferred[type]=id;return '';
 }
 function stockCount(sku){return workshopState().stock.filter(x=>x.sku===sku).reduce((n,x)=>n+x.qty,0);}
-function planSku(x){
-  const a=calResource(x.resource);if(!a||x.kind!=='service'||x.source!=='stock'||x.task==='stk')return null;
-  if(x.task?.startsWith('tyre:'))return 'tyre:'+a.cat+':'+x.task.split(':')[1];
-  return 'part:'+a.cat+':'+(x.task||'service');
+function taskSku(a,task){
+  if(task==='stk')return null;
+  return task.startsWith('tyre:')?'tyre:'+a.cat+':'+task.split(':')[1]:'part:'+a.cat+':'+task;
+}
+function planTasks(x){return x.task==='bundle'?(x.tasks||[]):[{task:x.task||'service',source:x.source||'auto'}];}
+function planSkus(x){
+  const a=calResource(x.resource);if(!a||x.kind!=='service')return [];
+  return planTasks(x).filter(t=>t.source==='stock').map(t=>taskSku(a,t.task)).filter(Boolean);
 }
 function stockReserved(sku,forPlan=null){
-  const current=forPlan==null?null:calList().find(x=>x.id===forPlan&&planSku(x)===sku);
-  return calList().filter(x=>calPending(x)&&x.id!==forPlan&&planSku(x)===sku&&(!current||x.start<current.start||x.start===current.start&&x.id<current.id)).length;
+  const current=forPlan==null?null:calList().find(x=>x.id===forPlan&&planSkus(x).includes(sku));
+  return calList().filter(x=>calPending(x)&&x.id!==forPlan&&planSkus(x).includes(sku)&&(!current||x.start<current.start||x.start===current.start&&x.id<current.id)).length;
+}
+// Dostupnosť ku konkrétnemu termínu, nie len súčet všetkých objednávok.
+function stockAt(sku,at,exclude=null,priorityAt=at){
+  const w=workshopState(),priority=priorityAt,earlier=calList().filter(x=>calPending(x)&&x.id!==exclude&&planSkus(x).includes(sku)&&(x.start<priority||x.start===priority&&(exclude==null||x.id<exclude))).length;
+  return stockCount(sku)+w.orders.filter(x=>x.sku===sku&&x.status==='ordered'&&x.eta<=at).reduce((n,x)=>n+x.qty,0)-earlier;
+}
+function workshopShortages(){
+  const plans=calList().filter(calPending).filter(x=>x.kind==='service').sort((a,b)=>a.start-b.start||a.id-b.id),out=new Map();
+  for(const x of plans)for(const sku of planSkus(x)){
+    const at=Math.max(S.t,x.start),short=Math.max(0,1-stockAt(sku,at,x.id,x.start));
+    if(short){const r=out.get(sku)||{sku,qty:0,first:at,plans:[]};r.qty=Math.max(r.qty,short);r.first=Math.min(r.first,at);r.plans.push(x.id);out.set(sku,r);}
+  }
+  return [...out.values()].sort((a,b)=>a.first-b.first);
 }
 function stockAvailable(sku){return Math.max(0,stockCount(sku)-stockReserved(sku));}
 function stockIncoming(sku){return workshopState().orders.filter(x=>x.sku===sku&&x.status==='ordered').reduce((n,x)=>n+x.qty,0);}
@@ -559,6 +594,12 @@ function orderWorkshop(id,sku,qty){
 function tickWorkshop(){
   if(!S.workshop)return;
   const w=workshopState();
+  if(w.sampledAt==null||S.t-w.sampledAt>=1440){
+    const assets=[...S.vehicles,...S.trailers,...S.machines],ids=new Set(assets.map(a=>String(a.id)));
+    for(const id of Object.keys(w.meters))if(!ids.has(id))delete w.meters[id];
+    for(const a of assets){const rows=w.meters[a.id]||(w.meters[a.id]=[]);rows.push({t:S.t,meter:meterOf(a)});w.meters[a.id]=rows.filter(r=>S.t-r.t<=31*1440).slice(-32);}
+    w.sampledAt=S.t;
+  }
   for(const x of w.orders)if(x.status==='ordered'&&S.t>=x.eta){
     const same=w.stock.find(y=>y.sku===x.sku&&y.partner===x.partner&&y.unit===x.unit&&y.life===x.life);
     if(same)same.qty+=x.qty;else w.stock.push({sku:x.sku,partner:x.partner,qty:x.qty,unit:x.unit,life:x.life});
@@ -595,7 +636,7 @@ function maintenanceKeys(a){
 function serviceFree(a){return !!(a&&a.city&&!(a.fieldUntil>S.t)&&(a.status==='idle'||a.cat==='trailer'&&a.status==='coupled')&&(!a.on||V(a.on)?.status==='idle')&&(!a.trl||T(a.trl)?.status!=='service'));}
 function workshopCapacity(city){
   const cap=city===S.company.hq?2+cLv('dielna')+mechF():2;
-  const used=[...S.vehicles,...S.trailers,...S.machines].filter(x=>x.city===city&&x.status==='service'&&['svc','component','pneu'].includes(x.svcKind)).length;
+  const used=[...S.vehicles,...S.trailers,...S.machines].filter(x=>x.city===city&&x.status==='service'&&['svc','component','pneu','bundle'].includes(x.svcKind)).length;
   return {cap,used};
 }
 function maintenanceOptions(a){return [{key:'service',n:'Pravidelný servis'},...componentRows(a).map(x=>({key:x.key,n:'Výmena – '+x.n}))];}
@@ -609,13 +650,105 @@ function plannedMaintenanceQuote(kind,id,task='service',source='auto',city=null)
   if(task.startsWith('tyre:'))return tyreQuote(kind,id,'new',task.split(':')[1],source,false,city);
   return maintenanceQuote(kind,id,task,source,city);
 }
+function workshopRate(a){
+  const rows=workshopState().meters[a.id]||[],first=rows.find(r=>S.t-r.t<=31*1440);
+  return first&&S.t-first.t>=1440?Math.max(0,(meterOf(a)-first.meter)*1440/(S.t-first.t)):null;
+}
+function bundleQuote(kind,id,tasks,{planning=false,start=S.t,exclude=null}={}){
+  const a=serviceAsset(kind,id);
+  if(!a||!Array.isArray(tasks)||tasks.length<1||tasks.length>20)return {error:'Vyberte 1 až 20 servisných úkonov.'};
+  const choices=new Map(plannedMaintenanceOptions(a).map(x=>[x.key,x.n])),seen=new Set(),rows=[];
+  for(const t of tasks){
+    const task=t?.task;if(typeof task!=='string')return {error:'Neplatný servisný úkon.'};
+    const source=task==='stk'?'local':t?.source||'auto',family=task.startsWith('tyre:')?'tyre':task;
+    if(!choices.has(task)||seen.has(family))return {error:'Neplatný alebo duplicitný servisný úkon.'};
+    seen.add(family);
+    const sku=taskSku(a,task),type=sku?.split(':')[0],partner=workshopPartner(source);
+    if(!['auto','stock','local'].includes(source)&&partner?.type!==type)return {error:'Nevhodný zdroj dielov.'};
+    if(source==='stock'&&!sku)return {error:'Úkon nepotrebuje skladový diel.'};
+    const assumed=planning&&source==='stock'?'local':source;
+    const q=plannedMaintenanceQuote(kind,id,task,assumed,S.company.hq);
+    if(q.error)return q;
+    const tr=q.rows?.[0],kit=tr?.kit||q.kit||null,labour=tr?.labour??q.labour??q.cash;
+    rows.push({task,source,sku,name:choices.get(task),ready:source!=='stock'||stockAt(sku,start,exclude)>0,cash:planning&&source==='stock'?labour:q.cash,total:q.total??q.cash,minutes:q.minutes,lead:q.lead||0,kit,next:tr?.next,labour});
+  }
+  // Sady rôznych komponentov majú rôzne SKU. Doručenie priamych objednávok prebieha paralelne, práca postupne.
+  const lead=Math.max(...rows.map(r=>r.lead)),work=rows.reduce((n,r)=>n+r.minutes-r.lead,0);
+  return {rows,lead,work,minutes:work+lead,cash:money2(rows.reduce((n,r)=>n+r.cash,0)),total:money2(rows.reduce((n,r)=>n+r.total,0)),missing:rows.filter(r=>!r.ready)};
+}
+function workshopBundle(kind,id,tasks){
+  const a=serviceAsset(kind,id);
+  if(!serviceFree(a)||a.city!==S.company.hq)return 'Technika a súprava musia byť voľné v centrále.';
+  const q=bundleQuote(kind,id,tasks);if(q.error)return q.error;
+  const slots=workshopCapacity(a.city);if(slots.used>=slots.cap)return 'Dielňa v centrále má obsadené všetky servisné miesta.';
+  const guard=calendarMaintenanceGuard(maintenanceKeys(a),S.t+q.minutes);if(guard)return guard;
+  if(S.money+1e-7<q.cash)return 'Nedostatok financií na celý zákazkový list.';
+  // Všetky položky sú overené pred prvou zmenou skladu a peňazí.
+  for(const r of q.rows){
+    commitKit(r.kit);
+    if(r.cash)post(r.task==='stk'?'stk':'servis',r.name+' – '+(a.plate||assetName(a)),-r.cash);
+    logCost(a,r.task.startsWith('tyre:')?'pneu':'servis',r.name+' · zákazkový list',r.total);
+  }
+  a.status='service';a.until=S.t+q.minutes;a.svcKind='bundle';
+  a.pendingBundle=q.rows.map(r=>({task:r.task,name:r.name,life:r.kit?.life||1,partner:r.kit?.partner||'local',next:r.next,price:r.total,cash:r.cash}));
+  a.workshopJob=workshopEntry(a,'Zákazkový list · '+q.rows.length+' úkonov',q);
+  const history=workshopState().history.find(x=>x.id===a.workshopJob);history.items=a.pendingBundle.map(r=>({...r}));
+  emit('info',(a.plate||assetName(a))+': zákazkový list spustený do '+fmtT(a.until)+'.');return '';
+}
+function finishBundle(a){
+  for(const r of a.pendingBundle||[]){
+    if(r.task==='service'){a.svcAt=meterOf(a);a.svcLife=r.life;a.recall=false;}
+    else if(r.task==='stk')a.stk=S.t+D.CATS[a.cat].stk*30*1440;
+    else if(r.task.startsWith('tyre:')){if(a.stored)delete a.stored[r.next.type];a.tyres=r.next;}
+    else replaceComponent(a,r.task,r.life,r.partner);
+  }
+  delete a.pendingBundle;
+  emit('ok',(a.plate||assetName(a))+': zákazkový list dokončený.');
+}
+// Rezervácie kapacity centrály: kontrola súbehu v ľubovoľnom bode intervalu.
+function workshopSlotFree(start,end,exclude=null){
+  const cap=workshopCapacity(S.company.hq).cap,spans=[],running=new Set();
+  for(const x of calList())if(x.id!==exclude&&calLive(x)&&x.kind==='service'){
+    const a=calResource(x.resource);if(!a)continue;
+    if(x.status==='running'){if(a.city===S.company.hq&&a.status==='service'&&a.svcKind!=='stk'){spans.push([S.t,a.until]);running.add(a.id);}}
+    else if(x.serviceCity===S.company.hq&&(x.task!=='stk'))spans.push([Math.max(S.t,x.start),Math.max(x.end,S.t+x.end-x.start)]);
+  }
+  for(const a of [...S.vehicles,...S.trailers,...S.machines])if(a.city===S.company.hq&&a.status==='service'&&['bundle','svc','component','pneu'].includes(a.svcKind)&&!running.has(a.id))spans.push([S.t,a.until]);
+  const events=[[start,1],[end,-1]];
+  for(const [a,b] of spans)if(a<end&&b>start){events.push([Math.max(start,a),1],[Math.min(end,b),-1]);}
+  let count=0;for(const [,d] of events.sort((a,b)=>a[0]-b[0]||a[1]-b[1])){count+=d;if(count>cap)return false;}return true;
+}
+function suggestWorkshopSlot(kind,id,tasks,start=S.t+1,exclude=null){
+  const a=serviceAsset(kind,id);if(!a)return null;
+  const q=bundleQuote(kind,id,tasks,{planning:true,start,exclude});if(q.error)return null;
+  const dur=Math.ceil(q.minutes/15)*15;
+  const v=kind==='vehicle'?a:kind==='trailer'&&a.on?V(a.on):null;
+  if(v){const job=v.job&&J(v.job),from=v.city||job?.order?.to||job?.steps?.filter(x=>x.k==='drive').at(-1)?.to;
+    if(from){const eta=job?jobEta(job)-S.t:0;start=Math.max(start,S.t+Math.max(0,Number.isFinite(eta)?eta:0)+homeTravel(v,from,P(v.drv)));}
+  }
+  for(let t=Math.ceil(Math.max(start,S.t+1)/15)*15;t<=S.t+30*1440;t+=15){
+    // Pri skladových dieloch počká návrh na potvrdenú dodávku, nie na fiktívny nákup.
+    if(q.rows.some(r=>r.source==='stock'&&stockAt(r.sku,t,exclude)<=0))continue;
+    if(!calendarConflict(maintenanceKeys(a),t,t+dur,exclude)&&workshopSlotFree(t,t+dur,exclude))return {start:t,end:t+dur};
+  }return null;
+}
+function saveWorkshopBundle(kind,id,tasks,start,note='',exclude=null){
+  if(!Number.isInteger(start)||start<=S.t)return 'Vyberte budúci termín.';
+  const a=serviceAsset(kind,id);if(!a)return 'Majetok neexistuje.';
+  const q=bundleQuote(kind,id,tasks,{planning:true,start,exclude});if(q.error)return q.error;
+  return saveCalendar({kind:'service',resource:(kind==='vehicle'?'v:':kind==='trailer'?'t:':'m:')+id,task:'bundle',tasks,source:'local',serviceCity:S.company.hq,start,end:start+Math.ceil(q.minutes/15)*15,note},exclude);
+}
 function diagnostic(kind,id){
   const a=serviceAsset(kind,id);if(!a)return [];
   const key=(kind==='vehicle'?'v:':kind==='trailer'?'t:':'m:')+id,rows=[];
   const add=(task,n,wear,left,unit,level,sku=null)=>{
-    const plan=calList().filter(x=>calLive(x)&&x.kind==='service'&&x.resource===key&&(x.task||'service')===task).sort((a,b)=>a.start-b.start)[0];
+    const plan=calList().filter(x=>calLive(x)&&x.kind==='service'&&x.resource===key&&planTasks(x).some(t=>t.task===task)).sort((a,b)=>a.start-b.start)[0];
     const q=plannedMaintenanceQuote(kind,id,task,'local',S.company.hq);
-    rows.push({task,n,wear,left,unit,level,sku,stock:sku?stockAvailable(sku):0,incoming:sku?stockIncoming(sku):0,reserved:sku?stockReserved(sku):0,plan:plan?{id:plan.id,start:plan.start,status:plan.status,place:plan.place,reason:plan.reason}:null,cash:q.cash,minutes:q.minutes});
+    const rate=workshopRate(a),due=unit==='dní'?a.stk:wear!=null&&wear>=100?S.t:rate>0?S.t+Math.ceil(left/rate*1440):null;
+    const projected=due!=null&&due<=S.t+7*1440;
+    if(level==='ok'&&projected)level='soon';
+    const symptom=level!=='ok'?DIAG_SYMPTOMS[task]||null:null,code=symptom?'SIM-'+task.toUpperCase():null;
+    rows.push({task,n,wear,left,unit,level,sku,due,rate,code,symptom,stock:sku?stockAvailable(sku):0,incoming:sku?stockIncoming(sku):0,reserved:sku?stockReserved(sku):0,plan:plan?{id:plan.id,start:plan.start,status:plan.status,place:plan.place,reason:plan.reason}:null,cash:q.cash,minutes:q.minutes});
   };
   const w=wearOf(a);add('service','Olej a filtre – pravidelný servis',w,serviceDue(a),a.cat==='machine'?'mth':'km',w>=100?'critical':w>=80?'soon':'ok','part:'+a.cat+':service');
   for(const c of componentRows(a))add(c.key,c.n,c.wear,c.left,a.cat==='machine'?'mth':'km',c.wear>=110?'critical':c.wear>=85?'soon':'ok','part:'+a.cat+':'+c.key);
@@ -628,7 +761,7 @@ function diagnostic(kind,id){
 }
 function maintenanceQuote(kind,id,task='service',source='auto',city=null){
   const a=serviceAsset(kind,id);if(!a)return {error:'Majetok neexistuje.'};
-  if(task!=='service'&&!componentKeys(a.cat).includes(task))return {error:'Nevhodný komponent.'};
+  if(task!=='service'&&!assetComponentKeys(a).includes(task))return {error:'Nevhodný komponent.'};
   const c=D.CATS[a.cat],d=COMP_DEFS[task];city=city||a.city;
   const branchFactor=baseHasSvc(city)?((S.company.branches||[]).some(b=>b.city===city&&b.type==='centrum') ? .75 : .85):1;
   const perk=S.company.perks?.dielna ? .75 : 1;
@@ -1701,6 +1834,7 @@ function tickService() {
     else if (a.svcKind === 'adr') { a.adr = true; emit('ok', `${a.plate}: ADR výbava namontovaná a schválená.`); }
     else if (a.svcKind === 'pneu') { a.tyres = a.newTyres; delete a.newTyres; emit('ok', `${a.plate || assetName(a)}: pneuservis hotový (${D.TYRES[a.tyres.type].toLowerCase()} pneumatiky).`); }
     else if (a.svcKind === 'recall') emit('ok', `${a.plate}: oprava v rámci zvolávacej akcie hotová.`);
+    else if(a.svcKind==='bundle')finishBundle(a);
     else if (a.svcKind === 'stk') { a.stk = S.t + D.CATS[a.cat].stk * 30 * 1440; emit('ok', `${a.plate}: STK a EK vykonané, platné do ${fmtDate(a.stk)}.`); }
     else if(a.svcKind==='component'&&a.pendingMaintenance){const q=a.pendingMaintenance;replaceComponent(a,q.task,q.life,q.partner);emit('ok',assetName(a)+': výmena – '+COMP_DEFS[q.task].n+' dokončená.');}
     else { a.svcAt=meterOf(a);a.svcLife=a.pendingMaintenance?.life||1;a.recall=false;emit('ok',assetName(a)+': servis dokončený.'); }
@@ -4722,11 +4856,24 @@ function calNormalize(input,old){
     if(x.kind==='service'&&a){
       const kind=a.cat==='machine'?'machine':a.cat==='trailer'?'trailer':'vehicle';
       if(x.serviceCity&&x.serviceCity!==S.company.hq)return {error:'Vyberte centrálu alebo aktuálne miesto.'};
+      if(x.task==='bundle'){
+        x.serviceCity=S.company.hq;
+        x.tasks=Array.isArray(input.tasks)?input.tasks.map(t=>({task:t?.task,source:t?.source||'auto'})):null;
+        const q=bundleQuote(kind,a.id,x.tasks,{planning:true,start:x.start,exclude:old?.id??null});
+        if(q.error)return {error:q.error};
+        if(calList().some(y=>y.id!==old?.id&&calLive(y)&&y.kind==='service'&&y.resource===x.resource&&planTasks(y).some(t=>x.tasks.some(z=>z.task===t.task||z.task.startsWith('tyre:')&&t.task.startsWith('tyre:')))))return {error:'Niektorý úkon už má samostatný plán alebo je v zákazkovom liste.'};
+        if(x.end-x.start<q.minutes)return {error:'Zarezervujte celý odhadovaný čas zákazkového listu.'};
+        if(!workshopSlotFree(x.start,x.end,old?.id??null))return {error:'Centrála má v tomto intervale obsadené servisné miesta.'};
+        title='Zákazkový list – '+x.tasks.length+' úkonov';
+      }else{
+      if(calList().some(y=>y.id!==old?.id&&calLive(y)&&y.kind==='service'&&y.resource===x.resource&&y.task==='bundle'&&planTasks(y).some(t=>t.task===x.task||t.task.startsWith('tyre:')&&x.task.startsWith('tyre:'))))return {error:'Úkon už je v zákazkovom liste.'};
       if(x.source==='stock'&&x.task!=='stk')x.serviceCity=S.company.hq;
       const q=plannedMaintenanceQuote(kind,a.id,x.task,x.source==='stock'?'local':x.source,x.serviceCity);
       if(q.error)error=q.error;
+      if(!error&&x.serviceCity===S.company.hq&&x.task!=='stk'&&!workshopSlotFree(x.start,x.end,old?.id??null))return {error:'Centrála má v tomto intervale obsadené servisné miesta.'};
       title=plannedMaintenanceOptions(a).find(row=>row.key===x.task)?.n||'Plánovaný servis';
       if(x.task==='service')title='Plánovaný servis';
+      }
     }
     if(x.kind==='block'&&x.note)title=x.note;
     place=x.kind==='service'&&x.serviceCity?cn(x.serviceCity):a?.city?cn(a.city):'';
@@ -4812,7 +4959,7 @@ function calRun(x){
     else if(x.kind==='dig')r=ownDig(x.pid,x.phase,{mid:x.mid,opId:x.opId,transport:x.transport});
     else if(x.kind==='haul')r=ownHaul(x.pid,x.phase,[{vid:x.vid,did:x.did}]);
     else if(x.kind==='material')r=materialRun(x.pid,x.phase,x.vid,x.did);
-    else if(x.kind==='service'){const [k,i]=x.resource.split(':');const kind={v:'vehicle',t:'trailer',m:'machine'}[k];r=x.task==='stk'?stk(kind,+i):x.task?.startsWith('tyre:')?tyreService(kind,+i,'new',x.task.split(':')[1],x.source||'auto',false):service(kind,+i,x.task||'service',x.source||'auto');}
+    else if(x.kind==='service'){const [k,i]=x.resource.split(':');const kind={v:'vehicle',t:'trailer',m:'machine'}[k];r=x.task==='bundle'?workshopBundle(kind,+i,x.tasks):x.task==='stk'?stk(kind,+i):x.task?.startsWith('tyre:')?tyreService(kind,+i,'new',x.task.split(':')[1],x.source||'auto',false):service(kind,+i,x.task||'service',x.source||'auto');}
     if(r)return r;
     x.jobs=S.jobs.filter(j=>!before.has(j.id)).map(j=>j.id);x.deliveries=S.deliveries.filter(d=>!deliveries.has(d.id)).map(d=>d.id);
     // Termín pôvodnej rezervácie sa oneskoreným štartom neposunie.
@@ -4998,7 +5145,7 @@ window.ENGINE = {
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, dealerModels, dealerQuote, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
-  WORKSHOP_PARTNERS, COMP_DEFS, workshopState, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
+  WORKSHOP_PARTNERS, COMP_DEFS, workshopState, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
