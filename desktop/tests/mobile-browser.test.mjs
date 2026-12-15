@@ -17,6 +17,9 @@ const E = window.ENGINE, D = window.DATA;
 const s = E.newState(user, {name:'Stavebná doprava – test', hq:'ZA', ico:'12345678'}, D.START_PACKS[1], 'normalna', 'free');
 s.speed = 0; s.tut = {done:true}; s.settings.evPopup = false; s.events = [];
 s.settings.seenVer = null;
+const truck=s.vehicles[0], payload=E.equipOf(truck).eq[0];
+s.market.orders.push({id:s.nid++,title:'Testovacia spiatočná jazda',cargo:'test',eq:payload,w:1,from:'ZA',to:'TN',km:Math.round(E.km('ZA','TN')),pay:5000,cls:'tractor',dh:48,exp:s.t+500,client:'Test',payer:'A',terms:14});
+
 const k = 'plocha';
 const p = E.buildProject(k, 'ZA');
 p.price = p.est * 1.3; p.client = 'Testovací zákazník'; p.days = 20;
@@ -175,6 +178,19 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=eco-detail]').click()");
       assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#modal').innerText.includes('Kalkulácia zákazky')"));
       await ev("document.querySelector('[data-a=mclose]').click()");
+      await go('dispecing');
+      await ev("document.querySelector('[data-g=dispecing][data-v=vytazenie]').click()");
+      assert.ok(await ev("!!document.querySelector('.dispatch-board') && document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("(()=>{const s=document.querySelector('#au-strategy');s.value='profit';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.equal(await ev("ENGINE.S.auto.strategy"),'profit');
+      assert.ok(await ev("!!document.querySelector('[data-a=dispatch-order]')"));
+      const target=await ev("(()=>{const e=document.querySelector('[data-a=dispatch-order]');return {vid:e.dataset.vid,did:e.dataset.did};})()");
+      await ev("document.querySelector('[data-a=dispatch-order]').click()");
+      assert.equal(await ev("document.querySelector('[name=veh]:checked').value"),target.vid);
+      assert.equal(await ev("document.querySelector('#m-drv').value"),target.did);
+      await ev("document.querySelector('[data-a=mclose]').click()");
+      await ev("(()=>{const s=document.querySelector('#dispatch-days');s.value='7';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.equal(await ev("document.querySelector('#dispatch-days').value"),'7');
       await go('projekty');
 
     }

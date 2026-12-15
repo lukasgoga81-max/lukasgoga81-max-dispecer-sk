@@ -33,6 +33,13 @@ Implementácia: [kalkulácie a nákup techniky](JOB_ECONOMY.md).
 - Ziskovosť zákazky, vozidla a firmy, cashflow, záväzky a pohľadávky.
 - Porovnanie plánu so skutočnosťou a upozornenia na stratové projekty.
 
+## v0.37 – Inteligentný dispečing a vyťaženie flotily
+Implementácia: [odporúčania a merané vyťaženie](DISPATCH_UTILIZATION.md).
+- Porovnanie dvojíc vozidlo – náklad, voľba stratégie zisku alebo vyťaženia.
+- Odporúčania aj v ručnom režime, dôvody vyradenia, prechod na potvrdenie so zvoleným vozidlom a vodičom.
+- Cestné kilometre s nákladom a bez nákladu podľa vozidla, 7/30 dní.
+- Návrat na servis a riešenie neuskutočniteľných rezervácií.
+
 ## Podmienky vydania
 Každú verziu samostatne otestovať: simulačné invarianty, migrácia uložených hier,
 mobilné/desktopové UI, regresné testy, Android/Windows build a kontrola podpísaného

@@ -995,16 +995,35 @@ function selDetail() {
 function autoCard() {
   const s = S(), a = s.auto || {}, on = !!a.on;
   const cnt = s.vehicles.filter(v => E.isAuto(v)).length;
-  return `<section class="card auto ${on ? 'on' : ''}" style="margin-bottom:16px"><div class="bd"><div class="auto-row"><div class="grow"><b>Autodispečer ${on ? badge('Zapnutý', 'ok') : badge('Vypnutý')}</b><span>Voľné vozidlá si samy berú najvýhodnejšie zákazky z burzy (podľa zisku za hodinu, s rezervou na dodanie). ${on ? `Riadi ${cnt} z ${s.vehicles.length} vozidiel.` : ''} <span style="font-weight:700">Dispečeri: ${E.officeN('dispecer')}</span> – každý zvládne 5 vozidiel (kapacita ${E.autoCap()}).${E.autoCap() === 0 ? ' <span class="bad">Bez dispečera autodispečer nepracuje – prijmite ho v Zamestnanci → Nábor.</span>' : on && s.vehicles.length > E.autoCap() ? ` Ostatné vozidlá dispečujete ručne – ktoré riadi autodispečer, prepnete tlačidlom Auto / Ručne pri vozidle. Auto bez práce v zahraničí hľadá ďalej a po 4 h sa samo vráti domov.` : ''} Vozidlá so zmluvou berú len prepravy, po ktorých stihnú pravidelnú nakládku.</span></div><button class="btn ${on ? '' : 'pri'}" data-a="auto-toggle">${on ? 'Vypnúť' : 'Zapnúť'}</button></div>
-   <div class="auto-set"><label>Min. zisk <select id="au-min">${[0, 50, 80, 150, 250, 400].map(x => `<option value="${x}" ${a.minProfit === x ? 'selected' : ''}>${eur(x)}</option>`).join('')}</select></label>
+  return `<section class="card auto ${on ? 'on' : ''}" style="margin-bottom:16px"><div class="bd"><div class="auto-row"><div class="grow"><b>Autodispečer ${on ? badge('Zapnutý', 'ok') : badge('Vypnutý')}</b><span>Autodispečer porovnáva možné dvojice vozidlo – náklad podľa stratégie, s rezervou na dodanie. ${on ? `Riadi ${cnt} z ${s.vehicles.length} vozidiel.` : ''} <span style="font-weight:700">Dispečeri: ${E.officeN('dispecer')}</span> – každý zvládne 5 vozidiel (kapacita ${E.autoCap()}).${E.autoCap() === 0 ? ' <span class="bad">Bez dispečera autodispečer nepracuje – prijmite ho v Zamestnanci → Nábor.</span>' : on && s.vehicles.length > E.autoCap() ? ` Ostatné vozidlá dispečujete ručne – ktoré riadi autodispečer, prepnete tlačidlom Auto / Ručne pri vozidle. Auto bez práce v zahraničí hľadá ďalej a po 4 h sa samo vráti domov.` : ''} Vozidlá so zmluvou berú len prepravy, po ktorých stihnú pravidelnú nakládku.</span></div><button class="btn ${on ? '' : 'pri'}" data-a="auto-toggle">${on ? 'Vypnúť' : 'Zapnúť'}</button></div>
+   <div class="auto-set"><label>Stratégia <select id="au-strategy"><option value="profit" ${a.strategy!=='utilization'?'selected':''}>Zisk za hodinu</option><option value="utilization" ${a.strategy==='utilization'?'selected':''}>Menej prázdnych km</option></select></label><label>Min. zisk <select id="au-min">${[0, 50, 80, 150, 250, 400].map(x => `<option value="${x}" ${a.minProfit === x ? 'selected' : ''}>${eur(x)}</option>`).join('')}</select></label>
    <label>Max. prázdna jazda <select id="au-empty">${[50, 100, 150, 250, 400].map(x => `<option value="${x}" ${a.maxEmpty === x ? 'selected' : ''}>${x} km</option>`).join('')}</select></label>
    <label class="chk"><input type="checkbox" id="au-maint" ${a.maint !== false ? 'checked' : ''}> Automatická údržba (servis, STK, pneumatiky)</label>
    <label class="chk"><input type="checkbox" id="au-intl" ${a.intl ? 'checked' : ''} ${s.company.euLicense ? '' : 'disabled'}> Aj medzinárodné${s.company.euLicense ? '' : ' (treba licenciu)'}</label></div></div></section>`;
 }
+function dispatchBoard(idle){
+  const s=S(),selected=idle.find(v=>v.id===filters.dispatchVid)||idle[0],ad=selected?E.dispatchAdvice(selected.id):null;
+  const u=E.dispatchUtilization(filters.dispatchDays===7?7:30),total=u.total,share=r=>r.share==null?'–':nf0.format(r.share*100)+' %';
+  const labels={vehicle:'Výbava alebo stav',driver:'Vodič',reserved:'Rezervácia',intl:'Medzinárodná doprava',time:'Termín',home:'Návrat na servis',empty:'Prázdne km',profit:'Minimálny zisk',expired:'Platnosť',special:'Špeciálna preprava'};
+  const home=selected&&E.homeReturnStatus(selected);
+  return `<div class="bd dispatch-board">
+    <div class="dispatch-head"><div><h3>Odporúčané vyťaženie vozidla</h3><span class="hint">Aktuálne ponuky podľa nastavenej stratégie a limitov. Odporúčanie nie je rezervácia.</span></div>
+    ${idle.length?`<label class="stack"><span>Voľné vozidlo</span><select id="dispatch-vehicle">${idle.map(v=>`<option value="${v.id}" ${v.id===selected.id?'selected':''}>${esc(v.plate)} · ${cn(v.city)}</option>`).join('')}</select></label>`:''}</div>
+    ${home?`<div class="note">${home.atHQ?'Vozidlo je na centrále':'Návrat na servis do '+cn(home.plan.serviceCity)} · ${E.fmtT(home.plan.start)}${!home.atHQ&&home.latest!=null?' · najneskorší odchod ~ '+E.fmtT(home.latest):''}</div>`:''}
+    ${ad?`<p class="hint">${ad.eligible} z ${ad.total} bežných ponúk vyhovuje. ${ad.eligible>5?'Zobrazených 5 najlepších.':''}</p>
+    <div class="dispatch-options">${ad.candidates.map(c=>{const o=s.market.orders.find(o=>o.id===c.oid);if(!o)return '';return `<article class="dispatch-option"><div class="row sp"><b>${esc(o.title)}</b>${c.returning?badge('Smer servis','ok'):''}</div><span class="sub">${cn(o.from)} → ${cn(o.to)} · ${esc(o.client)}</span><div class="dispatch-metrics"><div><span>Zisk</span><b class="${c.est.profit<0?'bad':'ok'}">${eur(c.est.profit)}</b></div><div><span>Zisk/h</span><b>${eur(c.est.profit/Math.max(1,c.est.time/60))}</b></div><div><span>Prázdne</span><b>${kmf(c.est.empty)}</b></div><div><span>S nákladom</span><b>${nf0.format(c.share*100)} %</b></div></div><div class="dispatch-share" title="Podiel kilometrov s nákladom"><i style="width:${Math.round(c.share*100)}%"></i></div><span class="hint">Vodič: ${esc(E.P(c.did)?.n||'–')} · odhad ${dur(c.est.time)} · platí do ${E.fmtT(o.exp)}</span>${c.saved>0?`<span class="hint ok">Odhad ušetreného prázdneho návratu: ${kmf(c.saved)}</span>`:''}<button class="btn pri" data-a="dispatch-order" data-id="${o.id}" data-vid="${c.vid}" data-did="${c.did}">Skontrolovať a vypraviť</button></article>`;}).join('')||'<div class="empty">Momentálne žiadna vhodná ponuka. Počkajte na nové náklady alebo upravte limity.</div>'}</div>
+    ${Object.keys(ad.rejected).length?`<details class="dispatch-reject"><summary>Prečo ostatné ponuky nevyhoveli</summary>${Object.entries(ad.rejected).sort((a,b)=>b[1].n-a[1].n).map(([k,r])=>`<div><b>${esc(labels[k]||k)} · ${r.n}</b><span class="hint">Príklad: ${esc(r.reason)}</span></div>`).join('')}</details>`:''}`:'<div class="empty">Žiadne voľné vozidlo na burze.</div>'}
+    <div class="dispatch-head dispatch-history"><div><h3>Skutočné vyťaženie flotily</h3><span class="hint">Dokončené cestné zákazky a samostatné presuny súčasných vozidiel. Stavby, vlaky a neúplná história sa nezapočítavajú.</span></div><label class="stack"><span>Obdobie</span><select id="dispatch-days"><option value="7" ${u.days===7?'selected':''}>7 herných dní</option><option value="30" ${u.days===30?'selected':''}>30 herných dní</option></select></label></div>
+    <div class="sum"><div><span>S nákladom</span><b>${kmf(total.loaded)}</b></div><div><span>Prázdne</span><b>${kmf(total.empty)}</b></div><div><span>Vyťaženie km</span><b>${share(total)}</b></div><div><span>Zákazky / presuny</span><b>${total.orders} / ${total.moves}</b></div><div><span>Výsledok</span><b class="${total.profit<0?'bad':'ok'}">${total.orders+total.moves?eur(total.profit):'–'}</b></div></div>
+    ${total.share!=null?`<div class="dispatch-share" title="Podiel kilometrov s nákladom"><i style="width:${Math.round(total.share*100)}%"></i></div>`:'<p class="hint">Zatiaľ bez úplných nameraných jázd v období.</p>'}
+    ${total.partial||u.limited?`<p class="hint">${total.partial?`Vynechané neúplné jazdy: ${total.partial}. `:''}${u.limited?'História obmedzená poslednými 1 000 záznamami.':''}</p>`:''}
+    ${table([{h:'Vozidlo',k:'veh'},{h:'Jazdy / presuny',k:'jobs',num:true},{h:'Naložené km',k:'load',num:true},{h:'Prázdne km',k:'empty',num:true},{h:'Vyťaženie',k:'share',num:true},{h:'Výsledok',k:'profit',num:true}],u.rows.map(r=>({veh:plateH(E.V(r.vid).plate),jobs:r.orders+' / '+r.moves,load:kmf(r.loaded),empty:kmf(r.empty),share:share(r),profit:r.orders+r.moves?eur(r.profit):'–'})),{empty:'Flotila je prázdna.'})}
+    </div>`;
+}
 function vDispecing() {
   const s = S(), t = tabs.dispecing;
   const idle = s.vehicles.filter(v => v.status === 'idle');
-  const tb = [['jazdy', 'Aktívne jazdy', s.jobs.length], ['volne', 'Voľné vozidlá', idle.length], ['dodavky', 'Dodávky majetku', s.deliveries.length]];
+  const tb = [['jazdy', 'Aktívne jazdy', s.jobs.length], ['volne', 'Voľné vozidlá', idle.length], ['vytazenie', 'Vyťaženie', idle.length], ['dodavky', 'Dodávky majetku', s.deliveries.length]];
   let body;
   if (t === 'jazdy') {
     const cols = JOB_COLS.concat([{ h: '', k: 'a', act: true }]);
@@ -1015,6 +1034,7 @@ function vDispecing() {
   } else if (t === 'volne') {
     body = table([{ h: 'Vozidlo', k: 'veh' }, { h: 'Typ', k: 'typ' }, { h: 'Výbava', k: 'eq' }, { h: 'Poloha', k: 'loc' }, { h: 'Vodič', k: 'drv' }, { h: 'Stav', k: 'st' }, { h: '', k: 'a', act: true }],
       idle.map(v => { const e = E.equipOf(v), p = E.P(v.drv), iss = E.vehicleIssue(v); return { veh: plateH(v.plate), typ: `${esc(E.assetName(v))}<span class="sub">${D.CATS[v.cat].s}</span>`, eq: e.eq.length ? `${e.eq.filter(x => D.EQUIP[x]).map(x => D.EQUIP[x].split(' (')[0]).join(', ')}<span class="sub">do ${tf(e.pay)}</span>` : '<span class="warn">bez návesu</span>', loc: cn(v.city), drv: p ? esc(p.n) + (p.busy ? ' <span class="warn">(obsadený)</span>' : '') : '<span class="warn">nepridelený</span>', st: (iss ? badge(iss, 'bad') : badge('Pripravené', 'ok')) + (s.auto && s.auto.on ? ` <button class="btn sm ${E.isAuto(v) ? 'pri' : ''}" data-a="autoveh" data-id="${v.id}" title="Prepnúť riadenie autodispečerom">${E.isAuto(v) ? '✓ Auto' : 'Ručne → Auto'}</button>` : ''), a: `<button class="btn sm" data-a="relocate" data-id="${v.id}">Presunúť</button> <a class="btn sm pri" href="#zakazky">Zákazka</a>` }; }), { empty: 'Všetky vozidlá sú nasadené.' });
+  } else if(t==='vytazenie'){body=dispatchBoard(idle);
   } else {
     body = table([{ h: 'Majetok', k: 'a' }, { h: 'Odkiaľ', k: 'f' }, { h: 'Kam', k: 't' }, { h: 'Spôsob', k: 'x' }, { h: 'Príchod', k: 'e' }],
       s.deliveries.map(d => { const a = d.kind === 'machine' ? E.MA(d.aid) : d.kind === 'trailer' ? E.T(d.aid) : E.V(d.aid); return { a: a ? esc(E.assetName(a)) : '–', f: cn(d.from), t: cn(d.to), x: esc(d.txt), e: E.fmtT(d.eta) }; }), { empty: 'Žiadne prebiehajúce dodávky.' });
@@ -2335,7 +2355,7 @@ function closeModal() {
 }
 function modalAct(fn) { const r = fn(); if (r) { MOD.err = r; drawModal(); } else { closeModal(); saveGame(); render(); } }
 
-function orderModal(id) {
+function orderModal(id,preset=null) {
   const o = S().market.orders.find(x => x.id === id); if (!o) return toast('Zákazka už nie je k dispozícii.', 'warn');
   const vs = S().vehicles.map(v => ({ v, fit: E.orderFit(v, o) })).sort((a, b) => (a.fit ? 1 : 0) - (b.fit ? 1 : 0) || E.km(a.v.city || 'BA', o.from) - E.km(b.v.city || 'BA', o.from));
   const st = { vid: (vs.find(x => !x.fit) || {}).v ? vs.find(x => !x.fit).v.id : null, did: null };
@@ -2343,6 +2363,7 @@ function orderModal(id) {
   st.did = pickDriver(st.vid && E.V(st.vid));
   const best = E.bestAssign(o);
   if (best) { st.vid = best.vid; st.did = best.did; }
+  if(preset&&E.V(preset.vid)&&E.P(preset.did)){st.vid=preset.vid;st.did=preset.did;}
   openModal({ wide: true, title: esc(o.title), sub: `${esc(o.client)} · ${cn(o.from)} → ${cn(o.to)} · ${kmf(o.km)}`,
     body: () => {
       const v = st.vid && E.V(st.vid), p = st.did && E.P(st.did), p2 = st.did2 && E.P(st.did2), e = v && p ? E.estimate(v, p, o, p2 && p2.id !== st.did ? p2 : null) : null;
@@ -2575,6 +2596,7 @@ document.addEventListener('click', e => {
     case 'cal-mode': filters.calMode=b.dataset.v;render();break;
     case 'cal-project': calendarModal({kind:b.dataset.v,pid:+b.dataset.p,phase:+b.dataset.i});break;
     case 'order': orderModal(id); break;
+    case 'dispatch-order':orderModal(id,{vid:+b.dataset.vid,did:+b.dataset.did});break;
     case 'site': siteModal(id); break;
     case 'eco-detail': ecoDetailModal(b.dataset.id);break;
     case 'dealer': dealerSel = b.dataset.id || null; render(); window.scrollTo(0, 0); break;
@@ -2710,9 +2732,12 @@ document.addEventListener('change', e => {
   if (t.id === 'brc') { filters.brCity = t.value; render(); }
   if (t.id === 'fcc') { filters.cc = t.value; render(); }
   if (t.id === 'liv-ini') { S().company.ini = t.value.trim().toUpperCase().slice(0, 3); saveGame(); render(); }
-  if (t.id === 'au-min') { E.setAuto({ minProfit: +t.value }); saveGame(); }
-  if (t.id === 'au-empty') { E.setAuto({ maxEmpty: +t.value }); saveGame(); }
-  if (t.id === 'au-intl') { E.setAuto({ intl: t.checked }); saveGame(); }
+  if(t.id==='dispatch-vehicle'){filters.dispatchVid=+t.value;render();return;}
+  if(t.id==='dispatch-days'){filters.dispatchDays=+t.value;render();return;}
+  if(t.id==='au-strategy'){E.setAuto({strategy:t.value});saveGame();render();return;}
+  if (t.id === 'au-min') { E.setAuto({ minProfit: +t.value }); saveGame(); render(); }
+  if (t.id === 'au-empty') { E.setAuto({ maxEmpty: +t.value }); saveGame(); render(); }
+  if (t.id === 'au-intl') { E.setAuto({ intl: t.checked }); saveGame(); render(); }
   if (t.id === 'au-maint') { E.setAuto({ maint: t.checked }); saveGame(); }
   if (t.dataset && t.dataset.rent && t.value) { const r = E.rentOut(+t.dataset.rent, +t.value); if (r) toast(r, 'warn'); saveGame(); render(); }
   if (t.dataset && t.dataset.wv) { const r = E.assignWinter(+t.dataset.wv, +t.dataset.i, t.value); if (r) toast(r, 'warn'); saveGame(); render(); }
