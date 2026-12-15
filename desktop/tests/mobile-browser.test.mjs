@@ -130,6 +130,17 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=mclose]').click()");
       await ev("(()=>{const s=document.querySelector('#dispatch-days');s.value='7';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
       assert.equal(await ev("document.querySelector('#dispatch-days').value"),'7');
+      await go('zakazky');
+      assert.ok(await ev("!!document.querySelector('#fgroup') && document.querySelectorAll('button[data-a=order]').length<=36 && document.documentElement.scrollWidth<=innerWidth+1"));
+      await ev("document.querySelector('.cargo-pages [data-a=cargo-page][data-v=\"1\"]').click()");
+      assert.ok(await ev("document.querySelector('.cargo-pages').innerText.includes('37–')"));
+      await ev("(()=>{const s=document.querySelector('#fgroup');s.value='building';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.ok(await ev("document.querySelectorAll('button[data-a=order]').length>0 && [...document.querySelectorAll('button[data-a=order]')].every(b=>ENGINE.freightGroup(ENGINE.S.market.orders.find(o=>o.id===+b.dataset.id))==='building')"));
+      await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=mkd]').click()");
+      await ev("(()=>{const s=document.querySelector('#fcargodir');s.value='import';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.ok(await ev("document.querySelectorAll('button[data-a=order]').length>0 && [...document.querySelectorAll('button[data-a=order]')].every(b=>ENGINE.S.market.orders.find(o=>o.id===+b.dataset.id).cc[1]==='SK')"));
+      await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=prepravy]').click()");
+      assert.ok(await ev("document.querySelector('#fgroup').value==='' && document.documentElement.scrollWidth<=innerWidth+1"));
       await go('kalendar');
       assert.equal(await ev("document.querySelectorAll('.cal-day').length"),1);
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));

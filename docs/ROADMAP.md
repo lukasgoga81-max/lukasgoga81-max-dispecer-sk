@@ -40,6 +40,13 @@ Implementácia: [odporúčania a merané vyťaženie](DISPATCH_UTILIZATION.md).
 - Cestné kilometre s nákladom a bez nákladu podľa vozidla, 7/30 dní.
 - Návrat na servis a riešenie neuskutočniteľných rezervácií.
 
+## v0.38 – Cargo Pack
+Implementácia: [rozšírenie burzy a katalógu](CARGO_PACK.md).
+- 142 druhov tovaru v 14 kategóriách, 120 nových položiek.
+- 108 vnútroštátnych a 72 medzinárodných ponúk pri štarte, pružná kapacita podľa flotily.
+- Výber tovaru podľa sezóny, trasy a výbavy flotily; export, import a prepravy medzi zahraničnými štátmi.
+- Filtre a stránkovanie, zachovanie uložených rozpracovaných objednávok.
+
 ## Podmienky vydania
 Každú verziu samostatne otestovať: simulačné invarianty, migrácia uložených hier,
 mobilné/desktopové UI, regresné testy, Android/Windows build a kontrola podpísaného

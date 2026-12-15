@@ -172,17 +172,178 @@ const CARGO = [
   { id: 'adr-paint', n: 'Farby, laky a riedidlá (ADR)', eq: 'dry', w: [1, 12], adr: true },
   { id: 'adr-gas', n: 'Technické plyny v tlakových fľašiach (ADR)', eq: 'dry', w: [1, 8], adr: true }
 ];
+/* Cargo Pack: odvetvie je nezávislé od výbavy vozidla. Zachované pôvodné ID. */
+const CARGO_GROUPS = {express:'Expres a kuriér',retail:'Obchod a distribúcia',auto:'Automotive',industry:'Priemysel a výroba',building:'Stavebniny',bulk:'Kamenivo a zemné práce',agro:'Poľnohospodárstvo',food:'Potraviny a nápoje',chilled:'Chladené potraviny',frozen:'Mrazený tovar',wood:'Drevo a papier',adr:'ADR',recycle:'Odpady a recyklácia',machines:'Prevoz techniky'};
+const ORIGINAL_GROUPS={docs:'express','parts-exp':'express',parcels:'retail',pallets:'retail',auto:'auto',drinks:'food','build-mat':'building',steel:'industry',dairy:'chilled',meat:'chilled',veg:'chilled',gravel:'bulk',sand:'bulk',soil:'bulk',chips:'wood',salt:'bulk',grit:'bulk',machine:'machines','adr-fuel':'adr','adr-chem':'adr','adr-paint':'adr','adr-gas':'adr'};
+for(const c of CARGO){c.group=ORIGINAL_GROUPS[c.id];if(c.id==='machine')c.intlMax=1000;}
+/* id, tovar, druh nadstavby, tonáž, voliteľné obmedzenia. Iba výbava, ktorá existuje v hre. */
+const PACK_CARGO = {
+  express:[
+    ['urgent-doc','Urgentná kuriérska zásielka','express',.01,.18,{maxKm:600,rate:1.13}],
+    ['medical-samples','Laboratórne vzorky – balené','express',.01,.15,{maxKm:350}],
+    ['service-tools','Servisné náradie a súčiastky','express',.04,.45,{maxKm:600}],
+    ['electronics-exp','Elektronické komponenty – expres','express',.05,.65,{maxKm:650}],
+    ['jig-exp','Výrobné prípravky – urgentne','express',.1,.9,{maxKm:500}],
+    ['spare-pump','Náhradné čerpadlá a motory','express',.08,.85,{maxKm:550}],
+    ['print-exp','Tlačoviny a reklamné vzorky','express',.02,.35,{maxKm:500}]
+  ],
+  retail:[
+    ['clothing','Textil a oblečenie','dry',.4,12],
+    ['shoes','Obuv v kartónoch','dry',.3,10],
+    ['appliances','Domáce spotrebiče','dry',1,12],
+    ['consumer-electronics','Spotrebná elektronika','dry',.3,10],
+    ['furniture','Nábytok a matrace','curtain',2,14],
+    ['cosmetics','Kozmetika a drogéria','dry',.6,18],
+    ['hygiene','Hygienické potreby','dry',.8,14],
+    ['sports-goods','Športový tovar','dry',.3,8],
+    ['garden-goods','Záhradný sortiment','curtain',2,18],
+    ['parcel-hub','Zásielky medzi distribučnými centrami','dry',2,18,{hubs:['BA','TT','ZA','KE','PO']}],
+    ['shop-refill','Zásobovanie predajní – zmiešané palety','dry',.5,10,{maxKm:250}]
+  ],
+  auto:[
+    ['tyres','Pneumatiky pre osobné a nákladné vozidlá','curtain',2,16,{hubs:['PU','ZA','TT','NR']}],
+    ['rims','Disky kolies na paletách','dry',1,22],
+    ['engine-blocks','Motory a bloky motorov','curtain',4,24],
+    ['transmissions','Prevodovky a pohonné ústrojenstvá','curtain',3,24],
+    ['brakes-auto','Brzdové komponenty','dry',1,22],
+    ['seats','Sedadlá a interiérové diely','curtain',1,12,{hubs:['ZA','TT','NR','BA']}],
+    ['bodyparts','Karosárske výlisky','curtain',2,18],
+    ['wiring','Káblové zväzky','dry',.5,10]
+  ],
+  industry:[
+    ['alu-profiles','Hliníkové profily','curtain',3,24],
+    ['steel-profiles','Oceľové profily a plechy','curtain',8,24,{hubs:['KE','ZV']}],
+    ['metal-castings','Odliatky a kovové súčiastky','curtain',4,24],
+    ['industrial-pumps','Priemyselné čerpadlá','curtain',2,22],
+    ['bearings','Ložiská a strojné diely','dry',.5,18],
+    ['cables','Káblové bubny','curtain',4,24],
+    ['plastic-granulate','Plastový granulát v big-bagoch','curtain',4,24],
+    ['plastic-parts','Plastové výlisky','dry',.5,16],
+    ['machine-parts','Diely výrobných liniek','curtain',2,24],
+    ['industrial-pack','Obalový materiál pre priemysel','dry',.5,12],
+    ['rubber-parts','Gumárenské produkty','dry',1,20]
+  ],
+  building:[
+    ['bricks','Tehly a tvárnice','curtain',6,24],
+    ['cement-bags','Vrecovaný cement','curtain',5,24],
+    ['lime-bags','Vápno a omietkové zmesi vo vreciach','curtain',3,24],
+    ['insulation','Izolačné dosky','curtain',1,12],
+    ['roof-tiles','Strešné krytiny','curtain',6,24],
+    ['tiles','Dlažby a obklady na paletách','curtain',4,24],
+    ['concrete-blocks','Betónové výrobky na paletách','curtain',6,24],
+    ['pipes-pal','Potrubia a tvarovky','curtain',2,18],
+    ['windows-packed','Okná a dvere v prepravných stojanoch','curtain',2,16],
+    ['scaffolding','Lešenie a debniace systémy','curtain',4,24]
+  ],
+  bulk:[
+    ['stone63','Drvené kamenivo 0/63','tipper',10,26,{maxKm:100,grade:'stone63',facility:'quarry'}],
+    ['stone32-pack','Drvené kamenivo 0/32','tipper',10,26,{maxKm:100,grade:'stone32',facility:'quarry'}],
+    ['crushed-stone','Triedené prírodné kamenivo','tipper',10,26,{maxKm:110,grade:'gravel',facility:'gravel'}],
+    ['recycled-aggregate','Stavebný recyklát','tipper',10,26,{maxKm:100,grade:'recycled',facility:'recycle'}],
+    ['topsoil','Ornica a záhradná zemina','tipper',6,24,{maxKm:70}],
+    ['clay','Ílovitá zemina','tipper',8,25,{maxKm:80}],
+    ['road-base','Materiál pod cestné teleso','tipper',12,26,{maxKm:100,grade:'stone63',facility:'quarry'}],
+    ['limestone','Vápencová drvina','tipper',10,26,{maxKm:140}],
+    ['sand-fine','Triedený piesok 0/4','tipper',10,26,{maxKm:100,grade:'sand',facility:'gravel'}],
+    ['gravel-border','Kamenivo – cezhraničný odber','tipper',12,26,{maxKm:140,intlMax:230}],
+    ['road-salt-annual','Technická posypová soľ','tipper',10,24,{maxKm:160,intlMax:420,winter:true}]
+  ],
+  agro:[
+    ['wheat','Pšenica – voľne ložená','tipper',10,26,{maxKm:240,intlMax:700}],
+    ['barley','Jačmeň – voľne ložený','tipper',10,26,{maxKm:240,intlMax:700}],
+    ['maize','Kukurica','tipper',10,26,{maxKm:240,intlMax:720}],
+    ['rapeseed','Repka olejná','tipper',8,24,{maxKm:220,intlMax:650}],
+    ['sunflower','Slnečnica','tipper',8,24,{maxKm:220,intlMax:650}],
+    ['animal-feed','Krmivá vo vreciach','curtain',3,24],
+    ['seeds','Osivá na paletách','dry',1,20],
+    ['potatoes','Zemiaky v big-bagoch','curtain',4,24],
+    ['fertilizer-nonadr','Hnojivá bez režimu ADR – balené','curtain',4,24],
+    ['straw','Lisovaná slama','curtain',3,16,{maxKm:300}]
+  ],
+  food:[
+    ['flour','Múka a obilné výrobky – balené','dry',2,24],
+    ['sugar','Cukor a cukrovinky','dry',2,24],
+    ['canned-food','Konzervy a trvanlivé potraviny','dry',2,24],
+    ['pasta','Cestoviny a ryža','dry',1,20],
+    ['coffee','Káva a čaj','dry',.4,16],
+    ['beer','Pivo – paletová distribúcia','dry',4,24],
+    ['mineral-water','Minerálne a pramenité vody','dry',6,24],
+    ['juice','Džúsy a nealkoholické nápoje','dry',4,24]
+  ],
+  chilled:[
+    ['cheese','Syry','reefer',.8,20],
+    ['yogurt','Jogurty a dezerty','reefer',.5,18],
+    ['fresh-fish','Čerstvé ryby','reefer',.5,14,{rate:1.08}],
+    ['fresh-poultry','Čerstvá hydina','reefer',.8,20],
+    ['fresh-fruit','Čerstvé ovocie','reefer',1,22],
+    ['leafy-veg','Listová zelenina a šaláty','reefer',.5,15],
+    ['fresh-ready','Chladené hotové jedlá','reefer',.5,16],
+    ['flowers','Rezané kvety – temperovaný transport','reefer',.4,8]
+  ],
+  frozen:[
+    ['frozen-meat','Mrazené mäso','reefer',2,24,{rate:1.08}],
+    ['frozen-fish','Mrazené ryby','reefer',1,22,{rate:1.08}],
+    ['frozen-veg','Mrazená zelenina','reefer',2,24],
+    ['icecream','Zmrzlina','reefer',1,18,{rate:1.08}],
+    ['frozen-bakery','Mrazené pekárenské výrobky','reefer',1,20],
+    ['frozen-meals','Mrazené hotové jedlá','reefer',1,20]
+  ],
+  wood:[
+    ['sawn-wood','Rezivo v balíkoch','curtain',4,24],
+    ['wood-panels','Drevotrieskové a OSB dosky','curtain',4,24],
+    ['pellets','Drevené pelety vo vreciach','curtain',3,24],
+    ['briquettes','Balené drevené brikety','dry',3,24],
+    ['paper-rolls','Papierové rolky','curtain',5,24,{hubs:['RK','ZV']}],
+    ['cardboard','Kartónové obaly','dry',1,14],
+    ['pulp','Buničina v balíkoch','curtain',4,24],
+    ['pallet-empty','Prázdne euro palety','curtain',1,12]
+  ],
+  adr:[
+    ['adr-cleaners','Priemyselné čistiace prípravky (ADR)','dry',1,18,{adr:true}],
+    ['adr-coatings','Povrchové úpravy v obaloch (ADR)','curtain',2,22,{adr:true}],
+    ['adr-batteries','Balené akumulátory (ADR)','dry',1,18,{adr:true}],
+    ['adr-solvents','Balené rozpúšťadlá (ADR)','dry',2,20,{adr:true}]
+  ],
+  recycle:[
+    ['rubble','Triedená minerálna stavebná suť','tipper',8,26,{maxKm:90}],
+    ['clean-demolition','Čistý betón z demolácie','tipper',10,26,{maxKm:80}],
+    ['scrap-steel','Kovový šrot v prepravných boxoch','curtain',6,24],
+    ['wastepaper','Zlisovaný zberový papier','curtain',3,22],
+    ['recycling-plastic','Lisované plasty na recykláciu','curtain',2,18],
+    ['recycled-glass','Triedené sklo – voľne ložené','tipper',8,24,{maxKm:150,intlMax:400}]
+  ],
+  machines:[
+    ['mini-exc','Prevoz minirýpadla','lowbed',3,8,{intlMax:900}],
+    ['backhoe','Prevoz rýpadlo-nakladača','lowbed',7,12,{intlMax:900}],
+    ['exc20','Prevoz pásového rýpadla 20–25 t','lowbed',20,25,{intlMax:1100}],
+    ['exc30','Prevoz pásového rýpadla 30–38 t','lowbed',30,38,{intlMax:1200}],
+    ['wheel-loader','Prevoz kolesového nakladača','lowbed',12,25,{intlMax:1000}],
+    ['road-roller','Prevoz cestného valca','lowbed',8,16,{intlMax:900}],
+    ['grader','Prevoz grejdra','lowbed',12,19,{intlMax:1000}],
+    ['dozer-heavy','Prevoz ťažkého dozéra','lowbed',20,42,{intlMax:1000}],
+    ['tractor-agro','Prevoz poľnohospodárskeho traktora','lowbed',5,14,{intlMax:950}],
+    ['forklift','Prevoz vysokozdvižného vozíka','lowbed',3,9,{intlMax:800}],
+    ['platform-lift','Prevoz pracovnej plošiny','lowbed',5,15,{intlMax:950}],
+    ['crusher-mobile','Prevoz mobilného drviča','lowbed',32,48,{intlMax:1100}]
+  ]
+};
+for(const [group,rows] of Object.entries(PACK_CARGO))for(const [id,n,eq,lo,hi,opt] of rows)CARGO.push({id,n,eq,w:[lo,hi],group,...opt});
 const CI = {}; CARGO.forEach(c => { CI[c.id] = c; });
 
 /* Sadzby prepráv: základ + €/km podľa najmenšieho vhodného vozidla */
 const RATES = { car: [24, 0.64], van: [39, 1.02], c75: [62, 1.38], c12: [62, 1.4], tractor: [72, 1.2], tipper: [55, 1.6], lowbed: [300, 3.55] };
 /* Medzinárodná doprava: sadzby za km (celá trasa), mýto podľa štátu ako násobok slovenskej diaľničnej sadzby [diaľnice, cesty I. triedy] */
-const INTL_RATES = { car: [45, 0.78], van: [58, 0.95], c75: [78, 1.25], c12: [92, 1.45], tractor: [100, 1.22], lowbed: [380, 3.4] };
+const INTL_RATES = { tipper: [80, 1.65], car: [45, 0.78], van: [58, 0.95], c75: [78, 1.25], c12: [92, 1.45], tractor: [100, 1.22], lowbed: [380, 3.4] };
 const COUNTRIES = { SK: { n: 'Slovensko', f: 'Slovenska', suf: ['s.r.o.', 'a.s.'], toll: [1, 1] }, CZ: { n: 'Česko', f: 'Česka', suf: ['s.r.o.', 'a.s.'], toll: [1.2, 1.2] }, AT: { n: 'Rakúsko', f: 'Rakúska', suf: ['GmbH', 'AG'], toll: [2.0, 0.1] }, HU: { n: 'Maďarsko', f: 'Maďarska', suf: ['Kft.', 'Zrt.'], toll: [1.4, 1.0] }, PL: { n: 'Poľsko', f: 'Poľska', suf: ['Sp. z o.o.', 'S.A.'], toll: [0.85, 0.45] }, DE: { n: 'Nemecko', f: 'Nemecka', suf: ['GmbH', 'AG', 'GmbH & Co. KG'], toll: [1.65, 1.65] }, SI: { n: 'Slovinsko', f: 'Slovinska', suf: ['d.o.o.'], toll: [1.9, 0.1] }, HR: { n: 'Chorvátsko', f: 'Chorvátska', suf: ['d.o.o.'], toll: [1.3, 0] }, RO: { n: 'Rumunsko', f: 'Rumunska', suf: ['S.R.L.', 'S.A.'], toll: [0.6, 0.6] } };
 const EU_LICENSE = { price: 1200, days: 5 };
 const DIET_ABROAD = 52;
 /* sezónne špičky: náklad → [mesiace (0 = január), váha výberu, cenový koeficient] */
 const PEAKS = { parcels: [[10, 11], 3, 1.12], 'parts-exp': [[11], 1.6, 1.08], docs: [[11], 1.6, 1.05], 'build-mat': [[2, 3, 4, 5], 1.8, 1.06], gravel: [[3, 4, 5, 6], 1.6, 1.05], sand: [[3, 4, 5, 6], 1.6, 1.05], veg: [[5, 6, 7, 8], 2.6, 1.1], drinks: [[5, 6, 7], 2, 1.06], chips: [[9, 10, 11, 0, 1], 1.7, 1.05] };
+for(const id of ['wheat','barley','rapeseed'])PEAKS[id]=[[5,6,7],2.2,1.08];
+for(const id of ['maize','sunflower','potatoes'])PEAKS[id]=[[7,8,9],2.2,1.08];
+for(const id of ['icecream','mineral-water','juice','beer'])PEAKS[id]=[[5,6,7],1.6,1.05];
+for(const id of ['pellets','briquettes'])PEAKS[id]=[[9,10,11,0,1],1.8,1.06];
+for(const id of ['bricks','cement-bags','roof-tiles','stone63','stone32-pack','recycled-aggregate'])PEAKS[id]=[[2,3,4,5,6,7,8],1.5,1.04];
 const WAREHOUSE = { price: 65000, monthly: 950, income: 1400 };
 const RAIL = { perKm: 0.62, terminal: 220, lastMile: 150, kmh: 40, wait: 30 };
 
@@ -339,5 +500,5 @@ const FACILITY_TYPES={
   soil:{n:'Vlastné úložisko zeminy',price:95000,capacity:6500,rate:0,cost:1.2}
 };
 
-window.DATA = { MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();
