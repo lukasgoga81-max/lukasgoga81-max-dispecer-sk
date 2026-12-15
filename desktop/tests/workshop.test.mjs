@@ -100,7 +100,7 @@ test('migrácia staršej hry zachová nájazd, interval, sezónne sady a existuj
   v.status='service';v.svcKind='svc';v.until=5;
   E.S=E.migrate(JSON.parse(JSON.stringify(S)));const a=E.V(v.id),machine=E.MA(m.id);
   assert.equal(a.tyres.km,12345);assert.equal(a.stored.zimne,6789);assert.equal(machine.mth,m.mth);
-  assert.equal(E.workshopState().stock.length,0);assert.equal(E.componentRows(a).length,3);steps(E,5);assert.equal(a.status,'idle');assert.equal(a.svcAt,a.odo);
+  assert.equal(E.workshopState().stock.length,0);assert.ok(E.componentRows(a).length>3);steps(E,5);assert.equal(a.status,'idle');assert.equal(a.svcAt,a.odo);
 });
 test('diagnostika ukáže konkrétny diel, stav, rezerváciu a plánovanú STK aj pneumatiky',()=>{
   const {E,D,S,v}=fixture();
@@ -163,4 +163,80 @@ test('kalendár skutočne vykoná plánovanú STK a pneuservis, aj po načítan�
   E.S=E.migrate(JSON.parse(JSON.stringify(S)));v=E.V(v.id);
   steps(E,150);assert.ok(v.stk>150);assert.equal(v.svcKind,'pneu');steps(E,180);assert.equal(v.tyres.type,'zimne');assert.equal(v.tyres.km,0);
   assert.ok(E.calendarPlans().every(x=>x.status==='done'));
+});
+
+test('detailná diagnostika: nové skupiny, simulované kódy a odhad z nameraného nájazdu, nie z veku',()=>{
+  const {E,D,S,v,m,tr}=fixture();
+  assert.ok(E.componentRows(v).some(r=>r.key==='emissions'));
+  assert.ok(E.componentRows(v).some(r=>r.key==='hydraulic'));
+  assert.ok(E.componentRows(m).some(r=>r.key==='hoses'));
+  assert.ok(E.componentRows(tr).some(r=>r.key==='ebs'));
+  assert.equal(E.workshopRate(v),null);
+  v.components.brakes.used=D.CATS[v.cat].svc*E.COMP_DEFS.brakes.life*1.12;
+  assert.equal(E.diagnostic('vehicle',v.id).find(r=>r.task==='brakes').code,'SIM-BRAKES');
+  E.step();v.odo+=500;steps(E,1440);
+  close(E.workshopRate(v),500);
+  v.svcAt=v.odo-D.CATS[v.cat].svc+1000;
+  const r=E.diagnostic('vehicle',v.id).find(r=>r.task==='service');
+  assert.equal(r.due,S.t+2880);assert.equal(r.level,'soon');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));close(E.workshopRate(E.V(v.id)),500);
+});
+test('zákazkový list je atomický, rezervuje diely, zachová stav po uložení a obnoví len vykonané úkony',()=>{
+  let {E,S,v}=fixture();
+  const brake=sku(v,'brakes'),svc=sku(v,'service'),tyre='tyre:'+v.cat+':zimne';
+  const tasks=[{task:'brakes',source:'stock'},{task:'service',source:'stock'},{task:'tyre:zimne',source:'stock'},{task:'stk',source:'local'}];
+  assert.equal(E.orderWorkshop('part-fleet',brake,1),'');
+  assert.equal(E.orderWorkshop('part-fleet',svc,1),'');
+  assert.equal(E.orderWorkshop('pneu-fleet',tyre,1),'');
+  const before=S.money;assert.notEqual(E.workshopBundle('vehicle',v.id,tasks),'');assert.equal(S.money,before);assert.equal(v.status,'idle');
+  assert.equal(E.saveWorkshopBundle('vehicle',v.id,tasks,60),'');
+  const id=E.calendarPlans()[0].id;
+  for(const k of [brake,svc,tyre])assert.equal(E.stockReserved(k),1);
+  assert.equal(E.workshopShortages().length,3);
+  assert.equal(E.diagnostic('vehicle',v.id).find(x=>x.task==='brakes').plan.id,id);
+  steps(E,60);assert.equal(E.calendarPlans()[0].status,'waiting');assert.equal(v.status,'idle');
+  steps(E,660);assert.equal(E.calendarPlans()[0].status,'running');assert.equal(v.svcKind,'bundle');assert.equal(E.workshopCapacity('PO').used,1);
+  for(const k of [brake,svc,tyre])assert.equal(E.stockCount(k),0);
+  const oldEngine=JSON.stringify(v.components.engine),oldStk=v.stk,end=v.until,paid=S.ledger.filter(x=>x.cat==='servis').length;
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;v=E.V(v.id);
+  steps(E,end-S.t+1);
+  assert.equal(v.status,'idle');assert.equal(v.svcAt,v.odo);assert.equal(v.components.brakes.life,1.04);assert.equal(v.tyres.life,1.04);assert.ok(v.stk>oldStk);assert.equal(JSON.stringify(v.components.engine),oldEngine);
+  assert.equal(E.calendarPlans()[0].status,'done');assert.equal(E.workshopState().history[0].items.length,4);assert.equal(E.workshopState().history[0].status,'done');
+  assert.equal(S.ledger.filter(x=>x.cat==='servis').length,paid);
+});
+test('návrh termínu rešpektuje dostupnosť skladu, kapacitu dielne, rezerváciu a zrušenie',()=>{
+  const {E,S,v,w,m,truck}=fixture(),k=sku(v,'brakes'),tasks=[{task:'brakes',source:'stock'}];
+  assert.equal(E.suggestWorkshopSlot('vehicle',v.id,tasks),null);
+  assert.equal(E.orderWorkshop('part-fleet',k,2),'');
+  const q=E.suggestWorkshopSlot('vehicle',v.id,tasks);assert.ok(q.start>=720);
+  assert.equal(E.saveWorkshopBundle('vehicle',v.id,tasks,q.start),'');
+  assert.equal(E.saveWorkshopBundle('vehicle',w.id,tasks,q.start),'');
+  assert.equal(E.workshopShortages().length,0);
+  const machine=[{task:'hydraulic',source:'local'}];
+  assert.match(E.saveWorkshopBundle('machine',m.id,machine,q.start),/obsadené/);
+  const slot=E.suggestWorkshopSlot('machine',m.id,machine,q.start);assert.ok(slot.start>=q.end);
+  assert.equal(E.cancelCalendar(E.calendarPlans()[0].id),'');assert.equal(E.stockReserved(k),1);
+  assert.equal(E.saveWorkshopBundle('machine',m.id,machine,q.start),'');
+  assert.equal(E.workshopSlotFree(q.start,q.end),false);
+});
+test('validácia zamedzí duplicitným úkonom, nekompatibilným dielom a dvojitej rezervácii',()=>{
+  const {E,S,v}=fixture(),tasks=[{task:'brakes',source:'local'},{task:'service',source:'local'}];
+  const before=S.money;
+  for(const rows of [[tasks[0],tasks[0]],[{task:'tyre:zimne',source:'local'},{task:'tyre:letne',source:'local'}],[{task:'brakes',source:'pneu-pro'}],[{task:1}],[{task:'battery',source:'local'}]])assert.ok(E.bundleQuote('vehicle',v.id,rows).error);
+  assert.equal(E.saveWorkshopBundle('vehicle',v.id,tasks,600),'');
+  const plan=E.calendarPlans()[0];
+  assert.match(E.saveWorkshopBundle('vehicle',v.id,[tasks[0]],2000),/už má/);
+  assert.match(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'local',start:2000,end:2400}),/už je/);
+  assert.equal(E.saveWorkshopBundle('vehicle',v.id,[tasks[1]],800,'Upravené',plan.id),'');
+  assert.equal(E.calendarPlans().length,1);assert.equal(E.calendarPlans()[0].tasks.length,1);assert.equal(S.money,before);
+});
+test('diely sa posudzujú voči termínu dodania a skorším plánom, nie voči celkovým objednávkam',()=>{
+  const {E,S,v,w}=fixture(),k=sku(v,'brakes'),tasks=[{task:'brakes',source:'stock'}];
+  assert.equal(E.orderWorkshop('part-fleet',k,1),'');
+  assert.equal(E.saveWorkshopBundle('vehicle',v.id,tasks,360),'');
+  assert.equal(E.saveWorkshopBundle('vehicle',w.id,tasks,720),'');
+  const missing=E.workshopShortages().find(x=>x.sku===k);
+  assert.equal(missing.qty,1);assert.equal(missing.first,360);assert.equal(missing.plans.length,2);
+  assert.equal(E.cancelCalendar(E.calendarPlans()[0].id),'');
+  assert.equal(E.workshopShortages().length,0);
 });

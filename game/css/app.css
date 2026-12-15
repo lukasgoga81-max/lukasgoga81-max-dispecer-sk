@@ -875,3 +875,13 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .project-resource>.sub{flex:1 1 140px;min-width:0;white-space:normal}
 .project-resource>.btn{flex:0 0 auto}
 @media(max-width:600px){.project-resource>.btn{min-height:44px}.project-resource{gap:4px}}
+
+/* Servisné zákazkové listy */
+.bundle-tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px}
+.bundle-task{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;align-content:start;gap:7px;min-width:0}
+.bundle-task>label:first-child{display:flex;align-items:flex-start;gap:9px;min-width:0;cursor:pointer}
+.bundle-task>label:first-child>input{flex:none;width:18px;height:18px;margin:2px 0}
+.bundle-task>label:first-child>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.work-shortage{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}
+.work-shortage>div{flex:1 1 200px;min-width:0}
+@media(max-width:600px){.bundle-tasks{grid-template-columns:1fr}.bundle-task>label:first-child{min-height:44px}.work-shortage .btn{min-height:44px}}
