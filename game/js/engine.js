@@ -3588,6 +3588,29 @@ function tickContracts() {
 }
 
 /* ---------- banka ---------- */
+// Leasing zatiaľ eviduje pevné zmluvné splátky, nie samostatnú istinu a úroky.
+function leasePayoffQuote(id) {
+  const l = S.leases.find(x => x.id === id);
+  if (!l || !(l.left > 0)) return {error:'Leasing už nie je aktívny.'};
+  if (!Number.isInteger(l.left) || !Number.isFinite(l.monthly) || l.monthly <= 0) return {error:'Neplatný zostatok leasingu.'};
+  const asset = [...S.vehicles, ...S.trailers, ...S.machines].find(a => a.id === l.aid);
+  const ref = asset?.plate || asset?.serial || 'Majetok #' + l.aid;
+  const amount = money2(l.monthly * l.left), monthly = money2(l.monthly);
+  if (!Number.isFinite(amount) || amount <= 0) return {error:'Neplatný zostatok leasingu.'};
+  return {id:l.id,ref,name:l.txt,amount,monthly,left:l.left,after:money2(S.money-amount),affordable:S.money>=amount};
+}
+function settleLease(id, expectedAmount) {
+  const q = leasePayoffQuote(id);
+  if (q.error) return q.error;
+  if (expectedAmount !== undefined && expectedAmount !== q.amount) return 'Zostatok sa zmenil. Zatvorte okno a vyžiadajte nové vyčíslenie.';
+  if (!q.affordable) return 'Nedostatok peňazí na predčasné splatenie leasingu.';
+  const l = S.leases.find(x => x.id === id);
+  post('leasing', 'Predčasné splatenie leasingu – ' + q.name + ' (' + q.ref + ')', -q.amount);
+  l.payoff = {t:S.t,amount:q.amount,ref:q.ref,remaining:q.left};
+  l.left = 0;
+  emit('ok', 'Leasing ' + q.ref + ' bol splatený. Mesačné splátky sa už neúčtujú.');
+  return '';
+}
 function debt() { return (S.bank && S.bank.loans || []).reduce((a, l) => a + l.left, 0) + S.leases.reduce((a, l) => a + l.monthly * l.left, 0); }
 function fleetValue() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + assetValue(x), 0) + (S.buildings || []).reduce((a, b) => a + (b.value || 0), 0); }
 function bankInfo() {
@@ -5144,7 +5167,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf, economyRows, economyProfit, projectEconomy,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, dealerModels, dealerQuote, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt,
+  LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
