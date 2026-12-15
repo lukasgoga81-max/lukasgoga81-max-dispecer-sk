@@ -148,7 +148,7 @@ test('autodispečing uprednostní platený návrat do centrály pred výnosnejš
 test('bez nákladu dispečer čaká a presunie vozidlo až pred termínom; po omeškaní sa neopravuje na zlom mieste',()=>{
   const {E,S,v}=fixture();v.city='KE';autoOnly(E,S,v);
   assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,serviceCity:'PO',start:360,end:640,source:'local'}),'');
-  steps(E,30);assert.equal(v.city,'KE');assert.equal(S.jobs.length,0);
+  for(let i=0;i<30;i++){S.market.orders=[];E.step();}assert.equal(v.city,'KE');assert.equal(S.jobs.length,0);
   // Izolovaný trh: odstrániť priebežne generované náklady.
   for(let i=0;i<330;i++){S.market.orders=[];E.step();}
   assert.equal(v.city,'PO');assert.equal(E.calendarPlans()[0].status,'running');

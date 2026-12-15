@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.39.0', d: '2026-12-15', items: [
+    'Contract & Logistics Expansion: rámcová zmluva vyhradí konkrétne vozidlá a samostatných vodičov na jednotlivé zmeny počas celej doby kontraktu (1 až 24 mesiacov). Zákazník automaticky vypravuje logistické okruhy, aj keď je firemný autodispečing vypnutý.',
+    '20 modelových klientov, 32 nových rámcových ponúk pri štarte a 5 výberových konaní. Automobilky Volkswagen, Kia, Stellantis, Jaguar Land Rover, Volvo Cars; Lidl, Tesco, Kaufland, Billa, COOP a regionálna distribúcia.',
+    'Vnútropodnikový shuttle za hodinu, externé jazdy za km a manipulačné úkony, sadzba za celý okruh. Rozvoz na viac odberných miest, postupná vykládka, zvoz vratných prepraviek a paliet, platený spätný náklad podľa druhu služby.',
+    'Denná pomerná garancia dostupnosti, týždenné súhrnné faktúry, splatnosť 30 dní, kalkulácia skutočného plnenia a nákladov. Výberové konania nad denným paušálom, opätovná kontrola vozidiel a vodičov pri uzávierke.',
+    'Zmluvné zmeny v kalendári, ochrana kapacity pred cudzou zákazkou, výmena vozidla/vodiča, plánovaný servis a hľadanie plateného návratu. Existujúce podpísané zmluvy a už odoslané tendrové ponuky zostávajú v pôvodnom režime. Miesta a sadzby sú herné, nie overené skutočné prevádzky.'
+  ] },
   { v: '0.38.0', d: '2026-12-15', items: [
     'Cargo Pack: 120 nových druhov tovaru, spolu 142 v 14 kategóriách. Paletové zásielky, automotive, stavebniny, sypké materiály, poľnohospodárstvo, potraviny, chladené a mrazené náklady, drevo, recyklácia, ADR a prevoz techniky.',
     'Rozšírená burza: pri štarte 108 vnútroštátnych a 72 medzinárodných ponúk. Export, import aj prepravy medzi zahraničnými štátmi; dovoz a návratové vyťaženie, sezónnosť a ponuky podľa techniky vo flotile. Pri väčšej flotile sa kapacita trhu prispôsobuje.',
