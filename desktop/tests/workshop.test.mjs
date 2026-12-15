@@ -257,3 +257,72 @@ test('servisné odporúčania odlišujú urgentnú opravu, výmenu, prípravu a 
   assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'local',start:100,end:500}),'');
   assert.ok(E.diagnostic('vehicle',v.id).find(x=>x.task==='brakes').plan);
 });
+
+function hireClerk(E,S){
+  assert.equal(E.advertise('skladnik'),'');
+  const c=S.market.cand.find(p=>p.job==='skladnik');assert.ok(c&&c.sal>0);
+  assert.equal(E.hire(c.id),'');assert.equal(E.officeN('skladnik'),1);return c;
+}
+const clerkConfig=(E,over={})=>assert.equal(E.setWarehouseClerk({enabled:true,diagnostics:false,limit:30000,reserve:20000,...over}),'');
+const clerkOrder=(S,sku)=>S.workshop.orders.filter(o=>o.sku===sku&&o.placedBy);
+test('skladník: nábor, automatický zdroj na centrále, ručné zdroje nedotknuté, dve rezervácie jedna objednávka',()=>{
+  const {E,S,v,w,tr}=fixture();const k=sku(v,'brakes');assert.ok(E.runWarehouseClerk());
+  const a=hireClerk(E,S);clerkConfig(E);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'auto',serviceCity:S.company.hq,start:1800,end:2400}),'');
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+w.id,task:'brakes',source:'stock',serviceCity:S.company.hq,start:1800,end:2400}),'');
+  assert.equal(E.saveCalendar({kind:'service',resource:'t:'+tr.id,task:'brakes',source:'local',serviceCity:S.company.hq,start:2800,end:3400}),'');
+  assert.equal(E.calendarPlans()[0].source,'stock');assert.equal(E.calendarPlans()[2].source,'local');
+  const money=S.money;assert.equal(E.runWarehouseClerk(),'');const orders=clerkOrder(S,k);assert.equal(orders.length,1);assert.equal(orders[0].qty,2);assert.equal(orders[0].placedBy,a.id);
+  close(money-S.money,orders[0].total);assert.equal(E.stockReserved(k),2);assert.equal(E.warehouseClerkInfo().spent,orders[0].total);
+  assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,1);assert.equal(E.warehouseClerkInfo().last.sets,0);
+  steps(E,orders[0].eta-S.t);assert.equal(E.stockCount(k),2);assert.equal(E.stockAvailable(k),0);
+  steps(E,1200);assert.equal(E.stockCount(k),0);assert.equal(clerkOrder(S,k).length,1);
+});
+test('skladník: existujúci automatický plán sa preberie, rozpočet, rezerva a neprítomnosť blokujú nákup',()=>{
+  const {E,S,v,w}=fixture(),k=sku(v,'brakes');
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'auto',serviceCity:S.company.hq,start:1800,end:2400}),'');
+  const a=hireClerk(E,S);clerkConfig(E,{limit:0});let balance=S.money;
+  assert.equal(E.runWarehouseClerk(),'');assert.equal(E.calendarPlans()[0].source,'stock');assert.equal(clerkOrder(S,k).length,0);assert.equal(S.money,balance);
+  clerkConfig(E,{reserve:Math.ceil(balance)});assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,0);
+  clerkConfig(E);a.absent={k:'dovolenka',until:S.t+1440};assert.ok(E.runWarehouseClerk());assert.equal(clerkOrder(S,k).length,0);a.absent=null;
+  assert.equal(E.runWarehouseClerk(),'');const old=clerkOrder(S,k)[0];assert.ok(old);
+  clerkConfig(E,{limit:Math.ceil(old.total)});
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+w.id,task:'brakes',source:'stock',start:2800,end:3400}),'');
+  assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,1);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(E.warehouseClerkInfo().spent,old.total);assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(E.S,k).length,1);
+  assert.equal(E.fire(a.id),'');assert.ok(E.runWarehouseClerk());
+});
+test('skladník: voľné zásoby a aj oneskorené dodávky sa počítajú, diagnostika nekupuje zdravé diely',()=>{
+  const {E,D,S,v}=fixture(),k=sku(v,'brakes'),turbo=sku(v,'turbo');hireClerk(E,S);
+  clerkConfig(E,{diagnostics:true});
+  for(const a of [...S.vehicles,...S.machines,...S.trailers]){
+    const meter=a.cat==='machine'?a.mth:a.odo;a.svcAt=meter;if(a.tyres){a.tyres.type='celorocne';a.tyres.km=0;a.tyres.wearKm=0;}
+    for(const c of Object.values(a.components)){c.used=0;c.at=meter;}
+  }
+  v.components.brakes.used=D.CATS[v.cat].svc*E.COMP_DEFS.brakes.life*.97;
+  v.components.turbo.used=D.CATS[v.cat].svc*E.COMP_DEFS.turbo.life*.98;
+  assert.equal(E.orderWorkshop('part-economy',k,1),'');
+  assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,0);assert.equal(clerkOrder(S,turbo).length,1);
+  assert.equal(S.workshop.orders.filter(o=>o.placedBy&&o.sku.startsWith('part:')).length,1);
+  assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,turbo).length,1);
+});
+test('skladník vykoná periodickú kontrolu počas simulácie a mesačný limit sa resetuje',()=>{
+  let {E,S,v,w}=fixture(),k=sku(v,'brakes');hireClerk(E,S);clerkConfig(E);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'stock',start:1800,end:2400}),'');
+  steps(E,60);assert.equal(clerkOrder(S,k).length,1);const o=clerkOrder(S,k)[0];
+  clerkConfig(E,{limit:Math.ceil(o.total)});
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+w.id,task:'brakes',source:'stock',start:2800,end:3400}),'');
+  assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,1);
+  S.t=(Date.UTC(2027,1,1)-E.date(0).getTime())/60000;
+  assert.equal(E.warehouseClerkInfo().spent,0);assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,2);
+});
+test('skladník vyberie rýchlejšieho dodávateľa ak preferovaný nestihne termín, vypnutie zachová objednávky',()=>{
+  let {E,S,v}=fixture(),k=sku(v,'brakes');hireClerk(E,S);clerkConfig(E);
+  assert.equal(E.workshopPreferred('part','part-economy'),'');
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'auto',serviceCity:S.company.hq,start:1000,end:1600}),'');
+  assert.equal(E.runWarehouseClerk(),'');const o=clerkOrder(S,k)[0];assert.equal(o.partner,'part-fleet');assert.ok(o.eta<=1000);
+  clerkConfig(E,{enabled:false});assert.match(E.runWarehouseClerk(),/vypnuté/);
+  assert.equal(clerkOrder(S,k).length,1);assert.equal(E.stockReserved(k),1);
+  const old=JSON.parse(JSON.stringify(S));delete old.workshop.clerk;E.S=E.migrate(old);S=E.S;
+  assert.equal(E.warehouseClerkInfo().limit,30000);assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,1);
+});

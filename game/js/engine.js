@@ -146,7 +146,7 @@ function newState(user, company, pack, difficulty, career) {
     v: 2, user: user.id, t: 0, speed: 5, nid: 1, rep: 80, diesel: 1.55,
     company, money: 0,
     vehicles: [], trailers: [], machines: [], staff: [], leases: [],
-    jobs: [], deliveries: [], sites: [], calendar: [], workshop:{stock:[],orders:[],preferred:{},history:[]},
+    jobs: [], deliveries: [], sites: [], calendar: [], workshop:{stock:[],orders:[],preferred:{},history:[],clerk:{enabled:true,diagnostics:true,limit:30000,reserve:20000,month:monthKey(0),spent:0,last:null}},
     market: { orders: [], sites: [], cand: [], used: [] },
     ledger: [], acc: {}, hist: [], stats: { done: 0, late: 0, km: 0, siteHours: 0 }, log: [],
     settings: { theme: 'system' }, last: Date.now()
@@ -361,7 +361,8 @@ const OFFICE = {
   uctovnicka: { n: 'Účtovníčka', sal: 1400, d: 'Vedie účtovníctvo (bez nej platíte externú firmu) a sama vymáha faktúry po splatnosti.' },
   mechanik: { n: 'Mechanik', sal: 1450, d: 'V dielni v sídle: servis o 8 % lacnejší a o 10 % rýchlejší, menej porúch na ceste. Najviac 3, potrebuje dielňu v areáli.' },
   udrzbar: { n: 'Údržbár areálu', sal: 1150, d: 'Stará sa o areál: prevádzka areálu o 20 % lacnejšia. Najviac 2.' },
-  personalista: { n: 'Personalista', sal: 1350, d: 'Nábor: viac a lepších uchádzačov každý týždeň, spokojnosť ľudí +2.' }
+  personalista: { n: 'Personalista', sal: 1350, d: 'Nábor: viac a lepších uchádzačov každý týždeň, spokojnosť ľudí +2.' },
+  skladnik: { n: 'Skladník', sal: 1250, d: 'Kontroluje servisné plány a sklad, automaticky objednáva chýbajúce diely v nastavenom rozpočte.' }
 };
 const officeN = job => S.staff.filter(p => p.role === 'office' && p.job === job && !p.absent).length;
 const autoCap = () => officeN('dispecer') * 5;
@@ -589,13 +590,100 @@ function workshopShortages(){
 function stockAvailable(sku){return Math.max(0,stockCount(sku)-stockReserved(sku));}
 function stockIncoming(sku){return workshopState().orders.filter(x=>x.sku===sku&&x.status==='ordered').reduce((n,x)=>n+x.qty,0);}
 
-function orderWorkshop(id,sku,qty){
+// Automatické obstarávanie: iba herné objednávky v centrálnom sklade.
+function warehouseClerkState(){
+  const w=workshopState(),c=w.clerk||(w.clerk={enabled:true,diagnostics:true,limit:30000,reserve:20000,month:monthKey(S.t),spent:0,last:null});
+  return c;
+}
+function warehouseClerkAvailable(){
+  const staff=S.staff.filter(p=>p.role==='office'&&p.job==='skladnik'&&!p.absent&&!p.busy);
+  return staff.length&&warehouseClerkState().enabled?staff:[];
+}
+function warehouseClerkInfo(){
+  const c=warehouseClerkState(),staff=S.staff.filter(p=>p.role==='office'&&p.job==='skladnik'),available=warehouseClerkAvailable();
+  const spent=c.month===monthKey(S.t)?c.spent:0;
+  return {...c,spent,staff,available,budget:money2(Math.max(0,Math.min(c.limit-spent,S.money-c.reserve)))};
+}
+function setWarehouseClerk(opts){
+  const c=warehouseClerkState();
+  if(!opts||typeof opts.enabled!=='boolean'||typeof opts.diagnostics!=='boolean'||![opts.limit,opts.reserve].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000000))return 'Zadajte platné celé sumy od 0 do 1 000 000 000 €.';
+  c.enabled=opts.enabled;c.diagnostics=opts.diagnostics;c.limit=opts.limit;c.reserve=opts.reserve;
+  return '';
+}
+// Zdroj auto v centrále znamená pripravenie sady skladníkom. Ručne zvolené zdroje zostávajú.
+function warehouseManagePlan(x){
+  if(x.kind!=='service'||x.serviceCity!==S.company.hq||!warehouseClerkAvailable().length)return false;
+  const a=calResource(x.resource);if(!a)return false;
+  let changed=false;
+  if(x.task==='bundle'){
+    for(const t of x.tasks||[])if(t.source==='auto'&&t.task!=='stk'){t.source='stock';changed=true;}
+  }else if(x.source==='auto'&&x.task!=='stk'){x.source='stock';changed=true;}
+  if(changed)x.warehouseManaged=true;
+  return changed;
+}
+function warehouseClerkNeeds(){
+  const plans=calList().filter(calPending).filter(x=>x.kind==='service'&&x.serviceCity===S.company.hq);
+  const out=new Map(),add=(sku,planned,at,priority)=>{
+    if(!productInfo(sku))return;
+    const r=out.get(sku)||{sku,planned:0,diagnostic:0,first:null,priority:3};
+    if(planned){r.planned++;r.first=r.first==null?at:Math.min(r.first,at);}
+    else{r.diagnostic++;r.priority=Math.min(r.priority,priority);}
+    out.set(sku,r);
+  };
+  for(const x of plans)for(const sku of planSkus(x))add(sku,true,x.start,3);
+  if(warehouseClerkState().diagnostics){
+    for(const [kind,assets] of [['vehicle',S.vehicles],['trailer',S.trailers],['machine',S.machines]])for(const a of assets){
+      if(a.status==='service'||a.fieldUntil>S.t)continue;
+      for(const r of diagnostic(kind,a.id)){
+        if(!r.sku||r.plan||r.priority>1)continue;
+        if(r.task.startsWith('tyre:')&&a.stored?.[r.task.split(':')[1]]&&r.wear<95)continue;
+        add(r.sku,false,null,r.priority);
+      }
+    }
+  }
+  return [...out.values()].map(r=>({...r,stock:stockCount(r.sku),incoming:stockIncoming(r.sku)}))
+    .map(r=>({...r,qty:Math.max(0,r.planned+r.diagnostic-r.stock-r.incoming)}))
+    .filter(r=>r.qty>0).sort((a,b)=>(a.first??Infinity)-(b.first??Infinity)||a.priority-b.priority||a.sku.localeCompare(b.sku));
+}
+function warehouseClerkPartner(sku,deadline){
+  const item=productInfo(sku),partners=WORKSHOP_PARTNERS.filter(p=>p.type===item?.type).sort((a,b)=>a.hours-b.hours||a.price-b.price);
+  const preferred=partners.find(p=>p.id===workshopState().preferred[item?.type]);
+  return preferred&&(deadline==null||S.t+preferred.hours*60<=deadline)?preferred:partners[0];
+}
+function runWarehouseClerk(){
+  const staff=warehouseClerkAvailable(),c=warehouseClerkState();
+  if(!staff.length)return c.enabled?'Skladník nie je k dispozícii.':'Automatické objednávanie je vypnuté.';
+  if(c.month!==monthKey(S.t)){c.month=monthKey(S.t);c.spent=0;}
+  for(const x of calList().filter(calPending))warehouseManagePlan(x);
+  const needs=warehouseClerkNeeds(),w=workshopState();
+  let orders=0,sets=0,cost=0,blocked=0,reason='';
+  for(const r of needs){
+    let left=r.qty;
+    while(left>0){
+      const available=money2(Math.max(0,Math.min(c.limit-c.spent,S.money-c.reserve)));
+      const incoming=w.orders.filter(x=>x.status==='ordered'),capacity=1000-w.stock.reduce((n,x)=>n+x.qty,0)-incoming.reduce((n,x)=>n+x.qty,0);
+      if(orders>=staff.length*6||incoming.length>=60||capacity<=0){reason='Kapacita skladu alebo objednávok';break;}
+      const p=warehouseClerkPartner(r.sku,r.first),employee=staff[orders%staff.length];
+      if(!p){reason='Chýba kompatibilný dodávateľ';break;}
+      let qty=Math.min(50,left,capacity),q=null;
+      for(;qty>0;qty--){q=partnerQuote(p.id,r.sku,qty);if(q&&q.total<=available&&S.money-q.total>=c.reserve)break;}
+      if(!qty){reason='Rozpočtový limit alebo hotovostná rezerva';break;}
+      const err=orderWorkshop(p.id,r.sku,qty,employee);
+      if(err){reason=err;break;}
+      c.spent=money2(c.spent+q.total);cost=money2(cost+q.total);sets+=qty;orders++;left-=qty;
+    }
+    blocked+=left;
+  }
+  c.last={t:S.t,orders,sets,cost,blocked,reason:blocked?reason:''};
+  return '';
+}
+function orderWorkshop(id,sku,qty,employee=null){
   const q=partnerQuote(id,sku,qty);if(!q)return 'Neplatná položka alebo množstvo (1 až 50).';
   const w=workshopState(),inbound=w.orders.filter(x=>x.status==='ordered');
   if(inbound.length>=60||w.stock.reduce((n,x)=>n+x.qty,0)+inbound.reduce((n,x)=>n+x.qty,0)+qty>1000)return 'Kapacita skladu (1 000 sád) alebo objednávok je vyčerpaná.';
   if(S.money+1e-7<q.total)return 'Na objednávku nie je dostatok financií.';
-  post('servis','Nákup do skladu – '+partnerName(id)+': '+productInfo(sku).n+' × '+qty,-q.total);
-  w.orders.unshift({...q,id:nid(),created:S.t,eta:S.t+q.lead,status:'ordered'});
+  post('servis','Nákup do skladu'+(employee?' (skladník '+employee.n+')':'')+' – '+partnerName(id)+': '+productInfo(sku).n+' × '+qty,-q.total);
+  w.orders.unshift({...q,id:nid(),created:S.t,eta:S.t+q.lead,status:'ordered',...(employee?{placedBy:employee.id,placedByName:employee.n}: {})});
   emit('info','Objednané od '+partnerName(id)+' · '+qty+' sada/y, doručenie '+fmtT(S.t+q.lead)+'.');return '';
 }
 function tickWorkshop(){
@@ -615,6 +703,7 @@ function tickWorkshop(){
   }
   for(const x of w.history)if(x.status==='field'&&S.t>=x.end)x.status='done';
   if(S.t%1440===0)w.orders=w.orders.filter((x,i)=>x.status==='ordered'||i<200);
+  if(S.t%60===0&&warehouseClerkAvailable().length)runWarehouseClerk();
 }
 // Cenová ponuka je bez mutácie zásob. Pool umožňuje naceniť dve rovnaké sady bez dvojitého použitia.
 function sourceKit(sku,source,city,localPrice,pool=[]){
@@ -667,7 +756,7 @@ function bundleQuote(kind,id,tasks,{planning=false,start=S.t,exclude=null}={}){
   const choices=new Map(plannedMaintenanceOptions(a).map(x=>[x.key,x.n])),seen=new Set(),rows=[];
   for(const t of tasks){
     const task=t?.task;if(typeof task!=='string')return {error:'Neplatný servisný úkon.'};
-    const source=task==='stk'?'local':t?.source||'auto',family=task.startsWith('tyre:')?'tyre':task;
+    const requestedSource=task==='stk'?'local':t?.source||'auto',source=planning&&requestedSource==='auto'&&warehouseClerkAvailable().length?'stock':requestedSource,family=task.startsWith('tyre:')?'tyre':task;
     if(!choices.has(task)||seen.has(family))return {error:'Neplatný alebo duplicitný servisný úkon.'};
     seen.add(family);
     const sku=taskSku(a,task),type=sku?.split(':')[0],partner=workshopPartner(source);
@@ -1905,7 +1994,7 @@ function refuelNow(vid) {
 function migrate(st) {
   const prev = S; S = st;
   st.costLog = st.costLog || [];
-  workshopState();ecoState();
+  workshopState();warehouseClerkState();ecoState();
   for(const j of st.jobs||[])if(!j.economy){j.economy=ecoNew(true);j.economy.other=j.cost||0;j.ecoRef=ecoJobRef(j,V(j.vid),MA(j.mid));}
   for (const p of [...(st.staff || []), ...((st.market && st.market.cand) || [])]) { if (!p.tr) p.tr = pickTrait(p.age || 35); if (p.age == null) p.age = 35; }
   if (st.auto && st.auto.on && !(st.staff || []).some(p => p.role === 'office' && p.job === 'dispecer')) { const d = genOffice('dispecer'); d.hired = st.t; st.staff.push(d); (st.log = st.log || []).unshift({ t: st.t, type: 'info', msg: `Autodispečer teraz potrebuje dispečerov (každý riadi 5 vozidiel). Prijali sme dispečera ${d.n}.` }); }
@@ -4929,6 +5018,7 @@ function saveCalendar(input,id=null){
   if(!old&&calList().filter(calLive).length>=250)return 'Najviac 250 otvorených plánov.';
   const r=calNormalize(input,old);if(r.error)return r.error;
   const x=r.x;x.id=old?.id??nid();x.status='planned';x.created=old?.created??S.t;
+  warehouseManagePlan(x);
   if(r.o){
     x.offer=r.o;
     if(!old){const k=x.kind==='order'?'orders':'sites';S.market[k]=S.market[k].filter(o=>o.id!==r.o.id);}
@@ -5180,7 +5270,7 @@ window.ENGINE = {
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, dealerModels, dealerQuote, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
-  WORKSHOP_PARTNERS, COMP_DEFS, workshopState, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
+  WORKSHOP_PARTNERS, COMP_DEFS, workshopState, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
