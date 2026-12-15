@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.43.0',d:'2026-12-15',items:[
+    'Stavebná divízia: nábor stavbyvedúcich, stavebných majstrov a pracovníkov, vlastné čaty a tri úrovne znovupoužiteľnej stavebnej výbavy.',
+    'Vlastné stavebné práce namiesto povinnej subdodávky. Čata rešpektuje prípravné fázy, zmeny, dostupnosť ľudí, hotovosť, rezervácie a uvoľní sa po dokončení či zrušení. Materiál, prevádzka, mzdy a odpisy vstupujú do kalkulácie.',
+    'Pred prijatím zákazky alebo podaním ponuky porovnanie troch modelových scenárov: subdodávky, vlastná čata s partnermi a vlastná realizácia. Zobrazenie odhadov, nie garantovaného zisku.'
+  ]},
   {v:'0.42.5',d:'2026-12-15',items:[
     'Hotfix kalendára: stroj aj vozidlo možno presunúť do miesta vlastného budúceho alebo zmeškaného servisu. Iné rezervácie a povinné kapacity zostávajú chránené; zmeškané časové blokácie neobsadia techniku spätne.',
     'Mobilná technika: servisné dodávky, pojazdný pneuservis, ľahká a ťažká odťahovka. Kúpa u predajcu Šariš Servisná technika alebo u predajcov príslušnej kategórie. Výjazd z detailu techniky rezervuje vodiča, vozidlo a cieľ, účtuje náklady a prebieha po cestnej sieti.',

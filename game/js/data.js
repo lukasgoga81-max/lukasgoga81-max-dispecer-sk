@@ -436,7 +436,7 @@ const PHASE = {
   dig: { n: 'Výkopové a zemné práce', unit: 'h', sub: 78 },
   haul: { n: 'Odvoz a návoz materiálu sklápačmi', unit: 'h', sub: 66 },
   material: { n: 'Dovoz materiálu', unit: 'jázd', sub: 0 },
-  build: { n: 'Stavebné práce (subdodávka)', unit: 'dní', sub: 0 }
+  build: { n: 'Stavebné práce', unit: 'dní', sub: 0 }
 };
 const MATERIALS = { pallets: ['Stavebný materiál na paletách', 'curtain', [8, 22]], gravel: ['Štrk a kamenivo', 'tipper', [14, 24]], asphalt: ['Asfaltová zmes', 'tipper', [18, 24]], steel: ['Výstuž a oceľové nosníky', 'curtain', [12, 24]], concrete: ['Betónové prefabrikáty', 'curtain', [16, 24]], pipes: ['Rúry a šachty', 'curtain', [6, 18]] };
 const MAT_SOURCES = { pallets: ['BA', 'NR', 'ZA', 'KE', 'BB', 'PO', 'TT'], gravel: ['NZ', 'ZV', 'PD', 'LV', 'PP', 'MI', 'TN'], asphalt: ['BA', 'NR', 'ZA', 'BB', 'KE'], steel: ['KE', 'PB', 'ZV'], concrete: ['TT', 'ZA', 'BB', 'PO', 'NR'], pipes: ['BA', 'ZA', 'KE', 'NR'] };
