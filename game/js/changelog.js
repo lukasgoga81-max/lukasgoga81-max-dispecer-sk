@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.41.1',d:'2026-12-15',items:[
+    'Stavebné projekty: individuálne pridávanie a odoberanie sklápačov a rýpadiel. Odobratie počas prepravy počká na príjazd; pri odvoze zeminy sa dokončí aktuálny cyklus vrátane návratu. Plánované uvoľnenie možno zrušiť.',
+    'Vykonaný postup, náklady, zásoby a vykládky zostávajú zachované. Pri odobratí posledného zdroja možno fázu znovu obsadiť vlastnou technikou alebo zadať subdodávku; súvisiace rezervácie sa korektne uvoľnia.'
+  ]},
   {v:'0.41.0',d:'2026-12-15',items:[
     'Stavebné projekty: zoznam dostupných sklápačov a dopravy vylučuje vozidlá a vodičov vyhradených zmluvnej flotile, už rezervované zdroje a vozidlá nasadené na stavbe.',
     'Verejné zákazky: ručná čiastková fakturácia podľa vykonaných prác, splatnosť 30 dní, záverečné vyúčtovanie a zádržné. Dodatky na naviac práce alebo termín s dôvodom, kontrolou herného limitu a schválením po jednom dni.',
