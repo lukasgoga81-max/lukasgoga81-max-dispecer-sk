@@ -112,6 +112,24 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.equal(await ev("document.querySelectorAll('.m-site.facility').length"),30);
       await ev("document.querySelector('[data-a=mapclear]').click()");
       await ev("(()=>{const s=document.querySelector('#mapF');s.value='all';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      await go('dispecing');
+      await ev("document.querySelector('[data-g=dispecing][data-v=vytazenie]').click()");
+      assert.ok(await ev("!!document.querySelector('.dispatch-board') && document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("(()=>{const s=document.querySelector('#au-strategy');s.value='profit';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.equal(await ev("ENGINE.S.auto.strategy"),'profit');
+      assert.ok(await ev("!!document.querySelector('.dispatch-reject')"));
+      await ev("document.querySelector('.dispatch-reject summary').click()");
+      assert.equal(await ev("document.querySelector('.dispatch-reject').open"),true);
+      await ev("(()=>{const s=document.querySelector('#au-strategy');s.value='utilization';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.equal(await ev("document.querySelector('.dispatch-reject').open"),true);
+      assert.ok(await ev("!!document.querySelector('[data-a=dispatch-order]')"));
+      const target=await ev("(()=>{const e=document.querySelector('[data-a=dispatch-order]');return {vid:e.dataset.vid,did:e.dataset.did};})()");
+      await ev("document.querySelector('[data-a=dispatch-order]').click()");
+      assert.equal(await ev("document.querySelector('[name=veh]:checked').value"),target.vid);
+      assert.equal(await ev("document.querySelector('#m-drv').value"),target.did);
+      await ev("document.querySelector('[data-a=mclose]').click()");
+      await ev("(()=>{const s=document.querySelector('#dispatch-days');s.value='7';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.equal(await ev("document.querySelector('#dispatch-days').value"),'7');
       await go('kalendar');
       assert.equal(await ev("document.querySelectorAll('.cal-day').length"),1);
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
@@ -163,6 +181,8 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=cal-save]').click()");
       assert.ok(await ev("document.querySelector('#modal').hidden"));
       await until(()=>ev("location.hash==='#kalendar' && !!document.querySelector('.cal-event.planned')"));
+      assert.ok(await ev("(()=>{const E=ENGINE,x=E.calendarPlans().find(x=>x.kind==='service'&&x.status==='planned'),vid=+(x.keys.find(k=>k.startsWith('v:')).slice(2));const r=E.dispatchAdvice(vid).rejected;return (r.reserved?.n||0)+(r.home?.n||0)>0;})()"));
+
       await go('predajcovia');
       assert.equal(await ev("document.querySelectorAll('.dealer').length"),20);
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
@@ -178,19 +198,6 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=eco-detail]').click()");
       assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#modal').innerText.includes('Kalkulácia zákazky')"));
       await ev("document.querySelector('[data-a=mclose]').click()");
-      await go('dispecing');
-      await ev("document.querySelector('[data-g=dispecing][data-v=vytazenie]').click()");
-      assert.ok(await ev("!!document.querySelector('.dispatch-board') && document.documentElement.scrollWidth <= innerWidth+1"));
-      await ev("(()=>{const s=document.querySelector('#au-strategy');s.value='profit';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
-      assert.equal(await ev("ENGINE.S.auto.strategy"),'profit');
-      assert.ok(await ev("!!document.querySelector('[data-a=dispatch-order]')"));
-      const target=await ev("(()=>{const e=document.querySelector('[data-a=dispatch-order]');return {vid:e.dataset.vid,did:e.dataset.did};})()");
-      await ev("document.querySelector('[data-a=dispatch-order]').click()");
-      assert.equal(await ev("document.querySelector('[name=veh]:checked').value"),target.vid);
-      assert.equal(await ev("document.querySelector('#m-drv').value"),target.did);
-      await ev("document.querySelector('[data-a=mclose]').click()");
-      await ev("(()=>{const s=document.querySelector('#dispatch-days');s.value='7';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
-      assert.equal(await ev("document.querySelector('#dispatch-days').value"),'7');
       await go('projekty');
 
     }

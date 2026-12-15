@@ -2306,7 +2306,7 @@ function patchChildren(a, b) {
 function patchNode(x, y) {
   if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.id !== y.id)) { x.replaceWith(y); return; }
   if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; return; }
-  for (const at of Array.from(x.attributes)) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+  for (const at of Array.from(x.attributes)) if (!y.hasAttribute(at.name) && !(at.name==='open'&&x.matches('.dispatch-reject'))) x.removeAttribute(at.name);
   for (const at of Array.from(y.attributes)) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
   if (x.hasAttribute('data-keep')) return;
   const focused = x === document.activeElement;
