@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.40.0', d: '2026-12-15', items: [
+    'Subdodávatelia 2.0: 12 fiktívnych regionálnych partnerov s rozdielnymi špecializáciami, cenami, nástupom, výkonom a počtom partií. Porovnanie ponúk, rozpočet, protinávrhy v troch kolách; cena kryje modelové náklady a maržu dodávateľa.',
+    'Dokončovacie práce možno zazmluvniť vopred; vykonajú sa až po pripravení predchádzajúcich fáz a dodržaní termínu nástupu. Cena sa eviduje ako záväzok, platba až pri odovzdaní celého projektu. Existujúce subdodávky bez zmeny.',
+    'Obchodné vzťahy: dôvera po uhradených dokončených prácach, lepšie cenové ponuky, história, vyťaženie partií a odporúčané súkromné projekty s obchodným rozdielom partnera. Modelované herné firmy a ceny.'
+  ] },
   { v: '0.39.1', d: '2026-12-15', items: [
     'Obstaranie zmluvnej flotily priamo pri podpise a výmene kapacity: výber kompatibilnej techniky na leasing vrátane návesu, 20 % akontácia, 48 splátok a dodanie od herných predajcov.',
     'Agentúrny nábor kvalifikovaných vodičov na jednotlivé zmeny, jednorazový poplatok a pravidelná mzda. Funkcia Doplniť chýbajúce zdroje, rozpočet akontácií, náboru, mesačných záväzkov a orientačného príjmu.',
