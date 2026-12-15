@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.43.2',d:'2026-12-15',items:[
+    'Zmluvná flotila: dispečer pri servise automaticky vyžiada kompatibilné náhradné vozidlo z voľnej flotily, rezervuje ho na rovnaký kontrakt a po oprave uvoľní po dokončení okruhu.',
+    'Nepretržitá prevádzka: servis možno naplánovať aj počas zmeny. Plánovaná odstávka čaká na náhradnú kapacitu v depe; pri okamžitej oprave bez náhrady je viditeľná žiadosť a dostupnosť sa účtuje podľa skutočnosti.',
+    'Bez automatického nákupu alebo leasingu a bez zdvojenia zmluvných okruhov. Náhradné vozidlo aj pôvodná technika zostávajú chránené pred iným pridelením.'
+  ]},
   {v:'0.43.1',d:'2026-12-15',items:[
     'Zmluvné vozidlá a návesy: nočný zákazkový list v depe zákazníka mimo zmluvnej zmeny, aj návrhy garážmajstra. Pri zmeškaní sa čaká na vhodnú odstávku; kontrakt ostáva aktívny.',
     'Výjazd mobilnej dielne alebo pneuservisu k odstavenej zmluvnej súprave bez ukončenia kontraktu. Počas opravy je cieľ rezervovaný; po oprave pokračuje kontrakt. Výjazdy sa evidujú v dielenskej histórii.',

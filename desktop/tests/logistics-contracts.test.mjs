@@ -200,3 +200,55 @@ test('zmluvné vozidlo: mobilný servis v depe, zákazka sa nezruší a výjazd 
   steps(E,r.eta-S.t+1);assert.notEqual(v.status,'field-service');assert.ok(E.wearOf(v)<1);assert.ok(!S.jobs.some(j=>j.support?.id===v.id));
   assert.equal(E.logisticsVehicle(v),c);assert.ok(E.workshopState().history.some(x=>x.aid===v.id&&x.status==='done'));
 });
+
+function nonstopFixture(){
+  const {E,S}=fixture(),c=S.market.contracts.find(c=>c.type==='plant'&&c.shift==='three'),v=vehicle(S,'c12'),p=driver(S,v);
+  v.city=c.from;c.days=[0,1,2,3,4,5,6];
+  assert.equal(E.acceptContract(c.id,[{vid:v.id,drivers:[p.id,addDriver(S,p).id,addDriver(S,p).id]}]),'');
+  return {E,S,c,v};
+}
+test('24 h: náhradná kapacita pri servise, iba jeden okruh, uloženie, návrat pôvodného vozidla',()=>{
+  let {E,S,c,v}=nonstopFixture();const spare=addCopy(S,v),vid=v.id,sid=spare.id,cid=c.id;
+  v.svcAt=v.odo-15000;const tasks=[{task:'service',source:'local'}],slot=E.suggestWorkshopSlot('vehicle',vid,tasks,S.t+1);
+  assert.ok(slot);assert.equal(E.contractServiceFree(v,slot.start,slot.end),false);
+  assert.equal(E.saveWorkshopBundle('vehicle',vid,tasks,slot.start),'');
+  steps(E,slot.start-S.t+10);
+  assert.equal(E.calendarPlans()[0].status,'running');assert.equal(v.status,'service');
+  assert.equal(c.slots[0].replacement.vid,sid);assert.equal(E.logisticsVehicle(spare),c);assert.notEqual(E.sell('vehicle',sid),'');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;c=S.contracts.find(x=>x.id===cid);v=E.V(vid);
+  assert.equal(E.logisticsVehicle(E.V(sid)),c);let spareRan=false;
+  for(let i=0;i<800;i++){
+    E.step();const jobs=S.jobs.filter(j=>j.order?.contractId===cid);
+    assert.ok(jobs.length<=1);if(jobs.some(j=>j.vid===sid))spareRan=true;
+    if(!c.slots[0].replacement&&E.calendarPlans()[0].status==='done')break;
+  }
+  assert.ok(spareRan,'náhradné vozidlo musí vykonať reálny okruh');
+  assert.equal(E.calendarPlans()[0].status,'done');assert.equal(c.slots[0].vid,vid);assert.equal(c.slots[0].replacement,undefined);
+  assert.equal(E.logisticsVehicle(E.V(sid)),null);assert.equal(E.logisticsVehicle(v),c);
+});
+test('24 h: bez rezervy dispečer čaká bez nákupu a po sprístupnení náhrady spustí servis',()=>{
+  const {E,S,c,v}=nonstopFixture();v.svcAt=v.odo-15000;
+  const tasks=[{task:'service',source:'local'}],slot=E.suggestWorkshopSlot('vehicle',v.id,tasks,S.t+1),count=S.vehicles.length;
+  assert.ok(slot);assert.equal(E.saveWorkshopBundle('vehicle',v.id,tasks,slot.start),'');
+  steps(E,slot.start+35);
+  const r=c.slots[0].replacement;assert.ok(r);assert.equal(r.vid,null);assert.equal(E.calendarPlans()[0].status,'waiting');
+  assert.match(E.calendarPlans()[0].reason,/náhradné vozidlo/);assert.equal(S.vehicles.length,count);assert.equal(v.status,'idle');
+  steps(E,20);assert.equal(c.slots[0].replacement.requested,r.requested);
+  const spare=addCopy(S,v);steps(E,20);
+  assert.equal(c.slots[0].replacement.vid,spare.id);assert.equal(E.calendarPlans()[0].status,'running');
+});
+test('24 h: mobilná oprava vyžiada náhradu aj bez plánovaného zákazkového listu',()=>{
+  const {E,S,c,v}=nonstopFixture(),spare=addCopy(S,v),support=addCopy(S,v);
+  support.cat='van';support.model='service-sprinter';support.city='BA';support.svcAt=support.odo;support.components={};support.tyres={type:'celorocne',km:0,life:1};support.fuel=60;
+  const d=addDriver(S,driver(S,v));d.lic=['B'];
+  v.svcAt-=10000;const q=E.supportQuote('vehicle',v.id,support.id,d.id,'service');assert.ok(!q.error,q.error);
+  assert.equal(E.dispatchSupport('vehicle',v.id,support.id,d.id,'service'),'');E.step();
+  assert.equal(v.status,'field-service');assert.equal(c.slots[0].replacement.vid,spare.id);
+  let carried=false;
+  for(let i=0;i<800;i++){
+    E.step();const jobs=S.jobs.filter(j=>j.order?.contractId===c.id);assert.ok(jobs.length<=1);
+    if(jobs.some(j=>j.vid===spare.id))carried=true;
+    if(v.status!=='field-service'&&!c.slots[0].replacement)break;
+  }
+  assert.ok(carried);assert.equal(c.slots[0].replacement,undefined);assert.equal(E.logisticsVehicle(spare),null);assert.equal(E.logisticsVehicle(v),c);
+});

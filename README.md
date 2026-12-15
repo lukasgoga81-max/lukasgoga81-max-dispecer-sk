@@ -80,6 +80,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 ## Plán
 
+- [x] 0.43.2 – náhradné zmluvné vozidlo pri servise, aj v nepretržitej prevádzke
 - [x] 0.43.1 – servis zmluvnej flotily medzi zmenami, dielenské výjazdy a vozidlá oddelene
 - [x] 0.43.0 – stavebná divízia, vlastné čaty a porovnanie realizácie
 - [x] 0.42.5 – návrat na servis bez cyklickej blokácie, mobilné dielne, pneuservis a odťahové vozidlá

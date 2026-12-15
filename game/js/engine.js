@@ -836,14 +836,14 @@ function suggestWorkshopSlot(kind,id,tasks,start=S.t+1,exclude=null,forecast=fal
   for(let t=Math.ceil(Math.max(start,S.t+1)/15)*15;t<=S.t+30*1440;t+=15){
     // Pri skladových dieloch počká návrh na potvrdenú dodávku, nie na fiktívny nákup.
     if(!forecast&&q.rows.some(r=>r.source==='stock'&&stockAt(r.sku,t,exclude)<=0))continue;
-    if(contractServiceFree(a,t,t+dur)&&!calendarConflict(maintenanceKeys(a),t,t+dur,exclude)&&workshopSlotFree(t,t+dur,exclude,city))return {start:t,end:t+dur,city};
+    if((contractServiceFree(a,t,t+dur)||contractReserveAllowed(a))&&!calendarConflict(maintenanceKeys(a),t,t+dur,exclude)&&workshopSlotFree(t,t+dur,exclude,city))return {start:t,end:t+dur,city};
   }return null;
 }
 function saveWorkshopBundle(kind,id,tasks,start,note='',exclude=null){
   if(!Number.isInteger(start)||start<=S.t)return 'Vyberte budúci termín.';
   const a=serviceAsset(kind,id);if(!a)return 'Majetok neexistuje.';
   const city=contractServiceCity(a,tasks),q=bundleQuote(kind,id,tasks,{planning:true,start,exclude,city});if(q.error)return q.error;
-  if(!contractServiceFree(a,start,start+Math.ceil(q.minutes/15)*15))return 'Termín zasahuje do zmluvnej zmeny. Vyberte voľný interval alebo mobilný výjazd.';
+  if(!contractServiceFree(a,start,start+Math.ceil(q.minutes/15)*15)&&!contractReserveAllowed(a))return 'Termín zasahuje do zmluvnej zmeny. Vyberte voľný interval alebo mobilný výjazd.';
   return saveCalendar({kind:'service',resource:(kind==='vehicle'?'v:':kind==='trailer'?'t:':'m:')+id,task:'bundle',tasks,source:'local',serviceCity:city,start,end:start+Math.ceil(q.minutes/15)*15,note},exclude);
 }
 function diagnostic(kind,id){
@@ -1385,7 +1385,7 @@ function driverFit(p, v, o) {
   if (!hasLic(p, D.CATS[v.cat].lic)) return 'Chýba oprávnenie ' + D.CATS[v.cat].lic;
   if (p.busy) return 'Je obsadený';
   const own = v && S.vehicles.find(x => x.drv === p.id && x.id !== v.id);
-  if (own && own.status !== 'service') return `Stály vodič vozidla ${own.plate}`;
+  if (own && own.status !== 'service' && !(dc?.id===logisticsAccess&&dc?.slots.some(s=>s.vid===own.id&&s.replacement?.vid===v.id&&s.replacement.active&&s.drivers.includes(p.id)))) return `Stály vodič vozidla ${own.plate}`;
   return '';
 }
 function loadMin(v) { return { car: 10, van: 20, c75: 40, c12: 45, tractor: 60, tipper: 15 }[v.cat] || 30; }
@@ -2052,6 +2052,7 @@ function contractServiceCity(a,tasks=[]){
 function contractServiceFree(a,start,end){
   const c=serviceContract(a);if(!c)return true;
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return false;
+  start=Math.max(start,c.start);end=Math.min(end,c.until);
   for(let t=start;t<end;){
     const base=t-minOfDay(t),limit=Math.min(end,base+1440);
     if(c.days.includes(weekday(t))&&(LOG_SHIFT[c.shift]||[]).some(([a,b])=>t<base+b&&limit>base+a))return false;
@@ -3480,7 +3481,58 @@ const LOG_BILL_N = {hourly:'Hodinová sadzba',km:'Za km + manipulácie',cycle:'Z
 const logDay = t => Math.floor((t+360)/1440);
 const logShift = (c,t=S.t) => c.days.includes(weekday(t))?(LOG_SHIFT[c.shift]||[]).findIndex(([a,b])=>minOfDay(t)>=a&&minOfDay(t)<b):-1;
 const logLocked = c => c?.dedicated&&['active','closing'].includes(c.status);
-function logisticsVehicle(v){if(!v)return null;return (S.contracts||[]).find(c=>logLocked(c)&&c.slots.some(s=>s.vid===v.id))||null;}
+function logisticsVehicle(v){if(!v)return null;return (S.contracts||[]).find(c=>logLocked(c)&&c.slots.some(s=>s.vid===v.id||s.replacement?.vid===v.id))||null;}
+// Náhradná technika je dočasne viazaná na pôvodnú kapacitu, nie ďalšiu linku.
+function contractPrimary(a){
+  const v=a?.cat==='trailer'?V(a.on):a,c=logisticsVehicle(v),slot=c?.slots.find(s=>s.vid===v?.id);
+  return slot?{c,slot}:null;
+}
+function contractReserveAllowed(a){return contractPrimary(a)?.c.shift==='three';}
+function logRepairing(v){
+  return [v,T(v?.trl)].some(a=>a&&(['service','field-service'].includes(a.status)||a.fieldUntil>S.t));
+}
+function logVehicleWorking(v){return v&&(v.status==='job'||S.jobs.some(j=>j.vid===v.id));}
+function logReserveRequest(c,slot,reason,planId=null){
+  const original=V(slot.vid);
+  if(!slot.replacement){
+    slot.replacement={vid:null,active:true,requested:S.t,retryAt:S.t,reason,planId};
+    emit('warn','Dispečer '+c.client+' žiada náhradné vozidlo za '+original.plate+' – '+reason+'.');
+  }
+  const r=slot.replacement;r.active=true;
+  if(planId!=null)r.planId=planId;
+  const current=V(r.vid);
+  if(r.vid&&(!current||(!logVehicleWorking(current)&&(vehicleIssue(current)||calList().some(x=>calLive(x)&&calIntersect(calVehicleKeys(current.id),x.keys)))))){
+    r.vid=null;r.retryAt=S.t;
+  }
+  if(!r.vid&&S.t>=r.retryAt){
+    r.retryAt=S.t+10;
+    const candidate=S.vehicles.filter(v=>!logisticsFit(c,v)&&!calList().some(x=>calLive(x)&&calIntersect(calVehicleKeys(v.id),x.keys)))
+      .sort((a,b)=>km(a.city,c.from)-km(b.city,c.from)||a.id-b.id)[0];
+    if(candidate){r.vid=candidate.id;emit('info','Dispečer rezervoval '+candidate.plate+' ako náhradu za '+original.plate+' ('+c.client+').');}
+  }
+  return r;
+}
+function logReserveSync(c,slot){
+  const original=V(slot.vid);if(!original)return;
+  const r=slot.replacement;
+  const plan=r?.planId!=null&&calList().find(x=>x.id===r.planId&&calPending(x));
+  const needed=!logVehicleWorking(original)&&(logRepairing(original)||!!plan);
+  if(needed&&(r||logShift(c)>=0))logReserveRequest(c,slot,logRepairing(original)?'servis alebo oprava':'plánovaný servis',plan?plan.id:null);
+  else if(r&&!logVehicleWorking(V(r.vid))){
+    if(r.vid)emit('info','Dispečer uvoľnil náhradné vozidlo '+(V(r.vid)?.plate||'')+'; kapacitu '+c.client+' preberá '+original.plate+'.');
+    delete slot.replacement;
+  }
+}
+function logServiceCoverage(a,x){
+  const ctx=contractPrimary(a);
+  if(!ctx||ctx.c.shift!=='three'||ctx.c.status!=='active'||S.t<ctx.c.start)return false;
+  const {c,slot}=ctx,original=V(slot.vid);
+  if(logVehicleWorking(original))return false;
+  return logisticsDo(c,()=>{
+    const r=logReserveRequest(c,slot,'plánovaný servis',x.id),v=V(r.vid);
+    return !!(v&&(S.jobs.some(j=>j.vid===v.id&&j.order?.contractId===c.id&&j.steps[j.si]&&!j.steps[j.si].approach)||v.city===c.from&&!vehicleIssue(v)));
+  });
+}
 function logisticsDriver(p){if(!p)return null;return (S.contracts||[]).find(c=>logLocked(c)&&c.slots.some(s=>s.drivers.includes(p.id)))||null;}
 let logisticsAccess=null;
 function logisticsDo(c,fn){const old=logisticsAccess;logisticsAccess=c.id;try{return fn();}finally{logisticsAccess=old;}}
@@ -3692,13 +3744,14 @@ function activateLogistics(c,allocation,bid=null){
 function replaceLogistics(id,index,allocation){
   const c=(S.contracts||[]).find(x=>x.id===id&&x.dedicated&&x.status==='active'),slot=c?.slots[index];
   if(!slot)return 'Kapacita neexistuje.';
+  if(slot.replacement?.vid)return 'Najprv dokončite dočasné nasadenie náhradného vozidla.';
   const old=V(slot.vid);
   if(S.jobs.some(j=>j.order?.contractId===id&&j.vid===slot.vid)||old?.status==='job')return 'Najprv dokončite rozpracovaný okruh alebo presun.';
   const plan=logisticsPlan(c,[allocation],slot);if(plan.error)return plan.error;
   const [a]=procureLogistics(c,plan);
   // Denná dostupnosť patrí k pôvodnej kapacite, nie k novej EČV.
   if(old&&old.id!==a.vid&&a.drivers.includes(old.drv))old.drv=null;
-  slot.vid=a.vid;slot.drivers=a.drivers;
+  delete slot.replacement;slot.vid=a.vid;slot.drivers=a.drivers;
   emit('info','Vymenená zmluvná kapacita '+c.client+' – '+V(slot.vid).plate+'.');
   return '';
 }
@@ -3799,16 +3852,19 @@ function logisticsReturnService(c,v,p){
 function tickLogistics(c){
   if(c.status==='active'&&S.t>=c.until)c.status='closing';
   if(c.status==='closing'){
-    if(S.jobs.some(j=>j.order?.contractId===c.id))return;
+    if(S.jobs.some(j=>j.order?.contractId===c.id||c.slots.some(s=>s.replacement?.vid&&s.replacement.vid===j.vid)))return;
+    for(const slot of c.slots)delete slot.replacement;
     closeLogDays(c,true);settleLogistics(c);c.status=c.cancelRequested?'cancelled':'done';
     emit('ok','Ukončený kontrakt '+c.client+' – '+c.runs+' okruhov. Kapacity uvoľnené.');return;
   }
   if(S.t<c.start)return;
   const shift=logShift(c),day=logDay(S.t);
   for(let i=0;i<c.slots.length;i++){
-    const slot=c.slots[i],v=V(slot.vid),p=shift>=0?P(slot.drivers[shift]):P(slot.drivers[0]);
-    if(!v)continue;
+    const slot=c.slots[i],p=shift>=0?P(slot.drivers[shift]):P(slot.drivers[0]);
     logisticsDo(c,()=>{
+      logReserveSync(c,slot);
+      const v=V(slot.replacement?.active?slot.replacement.vid:slot.vid);
+      if(!v){if(shift>=0){const d=logBucket(slot,day);d.scheduled=(d.scheduled||0)+1;}return;}
       const active=S.jobs.find(j=>j.vid===v.id&&j.order?.contractId===c.id);
       if(shift>=0){
         const dayRecord=logBucket(slot,day);dayRecord.scheduled=(dayRecord.scheduled||0)+1;
@@ -5380,7 +5436,7 @@ function calNormalize(input,old){
         if(calList().some(y=>y.id!==old?.id&&calLive(y)&&y.kind==='service'&&y.resource===x.resource&&planTasks(y).some(t=>x.tasks.some(z=>z.task===t.task||z.task.startsWith('tyre:')&&t.task.startsWith('tyre:')))))return {error:'Niektorý úkon už má samostatný plán alebo je v zákazkovom liste.'};
         if(x.end-x.start<q.minutes)return {error:'Zarezervujte celý odhadovaný čas zákazkového listu.'};
         if(!workshopSlotFree(x.start,x.end,old?.id??null,x.serviceCity))return {error:'Dielňa má v tomto intervale obsadené servisné miesta.'};
-        if(!contractServiceFree(a,x.start,x.end))return {error:'Termín zasahuje do zmluvnej zmeny.'};
+        if(!contractServiceFree(a,x.start,x.end)&&!contractReserveAllowed(a))return {error:'Termín zasahuje do zmluvnej zmeny.'};
         title='Zákazkový list – '+x.tasks.length+' úkonov';
       }else{
       if(calList().some(y=>y.id!==old?.id&&calLive(y)&&y.kind==='service'&&y.resource===x.resource&&y.task==='bundle'&&planTasks(y).some(t=>t.task===x.task||t.task.startsWith('tyre:')&&x.task.startsWith('tyre:'))))return {error:'Úkon už je v zákazkovom liste.'};
@@ -5448,7 +5504,6 @@ function calReady(x){
   }
   if(x.kind==='site'&&S.t>x.offer.startBy)return {fail:'Termín nástupu na stavbu uplynul.'};
   if(x.kind==='order'&&S.t>=(x.due??x.start+x.offer.dh*60))return {fail:'Termín rezervovanej prepravy uplynul.'};
-  if(x.kind==='service'&&x.task==='bundle'&&!contractServiceFree(calResource(x.resource),S.t,S.t+x.end-x.start))return {wait:'Čaká na prestávku medzi zmluvnými zmenami.'};
   if(x.kind==='service'&&x.serviceCity&&calResource(x.resource)?.city!==x.serviceCity)return {wait:'Čaká na návrat do '+cn(x.serviceCity)+'.'};
   if(!calKeys(x).every(k=>x.keys.includes(k))||calKeys(x).length!==x.keys.length)return {wait:'Zmenila sa súprava. Upravte rezerváciu.'};
   for(const key of x.keys){
@@ -5458,6 +5513,13 @@ function calReady(x){
     else if(key.startsWith('t:')&&a.on&&V(a.on)?.status!=='idle')return {wait:calResourceName(key)+': súprava je obsadená.'};
     else if(a.status!=='idle'&&a.status!=='coupled'||!a.city)return {wait:calResourceName(key)+': '+statusText(a)+'.'};
     else if(key.startsWith('v:')&&x.kind!=='service'&&x.kind!=='block'){const f=vehicleIssue(a);if(f)return {wait:a.plate+': '+f+'.'};}
+  }
+  if(x.kind==='service'){
+    const a=calResource(x.resource);
+    if(!contractServiceFree(a,S.t,S.t+x.end-x.start)){
+      if(contractReserveAllowed(a)){if(!logServiceCoverage(a,x))return {wait:'Dispečer žiada náhradné vozidlo; čaká na dostupnú kapacitu v depe.'};}
+      else if(x.task==='bundle')return {wait:'Čaká na prestávku medzi zmluvnými zmenami.'};
+    }
   }
   return {};
 }
@@ -5544,7 +5606,7 @@ function logisticsCalendar(from,to){
       for(const [j,[a,b]] of LOG_SHIFT[c.shift].entries()){
         const begin=Math.max(d0+a,c.start,from),end=Math.min(d0+b,c.until,to);
         if(end<=begin)continue;
-        rows.push({id:'lg:'+c.id+':'+day+':'+i+':'+j,kind:'contract',status:'contract',title:c.client+' · zmluvná zmena',place:c.hubName,keys:calVehicleKeys(slot.vid,slot.drivers[j]),start:begin,end});
+        rows.push({id:'lg:'+c.id+':'+day+':'+i+':'+j,kind:'contract',status:'contract',title:c.client+' · zmluvná zmena',place:c.hubName,keys:calVehicleKeys(slot.replacement?.vid||slot.vid,slot.drivers[j]),start:begin,end});
       }
     }
   }
