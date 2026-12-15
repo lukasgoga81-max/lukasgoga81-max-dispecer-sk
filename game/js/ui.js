@@ -1067,9 +1067,10 @@ function logContractPanel(){
   if(filters.logQ){const q=filters.logQ.toLowerCase();offers=offers.filter(c=>(c.client+' '+c.hubName+' '+logTypeName(c)+' '+logRoute(c)).toLowerCase().includes(q));}
   const cards=active.map(c=>{
     const v=E.logisticsView(c),net=c.revenue-c.cost;
-    return '<article class="log-card"><div class="row sp"><div><h3>'+esc(c.client)+'</h3><span class="sub">'+esc(logTypeName(c))+' · '+esc(c.commodity||'')+' · do '+E.fmtDate(c.until)+'</span></div>'+badge(c.status==='closing'?'Ukončuje sa':'Aktívna',c.status==='closing'?'warn':'ok')+'</div>'+
+    return '<article class="log-card"><div class="row sp"><div><h3>'+esc(c.client)+'</h3><span class="sub">'+esc(logTypeName(c))+' · '+esc(c.commodity||'')+(s.t<c.start?' · začiatok '+E.fmtT(c.start):'')+' · do '+E.fmtDate(c.until)+'</span></div>'+badge(c.status==='closing'?'Ukončuje sa':s.t<c.start?'Príprava flotily':'Aktívna',c.status==='closing'||s.t<c.start?'warn':'ok')+'</div>'+
     '<div class="log-metrics"><div><span>Okruhy / vykládky</span><b>'+c.runs+' / '+c.stopsDone+'</b></div><div><span>Vratné obaly</span><b>'+tf(c.returns)+'</b></div><div><span>Výnos / výsledok</span><b>'+eur(c.revenue)+' / <span class="'+(net<0?'bad':'ok')+'">'+eur(net)+'</span></b></div><div><span>Čaká na fakturáciu</span><b>'+eur(v.pending)+'</b></div></div>'+
     '<p class="hint">'+esc(logRates(c))+' · garantované minimum '+eur(c.minDaily)+'/deň za dostupné vozidlo · '+esc(v.shift)+' · fakturácia každých 7 dní, splatnosť 30 dní · slabé dni '+c.missed+'</p>'+
+    (c.procurement?.length?'<div class="log-procure-note"><b>Obstaranie kapacity</b><span class="sub">'+c.procurement.reduce((n,x)=>n+x.assets.length,0)+' ks techniky · '+c.procurement.reduce((n,x)=>n+x.hires.length,0)+' nových vodičov · uhradené '+eur(c.procurement.reduce((n,x)=>n+x.upfront,0))+' · leasing a mzdy vo Financiách</span></div>':'')+
     c.slots.map((slot,i)=>{const a=E.V(slot.vid),job=a?.job&&E.J(a.job),p=v.shiftIndex>=0&&E.P(slot.drivers[v.shiftIndex]);return '<div class="log-slot"><div><b>'+(a?plateH(a.plate):'Chýba vozidlo')+'</b><span class="sub">'+(job?esc(E.jobLabel(job)):a?esc(E.statusText(a)):'–')+' · '+(a?.city?cn(a.city):'na trase')+'</span><span class="sub">'+slot.drivers.map(id=>esc(E.P(id)?.n||'Chýba vodič')).join(' / ')+(p?' · aktuálne '+esc(p.n):'')+'</span></div><div><b>'+slot.runs+' okruhov</b>'+(job?.order?.dedicated?'<span class="sub">Na korbe '+tf(job.onboard)+'</span>':'')+'</div>'+(c.status==='active'?'<button class="btn sm" data-a="log-replace" data-id="'+c.id+'" data-i="'+i+'">Výmena</button>':'')+'</div>';}).join('')+
     '<div class="row sp"><button class="btn sm" data-a="log-detail" data-id="'+c.id+'">Podmienky a trasa</button>'+(c.status==='active'?'<button class="btn sm danger" data-a="c-cancel" data-id="'+c.id+'">Vypovedať</button>':'')+'</div></article>';
   }).join('');
@@ -1090,9 +1091,11 @@ function logDetailBody(c){
 }
 function logModal(c,mode='sign',index=null){
   const s=S(),old=mode==='replace'?c.slots[index]:null,read=mode==='detail',tender=mode==='bid',count=old?1:c.lanes;
-  const st={price:c.myBid||Math.round(c.base*.95),allocation:old?[{vid:old.vid,drivers:old.drivers.slice()}]:tender&&c.allocation?c.allocation.map(a=>({vid:a.vid,drivers:a.drivers.slice()})):[]};
-  const suggest=(vid,other)=>{
-    const v=E.V(vid),seen=new Set(other),ids=[];
+  const options=read?[]:E.logisticsLeaseOptions(c),hire=E.logisticsHireQuote(c);
+  const st={price:c.myBid||Math.round(c.base*.95),allocation:old?[{vid:old.vid,drivers:old.drivers.slice()}]:tender&&c.allocation?c.allocation.map(a=>({vid:a.vid,lease:a.lease||null,drivers:a.drivers.slice()})):[]};
+  const allocVehicle=a=>a.lease?{id:null,cat:c.cls}:E.V(a.vid);
+  const suggest=(a,other)=>{
+    const v=allocVehicle(a),seen=new Set(other),ids=[];
     for(let i=0;i<c.shifts;i++){
       const p=[E.P(v?.drv),...s.staff].find(p=>p&&!seen.has(p.id)&&!E.logisticsDriverFit(c,v,p,old));
       if(p){ids.push(p.id);seen.add(p.id);}else ids.push(null);
@@ -1103,33 +1106,49 @@ function logModal(c,mode='sign',index=null){
     const used=new Set();
     for(let i=0;i<count;i++){
       const v=s.vehicles.find(v=>!used.has(v.id)&&!E.logisticsFit(c,v,old));
-      if(v)used.add(v.id);st.allocation.push({vid:v?.id||null,drivers:suggest(v?.id,st.allocation.flatMap(x=>x.drivers))});
+      if(v)used.add(v.id);const a={vid:v?.id||null,lease:null};a.drivers=suggest(a,st.allocation.flatMap(x=>x.drivers));st.allocation.push(a);
     }
   }
+  const quoteBody=()=>{
+    const q=E.logisticsPlan(c,st.allocation,old);
+    if(q.upfront==null)return '<div class="log-procure-note"><span class="hint">'+esc(q.error)+'</span></div>';
+    const guarantee=(tender?st.price:c.minDaily)*count*c.days.length*30/7;
+    return '<div class="log-procure-note"><h3>Rozpočet obstarania</h3><div class="log-metrics"><div><span>Akontácie (20 %)</span><b>'+eur(q.down)+'</b></div><div><span>Jednorazový nábor</span><b>'+eur(q.fees)+'</b></div><div><span>Potrebná hotovosť / zostatok</span><b class="'+(q.error?'bad':'ok')+'">'+eur(q.upfront)+' / '+eur(s.money-q.upfront)+'</b></div><div><span>Leasing mesačne / 48 mes.</span><b>'+eur(q.monthly)+'</b></div><div><span>Nové mzdy mesačne</span><b>'+eur(q.salary)+'</b></div><div><span>Nové fixné výdavky mesačne</span><b>'+eur(q.monthly+q.salary)+'</b></div><div><span>Orientačná mesačná garancia</span><b>'+eur(guarantee)+'</b></div><div><span>Dodanie do centrály</span><b>'+(q.minutes?Math.ceil(q.minutes/60)+' h':'Bez čakania na dodávku')+'</b></div></div><p class="hint">Garancia iba pri plnej dostupnosti; bez paliva, mýta, poistenia, servisu a existujúcich nákladov. Leasing a pracovné pomery pokračujú aj po skončení zmluvy. '+(tender?'Záväzky vzniknú až pri výhre, po novej kontrole hotovosti.':old?'Výmena môže spôsobiť prestoj do dodania.':'Doba kontraktu začína po dodaní celej objednanej flotily.')+'</p>'+(q.error?'<p class="bad">'+esc(q.error)+'</p>':'')+'</div>';
+  };
   openModal({wide:true,title:esc(c.client),sub:esc(logTypeName(c))+' · '+esc(c.commodity||'')+' · '+esc(c.hubName),
     body:()=>logDetailBody(c)+(read?'':'<h3 style="margin-top:14px">'+(old?'Výmena kapacity':'Priradenie zmluvnej flotily')+'</h3>'+
       (tender?'<label class="f" for="log-bid">Garantovaná denná sadzba za vozidlo (€)</label><input id="log-bid" type="number" min="'+Math.ceil(c.base*.6)+'" max="'+Math.floor(c.base*1.6)+'" step="1" value="'+st.price+'"><p class="hint">Konkurencia porovnáva denný paušál a spoľahlivosť. Pri výhre sa uzamknú všetky platné kapacity.</p>':'')+
+      '<div class="log-procure-note"><div class="row sp"><b>Obstaranie techniky a vodičov</b><button class="btn sm" data-a="log-fill">Doplniť chýbajúce zdroje</button></div><p class="hint">Použite vlastnú flotilu alebo vyberte vhodné nové vozidlá na leasing. K dispozícii je aj platený nábor vodiča s potrebnou skupinou VP.</p></div>'+
       st.allocation.map((a,i)=>{
-        const vv=E.V(a.vid),usedV=st.allocation.filter((_,k)=>k!==i).map(x=>x.vid);
-        let html='<div class="log-allocate"><label class="f" for="log-v-'+i+'">Vozidlo '+(old?index+1:i+1)+'</label><select id="log-v-'+i+'" data-log-v="'+i+'"><option value="">Vybrať vozidlo</option>'+s.vehicles.filter(v=>v.cat===c.cls||v.id===a.vid).map(v=>{
+        const vv=allocVehicle(a),usedV=st.allocation.filter((_,k)=>k!==i).map(x=>x.vid),q=options.find(x=>x.key===a.lease);
+        let html='<div class="log-allocate"><label class="f" for="log-v-'+i+'">Vozidlo '+(old?index+1:i+1)+'</label><select id="log-v-'+i+'" data-log-v="'+i+'"><option value="">Vybrať vozidlo</option><optgroup label="Vlastná flotila">'+s.vehicles.filter(v=>v.cat===c.cls||v.id===a.vid).map(v=>{
           const err=usedV.includes(v.id)?'Už vybrané':E.logisticsFit(c,v,old);
-          return '<option value="'+v.id+'" '+(v.id===a.vid?'selected':'')+' '+(err&&v.id!==a.vid?'disabled':'')+'>'+esc(v.plate+' · '+E.assetName(v)+(err?' ('+err+')':''))+'</option>';
-        }).join('')+'</select>';
+          return '<option value="'+v.id+'" '+(v.id===a.vid&&!a.lease?'selected':'')+' '+(err&&v.id!==a.vid?'disabled':'')+'>'+esc(v.plate+' · '+E.assetName(v)+(err?' ('+err+')':''))+'</option>';
+        }).join('')+'</optgroup><optgroup label="Nová technika na leasing">'+options.map(x=>'<option value="lease:'+esc(x.key)+'" '+(a.lease===x.key?'selected':'')+'>'+esc(x.label+' · akontácia '+eur(x.down))+'</option>').join('')+'</optgroup></select>';
+        if(q)html+='<div class="log-procure-item"><b>'+esc(q.label)+'</b><span class="sub">'+esc(q.items.map(x=>x.name).join(' + '))+' · '+eur(q.down)+' akontácia · '+eur(q.monthly)+'/mes. · dodanie '+Math.ceil(q.minutes/60)+' h</span></div>';
         for(let j=0;j<c.shifts;j++){
           const [a0,b0]=E.LOG_SHIFT[c.shift][j],already=st.allocation.flatMap((x,k)=>x.drivers.filter((_,m)=>k!==i||m!==j));
           html+='<label class="f" for="log-d-'+i+'-'+j+'">Vodič '+(j+1)+' · '+Math.floor(a0/60)+':00 – '+Math.floor(b0/60)+':00</label><select id="log-d-'+i+'-'+j+'" data-log-d="'+i+':'+j+'"><option value="">Vybrať vodiča</option>'+s.staff.filter(p=>vv&&E.hasLic(p,D.CATS[vv.cat].lic)||p.id===a.drivers[j]).map(p=>{
             const err=already.includes(p.id)?'Už vybraný':E.logisticsDriverFit(c,vv,p,old);
             return '<option value="'+p.id+'" '+(a.drivers[j]===p.id?'selected':'')+' '+(err&&p.id!==a.drivers[j]?'disabled':'')+'>'+esc(p.n+(err?' ('+err+')':''))+'</option>';
-          }).join('')+'</select>';
+          }).join('')+(hire.salary?'<option value="hire" '+(a.drivers[j]==='hire'?'selected':'')+'>Najať vodiča '+hire.lic+' · '+eur(hire.fee)+' + '+eur(hire.salary)+'/mes.</option>':'')+'</select>';
         }
         return html+'</div>';
-      }).join('')+'<p class="hint">Prevádzkový režim vyžaduje samostatného vodiča pre každú zmenu. Fakturujú sa dokončené okruhy a pomerná garancia za dostupnosť.</p>'),
+      }).join('')+quoteBody()+'<p class="hint">Každá zmena potrebuje vlastného vodiča. Objednaná technika a prijatí ľudia patria firme a sú vyhradení zmluve.</p>'),
     foot:()=>'<button class="btn" data-a="mclose">'+(read?'Zavrieť':'Späť')+'</button>'+(read?'':'<button class="btn pri" data-a="log-confirm">'+(tender?'Podať ponuku':old?'Uložiť výmenu':'Podpísať kontrakt')+'</button>'),
-    change(t){if(t.id==='log-bid'){st.price=+t.value||0;return;}
-      if(t.dataset.logV!=null){const i=+t.dataset.logV;st.allocation[i].vid=+t.value||null;st.allocation[i].drivers=suggest(st.allocation[i].vid,st.allocation.filter((_,k)=>k!==i).flatMap(x=>x.drivers));drawModal();}
-      if(t.dataset.logD){const [i,j]=t.dataset.logD.split(':').map(Number);st.allocation[i].drivers[j]=+t.value||null;drawModal();}
+    change(t){if(t.id==='log-bid'){st.price=+t.value||0;drawModal();return;}
+      if(t.dataset.logV!=null){const i=+t.dataset.logV,a=st.allocation[i];a.lease=t.value.startsWith('lease:')?t.value.slice(6):null;a.vid=a.lease?null:+t.value||null;a.drivers=suggest(a,st.allocation.filter((_,k)=>k!==i).flatMap(x=>x.drivers));drawModal();}
+      if(t.dataset.logD){const [i,j]=t.dataset.logD.split(':').map(Number);st.allocation[i].drivers[j]=t.value==='hire'?'hire':+t.value||null;drawModal();}
     },
-    act(a){if(a==='log-confirm')modalAct(()=>tender?E.rfqBid(c.id,st.price,st.allocation):old?E.replaceLogistics(c.id,index,st.allocation[0]):E.acceptContract(c.id,st.allocation));}
+    act(a){if(a==='log-fill'){
+      for(let i=0;i<st.allocation.length;i++){
+        const row=st.allocation[i],other=st.allocation.filter((_,k)=>k!==i);
+        if(!row.vid&&!row.lease){const v=s.vehicles.find(v=>!other.some(x=>x.vid===v.id)&&!E.logisticsFit(c,v,old));if(v)row.vid=v.id;else if(options.length)row.lease=options[0].key;}
+        const proposed=suggest(row,other.flatMap(x=>x.drivers).concat(row.drivers)).filter(Boolean);
+        row.drivers=row.drivers.map(id=>id||proposed.shift()||'hire');
+      }
+      drawModal();return;
+    }if(a==='log-confirm')modalAct(()=>tender?E.rfqBid(c.id,st.price,st.allocation):old?E.replaceLogistics(c.id,index,st.allocation[0]):E.acceptContract(c.id,st.allocation));}
   });
 }
 

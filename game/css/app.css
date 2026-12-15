@@ -849,3 +849,9 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .log-toolbar{display:flex;flex-wrap:wrap;align-items:center;padding:0;gap:8px}
 .log-toolbar>input,.log-toolbar>select{flex:1 1 190px;min-width:0;max-width:100%}
 @media(max-width:600px){.log-slot{grid-template-columns:minmax(0,1fr) auto}.log-slot>div:first-child{grid-column:1/-1}.log-card{padding:10px}.log-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.log-toolbar>input,.log-toolbar>select{flex-basis:100%}}
+
+/* Obstaranie zmluvnej kapacity – prehľad rozpočtu aj na telefóne. */
+.log-procure-note{border:1px solid var(--line);border-radius:9px;padding:12px;margin:10px 0;min-width:0;overflow-wrap:anywhere;display:grid;gap:8px}
+.log-procure-note>.row{flex-wrap:wrap;gap:8px}.log-procure-item{padding:9px;border-radius:7px;background:var(--surface2);overflow-wrap:anywhere;min-width:0}
+.log-procure-note .hint{margin:0}.log-procure-note .log-metrics{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+@media(max-width:420px){.log-procure-note .log-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.log-procure-note .row .btn{width:100%}.log-allocate{padding:9px}}

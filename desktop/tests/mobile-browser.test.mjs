@@ -147,6 +147,14 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.ok(await ev("[...document.querySelectorAll('button[data-a=c-accept]')].every(b=>ENGINE.S.market.contracts.find(c=>c.id===+b.dataset.id).type==='plant')"));
       await ev("(()=>{const c=ENGINE.S.market.contracts.find(c=>c.type==='plant'&&c.shift==='one');[...document.querySelectorAll('button[data-a=c-accept]')].find(x=>+x.dataset.id===c.id).click();})()");
       assert.ok(await ev("!!document.querySelector('.log-route') && !!document.querySelector('#log-v-0')?.value && !!document.querySelector('#log-d-0-0')?.value && document.documentElement.scrollWidth<=innerWidth+1"));
+      assert.ok(await ev("!!document.querySelector('[data-a=log-fill]') && !!document.querySelector('.log-procure-note')"));
+      const prev=await ev("({vid:document.querySelector('#log-v-0').value,driver:document.querySelector('#log-d-0-0').value,cash:ENGINE.S.money,assets:ENGINE.S.vehicles.length,staff:ENGINE.S.staff.length})");
+      await ev(`(()=>{const el=document.querySelector('#log-v-0');el.value=[...el.options].find(x=>x.value.startsWith('lease:')).value;el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      await ev("(()=>{const el=document.querySelector('#log-d-0-0');el.value='hire';el.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.ok(await ev("!!document.querySelector('.log-procure-item') && document.querySelector('#log-d-0-0').value==='hire' && document.querySelector('#modal').innerText.includes('Nové fixné výdavky mesačne') && document.documentElement.scrollWidth<=innerWidth+1"));
+      assert.deepEqual(await ev("({cash:ENGINE.S.money,assets:ENGINE.S.vehicles.length,staff:ENGINE.S.staff.length})"),{cash:prev.cash,assets:prev.assets,staff:prev.staff});
+      await ev(`(()=>{const el=document.querySelector('#log-v-0');el.value=${JSON.stringify(prev.vid)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      await ev(`(()=>{const el=document.querySelector('#log-d-0-0');el.value=${JSON.stringify(prev.driver)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
       await ev("document.querySelector('[data-a=log-confirm]').click()");
       assert.ok(await ev("document.querySelector('#modal').hidden && !!document.querySelector('.log-card') && ENGINE.S.contracts.some(c=>c.dedicated&&c.status==='active')"));
       await go('kalendar');

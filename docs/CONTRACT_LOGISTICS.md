@@ -21,3 +21,8 @@ Nové výberové konania porovnávajú ponúknutú dennú garantovanú sadzbu a 
 
 ## Migrácia
 Podpísané staré zmluvy ostanú v starom režime. Staré výberové konanie s odoslanou ponukou sa dokončí podľa pôvodných pravidiel. Nepodpísané staré ponuky sú nahradené novou burzou. Zostatky, faktúry, priradené vozidlá, kalendár a rozpracované jazdy sa nemenia. Nové zmluvné údaje sú súčasťou ukladania hry.
+
+## v0.39.1 – Obstaranie kapacity
+V detaile podpisu, tendra a výmeny kapacity možno kombinovať vlastné vozidlá, nové vozidlo na leasing (s potrebnou nadstavbou alebo kompatibilným novým návesom) a vlastných či agentúrnych vodičov. Výber používa kompatibilné nové dieselové modely a cenovo najvýhodnejšieho predajcu pre model; pri súprave sa zahŕňa kompatibilný náves. Tlačidlo Doplniť chýbajúce zdroje vyplní chýbajúce pozície, no nič nekúpi pred potvrdením. Agentúra účtuje jednorazovo 600 €, resp. 300 € s personalistom, za vodiča; mesačná mzda podľa skupiny VP je 1 250 / 1 400 / 1 550 / 1 750 €. Hráč zostáva zamestnávateľom.
+
+Celý plán sa kontroluje pred záväzkom: hotovosť, nosnosť, výbava, oprávnenia a unikátne pridelenia. Leasing používa rovnakú akontáciu 20 % a 48 splátok ako predajcovia (financovaná istina × 1,065). Zmluva začína po poslednom dodaní objednanej techniky do centrály; objednané zdroje sú už vyhradené. Prvé pristavenie k zákazníkovi sa naďalej simuluje. Pri výmene za aktívneho kontraktu jeho termín zostáva bez zmeny. Pri tendri je plán zatiaľ nezáväzný, všetko sa nakupuje a prijíma až pri výhre po opätovnej kontrole. Na konci alebo pri výpovedi sa kapacity uvoľnia, ale financovanie a pracovné pomery pokračujú; nejde o krátkodobý prenájom.
