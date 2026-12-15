@@ -47,9 +47,27 @@ function hv(a, b) {
   const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLo / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
-const ADJ = G.graph.n.map(() => []);
-G.graph.e.forEach((e, i) => { ADJ[e[0]].push([e[1], e[2], i]); ADJ[e[1]].push([e[0], e[2], i]); });
+let ADJ = [], ROAD_EDGES = [], roadOwner = null, roadCount = -1;
 const RCACHE = {}, SPT = {};
+function infrastructureList(){return S?.infrastructure||[];}
+function syncRoadNetwork(){
+  const roads=infrastructureList();
+  if(roadOwner===S&&roadCount===roads.length)return;
+  roadOwner=S;roadCount=roads.length;
+  ROAD_EDGES=G.graph.e.map(e=>e.slice());
+  const upgraded=new Map();
+  for(const item of roads){
+    if(item.edge!=null&&ROAD_EDGES[item.edge]){
+      upgraded.set(item.edge,Math.max(upgraded.get(item.edge)||1,item.boost||1));
+    }else if(item.newEdge&&G.graph.n[item.newEdge[0]]&&G.graph.n[item.newEdge[1]]){
+      const idx=ROAD_EDGES.length;ROAD_EDGES.push(item.newEdge);upgraded.set(idx,item.boost||1);
+    }
+  }
+  ADJ=G.graph.n.map(()=>[]);
+  ROAD_EDGES.forEach((e,i)=>{const weight=e[2]/(upgraded.get(i)||1);ADJ[e[0]].push([e[1],weight,i]);ADJ[e[1]].push([e[0],weight,i]);});
+  for(const k in RCACHE)delete RCACHE[k];for(const k in SPT)delete SPT[k];
+}
+
 function spt(s) { // najkratšie cesty z jedného uzla (Dijkstra s haldou), výsledok sa pamätá
   if (SPT[s]) return SPT[s];
   const n = ADJ.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), pe = new Int32Array(n).fill(-1);
@@ -64,6 +82,7 @@ function spt(s) { // najkratšie cesty z jedného uzla (Dijkstra s haldou), výs
 }
 const isForeign = id => !!(CITY[id] && !SK_KRAJE.includes(CITY[id].kraj));
 function route(a, b) {
+  syncRoadNetwork();
   const key = a + '>' + b;
   if (RCACHE[key]) return RCACHE[key];
   if (a === b) { const p = [CITY[a].lon, CITY[a].lat]; return (RCACHE[key] = { pts: [p, p], cum: [0, 0], len: 0, byCls: [0, 0, 0], byC: {} }); }
@@ -75,7 +94,7 @@ function route(a, b) {
     if(end){pts.push([bb.lon,bb.lat]);cum.push(core.len+start+end);}
     const byCls=core.byCls.slice();byCls[2]+=start+end;
     const byC={...core.byC,SK:(core.byC.SK||[0,0,0]).slice()};byC.SK[2]+=start+end;
-    return RCACHE[key]={pts,cum,len:core.len+start+end,byCls,byC};
+    const len=core.len+start+end;return RCACHE[key]={pts,cum,len,byCls,byC,boost:len/Math.max(.001,core.len/(core.boost||1)+start+end)||1};
   }
   const s = G.cityNode[a], t = G.cityNode[b];
   const { dist, prev, pe } = spt(s);
@@ -89,7 +108,7 @@ function route(a, b) {
   const pts = [], cum = [], byCls = [0, 0, 0], byC = {};
   let acc = 0;
   for (const [u, v, ei] of chain) {
-    const e = G.graph.e[ei], c = e[6] || 'SK';
+    const e = ROAD_EDGES[ei], c = e[6] || 'SK';
     if (c === 'SK') byCls[e[3]] += e[2];
     (byC[c] = byC[c] || [0, 0, 0])[e[3]] += e[2];
     let seg = e[5];
@@ -102,7 +121,7 @@ function route(a, b) {
       pts.push(seg[i]); cum.push(acc);
     }
   }
-  return (RCACHE[key] = { pts, cum, len: acc, byCls, byC });
+  return (RCACHE[key] = { pts, cum, len: acc, byCls, byC, boost: acc>0?Math.max(1,Math.min(1.2,acc/Math.max(.001,dist[t]))):1, improved:chain.filter(x=>x[2]>=G.graph.e.length||ADJ[x[0]].some(a=>a[2]===x[2]&&a[1]<ROAD_EDGES[x[2]][2]-.001)).map(x=>x[2]) });
 }
 const km = (a, b) => route(a, b).len;
 function along(r, d) {
@@ -1090,9 +1109,9 @@ function projectEconomy(p){
   // Zostávajúce nezazmluvnené práce sa oceňujú rozpočtovou sadzbou; záväzky sa nepripočítajú druhýkrát.
   const remaining=p.status==='active'?p.phases.reduce((sum,ph)=>sum+ph.subPrice*Math.max(0,ph.qty-ph.done-(ph.subQty||0))/Math.max(1,ph.qty),0):0;
   const direct=(p.cost||0)+ecoDirect(q),allocated=ecoAlloc(q),cost=direct+allocated;
-  const revenue=p.billed||0,expected=p.src==='own'?null:p.price;
+  const revenue=p.billed||0,expected=p.src==='own'?null:p.price,finance=p.src==='state'?publicProjectFinance(p):null;
   const forecast=p.status==='active'?cost+committed+remaining:cost;
-  return {key:'p:'+p.id,kind:p.src==='own'?'investment':'project',name:p.n+' · '+cn(p.city),client:p.client||'',start:p.accepted??null,end:p.done??null,status:p.status,asset:'',planRevenue:expected,planCost:p.est+(p.land||0),revenue,cost,direct,allocated,commitments:committed,forecast,detail:{...q},finance:0,cash:revenue,legacy:!!q.legacy};
+  return {key:'p:'+p.id,kind:p.src==='own'?'investment':'project',name:p.n+' · '+cn(p.city),client:p.client||'',start:p.accepted??null,end:p.done??null,status:p.status,asset:'',planRevenue:expected,planCost:p.est+(p.land||0),revenue,cost,direct,allocated,commitments:committed,forecast,detail:{...q},finance:(finance?.fees||0)+(finance?.invoices.filter(i=>i.status==='bad').reduce((n,i)=>n+i.amt,0)||0),cash:finance?.cash??revenue,legacy:!!q.legacy};
 }
 function siteEconomy(site){
   const q=site.economy||ecoNew(true);
@@ -1110,15 +1129,14 @@ function economyRows(){
 function economyProfit(r){return (r.revenue||0)-(r.invoice?.status==='bad'?r.revenue:0)-r.cost-(r.finance||0);}
 function estimate(v, p, o, p2) {
   if(o.dedicated&&o.legs)return logisticsEstimate(v,p,o,p2);
-  const empty = v.city ? km(v.city, o.from) : 0, tot = empty + o.km, spd = speedOf(v);
-  const drive = tot / spd * 60;
+  const r1 = v.city ? route(v.city,o.from) : null,r2=route(o.from,o.to),empty=r1?.len||0,loaded=r2.len,tot=empty+loaded,spd=speedOf(v);
+  const drive=(empty/(r1?.boost||1)+loaded/(r2.boost||1))/spd*60;
   let rest = 0, dd = p ? p.day : 0;
   if (p2) { if (dd + drive > 1040) rest = Math.ceil((dd + drive - 1040) / 1040) * 660; }
   else if (dd + drive > 540) rest = Math.ceil((dd + drive - 540) / 540) * 660;
   const breaks = p2 ? 0 : Math.floor(drive / 270) * 45;
   const time = drive + rest + breaks + loadMin(v) * 2;
-  const r1 = v.city ? route(v.city, o.from) : null, r2 = route(o.from, o.to);
-  const fuel = model(v).ev ? tot * model(v).f / 100 * 0.30 : (empty * fuelPerKm(v, false) + o.km * fuelPerKm(v, true)) * S.diesel;
+  const fuel = model(v).ev ? tot * model(v).f / 100 * 0.30 : (empty * fuelPerKm(v, false) + loaded * fuelPerKm(v, true)) * S.diesel;
   const toll = (r1 ? tollFor(v, r1) : 0) + tollFor(v, r2);
   const diets = o.intl ? Math.max(1, Math.ceil(time / 1440)) * D.DIET_ABROAD * (p2 ? 2 : 1) : 0;
   const wage=ecoWage(p,time-rest-breaks)+ecoWage(p2,time-rest-breaks),tr=v.trl&&T(v.trl);
@@ -1180,7 +1198,7 @@ function jobEta(job) {
   const spd = job.selfDrive ? model(MA(job.mid)).drive : v ? speedOf(v) : 60;
   for (let i = job.si; i < job.steps.length; i++) {
     const s = job.steps[i];
-    if (s.k === 'drive') m += ((s.len != null ? s.len : km(s.from, s.to)) - (i === job.si ? s.done : 0)) / spd * 60;
+    if (s.k === 'drive') m += ((s.len != null ? s.len : km(s.from, s.to)) - (i === job.si ? s.done : 0)) / (spd*((s.r||route(s.from,s.to)).boost||1)) * 60;
     else if (s.k === 'wait') m += s.left;
   }
   return S.t + Math.round(m);
@@ -1241,7 +1259,7 @@ function tickJob(job) {
   }
   if (v && !model(v).ev && v.fuel < D.OPS[v.cat].tank * 0.12) { job.pause = { left: 20, label: 'Tankovanie', refuel: true }; return; }
   const rf = roadFactor(krajOfJob(job));
-  const spd = (job.selfDrive ? model(mach).drive : speedOf(v)) * rf.spd * (p ? trF(p, 'spd') : 1);
+  const spd = (job.selfDrive ? model(mach).drive : speedOf(v)) * rf.spd * (p ? trF(p, 'spd') : 1) * (s.r?.boost||1);
   const k = Math.min(spd / 60, s.len - s.done);
   s.done += k;
   if(job.order?.dedicated&&!s.approach)job.billKm+=k;
@@ -1753,6 +1771,7 @@ function migrate(st) {
   // Staršie uloženia majú jeden stroj; staré subdodávky už boli uhradené.
   for (const p of st.projects) {
     p.weekend = !!p.weekend;
+    if(p.src==='state'){publicContract(p);if(p.status==='active'&&!p.roadPlan)p.roadPlan=planInfrastructure(p);if(p.status==='done')openInfrastructure(p,true);}
     for (const ph of p.phases || []) if (ph.k === 'dig' && ph.res && ph.res.mid != null && !ph.res.machines) {
       ph.res = { machines: [{ mid: ph.res.mid, op: ph.res.op }] };
     }
@@ -1850,7 +1869,7 @@ function invoiceIssue(o, amt, txt) {
   const r = rnd();
   if (r < pr.bad) pay = null; else if (r < pr.bad + pr.late) pay = due + rint(2, o.payer === 'C' ? 45 : 20) * 1440;
   S.recv = S.recv || [];
-  const inv = { id: nid(), no: 'FA' + date(S.t).getUTCFullYear() + String(S.invNo = (S.invNo || 0) + 1).padStart(5, '0'), client: o.client, payer: o.payer, txt, amt: Math.round(amt * 100) / 100, issued: S.t, due, payAt: pay, status: 'open' };
+  const inv = { id: nid(), no: 'FA' + date(S.t).getUTCFullYear() + String(S.invNo = (S.invNo || 0) + 1).padStart(5, '0'), client: o.client, payer: o.payer, txt, amt: Math.round(amt * 100) / 100, issued: S.t, due, payAt: pay, status: 'open', ...(o.projectId?{projectId:o.projectId,projectKind:o.projectKind}: {}) };
   S.recv.push(inv);
   if (S.autoFactor) factorInv(inv, true);
   return inv;
@@ -1862,7 +1881,7 @@ function factorInv(inv, silent) {
   if (inv.status !== 'open') return 'Faktúru už nemožno postúpiť.';
   if (S.t > inv.due + 15 * 1440) return 'Faktoringová spoločnosť neodkupuje faktúry viac ako 15 dní po splatnosti.';
   const fee = factorFee(inv);
-  post('trzby-preprava', `Faktoring ${inv.no} – ${inv.client}`, inv.amt);
+  post(inv.projectId?'trzby-projekty':'trzby-preprava', `Faktoring ${inv.no} – ${inv.client}`, inv.amt);
   post('uroky', `Poplatok za faktoring ${inv.no}`, -fee);
   inv.status = 'factored'; inv.closed = S.t;inv.fee=fee;ecoInvoice(inv);
   if (!silent) emit('info', `Faktúra ${inv.no} postúpená faktoringovej spoločnosti: prijaté ${Math.round(inv.amt - fee).toLocaleString('sk-SK')} € (poplatok ${fee.toLocaleString('sk-SK')} €).`);
@@ -1882,7 +1901,7 @@ function tickRecv() {
   for (const inv of S.recv || []) {
     if (inv.status !== 'open') continue;
     if (inv.payAt != null && S.t >= inv.payAt) {
-      post('trzby-preprava', `Úhrada faktúry ${inv.no} – ${inv.client}${S.t > inv.due + 1440 ? ` (${Math.round((S.t - inv.due) / 1440)} dní po splatnosti)` : ''}`, inv.amt);
+      post(inv.projectId?'trzby-projekty':'trzby-preprava', `Úhrada faktúry ${inv.no} – ${inv.client}${S.t > inv.due + 1440 ? ` (${Math.round((S.t - inv.due) / 1440)} dní po splatnosti)` : ''}`, inv.amt);
       inv.status = 'paid'; inv.closed = S.t;ecoInvoice(inv);
     } else if (S.t > inv.due + (inv.collect ? 120 : 100) * 1440) {
       inv.status = 'bad'; inv.closed = S.t;ecoInvoice(inv); S.stats.badDebt = (S.stats.badDebt || 0) + inv.amt;
@@ -1891,7 +1910,7 @@ function tickRecv() {
       inv.collect.told = true; emit('warn', `Vymáhanie pohľadávky ${inv.no} zatiaľ neúspešné – dlžník neplatí.`);
     }
   }
-  if (S.recv && S.recv.length > 400) S.recv = S.recv.filter(x => x.status === 'open' || S.t - x.closed < 90 * 1440);
+  if (S.recv && S.recv.length > 400) S.recv = S.recv.filter(x => x.projectId || x.status === 'open' || S.t - x.closed < 90 * 1440);
 }
 const recvOpen = () => (S.recv || []).filter(x => x.status === 'open');
 
@@ -2219,7 +2238,7 @@ const FEATURES = {
   state4: [4, 'Štátne zákazky – mosty a obchvaty'], centrum: [4, 'Regionálne centrá'], akvizicie: [4, 'Kúpa konkurenčných firiem'], zimna: [4, 'Zimná údržba ciest'], crane: [4, 'Mobilné žeriavy'],
   state5: [5, 'Štátne zákazky – diaľnice']
 };
-const STATE_LVL = { chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5' };
+const STATE_LVL = { chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5', tunel:'state5', novyMost:'state4' };
 const level = () => (S.career && S.career.level) || 1;
 const unlocked = f => !S.career || S.career.free || !FEATURES[f] || level() >= FEATURES[f][0];
 const lockMsg = f => `Odomkne sa na úrovni ${FEATURES[f][0]} – ${LEVELS[FEATURES[f][0] - 1].n}. Pozrite si Kariéru.`;
@@ -3523,7 +3542,7 @@ function genClientProject() {
   p.exp = S.t + rint(1440, 3 * 1440);
   S.market.projects.push(p);
 }
-const STATE_CLIENTS = { chodnik: c => 'Mesto ' + cn(c), cesta3: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], most: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], obchvat: () => 'Slovenská správa ciest', dialnica: () => 'Národná diaľničná spoločnosť' };
+const STATE_CLIENTS = { tunel: () => 'Národná diaľničná spoločnosť', novyMost: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], chodnik: c => 'Mesto ' + cn(c), cesta3: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], most: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], obchvat: () => 'Slovenská správa ciest', dialnica: () => 'Národná diaľničná spoločnosť' };
 const KRAJ_N = { BA: 'Bratislavského kraja', TT: 'Trnavského kraja', NR: 'Nitrianskeho kraja', TN: 'Trenčianskeho kraja', ZA: 'Žilinského kraja', BB: 'Banskobystrického kraja', PO: 'Prešovského kraja', KE: 'Košického kraja' };
 function genTender() {
   const keys = Object.keys(D.PROJECTS).filter(k => D.PROJECTS[k].src === 'state');
@@ -3549,6 +3568,7 @@ function acceptProject(id) {
 function activate(p, price) {
   S.projects = S.projects || [];
   p.status = 'active'; p.price = price; p.accepted = S.t;p.economy=ecoNew();
+  if(p.src==='state'){p.publicContract={original:price,baseline:p.billed||0,amendments:[]};p.roadPlan=planInfrastructure(p);}
   p.deadline = p.days ? S.t + p.days * 1440 : null;
   S.projects.push(p);
 }
@@ -3578,7 +3598,7 @@ function resolveTender(p) {
     if (p.myBid < best) {
       res.won = true;
       activate(p, p.myBid);
-      const adv = round(p.price * 0.1, 1); post('trzby-projekty', `Preddavok 10 % – ${p.no} ${p.n}`, adv); perfAdd('k', 'projekty', 0, adv); perfAdd('k', 'projekty', 1, 1); p.billed += adv;
+      const adv = round(p.price * 0.1, 1); post('trzby-projekty', `Preddavok 10 % – ${p.no} ${p.n}`, adv); perfAdd('k', 'projekty', 0, adv); perfAdd('k', 'projekty', 1, 1); p.billed += adv;p.publicContract.baseline+=adv;
       emit('ok', `Vyhrali ste súťaž ${p.no}: ${p.n} (${cn(p.city)}) za ${p.myBid.toLocaleString('sk-SK')} €. Termín ${fmtT(p.deadline)}.`);
     } else emit('warn', `Súťaž ${p.no} ste nevyhrali. Víťazná ponuka ${best.toLocaleString('sk-SK')} €, vaša ${p.myBid.toLocaleString('sk-SK')} €.`);
   }
@@ -4074,6 +4094,10 @@ function haulGo(p, ph, vid, did) {
    Vozidlo dokončí aktuálnu prepravu. Ak je ďalej ako 150 km od stavby, max. 2 h hľadá zákazku končiacu do 50 km od stavby, potom ide na stavbu. */
 const pendOf = vid => (S.pend || []).find(q => q.vid === vid);
 const busyForQueue = v => ['job', 'rail', 'delivery'].includes(v.status);
+function projectVehicleAvailable(v){
+  return !!v&&!logisticsVehicle(v)&&!logisticsDriver(P(v.drv))&&!v.proj&&!v.siteId&&!pendOf(v.id)&&(busyForQueue(v)||!vehicleIssue(v));
+}
+
 function queueProj(kind, p, ph, vid, did) {
   S.pend = S.pend || [];
   S.pend.push({ id: nid(), kind, pid: p.id, i: ph.i, vid, did, wait: null, t: S.t });
@@ -4149,13 +4173,115 @@ function releasePhase(p, ph) {
   }
   ph.res = null;
 }
+// Verejné zákazky: herné zmluvné podmienky, nie simulácia zákonných limitov.
+function publicContract(p){
+  if(!p.publicContract)p.publicContract={original:p.price,baseline:p.billed||0,amendments:[]};
+  return p.publicContract;
+}
+const moneyRound=n=>Math.round((n+Number.EPSILON)*100)/100;
+function publicProjectFinance(p){
+  const c=p.publicContract||{original:p.price,baseline:p.billed||0,amendments:[]};
+  const invoices=(S.recv||[]).filter(i=>i.projectId===p.id);
+  const completed=p.phases.reduce((v,ph)=>v+ph.subPrice*Math.min(1,Math.max(0,projectPhaseProgress(ph)/Math.max(.001,ph.qty))),0);
+  const progress=Math.min(1,completed/Math.max(.001,p.phases.reduce((n,ph)=>n+ph.subPrice,0)));
+  const limit=moneyRound(p.price*.85*progress+Math.min(c.baseline,c.original*.1));
+  const cash=moneyRound(c.baseline+invoices.filter(i=>['paid','factored'].includes(i.status)).reduce((n,i)=>n+i.amt,0)-(c.refund||0));
+  return {original:c.original,cash,progress,available:p.status==='active'?Math.max(0,moneyRound(Math.min(p.price*.95,limit)-(p.billed||0))):0,open:moneyRound(invoices.filter(i=>i.status==='open').reduce((n,i)=>n+i.amt,0)),fees:invoices.reduce((n,i)=>n+(i.fee||0)+(i.collectionFee||0),0),invoices,amendments:c.amendments,road:p.roadPlan};
+}
+function billPublicProject(id,amount,final=false){
+  const p=P_(id);
+  if(!p||p.src!=='state'||(!final&&p.status!=='active')||(final&&p.status!=='done'))return 'Zákazka nie je vhodná na fakturáciu.';
+  publicContract(p);
+  amount=moneyRound(Number(amount));const max=final?Math.max(0,moneyRound(p.price-(p.publicContract.penalty||0)-p.billed)):publicProjectFinance(p).available;
+  if(!Number.isFinite(amount)||amount<=0||amount>max+.001)return 'Suma musí byť kladná a neprekročiť hodnotu vykonaných nefakturovaných prác.';
+  const i=invoiceIssue({client:p.client,payer:'A',terms:30,projectId:p.id,projectKind:final?'final':'progress'},amount,(final?'Záverečné vyúčtovanie':'Čiastková faktúra')+' – '+(p.no||p.n));
+  p.billed=moneyRound((p.billed||0)+amount);perfAdd('k','projekty',0,amount);
+  emit('ok',i.no+' · '+p.n+' · '+amount.toLocaleString('sk-SK')+' € · splatnosť '+fmtDate(i.due));
+  return '';
+}
+function publicAmendmentQuote(p,kind,days){
+  const c=p?.publicContract||{original:p?.price||0,amendments:[]};
+  const accepted=c.amendments.filter(a=>a.status==='approved'),pending=c.amendments.some(a=>a.status==='pending');
+  const used=accepted.reduce((n,a)=>n+a.amount,0),usedDays=accepted.reduce((n,a)=>n+a.days,0);
+  const unit=Math.max(500,p?.phases.find(x=>x.k==='build')?.unitSub||2000),cost=kind==='extra'?unit*days:0;
+  const amount=moneyRound(cost*1.18),max=Math.max(0,c.original*.20-used);
+  const error=!p||p.src!=='state'||p.status!=='active'?'Zákazka nie je aktívna.':pending?'Čaká sa na schválenie predchádzajúceho dodatku.':!['extra','delay'].includes(kind)||!Number.isInteger(days)||days<1||days>30-usedDays?'Neplatný počet dní; herný limit je 30 dní spolu.':amount>max?'Herný rozpočtový limit dodatkov je 20 % pôvodnej ceny.':'';
+  return {amount,cost,unit,remaining:max,days,error};
+}
+function requestPublicAmendment(id,kind,days,reason){
+  const p=P_(id),q=publicAmendmentQuote(p,kind,days);
+  if(q.error)return q.error;
+  reason=String(reason||'').trim();if(reason.length<8||reason.length>300)return 'Uveďte vecný dôvod (8 až 300 znakov).';
+  publicContract(p).amendments.push({id:nid(),kind,days,reason,amount:q.amount,cost:q.cost,unit:q.unit,status:'pending',requested:S.t,decision:S.t+1440});return '';
+}
+function tickPublicAmendments(p){
+  if(!p.publicContract)return;
+  for(const a of p.publicContract.amendments){
+    if(a.status!=='pending'||S.t<a.decision)continue;
+    if(p.status!=='active'){a.status='expired';continue;}
+    a.status='approved';a.approved=S.t;p.price=moneyRound(p.price+a.amount);if(p.deadline!=null)p.deadline+=a.days*1440;
+    if(a.kind==='extra'){
+      p.phases.push({i:p.phases.length,k:'build',qty:a.days,done:0,transit:0,mode:null,subDays:a.days,unitSub:a.unit,subPrice:a.cost,n:'Naviac práce – dodatok č. '+(p.publicContract.amendments.indexOf(a)+1)});
+      p.est+=a.cost;
+    }
+    emit('ok','Schválený dodatok – '+p.n+' · +'+a.days+' dní · '+a.amount.toLocaleString('sk-SK')+' €.');
+  }
+}
+function planInfrastructure(p){
+  if(!['cesta3','most','novyMost','obchvat','dialnica','tunel'].includes(p.type))return null;
+  const c=CITY[p.city],node=G.cityNode[p.city];if(!c||node==null)return null;
+  const a=G.graph.n[node],fresh=['novyMost','obchvat','dialnica','tunel'].includes(p.type);
+  if(fresh){
+    // Konce nového úseku sú skutočné uzly Herného grafu. Krátke mosty/tunely
+    // sa nevytvárajú ako spojenie vzdialených miest; koridor je modelový.
+    const max={novyMost:4,tunel:9,obchvat:17,dialnica:40}[p.type],min={novyMost:.3,tunel:1,obchvat:2,dialnica:5}[p.type];
+    const radius=p.type==='dialnica'?35:18;
+    const nodes=G.graph.n.map((pos,i)=>({i,pos,d:hv(a,pos)})).filter(x=>x.d<=radius).sort((x,y)=>x.d-y.d).slice(0,35);
+    const used=new Set(infrastructureList().filter(x=>x.newEdge).map(x=>[x.newEdge[0],x.newEdge[1]].sort((a,b)=>a-b).join(':')));
+    syncRoadNetwork();let best=null;
+    for(let i=0;i<nodes.length;i++){
+      const u=nodes[i],tree=spt(u.i);
+      for(const v of nodes.slice(i+1)){
+        const key=[u.i,v.i].sort((a,b)=>a-b).join(':');if(used.has(key))continue;
+        const direct=hv(u.pos,v.pos);if(direct<min||direct>max)continue;
+        const old=tree.dist[v.i];if(!Number.isFinite(old)||old<direct*1.10||old>direct*4+10)continue;
+        const score=(old-direct)/(1+(u.d+v.d)/15);
+        if(!best||score>best.score)best={u,v,old,score};
+      }
+    }
+    if(best){
+      const {u,v,old}=best,pts=[u.pos,v.pos],len=hv(u.pos,v.pos),to=SK_CITIES.find(x=>G.cityNode[x[0]]===v.i&&x[0]!==p.city)?.[0]||null;
+      return {kind:p.type,from:p.city,to,pts,len,previous:old,boost:p.type==='dialnica'||p.type==='tunel'?1.18:1.10,newEdge:[u.i,v.i,len,p.type==='dialnica'?2:1,'H-'+p.id,pts,'SK']};
+    }
+  }
+  // Rekonštrukcia existujúceho modelového úseku, nie vymyslené skrátenie kilometrov.
+  const used=new Set(infrastructureList().map(x=>x.edge));
+  const candidates=G.graph.e.map((e,i)=>({e,i,d:Math.min(hv(a,e[5][0]),hv(a,e[5].at(-1)))})).filter(x=>x.e[6]==='SK'&&x.e[2]>=.3&&x.e[2]<=30&&!used.has(x.i)).sort((x,y)=>x.d-y.d);
+  const q=candidates.find(x=>!fresh||!infrastructureList().some(r=>r.newEdge&&[r.newEdge[0],r.newEdge[1]].sort().join(':')===[x.e[0],x.e[1]].sort().join(':')));if(!q)return null;
+  if(fresh){
+    // Ak je graf riedky, nový most/tunel je súčasťou existujúceho
+    // modelového koridoru. Otvorí paralelnú rýchlejšiu hranu, nie fiktívny 20 km most.
+    const e=q.e,cap={novyMost:.9,tunel:3,obchvat:8,dialnica:20}[p.type],len=Math.min(cap,e[2]);
+    const pts=e[5],cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+hv(pts[i-1],pts[i]));
+    const total=cum.at(-1),loc={pts,cum,len:total},half=total*len/e[2]/2,start=total/2-half,end=total/2+half;
+    const segment=[along(loc,start),...pts.filter((x,i)=>cum[i]>start&&cum[i]<end),along(loc,end)];
+    const boost=1/(1-(len/e[2])*.18);
+    return {kind:p.type,from:p.city,to:null,pts:segment,len,previous:len,boost,newEdge:[e[0],e[1],e[2],p.type==='dialnica'?2:e[3],'H-'+p.id,pts,'SK']};
+  }
+  return {kind:p.type,from:p.city,to:null,pts:q.e[5],len:q.e[2],edge:q.i,boost:p.type==='cesta3'?1.08:1.13,previous:q.e[2]};
+}
+function openInfrastructure(p,silent=false){
+  if((S.infrastructure||[]).some(x=>x.pid===p.id))return;
+  let plan=p.roadPlan||planInfrastructure(p);
+  const duplicate=q=>infrastructureList().some(r=>q.edge!=null?r.edge===q.edge:q.newEdge&&r.newEdge&&[r.newEdge[0],r.newEdge[1]].sort().join(':')===[q.newEdge[0],q.newEdge[1]].sort().join(':'));
+  if(plan&&duplicate(plan))plan=planInfrastructure(p);if(!plan)return;
+  p.roadPlan=plan;S.infrastructure=S.infrastructure||[];
+  S.infrastructure.push({...plan,pid:p.id,name:p.n+' – '+cn(p.city),opened:p.done??S.t});
+  if(!silent)emit('ok','Cestná sieť: '+p.n+' · úsek sprístupnený pre jazdy.');
+}
 function phaseDone(p, ph) {
   ph.done = ph.qty; releasePhase(p, ph);
   invalidateCalendarProject(p.id,ph.i,'Fáza už bola dokončená.');
-  if (p.src === 'state') {
-    const amt = round(p.price * (ph.subPrice / p.est) * 0.85, 1);
-    post('trzby-projekty', `Faktúra za fázu „${ph.n}“ – ${p.no || ''} ${p.n}`, amt); perfAdd('k', 'projekty', 0, amt); p.billed += amt;
-  }
   emit('ok', `${p.n} (${cn(p.city)}): fáza „${ph.n}“ dokončená.`);
   if (p.phases.every(projectPhaseFinished)) finishProject(p);
 }
@@ -4167,8 +4293,13 @@ function finishProject(p) {
     const penRate = Math.min(p.src === 'client' ? 0.2 : 0.15, ld * (p.src === 'client' ? 0.01 : 0.002));
     const pen = round(p.price * penRate, 1);
     const rest = round(p.price - p.billed - pen, 1);
-    perfAdd('k', 'projekty', 0, rest); post('trzby-projekty', `${p.src === 'state' ? 'Záverečná faktúra a zádržné' : 'Doplatok'} – ${p.no ? p.no + ' ' : ''}${p.n}${pen ? ` (pokuta za omeškanie ${pen.toLocaleString('sk-SK')} €)` : ''}`, rest);
-    p.billed += rest;
+    if(p.src==='state'){
+      const c=publicContract(p);c.penalty=pen;for(const a of c.amendments)if(a.status==='pending')a.status='expired';
+      const balance=moneyRound(p.price-p.billed-pen);
+      if(balance>0)billPublicProject(p.id,balance,true);
+      else if(balance<0){post('trzby-projekty','Vyúčtovanie pokuty – '+p.n,balance);p.billed=moneyRound(p.billed+balance);c.refund=-balance;}
+      openInfrastructure(p);
+    }else{perfAdd('k','projekty',0,rest);post('trzby-projekty','Doplatok – '+p.n,rest);p.billed+=rest;}
     settleProjectSubs(p);
     if(projectEconomy(p).cost>p.billed)emit('warn','Stratový projekt: '+p.n+' – náklady po priradení prevádzky prekročili výnos.');
     S.rep = Math.max(0, Math.min(100, S.rep + (ld ? -3 : p.src === 'state' ? 4 : 2)));
@@ -4198,6 +4329,7 @@ function finishProject(p) {
 }
 function failProject(p) {
   p.status = 'failed'; p.done = S.t;
+  for(const a of p.publicContract?.amendments||[])if(a.status==='pending')a.status='expired';
   invalidateCalendarProject(p.id,null,'Projekt bol zrušený.');
   settleProjectSubs(p, true);
   p.phases.forEach(ph => releasePhase(p, ph));
@@ -4304,6 +4436,7 @@ function tickProjects() {
   for (const t of S.market.tenders.slice()) if (S.t >= t.bidUntil) { S.market.tenders = S.market.tenders.filter(x => x !== t); resolveTender(t); }
   for (const p of S.projects || []) {
     if (p.status !== 'active') continue;
+    tickPublicAmendments(p);
     const work = projectWorkNow(p);
     for (const ph of p.phases) {
       if (p.status !== 'active') break;
@@ -4792,7 +4925,7 @@ function posOf(kind, a) {
 window.ENGINE = {
   get S() { return S; }, set S(v) { S = v; },
   CITY, CITY_IDS, cn, km, route, along, fmtT, fmtDate, date, minOfDay, isWorkday,
-  newState, step, catchUp, on, emit, post,
+  newState, step, catchUp, on, emit, post, publicProjectFinance,projectVehicleAvailable,billPublicProject,publicAmendmentQuote,requestPublicAmendment,infrastructureList,planInfrastructure,
   V, T, MA, P, J, SITE, model, assetName, equipOf, wearOf, stkOk, statusText, vehicleIssue, orderFit, driverFit, estimate, hasLic,
   jobLabel, jobEta, jobProgress, jobPos, posOf, economyRows, economyProfit, projectEconomy,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,

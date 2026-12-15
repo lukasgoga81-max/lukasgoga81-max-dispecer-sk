@@ -66,3 +66,8 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 - 12 fiktívnych regionálnych partnerov, porovnateľné ponuky ceny a harmonogramu, 3 kolá protinávrhov, ochrana minimálnej obchodnej ceny; zmluvná cena je fixná po potvrdení, úhrada pri odovzdaní projektu.
 - Vopred možno rezervovať dokončovaciu partiu, ktorá začne až po pripravení stavby a po lehote nástupu. Platnosť dohodnutej ponuky 3 herné dni; zmena rozsahu ju zneplatní. Kapacita partie je rezervovaná až do vykonania fázy (nie do úhrady).
 - Dôvera a história od úhrady, zľava za spoluprácu, odporúčanie súkromných zákaziek po 3 úspešných uhradených subdodávkach a dôvere 70 %. Partner má modelový 5 % rozdiel z pôvodnej hodnoty; zákazka sa nesmie poslať späť rovnakému partnerovi ako subdodávka. Najviac 3 otvorené odporúčania, 14-dňová frekvencia na partnera. Staré záväzky sa nepreceňujú ani nepripisujú fiktívnym firmám.
+
+## 0.41.0 – Verejné zákazky a trvalá herná infraštruktúra
+- Dostupné vozidlá bez kapacít zmluvnej flotily a rezervácií na stavbe.
+- Čiastková fakturácia podľa postupu, 30-dňové pohľadávky, záverečné vyúčtovanie. Dodatky na nové práce a termín; herný limit 20 % a 30 dní, nie zákonné pravidlo.
+- Dokončené úseky cestnej infraštruktúry sa ukladajú v konkrétnej hre, zobrazujú na mape a menia výber a čas trasy. Herné úseky a geometria modelové.
