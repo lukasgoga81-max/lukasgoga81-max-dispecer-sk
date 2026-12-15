@@ -500,5 +500,37 @@ const FACILITY_TYPES={
   soil:{n:'Vlastné úložisko zeminy',price:95000,capacity:6500,rate:0,cost:1.2}
 };
 
-window.DATA = { MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+/* Herné logistické prevádzky – modelová sieť značiek a miest, nie reálne zmluvy. */
+const LOGISTICS_HUBS = [
+  {id:'vw',name:'Volkswagen',city:'BA',kind:'auto',near:['MA','PK','SC','TT']},
+  {id:'kia',name:'Kia',city:'ZA',kind:'auto',near:['BY','CA','MT','PB']},
+  {id:'stellantis',name:'Stellantis',city:'TT',kind:'auto',near:['HC','PN','SC','GA','NR']},
+  {id:'jlr',name:'Jaguar Land Rover',city:'NR',kind:'auto',near:['TO','SA','HC','LV']},
+  {id:'volvo',name:'Volvo Cars',city:'KE',kind:'auto',near:['PO','VT','MI','RV']},
+  {id:'lidl',name:'Lidl',city:'SC',kind:'retail',near:['BA','PK','TT','GA']},
+  {id:'tesco',name:'Tesco',city:'GA',kind:'retail',near:['TT','SA','DS','NR']},
+  {id:'kaufland',name:'Kaufland',city:'NR',kind:'retail',near:['TO','SA','LV','NZ']},
+  {id:'billa',name:'Billa',city:'BA',kind:'retail',near:['MA','PK','SC','DS']},
+  {id:'coop',name:'COOP Jednota',city:'PO',kind:'retail',near:['VT','KE','SP','HE']},
+  {id:'retail-east',name:'Regionálny veľkoobchod Východ',city:'KE',kind:'retail',near:['PO','MI','VT','RV']},
+  {id:'retail-center',name:'Regionálna distribúcia Stred',city:'ZV',kind:'retail',near:['BB','RK','LV','NR']},
+  {id:'aggregate',name:'Kamenivo – zmluvná doprava',city:'TN',kind:'bulk',near:['PU','PB','PN','TO']},
+  {id:'asphalt',name:'Obaľovňa – stavebná doprava',city:'PO',kind:'bulk',near:['KE','VT','SP','PP']},
+  {id:'agro',name:'Agro – sezónna logistika',city:'NR',kind:'bulk',near:['TO','SA','NZ','LV']},
+  {id:'recycle',name:'Regionálne recyklačné centrum',city:'BB',kind:'bulk',near:['ZV','RK','MT','LV']},
+  {id:'parcel',name:'Balíková logistika',city:'ZA',kind:'parcel',near:['BY','CA','PB','MT']},
+  {id:'parcel-east',name:'Expresná distribúcia Východ',city:'PO',kind:'parcel',near:['KE','VT','SP','HE']},
+  {id:'forward',name:'Regionálny logistický partner',city:'TT',kind:'industrial',near:['NR','SC','HC','PN']},
+  {id:'industry-east',name:'Priemyselný dodávateľ Východ',city:'MI',kind:'industrial',near:['HE','VT','KE','PO']}
+];
+const LOGISTICS_TYPES = {
+  plant:{n:'Vnútropodnikový shuttle',billing:'hourly',handling:20,returnLoad:true},
+  shuttle:{n:'Externá okruhová preprava',billing:'km',handling:30,returnLoad:true},
+  retail:{n:'Viacbodový rozvoz predajní',billing:'km',handling:25,returnLoad:true},
+  depot:{n:'Zásobovanie centrálnych skladov',billing:'cycle',handling:35,returnLoad:true},
+  bulk:{n:'Zmluvná stavebná a sypká doprava',billing:'km',handling:12,returnLoad:false},
+  parcel:{n:'Rozvoz menších prevádzok a dep',billing:'cycle',handling:15,returnLoad:true}
+};
+
+window.DATA = { LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();

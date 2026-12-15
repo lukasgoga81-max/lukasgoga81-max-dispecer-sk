@@ -47,6 +47,13 @@ Implementácia: [rozšírenie burzy a katalógu](CARGO_PACK.md).
 - Výber tovaru podľa sezóny, trasy a výbavy flotily; export, import a prepravy medzi zahraničnými štátmi.
 - Filtre a stránkovanie, zachovanie uložených rozpracovaných objednávok.
 
+## v0.39 – Contract & Logistics Expansion
+Implementácia: [zmluvná flotila a logistika](CONTRACT_LOGISTICS.md).
+- Dlhodobé kontrakty s vyhradenou kapacitou, pracovnými zmenami a garantovanou dostupnosťou.
+- Automobilky, logistické sklady, distribučné okruhy, viaceré vykládky a vratné obaly.
+- Hodinové, kilometrové a okruhové účtovanie, týždenné faktúry, výberové konania.
+- Kalendár, náhradné vozidlo a vodiči, servis a kompatibilita pôvodných zmlúv.
+
 ## Podmienky vydania
 Každú verziu samostatne otestovať: simulačné invarianty, migrácia uložených hier,
 mobilné/desktopové UI, regresné testy, Android/Windows build a kontrola podpísaného
