@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.43.0',d:'2026-12-15',items:[
+    'Požičovne techniky: 5 regionálnych modelových dodávateľov, prenájom bez strojníka na 1–90 dní, dostupnosť kusov, porovnanie sadzieb a miesta dodania, doprava priamo na stavbu. Predĺženie, skoršie vrátenie, príplatok po termíne a história.',
+    '16 nových modelov v 8 špecializáciách: grejdre, finišery, cestné frézy, stabilizátory, teleskopické manipulátory, mobilné drviče, pilotážne súpravy a triediče; vlastná 3D geometria a ponuky nákupu u predajcov.',
+    '16 nových hodinových stavebných zákaziek a 4 samostatné stavebné projekty využívajú špecializácie. Technologické poradie strojových fáz; dodávky materiálu môžu prebiehať súbežne. Prenajatý stroj nie je vlastným majetkom a nemožno ho predať ani ďalej prenajať.',
+    'Kalendár: neuskutočnený servis sa najneskôr 24 hodín po konci rezervácie označí za zmeškaný a uvoľní zdroj, aj v starých uloženiach. Kritické opotrebenie a skutočne prebiehajúci servis naďalej bránia nasadeniu.'
+  ]},
   {v:'0.42.4',d:'2026-12-15',items:[
     'Nová pracovná pozícia garážmajster. Pri nástupe a následne každú hernú hodinu kontroluje vozidlá, návesy a stroje, zoskupuje nenaplánované odporúčania diagnostiky a posiela žiadosti vedeniu.',
     'Dielňa → Schválenie: dôvod a naliehavosť, konkrétne úkony, odhad ceny, dostupnosť sád, navrhovaný interval a úprava termínu. Schválenie vytvorí servisný zákazkový list s rezerváciou dielne a návratom vozidla; odloženie trvá 7 dní, pri novom kritickom opotrebení sa žiadosť obnoví skôr.',

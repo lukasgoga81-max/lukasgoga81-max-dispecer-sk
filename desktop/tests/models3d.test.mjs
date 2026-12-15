@@ -18,7 +18,7 @@ const specs=[
   {cat:'van',id:'vw-caddy'},{cat:'c75',body:'skrina'},{cat:'c12',body:'sklapac'},
   {cat:'c12',body:'chladiak'},{cat:'tractor',id:'scania-r500'},{cat:'tractor',id:'volvo-fh',trl:{id:'krone',eq:['curtain']}},
   {cat:'tipper'},{cat:'trailer',eq:['tipper']},{cat:'trailer',eq:['lowbed']},{cat:'trailer',eq:['reefer']},
-  ...['excavator','wheeled','mini','backhoe','loader','dozer','roller','crane'].map(cls=>({cat:'machine',id:'cat-example',cls}))
+  ...['excavator','wheeled','mini','backhoe','loader','dozer','roller','crane','grader','paver','milling','stabilizer','telehandler','crusher','drill','screener'].map(cls=>({cat:'machine',id:'cat-example',cls}))
 ];
 test('všetky typy techniky, geometria, uzemnenie a rozumný rozpočet draw calls',()=>{
   for(const spec of specs){

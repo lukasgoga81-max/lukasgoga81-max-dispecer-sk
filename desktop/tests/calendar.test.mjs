@@ -98,3 +98,23 @@ test('hodinová stavba, servis a zrušenie projektu aktualizujú kalendár',()=>
 test('migrácia staršej hry doplní prázdny kalendár',()=>{
   const {E,S}=fixture();delete S.calendar;E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(E.calendarPlans().length,0);steps(E,5);
 });
+test('zmeškaný servis neblokuje voľný zdroj navždy, pri obnove hry ani vo výpočte kalendára',()=>{
+  let {E,S,v}=fixture();
+  // Servis v inom meste sa nemôže vykonať, auto nie je pokazené.
+  v.city='KE';assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'tyre:celorocne',serviceCity:'PO',source:'local',start:30,end:180}),'');
+  steps(E,30);let plan=E.calendarPlans()[0];assert.equal(plan.status,'waiting');
+  assert.match(E.calendarGuard(['v:'+v.id],S.t+60),/Rezervované/);
+  const old=JSON.parse(JSON.stringify(S));old.t=plan.end+1440;
+  E.S=E.migrate(old);S=E.S;v=E.V(v.id);plan=E.calendarPlans()[0];
+  assert.equal(plan.status,'failed');assert.match(plan.reason,/zmeškaný/);
+  assert.equal(E.calendarGuard(['v:'+v.id],S.t+600),'');
+  assert.equal(E.vehicleIssue(v),'');
+  v.tyres.km=1e9;v.tyres.wearKm=1e9;assert.match(E.vehicleIssue(v),/pneumatík/);
+});
+test('servis po prekročení tolerancie sa ukončí ako zmeškaný, nie ako dokončený',()=>{
+  const {E,S,v}=fixture();v.city='KE';
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'service',serviceCity:'PO',source:'local',start:30,end:300}),'');
+  steps(E,30);const plan=E.calendarPlans()[0];assert.equal(plan.status,'waiting');
+  S.t=plan.end+1439;E.step();assert.equal(plan.status,'failed');assert.equal(v.status,'idle');
+  assert.equal(E.calendarGuard(['v:'+v.id],S.t+600),'');
+});

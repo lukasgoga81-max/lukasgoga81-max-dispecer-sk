@@ -270,7 +270,7 @@ function buyCompany(id) {
   return '';
 }
 /* ---------- kampaň: kapitoly s príbehom, úlohami a odmenami ---------- */
-const fleetN = () => S.vehicles.length + S.machines.length;
+const fleetN = () => S.vehicles.length + S.machines.filter(m=>!m.hire).length;
 const campLvSum = () => Object.keys(CAMPUS).reduce((a, k) => a + cLv(k), 0), campLvMax = () => Object.values(CAMPUS).reduce((a, B) => a + B.lv.length - 1, 0);
 const projDone = f => (S.projects || []).some(p => p.status === 'done' && (!f || f(p)));
 const CAMPAIGN = [
@@ -1255,7 +1255,7 @@ function genSite() {
   const isTip = k.need === 'tipper';
   const units = isTip ? rint(1, 3) : 1;
   const days = rint(k.days[0], k.days[1]), hours = rint(k.hours[0], k.hours[1]);
-  const baseRate = isTip ? 58 : { excavator: 62, wheeled: 58, backhoe: 45, mini: 40, loader: 66, dozer: 86, roller: 52, crane: 128 }[k.need];
+  const baseRate = isTip ? 58 : { excavator: 62, wheeled: 58, backhoe: 45, mini: 40, loader: 66, dozer: 86, roller: 52, crane: 128 }[k.need] || D.SPECIAL_MACHINES[k.need]?.rate;
   const rate = round(baseRate * (0.92 + rnd() * 0.2) * repMult() * seasonRate(), 1);
   // začiatok: najbližší pracovný deň o 7:00 za 1–3 dni
   let st = S.t + rint(1, 3) * 1440; st = st - (minOfDay(st) - 420); while (!isWorkday(st)) st += 1440;
@@ -1343,7 +1343,7 @@ function vehicleIssue(v) {
   return '';
 }
 function statusText(a) {
-  return { idle: 'Voľné', job: 'Na trase', service: 'V servise', delivery: 'Dodávka', site: 'Na stavbe', transport: 'Prepravuje sa', coupled: 'Pripojený', rented: 'Prenajatý', rail: 'Vo vlaku' }[a.status] || a.status;
+  return { idle: 'Voľné', job: 'Na trase', service: 'V servise', delivery: 'Dodávka', site: 'Na stavbe', transport: 'Prepravuje sa', coupled: 'Pripojený', rented: 'Prenajatý zákazníkovi', returning:'Odvoz do požičovne', rail: 'Vo vlaku' }[a.status] || a.status;
 }
 
 /* Vhodnosť vozidla pre zákazku */
@@ -1393,7 +1393,7 @@ function ecoWear(a,units){
   const tyres=a.tyres?D.OPS[a.cat].tyreNew/(D.OPS[a.cat].tyreLife*(a.tyres.life||1)):0;
   return (routine+parts+tyres)*units;
 }
-function ecoCapital(a,minutes){return a?((a.price||model(a).price)/(a.cat==='machine'?72:48)+D.CATS[a.cat].ins)/(30*1440)*minutes:0;}
+function ecoCapital(a,minutes){if(a?.hire)return a.hire.rate/(8*60)*minutes;return a?((a.price||model(a).price)/(a.cat==='machine'?72:48)+D.CATS[a.cat].ins)/(30*1440)*minutes:0;}
 function ecoWage(p,minutes){return p?(p.sal||0)/(30*480)*minutes:0;}
 function ecoDirect(q){return (q.fuel||0)+(q.toll||0)+(q.material||0)+(q.other||0);}
 function ecoAlloc(q){return (q.wage||0)+(q.wear||0)+(q.capital||0);}
@@ -1773,6 +1773,7 @@ function machineTransportOptions(m) {
 function externalPrice(from, to, w) { return round(260 + km(from, to) * 3.4 + (w > 38 ? 400 : 0), 10); }
 function moveMachine(mid, to, opt) {
   const m = MA(mid);
+  if(m && !machineHireUsable(m))return 'Prenájom skončil. Predĺžte ho alebo vráťte stroj.';
   if (!m || (m.status !== 'idle' && m.status !== 'site')||m.fieldUntil>S.t) return 'Stroj nie je voľný.';
   if (m.city === to) { machineArrived(m, to); return ''; }
   const from = m.city;
@@ -1822,6 +1823,7 @@ function acceptSite(sid, plan) {
   } else {
     const m = MA(plan.mid), op = P(plan.opId);
     if (!m) return 'Vyber stroj.';
+    if(!machineHireUsable(m))return 'Prenájom stroja skončil. Predĺžte ho.';
     if (!D.MACHINE_FIT[s.need].includes(model(m).cls)) return 'Stroj nevyhovuje požiadavke.';
     if (m.status !== 'idle') return 'Stroj nie je voľný.';
     if(wearOf(m)>=110||componentIssue(m))return componentIssue(m)||'Stroj potrebuje servis.';
@@ -1989,12 +1991,14 @@ function tickDeliveries() {
   }
 }
 function assetValue(a) {
+  if(a.hire)return 0;
   const ageY = (S.t - a.bought) / 525600 + (2027 - (a.year || 2027));
   return round(a.price * Math.max(0.2, 0.85 - ageY * 0.08 - wearOf(a) / 500 - Math.min(120,Math.max(...componentRows(a).map(x=>x.wear)))*.0007), 100);
 }
 function sell(kind, id) {
   const list = kind === 'vehicle' ? S.vehicles : kind === 'trailer' ? S.trailers : S.machines;
   const a = list.find(x => x.id === id);
+  if(a?.hire)return 'Prenajatý stroj nie je váš majetok. Vráťte ho do požičovne.';
   if (!a || a.status !== 'idle'||a.fieldUntil>S.t) return 'Predať sa dá len voľný majetok.';
   if(kind==='vehicle'&&logisticsVehicle(a))return 'Najprv vymeňte zmluvné vozidlo alebo ukončite kontrakt.';
   if(calList().some(x=>calLive(x)&&x.keys.includes((kind==='vehicle'?'v:':kind==='machine'?'m:':'t:')+id)))return 'Majetok má rezerváciu v kalendári. Najprv ju zrušte.';
@@ -2107,6 +2111,7 @@ function migrate(st) {
   st.market.projects = st.market.projects || []; st.market.tenders = st.market.tenders || [];
   st.materials = st.materials || {sites:{},owned:[],entries:[]};
   st.calendar = Array.isArray(st.calendar)?st.calendar:[];
+  for(const x of st.calendar)if(calServiceExpired(x)){x.status='failed';x.finished=st.t;x.reason='Servisný termín zmeškaný (24 h po rezervácii). Zdroj uvoľnený; naplánujte nový termín.';}
   st.projects = st.projects || []; st.bank = st.bank || { loans: [] };
   for (const p of [...st.market.projects, ...st.market.tenders]) enableEarthwork(p);
   // Staršie uloženia majú jeden stroj; staré subdodávky už boli uhradené.
@@ -2980,7 +2985,7 @@ const INS_PLANS = {
 };
 function insMalus() { const n = ((S.insurance || {}).claims || []).filter(t => S.t - t < 365 * 1440).length; return Math.min(1.6, 1 + n * 0.12); }
 function insMonthly() { return round(insMonthly0() * (cLv('park') >= 2 ? 0.95 : 1), 1); }
-function insMonthly0() { const pl = INS_PLANS[(S.insurance || {}).plan || 'standard']; return round([...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + D.CATS[x.cat].ins, 0) * pl.mult * insMalus(), 1); }
+function insMonthly0() { const pl = INS_PLANS[(S.insurance || {}).plan || 'standard']; return round([...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + (x.hire?0:D.CATS[x.cat].ins), 0) * pl.mult * insMalus(), 1); }
 function setInsurance(plan) { if (!INS_PLANS[plan]) return 'Neznámy program.'; S.insurance = S.insurance || { claims: [] }; S.insurance.plan = plan; emit('info', `Poistenie zmenené na „${INS_PLANS[plan].n}“. Nové poistné platí od najbližšieho mesiaca.`); return ''; }
 
 /* ---------- konkurencia ---------- */
@@ -3074,10 +3079,95 @@ function tickRfq() {
 
 
 /* ---------- prenájom techniky ---------- */
+const RENTAL_PROVIDERS=[
+  {id:'rent-ba',n:'Západ Rental Bratislava',city:'BA',factor:1.04,classes:['mini','backhoe','wheeled','loader','roller','telehandler','paver','milling']},
+  {id:'rent-zv',n:'StavRent Zvolen',city:'ZV',factor:1,classes:Object.keys(D.MCLS_N)},
+  {id:'rent-za',n:'Sever Heavy Rental Žilina',city:'ZA',factor:1.06,classes:['excavator','loader','dozer','crane','drill','telehandler','crusher','screener']},
+  {id:'rent-po',n:'Východ Rental Prešov',city:'PO',factor:.97,classes:['excavator','mini','wheeled','backhoe','loader','roller','grader','telehandler','dozer']},
+  {id:'rent-ke',n:'CestoTech Rental Košice',city:'KE',factor:1.02,classes:['grader','paver','milling','stabilizer','roller','crusher','screener','drill','crane']}
+];
+function machineHireUsable(m,t=S.t){return !m?.hire||(t>=m.hire.from&&t<m.hire.until&&m.status!=='returning');}
+function machineHireStock(providerId,modelId){
+  return Math.max(0,2-S.machines.filter(m=>m.hire?.provider===providerId&&m.model===modelId).length);
+}
+function machineHireQuote(providerId,modelId,days,city){
+  const r=RENTAL_PROVIDERS.find(x=>x.id===providerId),m=D.MI[modelId];
+  if(!r||m?.cat!=='machine'||!r.classes.includes(m.cls))return {error:'Táto požičovňa model neponúka.'};
+  if(m.cls==='crane'&&!unlocked('crane'))return {error:lockMsg('crane')};
+  if(!Number.isInteger(days)||days<1||days>90)return {error:'Doba prenájmu musí byť 1 až 90 dní.'};
+  if(!CITY[city]||isForeign(city))return {error:'Vyberte miesto dodania na Slovensku.'};
+  const stock=machineHireStock(r.id,m.id);if(!stock)return {error:'Všetky kusy sú práve prenajaté.'};
+  const rate=round(m.rate*8*.46*r.factor*(days>=30?.82:days>=7?.92:1),10);
+  const transport=externalPrice(r.city,city,m.w),minutes=Math.round(km(r.city,city)/55*60+240);
+  const from=S.t+minutes,until=from+days*1440;
+  return {stock,rate,days,transport,returnEstimate:transport,fee:rate*days,total:rate*days+transport,from,until,minutes,provider:r.id,city};
+}
+function machineHireStart(providerId,modelId,days,city){
+  const q=machineHireQuote(providerId,modelId,days,city);if(q.error)return q.error;
+  if(S.money<q.total)return 'Nedostatok hotovosti na prenájom a dopravu.';
+  const r=RENTAL_PROVIDERS.find(x=>x.id===providerId),m=addAsset(D.MI[modelId],null,null);
+  m.hire={provider:r.id,name:r.n,home:r.city,from:q.from,until:q.until,rate:q.rate,days:q.days,overdueDays:0,charged:q.total,deliveryCost:q.transport};
+  post('prenajom','Prenájom stroja '+assetName(m)+' – '+r.n+' ('+days+' dní)',-q.fee);
+  post('prenajom','Dovoz prenajatého stroja '+assetName(m),-q.transport);
+  delivery(m,r.city,city,'Dodanie z požičovne',q.minutes);return '';
+}
+function machineHireOverdue(m){
+  const h=m.hire;if(!h||m.status==='returning')return;
+  const n=Math.max(0,Math.ceil((S.t-h.until)/1440)),delta=n-(h.overdueDays||0);
+  if(delta<=0)return;
+  const fee=money2(h.rate*1.25*delta);
+  post('prenajom','Predĺžený odber po termíne – '+assetName(m)+' ('+delta+' d.)',-fee);
+  h.overdueDays=n;h.charged+=fee;
+  if(n===delta)emit('warn',assetName(m)+': nájom skončil. Rozpracovaná práca pokračuje, nový výkon vyžaduje predĺženie. Vráťte stroj.');
+}
+function machineHireExtendQuote(id,days){
+  const m=MA(id),h=m?.hire;
+  if(!h||m.status==='returning')return {error:'Prenájom už nie je možné predĺžiť.'};
+  if(!Number.isInteger(days)||days<1||days>90)return {error:'Zvoľte 1 až 90 dní.'};
+  const late=Math.max(0,Math.ceil((S.t-h.until)/1440));
+  const until=h.until+late*1440+days*1440;
+  return {total:h.rate*days,until,lateFee:money2(h.rate*1.25*Math.max(0,late-(h.overdueDays||0)))};
+}
+function machineHireExtend(id,days){
+  const q=machineHireExtendQuote(id,days);if(q.error)return q.error;
+  if(S.money<q.total+q.lateFee)return 'Nedostatok hotovosti na predĺženie prenájmu.';
+  const m=MA(id),h=m.hire;machineHireOverdue(m);
+  post('prenajom','Predĺženie prenájmu – '+assetName(m)+' ('+days+' dní)',-q.total);
+  h.until=q.until;h.days+=days;h.charged+=q.total;h.overdueDays=0;
+  return '';
+}
+function machineHireReturnQuote(id){
+  const m=MA(id),h=m?.hire;
+  if(!h||m.status==='returning')return {error:'Nejde o aktívny prenájom.'};
+  if(m.status!=='idle'||!m.city||m.siteId||m.proj||m.job||m.fieldUntil>S.t)return {error:'Najprv ukončite nasadenie, presun alebo servis stroja.'};
+  if(calList().some(x=>calLive(x)&&x.keys.includes('m:'+id)))return {error:'Najprv zrušte rezervácie stroja v kalendári.'};
+  const total=externalPrice(m.city,h.home,model(m).w),minutes=Math.round(km(m.city,h.home)/55*60+240);
+  return {total,minutes,eta:S.t+minutes,city:m.city};
+}
+function machineHireReturn(id){
+  const q=machineHireReturnQuote(id);if(q.error)return q.error;
+  const m=MA(id),h=m.hire;machineHireOverdue(m);
+  post('prenajom','Odvoz prenajatého stroja '+assetName(m)+' do '+h.name,-q.total);
+  h.charged+=q.total;h.returnAt=q.eta;h.returnCity=q.city;h.returnStart=S.t;m.status='returning';m.city=null;
+  return '';
+}
+function tickMachineHire(){
+  for(const m of S.machines.slice()){
+    const h=m.hire;if(!h)continue;
+    if(m.status==='returning'){
+      if(S.t<h.returnAt)continue;
+      const history=S.machineHireHistory||(S.machineHireHistory=[]);
+      history.unshift({model:m.model,name:h.name,from:h.from,until:h.until,returned:S.t,charged:h.charged,serial:m.serial,mth:m.mth});
+      history.length=Math.min(100,history.length);S.machines=S.machines.filter(a=>a!==m);
+      emit('ok',assetName(m)+' bol vrátený do '+h.name+'.');
+    }else machineHireOverdue(m);
+  }
+}
+
 const RENTERS = ['Požičovňa strojov', 'Stavby', 'Inžinierske stavby', 'Cestné stavby', 'Zemné práce', 'Demolácie'];
 function rentDayRate(cls) { const ms = D.MODELS.filter(m => m.cat === 'machine' && m.cls === cls); return round(ms.reduce((a, m) => a + m.rate, 0) / ms.length * 8 * 0.55 * seasonRate(), 10); }
 function genRental() {
-  const cls = pick(['excavator', 'excavator', 'wheeled', 'backhoe', 'mini', 'mini', 'loader', 'dozer', 'roller', 'crane']);
+  const cls = pick(['excavator','excavator','mini',...Object.keys(D.MCLS_N)]);
   const city = wCity(), days = pick([3, 5, 7, 10, 14, 21, 30]);
   const rd = round(rentDayRate(cls) * (0.9 + rnd() * 0.25) * (days >= 14 ? 0.9 : 1), 10);
   S.market.rentals.push({ id: nid(), cls, city, days, rd, client: pick(RENTERS) + ' ' + cn(city).split(' ')[0] + ' ' + pick(D.CLIENT_SUFFIX), exp: S.t + rint(720, 2880) });
@@ -3086,6 +3176,7 @@ function rentOut(id, mid) {
   if (!unlocked('prenajom')) return lockMsg('prenajom');
   const r = (S.market.rentals || []).find(x => x.id === id); if (!r) return 'Dopyt už nie je aktuálny.';
   const m = MA(mid); if (!m) return 'Vyberte stroj.';
+  if(m.hire)return 'Prenajatú techniku nemožno prenajať ďalšej firme.';
   if (model(m).cls !== r.cls) return 'Stroj nevyhovuje dopytu.';
   if (m.status !== 'idle' || !m.city||m.fieldUntil>S.t) return 'Stroj musí byť voľný.';
   if (wearOf(m) >= 100||componentIssue(m)) return componentIssue(m)||'Stroj potrebuje servis pred prenájmom.';
@@ -3247,7 +3338,7 @@ function accident(job, v, p, r) {
 /* ---------- dane a výkaz ---------- */
 const REV = ['trzby-materialy','trzby-preprava', 'trzby-stavby', 'trzby-projekty', 'najomne', 'trzby-prenajom', 'trzby-zimna'];
 const OPEX = ['materialy','palivo', 'myto', 'mzdy', 'servis', 'stk', 'poistenie', 'leasing', 'subdodavky', 'uroky', 'pokuty', 'ostatne', 'prenajom'];
-function depreciationMonth() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + x.price / (x.cat === 'machine' ? 72 : 48), 0); }
+function depreciationMonth() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + (x.hire?0:x.price / (x.cat === 'machine' ? 72 : 48)), 0); }
 function monthResult(key) {
   const m = (S.monthly || {})[key] || {};
   const rev = REV.reduce((a, c) => a + (m[c] || 0), 0);
@@ -3888,7 +3979,7 @@ function buildProject(type, city, opt = {}) {
   const phases = T0.phases.map(([k, q, x], i) => {
     const qty = rint(q[0], q[1]);
     const ph = { i, k, qty, done: 0, transit: 0, mode: null };
-    if (k === 'dig') { ph.need = x; ph.unitSub = Math.round(D.PHASE.dig.sub * (0.95 + rnd() * 0.2)); ph.subDays = Math.ceil(qty / 9) + 1; ph.n = 'Výkopové a zemné práce'; }
+    if (k === 'dig') { ph.need = x; ph.unitSub = Math.round(D.PHASE.dig.sub * (0.95 + rnd() * 0.2)); ph.subDays = Math.ceil(qty / 9) + 1; ph.n = D.SPECIAL_MACHINES[x]?.work || (x==='roller'?'Zhutňovanie podložia':'Výkopové a zemné práce'); if(T0.sequential) {ph.requiresPrevious=true;ph.unitSub=Math.round((D.SPECIAL_MACHINES[x]?.rate||52)*1.24); } }
     if (k === 'haul') { ph.unitSub = Math.round(D.PHASE.haul.sub * (0.95 + rnd() * 0.2)); ph.subDays = Math.ceil(qty / 18) + 1; ph.n = 'Odvoz zeminy a návoz kameniva'; }
     if (k === 'material') {
       const m = D.MATERIALS[x]; ph.mat = x; ph.eq = m[1]; ph.w = rint(m[2][0], m[2][1]);
@@ -3948,7 +4039,7 @@ function bid(id, price) {
   if (p.myBid) return 'Ponuku ste už podali.';
   if (STATE_LVL[p.type] && !unlocked(STATE_LVL[p.type])) return lockMsg(STATE_LVL[p.type]);
   if (S.rep < p.minRep) return `Súťaž vyžaduje spoľahlivosť aspoň ${p.minRep} %.`;
-  if (S.machines.length < p.minMachines) return `Súťaž vyžaduje vlastné stroje (aspoň ${p.minMachines}).`;
+  if (S.machines.filter(m=>!m.hire).length < p.minMachines) return `Súťaž vyžaduje vlastné stroje (aspoň ${p.minMachines}).`;
   price = round(price, 100);
   if (price > p.budget) return 'Ponuka nesmie prekročiť predpokladanú hodnotu zákazky.';
   if (price < p.budget * 0.6) return 'Ponuka je mimoriadne nízka – obstarávateľ by ju vylúčil.';
@@ -4176,7 +4267,7 @@ function projectPhaseProgress(ph){
 }
 function phaseAvailable(p, ph) {
   if (p.status !== 'active' || ph.done >= ph.qty - EARTH_EPS) return false;
-  return ph.k !== 'build' || p.phases.slice(0, ph.i).every(x => x.done >= x.qty - EARTH_EPS);
+  return (ph.k !== 'build' && !ph.requiresPrevious) || p.phases.slice(0, ph.i).every(projectPhaseFinished);
 }
 const PROJECT_SHIFTS = [[420, 660], [690, 960]];
 const PROJECT_SHIFT_MIN = PROJECT_SHIFTS.reduce((total, [from, to]) => total + to - from, 0);
@@ -4486,9 +4577,11 @@ function ownDig(pid, i, plan) {
   if (!plan || !plan.transport) return 'Vyberte stroj a spôsob prepravy.';
   const m = MA(plan.mid), op = P(plan.opId);
   if (!m || m.status !== 'idle' || !m.city || m.proj || m.siteId || projectMachines(ph).some(x => x.mid === m.id)) return 'Stroj nie je voľný.';
+  if(!machineHireUsable(m))return 'Prenájom stroja skončil. Predĺžte ho.';
   if(wearOf(m)>=110||componentIssue(m))return componentIssue(m)||'Stroj potrebuje servis.';
   if (!D.MACHINE_FIT[ph.need].includes(model(m).cls)) return 'Stroj nevyhovuje fáze.';
   if (!op || logisticsDriver(op) || !isOp(op) || op.busy || op.absent || projectMachines(ph).some(x => x.op === op.id)) return 'Vyberte voľného strojníka.';
+  if(model(m).cls==='crane'&&!op.lic.includes('ZER'))return 'Žeriav vyžaduje oprávneného žeriavnika.';
   if (m.city !== p.city && !machineTransportOptions(m).some(q => !q.issue && q.method === plan.transport.method && (q.method !== 'own' || q.vid === plan.transport.vid))) return 'Nevhodný spôsob prepravy stroja.';
   const cGuard=calendarGuard(calMachineKeys(m.id,op.id,plan.transport),calendarPhaseEnd(p,ph,machineOutput(m),m.city===p.city?0:km(m.city,p.city)/35*60+240));if(cGuard)return cGuard;
   m.siteId = p.id; m.proj = p.id; op.busy = 'proj:' + p.id;
@@ -4956,7 +5049,8 @@ function tickProjects() {
 const CAL_KINDS={order:'Preprava',move:'Presun vozidla',machine:'Presun stroja',dig:'Výkop na projekte',haul:'Odvoz zeminy',material:'Dovoz materiálu',site:'Hodinová stavba',service:'Plánovaný servis',block:'Blokácia kapacity'};
 const calList=()=>S.calendar||(S.calendar=[]);
 const calPending=x=>x.status==='planned'||x.status==='waiting';
-const calLive=x=>calPending(x)||x.status==='running';
+const calServiceExpired=x=>x.kind==='service'&&calPending(x)&&S.t>=x.end+1440;
+const calLive=x=>calPending(x)&&!calServiceExpired(x)||x.status==='running';
 let calExecuting=null;
 function calResource(key){
   const [k,n]=String(key).split(':'),id=Number(n);
@@ -5005,7 +5099,7 @@ function calendarMaintenanceGuard(keys,end){
 // Plán v centrále je kotvou pre jazdy; návrat sa odhaduje aj s povinnými prestávkami.
 function homeService(v){
   if(!v)return null;
-  return calList().filter(x=>calPending(x)&&x.kind==='service'&&x.serviceCity===S.company.hq&&x.keys.includes('v:'+v.id)).sort((a,b)=>a.start-b.start||a.id-b.id)[0]||null;
+  return calList().filter(x=>calPending(x)&&!calServiceExpired(x)&&x.kind==='service'&&x.serviceCity===S.company.hq&&x.keys.includes('v:'+v.id)).sort((a,b)=>a.start-b.start||a.id-b.id)[0]||null;
 }
 function homeTravel(v,from,p,afterDrive=0){
   if(from===S.company.hq)return 0;
@@ -5149,6 +5243,7 @@ function calNormalize(input,old){
     place=x.kind==='service'&&x.serviceCity?cn(x.serviceCity):a?.city?cn(a.city):'';
   }
   if(error)return {error};
+  if(m?.hire&&['machine','dig','site'].includes(x.kind)&&(x.start<m.hire.from||x.end>m.hire.until||m.status==='returning'))return {error:'Plán musí byť v platnom období prenájmu stroja. Predĺžte zmluvu.'};
   x.title=title;x.place=place;x.keys=[...new Set(calKeys(x))];
   if(!x.keys.length||x.keys.some(k=>!calResource(k)))return {error:'Niektorý zdroj chýba.'};
   if(!['service','block'].includes(x.kind)&&x.keys.some(k=>k.startsWith('v:')?logisticsVehicle(calResource(k)):k.startsWith('p:')?logisticsDriver(calResource(k)):false))return {error:'Zdroj je vyhradený zmluvnej flotile.'};
@@ -5193,6 +5288,7 @@ function invalidateCalendarProject(pid,i,reason){
   for(const x of calList())if(calPending(x)&&['dig','haul','material'].includes(x.kind)&&x.pid===pid&&(i==null||x.phase===i))calDone(x,'failed',reason);
 }
 function calReady(x){
+  if(['dig','machine','site'].includes(x.kind)&&MA(x.mid)?.hire&&S.t>=MA(x.mid).hire.until)return {fail:'Prenájom stroja skončil; naplánujte nový termín po predĺžení.'};
   if(x.keys.some(k=>!calResource(k)))return {fail:'Zdroj už nie je vo firme.'};
   if(['dig','haul','material'].includes(x.kind)){
     const p=P_(x.pid),ph=p?.phases[x.phase];
@@ -5263,6 +5359,7 @@ function tickCalendar(){
   const all=calList();
   // Odchod zamestnanca, dokončenie fázy či vypršanie termínu uvoľní zdroj aj pred plánovaným štartom.
   for(const x of all.filter(calPending)){
+    if(calServiceExpired(x)){calDone(x,'failed','Servisný termín zmeškaný (24 h po rezervácii). Zdroj uvoľnený; naplánujte nový termín.');continue;}
     if(x.keys.some(k=>!calResource(k))){calDone(x,'failed','Zdroj už nie je vo firme.');continue;}
     if(['dig','haul','material'].includes(x.kind)){
       const p=P_(x.pid),ph=p?.phases[x.phase];
@@ -5325,7 +5422,7 @@ function step() {
   const mod = minOfDay(S.t);
   tickMaterials();tickWorkshop();
   for (const job of S.jobs.slice()) tickJob(job);
-  tickDeliveries(); tickService(); tickSites();
+  tickDeliveries(); tickMachineHire(); tickService(); tickSites();
   // odpočinok vodičov mimo jazdy
   for (const p of S.staff) {
     const driving = p.busy && p.busy.startsWith('job:') && (() => { const j = J(+p.busy.slice(4)); const s = j && j.steps[j.si]; return s && s.k === 'drive' && !j.pause; })();
@@ -5375,7 +5472,7 @@ function midnight() {
   if (d.getUTCDate() === 1) {
     const ins = insMonthly(), pl = INS_PLANS[(S.insurance || {}).plan || 'standard'], mf = pl.mult * insMalus();
     if (ins) post('poistenie', `Poistenie vozidiel – ${pl.n}${insMalus() > 1 ? ` (malus +${Math.round((insMalus() - 1) * 100)} %)` : ''}`, -ins);
-    for (const a of [...S.vehicles, ...S.trailers, ...S.machines]) logCost(a, 'poistenie', `${pl.n} – mesačne`, Math.round(D.CATS[a.cat].ins * mf * 100) / 100);
+    for (const a of [...S.vehicles, ...S.trailers, ...S.machines].filter(x=>!x.hire)) logCost(a, 'poistenie', `${pl.n} – mesačne`, Math.round(D.CATS[a.cat].ins * mf * 100) / 100);
     const rent = (S.company.branches || []).reduce((a, b) => a + b.rent, 0);
     if (rent) post('prenajom', `Prenájom pobočiek (${S.company.branches.length})`, -rent);
     tickCompetitorsMonthly();
@@ -5402,6 +5499,7 @@ function posOf(kind, a) {
     if (carrier) return jobPos(carrier);
   }
   if (kind === 'trailer' && a.on) return posOf('vehicle', V(a.on));
+  if(kind==='machine'&&a.hire?.returnAt&&a.status==='returning'){const h=a.hire,r=route(h.returnCity,h.home);return along(r,r.len*Math.max(0,Math.min(1,(S.t-h.returnStart)/(h.returnAt-h.returnStart))));}
   const dl = S.deliveries.find(d => d.aid === a.id);
   if (dl) { const r = route(dl.from, dl.to); return along(r, r.len * Math.min(1, (S.t - dl.start) / (dl.eta - dl.start))); }
   const c = CITY[S.company.hq]; return [c.lon, c.lat];
@@ -5411,6 +5509,7 @@ window.ENGINE = {
   get S() { return S; }, set S(v) { S = v; },
   CITY, CITY_IDS, cn, km, route, along, fmtT, fmtDate, date, minOfDay, isWorkday,
   newState, step, catchUp, on, emit, post, publicProjectFinance,projectVehicleAvailable,billPublicProject,publicAmendmentQuote,requestPublicAmendment,infrastructureList,planInfrastructure,
+  RENTAL_PROVIDERS,machineHireUsable,machineHireStock,machineHireQuote,machineHireStart,machineHireExtendQuote,machineHireExtend,machineHireReturnQuote,machineHireReturn,
   V, T, MA, P, J, SITE, model, assetName, equipOf, wearOf, stkOk, statusText, vehicleIssue, orderFit, driverFit, estimate, hasLic,
   jobLabel, jobEta, jobProgress, jobPos, posOf, economyRows, economyProfit, projectEconomy,
   acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,

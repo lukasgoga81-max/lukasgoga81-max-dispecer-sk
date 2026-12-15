@@ -441,5 +441,23 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev(`ENGINE.garageInfo().requests.find(r=>r.id===${reqId}).status`),'approved');
   assert.equal(await ev("ENGINE.calendarPlans().length"),prePlans+1);
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  // Požičovňa: filter, skutočný dopyt, nastavenie dĺžky a účtovanie v mobilnom UI.
+  await go('flotila');
+  await ev("ENGINE.S.money=Math.max(ENGINE.S.money,100000);document.querySelector('[data-a=rent-shop]').click()");
+  await until(()=>ev("!!document.querySelector('#rent-class')"));
+  await ev("(()=>{const t=document.querySelector('#rent-class');t.value='grader';t.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  assert.equal(await ev("document.querySelectorAll('[data-a=rent-in]').length"),2);
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=rent-in][data-id=cat-140]').click()");
+  assert.ok(await ev("!!document.querySelector('#hire-provider')&&document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("(()=>{const t=document.querySelector('#hire-days');t.value='3';t.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  const rental=await ev("(()=>{const E=ENGINE,q=E.machineHireQuote(document.querySelector('#hire-provider').value,'cat-140',3,document.querySelector('#hire-city').value),before=E.S.money;document.querySelector('[data-a=m-hire-ok]').click();const m=E.S.machines.find(m=>m.model==='cat-140'&&m.hire);return {id:m.id,days:m.hire.days,charge:before-E.S.money,expected:q.total};})()");
+  assert.equal(rental.days,3);assert.ok(Math.abs(rental.charge-rental.expected)<.01);
+  assert.ok(await ev("document.querySelector('#modal').hidden&&document.querySelector('#view').innerText.includes('Moje prenajaté stroje')"));
+  await ev(`document.querySelector('[data-a=rent-manage][data-id="${rental.id}"]').click()`);
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Predĺžiť prenájom')"));
+  await ev("document.querySelector('[data-a=m-hire-extend]').click()");
+  assert.equal(await ev(`ENGINE.MA(${rental.id}).hire.days`),10);
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   assert.deepEqual(errors,[]);
 });

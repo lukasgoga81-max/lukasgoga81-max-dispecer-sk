@@ -616,6 +616,74 @@ function roller(o) {
   G.add(box(.3, .4, 1.4, mat('#3a3e44'), -2.6, 1.6, 0));
   return G;
 }
+// Distinct original procedural silhouettes for specialist machines.
+function specialMachine(o,k){
+  const G=new T.Group(),col=mcolor(o),cm=mat(col,{r:.48,m:.22}),dark=M.dark(),steel=M.steel();
+  const b=(x,y,z,l,h,w,m=cm)=>G.add(box(l,h,w,m,x,y,z));
+  const beam=(x,y,z,l,h,w,a,m=cm)=>{const a0=box(l,h,w,m,x,y,z);a0.rotation.z=a;G.add(a0);};
+  const belt=(x,y,z,l,w,a)=>{
+    beam(x,y,z,l,.25,w,a,steel);beam(x,y+.13,z,l,.09,w-.16,a,dark);
+    for(const sign of [-1,1])beam(x,y+.23,z+sign*w*.48,l,.12,.08,a,cm);
+  };
+  if(k==='grader'){
+    for(const x of [-3.1,-1.7,3.8])axle(G,x,.72,2.55,.47);
+    b(-2.42,1.45,0,3.2,.8,2.0);b(.4,1.72,0,5.7,.45,.65,dark);
+    opCab(G,-.9,1.85,0,1.35,1.65,1.55,col);b(-3.3,1.95,0,1.4,.8,1.9);
+    G.add(cyl(.64,.64,.18,steel,.6,1.15,0,24));
+    const blade=box(.22,.74,3.5,steel,.75,.53,0);blade.rotation.y=.35;G.add(blade);
+    hydraulic(G,[.1,1.8,-.4],[.65,.78,-1.25],.085);
+    hydraulic(G,[.1,1.8,.4],[.65,.78,1.25],.085);
+  }else if(k==='paver'){
+    tracks(G,3.5,.75,.55,2.3);b(-.3,1.0,0,4,.6,2.3);
+    b(.4,1.7,0,2,1.0,2.15);
+    // open, flared receiving hopper and wide rear screed
+    b(2.0,1.05,0,2.6,.18,2.8,dark);
+    for(const z of [-1.4,1.4]){const wall=box(2.7,.75,.12,cm,2.0,1.43,z);wall.rotation.x=z>0?-.3:.3;G.add(wall);}
+    b(3.2,1.12,0,.2,.55,2.7,steel);b(-2.35,.35,0,1.2,.4,3.55,dark);b(-2.35,.65,0,1.1,.2,3.55,steel);
+    for(const z of [-.95,.95])b(-.8,2.25,z,.55,.55,.55,dark);
+    for(const z of [-1,1])for(const x of [-1.3,.7])b(x,2.7,z,.075,1.6,.075,steel);
+    b(-.3,3.55,0,2.4,.12,2.4,cm);
+  }else if(k==='milling'){
+    for(const x of [-2.2,2.1]){const U=new T.Group();tracks(U,1.55,.75,.43,2.2);U.position.x=x;G.add(U);}
+    b(0,1.3,0,5.6,.8,2.4);b(-1.35,2.03,0,2.6,1.0,2.3);b(.0,.68,0,1.7,.73,2.45,dark);
+    opCab(G,.8,2.05,.35,1.35,1.4,1.4,col);belt(3.45,2.35,0,4.8,1.1,.44);b(5.4,3.25,0,.45,.35,1.14,dark);
+  }else if(k==='stabilizer'){
+    axle(G,-2.4,.85,2.65,.59);axle(G,2.3,.85,2.65,.59);
+    b(0,1.65,0,5.9,.65,2.65);b(-1.4,2.25,0,2.9,1.05,2.55);
+    opCab(G,1.75,2.15,.25,1.25,1.65,1.5,col);
+    b(0,.72,0,1.7,.85,2.8,dark);b(0,1.03,0,1.85,.55,2.92,cm);
+    b(-2.5,2.65,0,.12,.58,2.15,steel);
+  }else if(k==='telehandler'){
+    axle(G,-1.65,.63,2.35,.42);axle(G,1.65,.63,2.35,.42);
+    b(0,1.13,0,4.2,.6,2.15);b(-.7,1.72,.65,2.4,.8,.9);
+    opCab(G,-.45,1.4,-.58,1.4,1.0,1.5,col);
+    beam(1.05,2.42,.25,4.65,.5,.5,.3);beam(3.24,3.1,.25,2.8,.28,.35,.3,steel);
+    hydraulic(G,[-1.3,1.26,.2],[1.3,2.45,.2],.1);
+    b(4.55,3.2,.25,.17,.88,1.4,dark);for(const z of [-.25,.75])b(5.04,2.83,z,.95,.1,.15,steel);
+  }else if(k==='crusher'||k==='screener'){
+    tracks(G,5.4,1.0,.62,2.5);b(0,1.55,0,7.2,.65,2.5,dark);b(-2.1,2.02,0,2.8,.8,2.3);
+    // feed hopper and visible sloping discharge conveyor / screen deck
+    b(-2.4,2.44,0,2.6,.16,2.4,steel);
+    for(const z of [-1.18,1.18]){const wall=box(2.65,.9,.13,cm,-2.4,2.85,z);wall.rotation.x=z>0?-.22:.22;G.add(wall);}
+    b(-3.67,2.8,0,.14,.8,2.3,cm);
+    if(k==='crusher'){
+      b(.05,2.45,0,2.4,1.5,2.4);beam(.07,3.24,0,2.1,.16,2.1,-.28,steel);
+      belt(3.3,2.45,0,5.5,1.05,.4);
+    }else{
+      beam(.55,2.67,0,4.0,.65,2.4,.22,cm);beam(.55,3.04,0,3.85,.1,2.21,.22,steel);
+      for(let j=0;j<12;j++)beam(-1.1+j*.29,2.73+j*.065,0,.045,.06,2.2,.22,dark);
+      belt(3.71,2.16,0,4.8,1.1,.36);belt(.1,2.0,1.65,3.0,.85,.25);
+    }
+  }else if(k==='drill'){
+    tracks(G,4.9,.9,.75,2.8);b(-.6,1.45,0,4.5,.85,2.6);b(-1.2,2.15,0,2.6,.85,2.55);
+    opCab(G,.55,1.88,-.75,1.25,1.1,1.5,col);
+    beam(1.6,4.0,.3,6.45,.46,.54,Math.PI/2-.055);b(1.6,6.96,.3,.85,.35,.86,steel);
+    hydraulic(G,[-.6,1.9,.4],[1.45,4.6,.4],.13);
+    b(2.1,3.7,.3,.85,.57,.92,dark);G.add(cyl(.12,.12,3.7,steel,2.3,2.3,.3,16));
+    for(let i=0;i<11;i++){const f=cyl(.43,.43,.075,steel,2.3,.56+i*.18,.3,18);f.rotation.z=.33;G.add(f);}
+  }
+  return G;
+}
 function crane(o) {
   const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .4, m: .25 }), id = o.id || '';
   const n = id.includes('1090') ? 4 : 3, L = n === 4 ? 12.5 : 10.8, W = 2.55;
@@ -695,7 +763,7 @@ function build(spec) {
     case 'trailer': G = trailer(o); break;
     case 'machine': {
       const k = o.cls || 'excavator';
-      G = k === 'loader' ? loader(o) : k === 'dozer' ? dozer(o) : k === 'roller' ? roller(o) : k === 'crane' ? crane(o) : k === 'backhoe' ? backhoe(o) : excavator(o, k);
+      G = k === 'loader' ? loader(o) : k === 'dozer' ? dozer(o) : k === 'roller' ? roller(o) : k === 'crane' ? crane(o) : k === 'backhoe' ? backhoe(o) : ['grader','paver','milling','stabilizer','telehandler','crusher','drill','screener'].includes(k)?specialMachine(o,k):excavator(o, k);
       break;
     }
     default: G = van(o);
