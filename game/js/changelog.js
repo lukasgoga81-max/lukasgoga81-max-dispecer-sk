@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.42.2',d:'2026-12-15',items:[
+    'Servisné okno prepracované: namiesto rozbaľovacieho zoznamu vidíte priamo konkrétne odporúčané výmeny, naliehavosť, dôvod, opotrebenie, zostávajúci nájazd, modelovú cenu, odstávku a dostupnosť dielov. Zdravé komponenty sú v samostatnom voliteľnom zobrazení.',
+    'Najurgentnejšie práce sú hore, už naplánované úkony sú označené. Najopotrebovanejší komponent je pomenovaný aj v pláne údržby; zákazkový list predvolí len nenaplánované odporúčania a nepotrebný pravidelný servis už nepridáva automaticky.',
+    'Zákazkový list a diagnostika používajú rovnaké odporúčania. Evidencia zostáva na úrovni modelových servisných sád; nejde o skutočné OBD merania konkrétnych súčiastok.'
+  ]},
   {v:'0.42.1',d:'2026-12-15',items:[
     'Financie: predčasné splatenie leasingu vozidla, návesu alebo stroja vrátane techniky zakúpenej pre rámcovú zmluvu. EČV alebo výrobné číslo a číslo leasingu rozlišujú rovnaké modely.',
     'Vyčíslenie zostávajúcich zmluvných splátok, kontrola hotovosti, potvrdenie jednorazovej úhrady, zníženie mesačných záväzkov a história predčasne splatených leasingov. Bez dodatočného poplatku; existujúci herný model nerozlišuje istinu a úrok.',

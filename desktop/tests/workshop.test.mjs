@@ -240,3 +240,20 @@ test('diely sa posudzujú voči termínu dodania a skorším plánom, nie voči 
   assert.equal(E.cancelCalendar(E.calendarPlans()[0].id),'');
   assert.equal(E.workshopShortages().length,0);
 });
+
+test('servisné odporúčania odlišujú urgentnú opravu, výmenu, prípravu a zdravé diely',()=>{
+  const {E,D,S,v,tr}=fixture();
+  const set=(k,w)=>{v.components[k].at=v.odo;v.components[k].used=D.CATS[v.cat].svc*E.COMP_DEFS[k].life*w;v.components[k].life=1;};
+  for(const k of Object.keys(v.components))set(k,0);
+  v.svcAt=v.odo;v.stk=S.t+365*1440;v.tyres.type='celorocne';
+  set('brakes',1.12);set('turbo',.97);set('electrical',.87);set('cooling',.4);
+  const rows=E.diagnostic('vehicle',v.id),r=k=>rows.find(x=>x.task===k);
+  assert.equal(rows[0].task,'brakes');assert.equal(r('brakes').decision,'Neodkladné');assert.equal(r('brakes').action,'Vymeniť brzdovú sadu');
+  assert.equal(r('turbo').priority,1);assert.match(r('turbo').action,/turba a sania/);
+  assert.equal(r('electrical').priority,2);assert.equal(r('cooling').priority,3);
+  assert.ok(r('brakes').reason&&r('brakes').cash>0&&r('brakes').minutes>0);
+  assert.match(r('service').action,/olej, filtre/);
+  assert.match(E.diagnostic('trailer',tr.id).find(x=>x.task==='service').action,/údržbu návesu/);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'local',start:100,end:500}),'');
+  assert.ok(E.diagnostic('vehicle',v.id).find(x=>x.task==='brakes').plan);
+});

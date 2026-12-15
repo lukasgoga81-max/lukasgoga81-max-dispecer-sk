@@ -246,6 +246,22 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.ok(await ev("!!document.querySelector('.cal-event.cancelled')"));
       await go('dielna');
       assert.ok(await ev("document.querySelector('[data-a=d-svc]') && document.documentElement.scrollWidth <= innerWidth+1"));
+      // Diagnostika priamo v servisnom okne: poradie závad, zdravé diely skryté.
+      const diagVid=await ev(`(()=>{const E=ENGINE,v=E.S.vehicles.find(v=>E.componentRows(v).some(r=>r.key==='turbo'));
+        window.__diagRestore={id:v.id,components:JSON.parse(JSON.stringify(v.components)),svcAt:v.svcAt};
+        v.svcAt=v.odo;for(const [k,c] of Object.entries(v.components)){c.used=0;c.at=v.odo;c.life=1;}
+        for(const [k,w] of [['brakes',1.12],['turbo',.97],['electrical',.35]])v.components[k].used=DATA.CATS[v.cat].svc*E.COMP_DEFS[k].life*w;
+        return v.id;})()`);
+      await ev(`document.querySelector('[data-a=d-svc][data-id="${diagVid}"]').click()`);
+      assert.ok(await ev("document.querySelector('#modal').innerText.includes('Vymeniť brzdovú sadu') && document.querySelector('.service-choice.selected').dataset.v==='brakes' && document.querySelector('.service-choice-list').firstElementChild.dataset.v==='brakes'"));
+      assert.ok(await ev("document.querySelector('#modal').innerText.includes('Vymeniť sadu turba a sania') && !document.querySelector('[data-a=work-pick][data-v=electrical]') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+      await ev("document.querySelector('[data-a=work-show-all]').click()");
+      await ev("document.querySelector('[data-a=work-pick][data-v=electrical]').click()");
+      assert.ok(await ev("document.querySelector('#modal').innerText.includes('Preventívna výmena')"));
+      await ev("document.querySelector('[data-a=work-all-plan]').click()");
+      assert.ok(await ev("document.querySelector('#bundle-task-1').checked && document.querySelector('#modal').innerText.includes('Vymeniť sadu turba a sania')"));
+      await ev("document.querySelector('[data-a=mclose]').click()");
+      await ev("(()=>{const r=window.__diagRestore,v=ENGINE.V(r.id);v.components=r.components;v.svcAt=r.svcAt;delete window.__diagRestore;})()");
       await ev("document.querySelector('[data-a=tab][data-g=dielna][data-v=diag]').click()");
       assert.ok(await ev("document.body.innerText.includes('Diagnostika techniky') && !!document.querySelector('[data-a=work-diag-plan]') && document.documentElement.scrollWidth <= innerWidth+1"));
       await ev("document.querySelector('[data-a=work-diag-plan]').click()");
@@ -285,7 +301,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=tab][data-g=dielna][data-v=komponenty]').click()");
       assert.ok(await ev("document.querySelector('.work-component') && document.documentElement.scrollWidth <= innerWidth+1"));
       await ev("document.querySelector('.work-component [data-a=d-svc]').click()");
-      assert.ok(await ev("!!document.querySelector('#work-task') && !!document.querySelector('#work-source')"));
+      assert.ok(await ev("!!document.querySelector('.service-choice.selected') && !!document.querySelector('#work-source')"));
       await ev("document.querySelector('[data-a=work-plan]').click()");
       assert.ok(await ev("!!document.querySelector('#cal-maint-task') && !!document.querySelector('#cal-maint-source')"));
       await ev("document.querySelector('[data-a=cal-save]').click()");

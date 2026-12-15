@@ -885,3 +885,17 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .work-shortage{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}
 .work-shortage>div{flex:1 1 200px;min-width:0}
 @media(max-width:600px){.bundle-tasks{grid-template-columns:1fr}.bundle-task>label:first-child{min-height:44px}.work-shortage .btn{min-height:44px}}
+
+/* Servis: konkrétne rozhodnutie namiesto výberu naslepo */
+.service-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:12px}
+.service-summary>div{flex:1 1 200px;min-width:0}
+.service-summary .btn{flex:none}
+.service-choice-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px}
+.service-choice{display:flex;flex-direction:column;text-align:left;gap:6px;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg);color:var(--ink);font:inherit;min-width:0;cursor:pointer;overflow-wrap:anywhere}
+.service-choice:hover:not(:disabled),.service-choice.selected{border-color:var(--pri)}
+.service-choice.selected{outline:2px solid var(--pri);outline-offset:-2px}
+.service-choice:disabled{opacity:.72;cursor:default}
+.service-choice-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.service-choice .bar{width:100%}
+.service-action{font-size:.9rem}
+@media(max-width:600px){.service-choice-list{grid-template-columns:1fr}.service-summary .btn{width:100%}}

@@ -492,6 +492,13 @@ function assetComponentKeys(a){
     return true;
   });
 }
+const DIAG_ACTIONS={
+  brakes:'Vymeniť brzdovú sadu',suspension:'Vymeniť sadu podvozka a riadenia',driveline:'Vymeniť sadu pohonu a prevodov',axles:'Vymeniť sadu náprav a ložísk',
+  hydraulic:'Vymeniť hydraulickú servisnú sadu',undercarriage:'Vymeniť sadu pojazdu',cooling:'Vymeniť sadu chladiaceho systému',engine:'Vymeniť sadu motora a vstrekovania',turbo:'Vymeniť sadu turba a sania',
+  emissions:'Vymeniť sadu emisného systému DPF / SCR / AdBlue',electrical:'Vymeniť sadu elektroinštalácie a snímačov',air:'Vymeniť sadu vzduchového systému a kompresora',ebs:'Vymeniť sadu ABS/EBS',
+  coupling:'Vymeniť sadu spojovacích a zaisťovacích prvkov',hoses:'Vymeniť hydraulické hadice a tesnenia',pins:'Vymeniť čapy, puzdrá a opotrebované pracovné náradie',
+  slew:'Vymeniť sadu otočového mechanizmu',battery:'Vymeniť sadu trakčného akumulátora a meniča'
+};
 const DIAG_SYMPTOMS={brakes:'Znížený účinok alebo nerovnomerné brzdenie',suspension:'Vibrácie, vôľa alebo nerovnomerné opotrebenie',driveline:'Hluk alebo rázy pri prenose výkonu',cooling:'Riziko zvýšenej teploty',engine:'Pokles výkonu alebo nepravidelný chod',turbo:'Odchýlka plniaceho tlaku',emissions:'Varovanie emisného systému',electrical:'Výpadok snímača alebo elektrického okruhu',air:'Pokles tlaku vzduchu',ebs:'Výstraha ABS/EBS',axles:'Vôľa alebo hluk ložiska',coupling:'Vôľa zaisťovacieho mechanizmu',hydraulic:'Pokles tlaku hydrauliky',hoses:'Netesnosť hydraulického okruhu',undercarriage:'Opotrebenie pojazdu',pins:'Vôľa pracovného náradia',slew:'Vôľa alebo hluk pri otáčaní',battery:'Pokles kapacity alebo výkonu'};
 
 const meterOf = a=>a.cat==='machine'?a.mth:a.odo;
@@ -532,7 +539,7 @@ function productInfo(sku){
   if(rest.length||!Object.hasOwn(D.CATS,cat))return null;
   const c=D.CATS[cat];
   if(type==='tyre'&&D.OPS[cat]&&Object.hasOwn(D.TYRES,key))return {sku,type,cat,key,n:D.TYRES[key]+' – sada',base:money2(D.OPS[cat].tyreNew*(key==='celorocne'?1.12:1)*.84)};
-  if(type==='part'&&key==='service')return {sku,type,cat,key,n:'Olej, filtre a servisná sada',base:money2(c.svcCost*.60)};
+  if(type==='part'&&key==='service')return {sku,type,cat,key,n:cat==='trailer'?'Sada pravidelnej údržby návesu':'Olej, filtre a servisná sada',base:money2(c.svcCost*.60)};
   if(type==='part'&&componentKeys(cat).includes(key))return {sku,type,cat,key,n:COMP_DEFS[key].n+' – sada dielov',base:money2(c.svcCost*COMP_DEFS[key].price*.68)};
   return null;
 }
@@ -742,22 +749,27 @@ function diagnostic(kind,id){
   const a=serviceAsset(kind,id);if(!a)return [];
   const key=(kind==='vehicle'?'v:':kind==='trailer'?'t:':'m:')+id,rows=[];
   const add=(task,n,wear,left,unit,level,sku=null)=>{
-    const plan=calList().filter(x=>calLive(x)&&x.kind==='service'&&x.resource===key&&planTasks(x).some(t=>t.task===task)).sort((a,b)=>a.start-b.start)[0];
+    const plan=calList().filter(x=>calLive(x)&&x.kind==='service'&&x.resource===key&&planTasks(x).some(t=>t.task===task||task.startsWith('tyre:')&&t.task.startsWith('tyre:'))).sort((a,b)=>a.start-b.start)[0];
     const q=plannedMaintenanceQuote(kind,id,task,'local',S.company.hq);
     const rate=workshopRate(a),due=unit==='dní'?a.stk:wear!=null&&wear>=100?S.t:rate>0?S.t+Math.ceil(left/rate*1440):null;
     const projected=due!=null&&due<=S.t+7*1440;
     if(level==='ok'&&projected)level='soon';
     const symptom=level!=='ok'?DIAG_SYMPTOMS[task]||null:null,code=symptom?'SIM-'+task.toUpperCase():null;
-    rows.push({task,n,wear,left,unit,level,sku,due,rate,code,symptom,stock:sku?stockAvailable(sku):0,incoming:sku?stockIncoming(sku):0,reserved:sku?stockReserved(sku):0,plan:plan?{id:plan.id,start:plan.start,status:plan.status,place:plan.place,reason:plan.reason}:null,cash:q.cash,minutes:q.minutes});
+    const seasonal=task.startsWith('tyre:')&&isWinter(S.t)&&!winterOk(a);
+    const action=task==='service'?(a.cat==='trailer'?'Vykonať pravidelnú údržbu návesu':'Vymeniť olej, filtre a servisnú sadu'):task==='stk'?(a.cat==='trailer'?'Absolvovať STK':'Absolvovať STK a EK'):task.startsWith('tyre:')?(seasonal?'Prezuť na zimné pneumatiky':'Vymeniť sadu pneumatík') :DIAG_ACTIONS[task];
+    const priority=level==='critical'?0:level==='ok'?3:task==='stk'||seasonal||wear>=95?1:2;
+    const decision=priority===0?'Neodkladné':priority===1?(task==='stk'?'Naplánovať STK':seasonal?'Prezuť':task==='service'?'Vykonať servis':'Vymeniť'):priority===2?'Pripraviť servis':'Zatiaľ nemeníme';
+    const reason=task==='stk'?(a.stk<=S.t?'Platnosť už uplynula.':left<=21?'Platnosť čoskoro uplynie.':'STK je platná.'):seasonal?'Letné pneumatiky v zimnom období.':priority===0?'Prekročený kritický limit.':wear>=100?'Vyčerpaná modelová životnosť.':priority===1?'Blíži sa koniec modelovej životnosti.':priority===2?(projected?'Odhad vyčerpania životnosti do 7 dní.':'Opotrebenie sa blíži k hranici výmeny.'):'Životnosť ešte nevyžaduje výmenu.';
+    rows.push({task,n,wear,left,unit,level,priority,decision,action,reason,sku,due,rate,code,symptom,stock:sku?stockAvailable(sku):0,incoming:sku?stockIncoming(sku):0,reserved:sku?stockReserved(sku):0,plan:plan?{id:plan.id,start:plan.start,status:plan.status,place:plan.place,reason:plan.reason}:null,cash:q.cash,minutes:q.minutes});
   };
-  const w=wearOf(a);add('service','Olej a filtre – pravidelný servis',w,serviceDue(a),a.cat==='machine'?'mth':'km',w>=100?'critical':w>=80?'soon':'ok','part:'+a.cat+':service');
+  const w=wearOf(a);add('service',a.cat==='trailer'?'Pravidelná údržba návesu':'Olej a filtre – pravidelný servis',w,serviceDue(a),a.cat==='machine'?'mth':'km',w>=100?'critical':w>=80?'soon':'ok','part:'+a.cat+':service');
   for(const c of componentRows(a))add(c.key,c.n,c.wear,c.left,a.cat==='machine'?'mth':'km',c.wear>=110?'critical':c.wear>=85?'soon':'ok','part:'+a.cat+':'+c.key);
   if(a.tyres){
     const w=tyreWear(a),season=isWinter(S.t)&&!winterOk(a),type=season?'zimne':a.tyres.type;
     add('tyre:'+type,season?'Zimné pneumatiky – sezónna výmena':'Pneumatiky – '+D.TYRES[type],w,Math.max(0,D.OPS[a.cat].tyreLife*(a.tyres.life||1)*(1-w/100)),'km',w>=100?'critical':w>=85||season?'soon':'ok','tyre:'+a.cat+':'+type);
-    const days=(a.stk-S.t)/1440;add('stk','STK a EK',null,Math.max(0,Math.ceil(days)),'dní',days<=0?'critical':days<=21?'soon':'ok');
+    const days=(a.stk-S.t)/1440;add('stk',a.cat==='trailer'?'STK':'STK a EK',null,Math.max(0,Math.ceil(days)),'dní',days<=0?'critical':days<=21?'soon':'ok');
   }
-  return rows.sort((a,b)=>({critical:0,soon:1,ok:2})[a.level]-({critical:0,soon:1,ok:2})[b.level]);
+  return rows.sort((a,b)=>a.priority-b.priority||(b.wear??0)-(a.wear??0));
 }
 function maintenanceQuote(kind,id,task='service',source='auto',city=null){
   const a=serviceAsset(kind,id);if(!a)return {error:'Majetok neexistuje.'};
