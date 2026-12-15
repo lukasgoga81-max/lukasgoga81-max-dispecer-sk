@@ -52,7 +52,16 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   t.after(()=>server.closeAllConnections());
   t.after(()=>server.close());
   const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking','--enable-automation','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
-  t.after(async()=>{ proc.kill(); await sleep(200); rmSync(profile,{recursive:true,force:true,maxRetries:3}); });
+  t.after(async()=>{
+    // Chromium can still flush its profile from child processes after SIGTERM.
+    // Wait for the process to exit before removing its temporary directory.
+    if(proc.exitCode===null && proc.signalCode===null) {
+      proc.kill();
+      await until(()=>proc.exitCode!==null || proc.signalCode!==null,5000).catch(()=>proc.kill('SIGKILL'));
+    }
+    await sleep(500);
+    rmSync(profile,{recursive:true,force:true,maxRetries:15,retryDelay:200});
+  });
   const portfile=join(profile,'DevToolsActivePort');
   await until(()=>existsSync(portfile),10000);
   const port=readFileSync(portfile,'utf8').split('\n')[0];
