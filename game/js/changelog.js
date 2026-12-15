@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.41.0',d:'2026-12-15',items:[
+    'Stavebné projekty: zoznam dostupných sklápačov a dopravy vylučuje vozidlá a vodičov vyhradených zmluvnej flotile, už rezervované zdroje a vozidlá nasadené na stavbe.',
+    'Verejné zákazky: ručná čiastková fakturácia podľa vykonaných prác, splatnosť 30 dní, záverečné vyúčtovanie a zádržné. Dodatky na naviac práce alebo termín s dôvodom, kontrolou herného limitu a schválením po jednom dni.',
+    'Dokončené verejné cestné stavby zanechajú trvalý herný úsek v mape aj v cestnom grafe. Nové mosty a tunely, obchvaty, diaľnice a zrekonštruované úseky menia trasovanie alebo čas jazdy; herná geometria je modelová.'
+  ]},
   { v: '0.40.0', d: '2026-12-15', items: [
     'Subdodávatelia 2.0: 12 fiktívnych regionálnych partnerov s rozdielnymi špecializáciami, cenami, nástupom, výkonom a počtom partií. Porovnanie ponúk, rozpočet, protinávrhy v troch kolách; cena kryje modelové náklady a maržu dodávateľa.',
     'Dokončovacie práce možno zazmluvniť vopred; vykonajú sa až po pripravení predchádzajúcich fáz a dodržaní termínu nástupu. Cena sa eviduje ako záväzok, platba až pri odovzdaní celého projektu. Existujúce subdodávky bez zmeny.',

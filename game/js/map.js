@@ -87,7 +87,7 @@ function styleFor(ml, kind) {
 
 function MapView(el, opts = {}) {
   el.classList.add('mapview');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska a strednej Európy">${staticSvg()}<defs>${WXDEFS}</defs><g class="m-wx"></g><rect class="m-night" x="${-W}" y="${-H}" width="${W * 3}" height="${H * 3}" opacity="0"/><g class="m-labels"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska a strednej Európy">${staticSvg()}<defs>${WXDEFS}</defs><g class="m-wx"></g><rect class="m-night" x="${-W}" y="${-H}" width="${W * 3}" height="${H * 3}" opacity="0"/><g class="m-labels"></g><g class="m-infrastructure"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
   <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Stredná Európa" title="Stredná Európa">EU</button></div>${opts.layers ? `<div class="map-layers" role="group" aria-label="Typ mapy">${LAYERS.filter(([k]) => !(opts.noSat && k === 'sat')).map(([k, n]) => `<button type="button" data-ly="${k}">${n}</button>`).join('')}</div><div class="map-note" hidden></div>` : ''}`;
   const svg = el.querySelector('svg');
   const gW = svg.querySelector('.m-wx'), night = svg.querySelector('.m-night');
@@ -156,6 +156,7 @@ function MapView(el, opts = {}) {
   function drawDynamic() {
     const s = scale();
     drawWx();
+    svg.querySelector('.m-infrastructure').innerHTML=(data.infrastructure||[]).map(r=>`<path class="m-open-road" d="${path(r.pts)}"><title>${esc(r.name)} · ${r.len.toFixed(1)} km · modelová cesta</title></path>`).join('');
     gR.innerHTML = data.routes.map(r => `<path class="m-route ${r.cls || ''}" d="${path(r.pts)}"/>`).join('');
     gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = 6.5 * s; return `<g class="m-site ${t.cls || ''}" data-kind="${t.kind||'site'}" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/><path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/><title>${esc(t.title)}</title></g>`; }).join('');
     gS.innerHTML += (data.events || []).map(t => { const [x, y] = px(t.p); const r = 6 * s; return `<g class="m-evt ${t.cls || ''}" transform="translate(${f1(x + 9 * s)},${f1(y - 9 * s)})"><path d="M0,${f1(-r)}L${f1(r)},${f1(r * 0.8)}L${f1(-r)},${f1(r * 0.8)}Z"/><text y="${f1(r * 0.55)}" text-anchor="middle" font-size="${f1(7 * s)}">!</text><title>${esc(t.title)}</title></g>`; }).join('');
