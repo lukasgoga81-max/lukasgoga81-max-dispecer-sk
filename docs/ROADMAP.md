@@ -61,3 +61,8 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 
 ## v0.39.1 – Obstaranie zmluvnej kapacity
 - Integrovaný leasing vhodných vozidiel a návesov, agentúrny nábor na každú chýbajúcu zmenu, kalkulácia hotovosti a mesačných záväzkov. Tender obstaráva až po výhre. Existujúca flotila, účtovníctvo, dodanie a mzdy sa používajú bez duplicitných platieb. Pozri [pravidlá](CONTRACT_LOGISTICS.md).
+
+## v0.40.0 – Subdodávatelia 2.0
+- 12 fiktívnych regionálnych partnerov, porovnateľné ponuky ceny a harmonogramu, 3 kolá protinávrhov, ochrana minimálnej obchodnej ceny; zmluvná cena je fixná po potvrdení, úhrada pri odovzdaní projektu.
+- Vopred možno rezervovať dokončovaciu partiu, ktorá začne až po pripravení stavby a po lehote nástupu. Platnosť dohodnutej ponuky 3 herné dni; zmena rozsahu ju zneplatní. Kapacita partie je rezervovaná až do vykonania fázy (nie do úhrady).
+- Dôvera a história od úhrady, zľava za spoluprácu, odporúčanie súkromných zákaziek po 3 úspešných uhradených subdodávkach a dôvere 70 %. Partner má modelový 5 % rozdiel z pôvodnej hodnoty; zákazka sa nesmie poslať späť rovnakému partnerovi ako subdodávka. Najviac 3 otvorené odporúčania, 14-dňová frekvencia na partnera. Staré záväzky sa nepreceňujú ani nepripisujú fiktívnym firmám.

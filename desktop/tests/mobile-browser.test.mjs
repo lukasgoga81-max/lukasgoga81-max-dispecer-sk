@@ -52,7 +52,16 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   t.after(()=>server.closeAllConnections());
   t.after(()=>server.close());
   const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking','--enable-automation','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
-  t.after(async()=>{ proc.kill(); await sleep(200); rmSync(profile,{recursive:true,force:true,maxRetries:3}); });
+  t.after(async()=>{
+    // Chromium can still flush its profile from child processes after SIGTERM.
+    // Wait for the process to exit before removing its temporary directory.
+    if(proc.exitCode===null && proc.signalCode===null) {
+      proc.kill();
+      await until(()=>proc.exitCode!==null || proc.signalCode!==null,5000).catch(()=>proc.kill('SIGKILL'));
+    }
+    await sleep(500);
+    rmSync(profile,{recursive:true,force:true,maxRetries:15,retryDelay:200});
+  });
   const portfile=join(profile,'DevToolsActivePort');
   await until(()=>existsSync(portfile),10000);
   const port=readFileSync(portfile,'utf8').split('\n')[0];
@@ -101,6 +110,19 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("(()=>{const s=document.querySelector('#proj-dest');s.value='-127';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
       await ev("document.querySelector('[data-a=ps-save]').click()");
       assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('Kamenná') && document.querySelector('#modal').hidden"));
+      await ev("(()=>{const p=ENGINE.S.projects.find(x=>x.status==='active'),i=p.phases.find(x=>x.k==='build').i;[...document.querySelectorAll('[data-a=p-sub]')].find(x=>+x.dataset.i===i).click();})()");
+      assert.ok(await ev("!!document.querySelector('.sub-negotiation') && document.querySelectorAll('.sub-offer').length>=5 && document.querySelector('#modal').innerText.includes('vopred') && document.documentElement.scrollWidth<=innerWidth+1"));
+      const sb=await ev("(()=>{const p=ENGINE.S.projects.find(x=>x.status==='active'),i=p.phases.find(x=>x.k==='build').i,id=document.querySelector('input[name=sub-partner]:checked').value,q=ENGINE.subOffers(p.id,i).find(x=>x.id===id);return {p:p.id,i,id,price:q.price,cash:ENGINE.S.money,due:ENGINE.projectSubDue(p)};})()");
+      await ev(`(()=>{const el=document.querySelector('#sub-counter');el.value=${sb.price-1};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      await ev("document.querySelector('[data-a=sub-negotiate]').click()");
+      assert.ok(await ev("!!document.querySelector('.sub-feedback') && document.querySelector('#modal').innerText.includes('1/3')"));
+      assert.equal(await ev("ENGINE.S.money"),sb.cash);
+      await ev("document.querySelector('[data-a=sub-order]').click()");
+      assert.ok(await ev(`document.querySelector('#modal').hidden && ENGINE.P_(${sb.p}).phases[${sb.i}].subContract?.partner===${JSON.stringify(sb.id)} && ENGINE.P_(${sb.p}).phases[${sb.i}].subContract.started===null`));
+      assert.equal(await ev("ENGINE.S.money"),sb.cash);
+      await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=partneri]').click()");
+      assert.ok(await ev("document.querySelectorAll('.sub-partner-card').length===12 && document.documentElement.scrollWidth<=innerWidth+1"));
+      await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");
       await go('materialy');
       assert.equal(await ev("document.querySelectorAll('.fac-card').length"),30);
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));

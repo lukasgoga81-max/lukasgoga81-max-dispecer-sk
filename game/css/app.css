@@ -855,3 +855,10 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .log-procure-note>.row{flex-wrap:wrap;gap:8px}.log-procure-item{padding:9px;border-radius:7px;background:var(--surface2);overflow-wrap:anywhere;min-width:0}
 .log-procure-note .hint{margin:0}.log-procure-note .log-metrics{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
 @media(max-width:420px){.log-procure-note .log-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.log-procure-note .row .btn{width:100%}.log-allocate{padding:9px}}
+
+/* Trh subdodávateľov a rokovanie o cene */
+.sub-market{display:grid;gap:14px}.sub-partner-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:10px}
+.sub-partner-card,.sub-negotiation{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:9px;min-width:0;overflow-wrap:anywhere}
+.sub-offer-list{display:grid;gap:7px;margin:8px 0 12px}.sub-offer{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;align-items:start;padding:10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;min-width:0}
+.sub-offer.selected{border-color:var(--pri);background:var(--pri-soft)}.sub-offer.unavailable{opacity:.65;cursor:default}.sub-offer-main{min-width:0;overflow-wrap:anywhere}.sub-offer-main .row{gap:4px}.sub-offer-price{text-align:right;overflow-wrap:anywhere}.sub-offer-price>b{font-variant-numeric:tabular-nums}.sub-counter-row{display:flex;flex-wrap:wrap;gap:8px}.sub-counter-row input{flex:1;min-width:100px}.sub-feedback{background:var(--surface2);border-left:3px solid var(--pri);padding:9px;border-radius:4px}
+@media(max-width:600px){.sub-offer{grid-template-columns:auto minmax(0,1fr)}.sub-offer-price{grid-column:2;text-align:left;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sub-partner-grid{grid-template-columns:1fr}.sub-counter-row .btn{flex:1}.sub-market{padding:10px}.sub-negotiation{padding:9px}}

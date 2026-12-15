@@ -269,8 +269,8 @@ function projState(id) {
   const earth = E.projectLogistics(pr);
   if (earth) { o.earthwork = pr.earthwork; o.soilStock = earth.total ? earth.stock / earth.total : 0; }
   if (pr.type === 'cesta3' || pr.type === 'chodnik') o.oldSurface = pr.type === 'cesta3';
-  const fr = ph => ph.qty ? Math.min(1, ph.done / ph.qty) : 0;
-  const subOn = ph => !!(ph.subQty && s.t < ph.subEnd);
+  const fr = ph => ph.qty ? Math.min(1, E.projectPhaseProgress(ph) / ph.qty) : 0;
+  const subOn = ph => !!(ph.subQty && (ph.subContract?.partner?ph.subContract.started!=null&&E.phaseAvailable(pr,ph):s.t < ph.subEnd));
   const atSite = x => x && x.status === 'site' && x.city === pr.city;
   let buildF = 0;
   for (const ph of pr.phases) {
@@ -1870,20 +1870,21 @@ function vNaklady() {
 
 
 /* ---------- stavebné projekty ---------- */
-function projProgress(p) { const t = p.phases.reduce((a, ph) => a + ph.subPrice, 0); return p.phases.reduce((a, ph) => a + ph.subPrice * Math.min(1, ph.done / ph.qty), 0) / (t || 1); }
+function projProgress(p) { const t = p.phases.reduce((a, ph) => a + ph.subPrice, 0); return p.phases.reduce((a, ph) => a + ph.subPrice * Math.min(1, E.projectPhaseProgress(ph) / ph.qty), 0) / (t || 1); }
 const SRC = { client: 'Súkromný klient', state: 'Verejné obstarávanie', own: 'Vlastná stavba' };
 const unitTxt = (ph, n) => ph.unit === 'm3' ? nf1.format(n) + ' m³' : ph.k === 'material' ? `${n} ${n === 1 ? 'jazda' : n < 5 ? 'jazdy' : 'jázd'}` : ph.k === 'build' ? dni(n) : nf1.format(n) + ' h';
 function phaseRows(p) {
   return p.phases.map(ph => {
     const avail = E.phaseAvailable(p, ph);
-    const units = E.projectMachines(ph), left = E.subcontractLeft(ph);
-    const st = E.projectPhaseFinished(ph) ? badge('Hotovo', 'ok') : ph.done >= ph.qty - 1e-7 ? badge('Návrat techniky', 'pri') : ph.subQty ? badge((ph.unit === 'm3' ? 'Odhad subdodávky ' : 'Subdodávka do ') + E.fmtT(ph.subEnd, false), 'pri') : ph.mode === 'own' ? badge(ph.k === 'material' ? `Vlastné vozidlá (${ph.transit} na ceste)` : ph.k === 'dig' ? `Nasadené stroje: ${units.length}` : `Sklápače: ${(ph.res && ph.res.tippers || []).length}`, 'pri') : avail ? badge('Čaká na zadanie', 'warn') : badge('Neskôr', '');
+    const units = E.projectMachines(ph), left = E.subcontractLeft(ph), displayed=E.projectPhaseProgress(ph);
+    const st = E.projectPhaseFinished(ph) ? badge('Hotovo', 'ok') : ph.done >= ph.qty - 1e-7 ? badge('Návrat techniky', 'pri') : ph.subQty ? badge(ph.subContract?.partner&&!avail?'Zazmluvnené · čaká na prípravu':ph.subContract?.partner&&ph.subContract.ready>S().t?'Nástup '+E.fmtT(ph.subContract.ready,false):(ph.unit === 'm3' ? 'Odhad subdodávky ' : 'Subdodávka do ') + E.fmtT(ph.subEnd, false), 'pri') : ph.mode === 'own' ? badge(ph.k === 'material' ? `Vlastné vozidlá (${ph.transit} na ceste)` : ph.k === 'dig' ? `Nasadené stroje: ${units.length}` : `Sklápače: ${(ph.res && ph.res.tippers || []).length}`, 'pri') : avail ? badge('Čaká na zadanie', 'warn') : badge('Neskôr', '');
     let act = '';
     if (avail) {
       if (ph.k === 'dig' && (!ph.mode || ph.mode === 'own')) act = `<button class="btn sm pri" data-a="p-own" data-p="${p.id}" data-i="${ph.i}">${ph.mode ? 'Pridať rýpadlo' : 'Nasadiť rýpadlo'}</button> `;
       if (ph.k === 'haul' && (!ph.mode || ph.mode === 'own')) act = `<button class="btn sm pri" data-a="p-own" data-p="${p.id}" data-i="${ph.i}">${ph.mode ? 'Pridať sklápač' : 'Vlastné sklápače'}</button> `;
       if (ph.k === 'material' && left > 0) act = `<button class="btn sm pri" data-a="p-own" data-p="${p.id}" data-i="${ph.i}">Vypraviť vozidlo</button> `;
-      if (!ph.subQty && !(ph.mode === 'own' && ph.k !== 'material') && left > 0) act += `<button class="btn sm" data-a="p-sub" data-p="${p.id}" data-i="${ph.i}">Subdodávka ${eur(E.subcontractQuote(ph))}</button>`;
+    }
+    if(p.status==='active'&&(avail||ph.k==='build')&&!ph.subQty&&!(ph.mode==='own'&&ph.k!=='material')&&left>0){act+=`<button class="btn sm ${ph.k==='build'?'pri':''}" data-a="p-sub" data-p="${p.id}" data-i="${ph.i}">${avail?'Ponuky subdodávateľov':'Zazmluvniť vopred'}</button>`;
     }
     const pq = (S().pend || []).filter(q => q.pid === p.id && q.i === ph.i);
     const pqTxt = pq.length ? `<span class="sub">Po jazde príde: ${pq.map(q => { const v = E.V(q.vid); return v ? `${esc(v.plate)} <button class="lnk" data-a="pend-x" data-id="${q.id}" title="Zrušiť">×</button>` : ''; }).join(', ')}</span>` : '';
@@ -1899,8 +1900,10 @@ function phaseRows(p) {
     const productInfo=sourceInfo?.products.find(k=>k.key===ph.grade);
     const sourceTxt=productInfo?`<span class="sub">${sourceInfo.own?'Vlastná zásoba':eur(productInfo.price)+'/t'} · voľné ${tf(productInfo.available)} · ${sourceInfo.open?'otvorené':'zatvorené'} · front ${sourceInfo.queue}</span>`:'';
     const due = (ph.subDue || 0) + (ph.subContract ? ph.subContract.price : 0);
-    const dueTxt = due ? `<span class="sub">Záväzok ${eur(due)} · po ukončení projektu</span>` : '';
-    return { n: `<b>${esc(ph.n)}</b><span class="sub">${esc(D.PHASE[ph.k].n)}${ph.k === 'dig' ? ' · ' + (D.NEED_N[ph.need] || '').toLowerCase() : ph.k === 'material' ? ' · ' + tf(ph.w) + ', ' + D.EQUIP[ph.eq].split(' (')[0].toLowerCase() : ''}</span>`, q: `${bar(ph.done / ph.qty * 100, ph.done >= ph.qty ? 'ok' : '')}<span class="sub">${unitTxt(ph, Math.min(ph.qty, Math.round(ph.done * 10) / 10))} z ${unitTxt(ph, ph.qty)}</span>`, s: st + machineTxt + haulRows + sourceTxt + pqTxt + dueTxt, a: act };
+    const partners=[...new Set([ph.subContract?.partnerName,...(ph.subDeals||[]).map(x=>x.partnerName)].filter(Boolean))];
+    const saving=(ph.subContract?.partner?ph.subContract.base-ph.subContract.price:0)+(ph.subDeals||[]).filter(x=>x.completed).reduce((n,x)=>n+x.base-x.price,0);
+    const dueTxt = (partners.length?`<span class="sub"><b>${esc(partners.join(', '))}</b>${saving>0?' · úspora '+eur(saving):saving<0?' · príplatok '+eur(-saving):''}</span>`:'')+(due?`<span class="sub">Záväzok ${eur(due)} · po ukončení projektu</span>`:'');
+    return { n: `<b>${esc(ph.n)}</b><span class="sub">${esc(D.PHASE[ph.k].n)}${ph.k === 'dig' ? ' · ' + (D.NEED_N[ph.need] || '').toLowerCase() : ph.k === 'material' ? ' · ' + tf(ph.w) + ', ' + D.EQUIP[ph.eq].split(' (')[0].toLowerCase() : ''}</span>`, q: `${bar(displayed / ph.qty * 100, ph.done >= ph.qty ? 'ok' : '')}<span class="sub">${unitTxt(ph, Math.min(ph.qty, Math.round(displayed * 10) / 10))} z ${unitTxt(ph, ph.qty)}</span>`, s: st + machineTxt + haulRows + sourceTxt + pqTxt + dueTxt, a: act };
   });
 }
 function projectEarthworkCard(p) {
@@ -1962,17 +1965,44 @@ function facilityStockModal(id,k){
     foot:()=>`<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="fac-stock-ok">${buy?'Prijať':'Predať'}</button>`,
     change(t){if(t.id==='fac-amount')st.amount=t.value;},act(a){if(a==='fac-stock-ok')modalAct(()=>buy?E.buyRubble(id,st.amount):E.sellMaterial(id,k,st.amount));}});
 }
+const SUB_SPECIAL={dig:'Zemné práce',haul:'Odvoz zeminy',material:'Dovoz materiálu',build:'Dokončovacie práce'};
+function projectPartnerPanel(){
+  const s=S(),partners=E.subPartnerList().sort((a,b)=>b.trust-a.trust||a.name.localeCompare(b.name,'sk')),history=s.subnetwork?.history||[],friends=partners.filter(x=>x.trust>=70).length;
+  return `<div class="bd sub-market"><div class="row sp"><div><h2>Sieť stavebných partnerov</h2><p class="hint">Fiktívne firmy, samostatné cenové ponuky. Po úspešnej úhrade rastie dôvera, zľava a šanca na odporúčané súkromné zákazky.</p></div><button class="btn sm" data-a="tab" data-g="projekty" data-v="ponuky">Ponuky klientov</button></div><div class="log-metrics"><div><span>Partneri</span><b>${partners.length}</b></div><div><span>Spriatelené firmy</span><b>${friends}</b></div><div><span>Uhradené subdodávky</span><b>${eur(partners.reduce((n,x)=>n+x.volume,0))}</b></div><div><span>Odporúčané zákazky</span><b>${partners.reduce((n,x)=>n+x.referrals,0)}</b></div></div><div class="sub-partner-grid">${partners.map(f=>`<article class="sub-partner-card"><div class="row sp"><b>${esc(f.name)}</b>${badge(f.relation,f.trust>=70?'ok':f.trust>=55?'pri':'')}</div><span class="sub">${cn(f.city)} · ${f.k.map(k=>SUB_SPECIAL[k]).join(', ')}</span><div class="row sp"><span>Dôvera ${f.trust} %</span><span>Partie ${f.cap-f.busy}/${f.cap} voľné</span></div>${bar(f.trust,f.trust>=70?'ok':'')}<span class="sub">${f.completed} dokončených · ${f.cancelled} zrušených · ${eur(f.volume)} uhradené</span><span class="sub">${f.trust>=70?'Partner môže poslať súkromnú zákazku po 3 uhradených subdodávkach.':'Na odporúčania treba dôveru 70 % a aspoň 3 uhradené subdodávky.'}</span></article>`).join('')}</div>${history.length?'<h3>História spolupráce</h3>'+table([{h:'Partner / práca',k:'n'},{h:'Úhrada',k:'p',num:true},{h:'Rozdiel proti rozpočtu',k:'s',num:true},{h:'Dátum',k:'t'}],history.slice(0,30).map(x=>({n:'<b>'+esc(E.subPartner(x.id)?.name||x.id)+'</b><span class="sub">'+esc(x.project)+' · '+esc(x.phase)+'</span>',p:eur(x.price),s:eur(x.saving),t:E.fmtT(x.t)}))):'<p class="hint">História vznikne po ukončení a vyúčtovaní prvých prác. Ponuky vyberáte pri konkrétnej fáze stavby.</p>'}</div>`;
+}
+function subPartnerModal(pid,index){
+  const p=E.P_(pid),ph=p?.phases[index];if(!ph)return;
+  const offers=()=>E.subOffers(pid,index),first=offers().find(x=>!x.error)||offers()[0],st={id:first?.id||'',bid:first?Math.floor(first.price*.94):0,quoted:null};
+  const selected=()=>offers().find(x=>x.id===st.id);
+  openModal({wide:true,title:'Ponuky subdodávateľov',sub:esc(p.n)+' · '+esc(ph.n)+' · '+cn(p.city),
+    body:()=>{
+      const all=offers(),q=all.find(x=>x.id===st.id);st.quoted=q?.price??null;
+      const available=E.phaseAvailable(p,ph),scope=E.subcontractLeft(ph),base=E.subcontractQuote(ph),econ=E.projectEconomy(p);
+      let out=`<div class="log-metrics"><div><span>Zostáva zadať</span><b>${unitTxt(ph,scope)}</b></div><div><span>Rozpočtová cena</span><b>${eur(base)}</b></div><div><span>Odhad nákladov projektu</span><b>${eur(econ.forecast)}</b></div></div>${!available&&ph.k==='build'?'<p class="hint">Môžete zazmluvniť partiu vopred. Nastúpi až po dokončení predchádzajúcich fáz a po uplynutí lehoty prípravy.</p>':''}<h3 style="margin-top:12px">Porovnanie ponúk</h3><div class="sub-offer-list">`;
+      out+=all.map(x=>`<label class="sub-offer ${x.id===st.id?'selected':''} ${x.error?'unavailable':''}"><input type="radio" name="sub-partner" value="${esc(x.id)}" ${st.id===x.id?'checked':''} ${x.error?'disabled':''}><div class="sub-offer-main"><div class="row sp"><b>${esc(x.name)}</b>${badge(x.relation,x.trust>=70?'ok':'')}</div><span class="sub">${cn(x.city)} · ${kmf(x.dist)} · spoľahlivosť ${x.rep} % · ${x.cap-x.busy}/${x.cap} partií voľných</span><span class="sub">Príprava ${dur(x.lead)} · práca ~${dur(x.minutes)}${x.end?' · odhad do '+E.fmtT(x.end,false):' · po príprave stavby'}</span>${x.error?'<span class="sub bad">'+esc(x.error)+'</span>':''}</div><div class="sub-offer-price"><b>${eur(x.price)}</b><span class="sub ${x.saving>=0?'ok':'warn'}">${x.saving>=0?'Úspora '+eur(x.saving):'Nad rozpočtom '+eur(-x.saving)}</span>${x.rounds?'<span class="sub">Po rokovaní</span>':''}</div></label>`).join('')||'<div class="empty">Žiadne ponuky pre túto fázu.</div>';
+      out+='</div>';
+      if(q){const phaseBudget=ph.subPrice*scope/Math.max(1,ph.qty),forecast=econ.forecast-phaseBudget+q.price,profit=p.src==='own'?null:p.price-forecast;
+        out+=`<div class="sub-negotiation"><div class="row sp"><h3>Rokovanie o cene · ${esc(q.name)}</h3>${badge(q.rounds+'/3 kolá')}</div><div class="log-metrics"><div><span>Pôvodná ponuka</span><b>${eur(q.ask)}</b></div><div><span>Aktuálna cena</span><b>${eur(q.price)}</b></div><div><span>Úspora oproti rozpočtu</span><b class="${q.saving>=0?'ok':'warn'}">${eur(q.saving)}</b></div><div><span>Odhad nákladov po objednaní</span><b>${eur(forecast)}</b></div>${profit==null?'':`<div><span>Odhad výsledku projektu</span><b class="${profit>=0?'ok':'bad'}">${eur(profit)}</b></div>`}</div>${q.feedback?`<p class="sub-feedback">${esc(q.feedback)}</p>`:''}${q.rounds<3&&!q.error?`<label class="f" for="sub-counter">Vaša protinávrhová cena (€)</label><div class="sub-counter-row"><input id="sub-counter" type="number" min="1" max="${Math.max(1,q.price-1)}" step="1" value="${st.bid}"><button class="btn" data-a="sub-negotiate">Rokovať o cene</button></div><p class="hint">Partner môže cenu prijať, navrhnúť kompromis alebo odmietnuť. Dohodnutá ponuka platí 3 herné dni, ak sa nezmení rozsah práce.</p>`:''}<p class="hint">Cena zahŕňa celý zostávajúci zazmluvnený rozsah. Záväzok sa uhradí až pri odovzdaní celého projektu. Rozpočtový výsledok je odhad bez budúcich prestojov a pokút.</p></div>`;
+      }return out;
+    },
+    foot:()=>{const q=selected();return `<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="sub-order" ${!q||q.error?'disabled':''}>${q?'Objednať '+eur(q.price):'Objednať'}</button>`;},
+    change(t){if(t.name==='sub-partner'){st.id=t.value;st.bid=Math.floor((selected()?.price||0)*.94);MOD.err='';drawModal();}else if(t.id==='sub-counter')st.bid=t.value;},
+    act(a){if(a==='sub-negotiate'){const err=E.negotiateSub(pid,index,st.id,st.bid);MOD.err=err;if(!err){st.bid=Math.floor((selected()?.price||0)*.94);saveGame();}drawModal();}else if(a==='sub-order')modalAct(()=>E.subcontract(pid,index,st.id,st.quoted));}
+  });
+}
 function vProjekty() {
   const s = S(), t = tabs.projekty;
   const act = (s.projects || []).filter(p => p.status === 'active');
   const mine = s.market.tenders.filter(x => x.myBid);
-  const tb = [['aktivne', 'Rozbehnuté', act.length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
+  const tb = [['aktivne', 'Rozbehnuté', act.length], ['partneri','Subdodávatelia',E.subPartnerList().length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
   let body;
   if (t === 'aktivne') {
     body = act.length ? `<div class="project-list">${act.map(projectCard).join('')}</div>` : '<div class="empty">Nemáte rozbehnutý žiadny projekt. Vyberte si ponuku klienta, prihláste sa do verejnej súťaže alebo začnite vlastnú stavbu.</div>';
+  } else if(t==='partneri'){
+    body=projectPartnerPanel();
   } else if (t === 'ponuky') {
     body = table([{ h: 'Projekt', k: 'n' }, { h: 'Miesto', k: 'c' }, { h: 'Fázy', k: 'f' }, { h: 'Lehota', k: 'd' }, { h: 'Cena', k: 'p', num: true }, { h: '', k: 'a', act: true }],
-      s.market.projects.map(p => ({ n: `<b>${esc(p.n)}</b><span class="sub">${esc(p.client)}</span>`, c: cn(p.city), f: p.phases.map(ph => esc(ph.n) + (ph.unit === 'm3' ? ' · ' + unitTxt(ph,ph.qty) : '')).join('<br>'), d: `${dni(p.days)}<span class="sub">ponuka platí ${dur(p.exp - s.t)}</span>`, p: `<b>${eur(p.price)}</b><span class="sub">subdodávky ~${eur(p.est)}</span>`, a: `<button class="btn sm pri" data-a="p-accept" data-id="${p.id}">Prijať</button>` })), { empty: 'Momentálne nie sú žiadne ponuky. Nové prichádzajú priebežne.' });
+      s.market.projects.map(p => ({ n: `<b>${esc(p.n)}</b><span class="sub">${esc(p.client)}</span>${p.partnerRef?'<span class="sub ok">Odporúčanie partnera · jeho obchodný rozdiel '+eur(p.partnerGross-p.price)+'</span>':''}`, c: cn(p.city), f: p.phases.map(ph => esc(ph.n) + (ph.unit === 'm3' ? ' · ' + unitTxt(ph,ph.qty) : '')).join('<br>'), d: `${dni(p.days)}<span class="sub">ponuka platí ${dur(p.exp - s.t)}</span>`, p: `<b>${eur(p.price)}</b><span class="sub">subdodávky ~${eur(p.est)}</span>`, a: `<button class="btn sm pri" data-a="p-accept" data-id="${p.id}">Prijať</button>` })), { empty: 'Momentálne nie sú žiadne ponuky. Nové prichádzajú priebežne.' });
     body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Pri prijatí klient zaplatí zálohu 30 %, zvyšok po odovzdaní. Za každý deň omeškania pokuta 1 % (najviac 20 %).</p>` + body;
   } else if (t === 'sutaze') {
     body = table([{ h: 'Zákazka', k: 'n' }, { h: 'Obstarávateľ', k: 'o' }, { h: 'Podmienky', k: 'r' }, { h: 'Lehota výstavby', k: 'd' }, { h: 'Predpokladaná hodnota', k: 'b', num: true }, { h: 'Ponuky do', k: 'u' }, { h: '', k: 'a', act: true }],
@@ -2799,7 +2829,7 @@ document.addEventListener('click', e => {
     case 'st-raise': { const p = E.P(id); openModal({ title: `Zvýšiť mzdu – ${esc(p.n)}`, sub: `Teraz ${eur(p.sal)}, trhová mzda ${eur(E.marketSalary(p))}`, body: () => `<p>Vyššia mzda zvýši spokojnosť a zníži riziko výpovede.</p>`, foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn" data-a="r5">+5 % (${eur(p.sal * 0.05)})</button><button class="btn pri" data-a="r10">+10 % (${eur(p.sal * 0.1)})</button>`, act(a) { if (a === 'r5' || a === 'r10') modalAct(() => E.raiseSalary(id, a === 'r5' ? 0.05 : 0.1)); } }); break; }
     case 'p-accept': { const r = E.acceptProject(id); if (r) toast(r, 'warn'); else { tabs.projekty = 'aktivne'; } saveGame(); render(); break; }
     case 'p-bid': bidModal(id); break;
-    case 'p-sub': { const pr = E.P_(+b.dataset.p), ph = pr && pr.phases[+b.dataset.i]; if (!ph) break; confirmModal('Objednať subdodávku?', `${esc(ph.n)} pre projekt ${esc(pr.n)} (${cn(pr.city)}). Cena ${eur(E.subcontractQuote(ph))} sa eviduje ako záväzok. Uhradí sa až pri odovzdaní celého projektu.`, 'Objednať', () => E.subcontract(+b.dataset.p, +b.dataset.i)); break; }
+    case 'p-sub': { subPartnerModal(+b.dataset.p,+b.dataset.i); break; }
     case 'p-weekend': { const pr = E.P_(id); if (!pr) break; const r = E.setProjectWeekend(id, !pr.weekend); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'p-settings': projectSettingsModal(id); break;
     case 'p-source': sourceModal(+b.dataset.p,+b.dataset.i);break;
