@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.42.4',d:'2026-12-15',items:[
+    'Nová pracovná pozícia garážmajster. Pri nástupe a následne každú hernú hodinu kontroluje vozidlá, návesy a stroje, zoskupuje nenaplánované odporúčania diagnostiky a posiela žiadosti vedeniu.',
+    'Dielňa → Schválenie: dôvod a naliehavosť, konkrétne úkony, odhad ceny, dostupnosť sád, navrhovaný interval a úprava termínu. Schválenie vytvorí servisný zákazkový list s rezerváciou dielne a návratom vozidla; odloženie trvá 7 dní, pri novom kritickom opotrebení sa žiadosť obnoví skôr.',
+    'Skladník pri zamestnanom garážmajstrovi objednáva iba na existujúce schválené alebo ručne naplánované práce; bez schválenia návrh nič nerezervuje ani nenakupuje. Bežné automatické opravy autodispečera preberá schvaľovací proces; vzdialené núdzové opravy a prezutie existujúcich sád zostávajú samostatné.',
+    'Opravené zadávanie materiálu po rozbehnutej jazde: kalendár porovná realistický odhad dokončenia prepravy, nasledujúceho dovozu a návratu na servis, nie nekonečnú obsadenosť vozidla na trase. Pri neskoršom konflikte sa čakajúca jazda uvoľní s upozornením.'
+  ]},
   {v:'0.42.3',d:'2026-12-15',items:[
     'Nová pracovná pozícia skladník v nábore a kancelárii. Skladník každú hernú hodinu kontroluje centrálny sklad a servisné plány, rezervácie a objednávky; najprv nakupuje sady na najbližšie termíny, voliteľne aj na naliehavé odporúčania diagnostiky.',
     'Automatické objednávky majú mesačný rozpočet a minimálnu rezervu hotovosti, rešpektujú kapacitu skladu i objednávky na ceste, prednostného dodávateľa a termín opravy. V evidencii vidíte meno skladníka. Počas neprítomnosti, vypnutia alebo bez zamestnanca sa nové automatické nákupy nespúšťajú.',

@@ -905,3 +905,6 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .work-clerk .row>div{min-width:0}
 .work-clerk .row h2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:600px){.work-clerk .row>.row{width:100%}.work-clerk .row>.row .btn{flex:1;min-width:120px}.work-clerk .work-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.garage-requests .work-component{min-width:0}
+.garage-detail .work-metrics{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.garage-detail .work-component-row{overflow-wrap:anywhere}
