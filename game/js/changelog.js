@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.37.0', d: '2026-12-15', items: [
+    'Dispečing – Vyťaženie: päť najvhodnejších ponúk pre zvolené vozidlo, zisk a zisk za hodinu, prázdne kilometre, podiel jazdy s nákladom, dostupný vodič a dôvody vyradenia ostatných ponúk. Priamy prechod na potvrdenie jazdy.',
+    'Autodispečer porovnáva všetky vhodné dvojice vozidlo – náklad a pred každým pridelením opätovne kontroluje zdroje, rezervácie a termíny. Voliteľné stratégie zisku za hodinu alebo menšieho podielu prázdnych kilometrov. Platený návrat na servis má prednosť; medzinárodné jazdy rešpektujú nastavenie aj pri hľadaní práce v zahraničí.',
+    'Vyhodnotenie cestných jázd súčasnej flotily za posledných 7 alebo 30 herných dní: naložené a prázdne kilometre, podiel vyťaženia, počet zákaziek a presunov a manažérsky výsledok. Neúplná história sa nevymýšľa.',
+    'Oprava konfliktu rezervovanej jazdy s termínom návratu na servis: neuskutočniteľná rezervácia sa označí ako neúspešná, aby neblokovala bezpečný návrat. Staršie uloženia zachovajú pôvodnú stratégiu zisku, nové hry predvolia vyťaženie.'
+  ] },
   { v: '0.36.0', d: '2026-12-15', items: [
     'Ekonomika zákaziek: detailná kalkulácia prepráv, hodinových stavieb, projektov a presunov. Odhad pred vypravením vrátane nákladov na vozidlo a posádku, porovnanie s výsledkom, ziskovosť a rozpis prázdnych/naložených kilometrov.',
     'Prepojenie nových cestných prepráv s faktúrami, splatnosťou, úhradou, faktoringom, vymáhaním a odpisom pohľadávky. Prehľad splatných pohľadávok do 7/30 dní a záväzkov subdodávok.',

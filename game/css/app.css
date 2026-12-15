@@ -800,3 +800,24 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .work-tabs button{white-space:nowrap;flex-shrink:0}
 .work-kpis{margin-bottom:14px}
 @media(max-width:600px){.work-partner,.work-component{padding:12px}.work-metrics{gap:4px;padding:8px}.work-partner .row>button{flex:1}.work-component-row .row.sp{flex-wrap:wrap;gap:6px}.work-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Dispečing – vyťaženie a odporúčania */
+.dispatch-board{display:grid;gap:12px;min-width:0}
+.dispatch-head{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dispatch-head>div{flex:1 1 240px;min-width:0}
+.dispatch-head h3{margin:0 0 4px}
+.dispatch-head label{display:grid;gap:4px;flex:0 1 280px;min-width:0}
+.dispatch-head label span{font-size:.82rem;color:var(--mute)}
+.dispatch-head select{width:100%;min-width:0}
+.dispatch-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.dispatch-option{display:grid;gap:8px;align-content:start;border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere}
+.dispatch-option>.btn{width:100%;white-space:normal;margin-top:3px}
+.dispatch-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dispatch-metrics div{display:grid;gap:2px;min-width:0}
+.dispatch-metrics span{font-size:.8rem;color:var(--mute)}
+.dispatch-share{height:8px;background:var(--line);border-radius:8px;overflow:hidden}
+.dispatch-share i{background:var(--pri);height:100%;display:block}
+.dispatch-reject{border:1px solid var(--line);border-radius:8px;padding:10px}
+.dispatch-reject summary{cursor:pointer;font-weight:600}
+.dispatch-reject>div{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}
+.dispatch-history{margin-top:5px;border-top:1px solid var(--line);padding-top:12px}
