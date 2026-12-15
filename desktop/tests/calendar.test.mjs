@@ -98,3 +98,61 @@ test('hodinová stavba, servis a zrušenie projektu aktualizujú kalendár',()=>
 test('migrácia staršej hry doplní prázdny kalendár',()=>{
   const {E,S}=fixture();delete S.calendar;E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(E.calendarPlans().length,0);steps(E,5);
 });
+
+test('zmeškaný servis stroja v centrále nezablokuje jeho návrat ani po načítaní hry',()=>{
+  let {E,S,m}=fixture();m.city='KE';m.svcAt-=600;
+  assert.equal(E.saveCalendar({kind:'service',resource:'m:'+m.id,serviceCity:'PO',start:60,end:600}),'');
+  steps(E,601);assert.equal(E.calendarPlans()[0].status,'waiting');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;m=E.MA(m.id);
+  assert.notEqual(E.moveMachine(m.id,'BA',{method:'external'}),'');
+  assert.equal(E.moveMachine(m.id,'PO',{method:'external'}),'');
+  assert.equal(m.status,'transport');steps(E,1000);
+  assert.equal(m.city,'PO');assert.equal(E.calendarPlans()[0].status,'done');assert.equal(E.wearOf(m),0);
+});
+test('budúci servis dovoľuje príchod do dielne, rešpektuje blokáciu a inú rezerváciu',()=>{
+  const {E,S,m}=fixture();m.city='KE';
+  assert.equal(E.saveCalendar({kind:'service',resource:'m:'+m.id,serviceCity:'PO',start:60,end:600}),'');
+  assert.equal(E.saveCalendar(block('m:'+m.id,20,40)),'');
+  assert.match(E.moveMachine(m.id,'PO',{method:'external'}),/Rezervované/);
+  steps(E,41);assert.equal(E.moveMachine(m.id,'PO',{method:'external'}),'');
+});
+test('zmeškaná časová blokácia sa neobnoví po odstávke',()=>{
+  const {E,S,v}=fixture();v.status='service';v.svcKind='svc';v.until=120;
+  assert.equal(E.saveCalendar(block('v:'+v.id,10,30)),'');steps(E,120);
+  assert.equal(E.calendarPlans()[0].status,'failed');
+  assert.equal(E.relocate(v.id,v.drv,'KE'),'');
+});
+test('mobilná dielňa vykoná schválený zákazkový list na diaľku a prežije uloženie',()=>{
+  let {E,S,m}=fixture();
+  assert.equal(E.buy('service-sprinter',null,'cash','d-service-po'),'');
+  let v=S.vehicles.at(-1);steps(E,720);assert.equal(v.status,'idle');
+  const d=S.staff.find(p=>p.role==='operator');d.role='driver';d.lic=['B'];
+  m.city='KE';m.svcAt-=600;
+  assert.equal(E.saveCalendar({kind:'service',resource:'m:'+m.id,serviceCity:'PO',task:'bundle',tasks:[{task:'service',source:'local'}],start:S.t+60,end:S.t+600}),'');
+  steps(E,60);assert.equal(E.calendarPlans()[0].status,'waiting');
+  const q=E.supportQuote('machine',m.id,v.id,d.id,'bundle');assert.ok(!q.error,q.error);
+  assert.equal(E.dispatchSupport('machine',m.id,v.id,d.id,'bundle'),'');
+  assert.equal(m.status,'field-service');assert.equal(v.status,'job');assert.equal(E.calendarPlans()[0].status,'running');
+  assert.notEqual(E.dispatchSupport('machine',m.id,v.id,d.id,'bundle'),'');
+  steps(E,30);E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;m=E.MA(m.id);v=E.V(v.id);
+  steps(E,1000);assert.equal(m.status,'idle');assert.equal(m.city,'KE');assert.equal(E.wearOf(m),0);assert.equal(v.status,'idle');assert.equal(E.calendarPlans()[0].status,'done');
+});
+test('ťažká odťahovka odvezie neopraviteľné vozidlo na servis bez porušenia jeho STK',()=>{
+  const {E,S,v}=fixture();
+  assert.equal(E.buy('recovery-tgs',null,'cash','d-service-po'),'');const tow=S.vehicles.at(-1);steps(E,720);
+  const d=S.staff.find(p=>p.role==='operator');d.role='driver';d.lic=['B','C1','C'];
+  v.city='KE';v.stk=S.t-1;
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'stk',serviceCity:'PO',start:S.t+60,end:S.t+180}),'');steps(E,60);
+  assert.equal(E.dispatchSupport('vehicle',v.id,tow.id,d.id,'service','PO'),'');
+  assert.equal(v.status,'transport');steps(E,1000);assert.equal(v.city,'PO');assert.equal(v.status,'idle');assert.ok(E.stkOk(v));assert.equal(E.calendarPlans()[0].status,'done');
+});
+test('pojazdný pneuservis nepreberá nákladné zákazky a obnoví sadu až po výjazde',()=>{
+  const {E,S,v}=fixture();
+  assert.equal(E.buy('service-crafter-tyre',null,'cash','d-service-po'),'');const van=S.vehicles.at(-1);steps(E,720);
+  const d=S.staff.find(p=>p.role==='operator');d.role='driver';d.lic=['B'];
+  v.city='KE';v.tyres.km=100000;
+  assert.equal(E.equipOf(van).eq.length,0);
+  assert.notEqual(E.dispatchSupport('vehicle',v.id,van.id,d.id,'service'),'');
+  assert.equal(E.dispatchSupport('vehicle',v.id,van.id,d.id,'tyre:zimne'),'');
+  assert.equal(v.tyres.km,100000);steps(E,500);assert.equal(v.tyres.type,'zimne');assert.equal(v.tyres.km,0);
+});

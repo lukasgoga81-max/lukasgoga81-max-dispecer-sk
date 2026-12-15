@@ -15,10 +15,10 @@ const steps=(E,n)=>{for(let i=0;i<n;i++)E.step();};
 const close=(a,b)=>assert.ok(Math.abs(a-b)<.011,a+' != '+b);
 const sku=(a,key)=>'part:'+a.cat+':'+key;
 const offer=(E,S,opts={})=>{const o={id:S.nid++,title:'Štrk',cargo:'gravel',eq:'tipper',w:10,from:'KE',to:'PO',km:Math.round(E.km('KE','PO')),pay:500,cls:'tipper',dh:12,exp:5000,client:'Test',payer:'A',terms:14,...opts};S.market.orders.push(o);return o;};
-test('20 regionálnych predajní, rôzna cena, sortiment a termín; neplatná ponuka nespôsobí platbu',()=>{
-  const {E,D,S}=fixture();assert.equal(D.DEALERS.length,20);
+test('21 regionálnych predajní, rôzna cena, sortiment a termín; neplatná ponuka nespôsobí platbu',()=>{
+  const {E,D,S}=fixture();assert.equal(D.DEALERS.length,21);
   assert.equal(new Set(D.DEALERS.map(d=>E.CITY[d.city].kraj)).size,8);
-  assert.equal(new Set(D.DEALERS.map(d=>d.id)).size,20);
+  assert.equal(new Set(D.DEALERS.map(d=>d.id)).size,21);
   for(const d of D.DEALERS){assert.ok(E.dealerModels(d.id).length>0,d.id);for(const m of E.dealerModels(d.id)){const q=E.dealerQuote(d.id,m.id);assert.ok(q.price>0&&q.minutes>0);}}
   const a=E.dealerQuote('d-truck-po','man-tgs-41'),b=E.dealerQuote('d-truck-tn','man-tgs-41');
   assert.ok(a.price>b.price);assert.ok(a.minutes<b.minutes);

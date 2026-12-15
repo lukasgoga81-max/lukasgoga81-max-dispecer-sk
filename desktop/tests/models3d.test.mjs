@@ -14,6 +14,7 @@ const M=context.window.M3D;
 assert.equal(await M.load(),true);
 
 const specs=[
+  {cat:'van',id:'service-sprinter'},{cat:'van',id:'service-crafter-tyre'},{cat:'c75',id:'recovery-daily'},{cat:'c12',id:'recovery-tgs'},
   {cat:'car',id:'skoda-octavia'},{cat:'car',id:'toyota-hilux'},{cat:'van',id:'mercedes-sprinter'},
   {cat:'van',id:'vw-caddy'},{cat:'c75',body:'skrina'},{cat:'c12',body:'sklapac'},
   {cat:'c12',body:'chladiak'},{cat:'tractor',id:'scania-r500'},{cat:'tractor',id:'volvo-fh',trl:{id:'krone',eq:['curtain']}},

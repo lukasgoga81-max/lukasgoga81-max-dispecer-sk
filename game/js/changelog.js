@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.42.5',d:'2026-12-15',items:[
+    'Hotfix kalendára: stroj aj vozidlo možno presunúť do miesta vlastného budúceho alebo zmeškaného servisu. Iné rezervácie a povinné kapacity zostávajú chránené; zmeškané časové blokácie neobsadia techniku spätne.',
+    'Mobilná technika: servisné dodávky, pojazdný pneuservis, ľahká a ťažká odťahovka. Kúpa u predajcu Šariš Servisná technika alebo u predajcov príslušnej kategórie. Výjazd z detailu techniky rezervuje vodiča, vozidlo a cieľ, účtuje náklady a prebieha po cestnej sieti.',
+    'Mobilný servis môže vykonať aj existujúci kompatibilný zákazkový list bez presunu bagra do centrály. Pneuservis vymení sadu na mieste, odťahovka prepraví samostatné vozidlo podľa nosnosti aj pri neplatnej STK. Nové špecializované 3D nadstavby a ďalšie modely rýpadiel, nakladačov a valcov.',
+    'Opravy validácie prepravníka, oprávnenia strojníka, financií a rezervovanej súpravy. Výjazdy a rezervácie prežijú uloženie a načítanie kariéry.'
+  ]},
   {v:'0.42.4',d:'2026-12-15',items:[
     'Nová pracovná pozícia garážmajster. Pri nástupe a následne každú hernú hodinu kontroluje vozidlá, návesy a stroje, zoskupuje nenaplánované odporúčania diagnostiky a posiela žiadosti vedeniu.',
     'Dielňa → Schválenie: dôvod a naliehavosť, konkrétne úkony, odhad ceny, dostupnosť sád, navrhovaný interval a úprava termínu. Schválenie vytvorí servisný zákazkový list s rezerváciou dielne a návratom vozidla; odloženie trvá 7 dní, pri novom kritickom opotrebení sa žiadosť obnoví skôr.',

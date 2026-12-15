@@ -67,6 +67,12 @@ const MODELS = [
   { id: 'mb-esprinter', cat: 'van', brand: 'Mercedes-Benz', model: 'eSprinter L3H2', spec: 'elektrická, 150 kW, 113 kWh', pay: 1.0, f: 30, ev: 400, price: 72900, bodies: { furgon: 0 } },
   { id: 'iveco-daily', cat: 'van', brand: 'Iveco', model: 'Daily 35S18 Furgon', spec: '132 kW, 16 m³', pay: 1.3, f: 10.5, price: 52900, bodies: { furgon: 0, chladiak: 9500 } },
   { id: 'ford-transit', cat: 'van', brand: 'Ford', model: 'Transit 350 L3H2 2.0 EcoBlue', spec: '125 kW, 11,6 m³', pay: 1.3, f: 9.4, price: 43500, bodies: { furgon: 0 } },
+  // Účelové servisné vozidlá (modelové herné prestavby)
+  { id: 'service-sprinter', cat: 'van', brand: 'Mercedes-Benz', model: 'Sprinter – mobilná dielňa', spec: 'Servisná dodávka, náradie a diagnostika', special:'service', pay: 0, f: 11, price: 69000 },
+  { id: 'service-transit', cat: 'van', brand: 'Ford', model: 'Transit – výjazdový servis', spec: 'Výjazdová dielňa pre stroje a vozidlá', special:'service', pay: 0, f: 10, price: 57000 },
+  { id: 'service-crafter-tyre', cat: 'van', brand: 'Volkswagen', model: 'Crafter – pojazdný pneuservis', spec: 'Kompresor, montážne a servisné vybavenie', special:'tyre', pay: 0, f: 12, price: 74000 },
+  { id: 'recovery-daily', cat: 'c75', brand: 'Iveco', model: 'Daily 70C – odťahová plošina', spec: 'Odťah osobných áut a dodávok do 3,5 t', special:'tow', towLimit:3.5, pay:0, f:18, price: 86000 },
+  { id: 'recovery-tgs', cat: 'c12', brand: 'MAN', model: 'TGS – ťažké vyslobodzovacie vozidlo', spec: 'Odťah nákladných vozidiel bez návesu', special:'tow', towLimit:40, pay:0, f:32, price: 265000 },
   // Nákladné 7,5 t
   { id: 'iveco-eurocargo-75', cat: 'c75', brand: 'Iveco', model: 'Eurocargo 75E21', spec: '154 kW, Euro 6', pay: 3.2, f: 16, price: 74000, bodies: { plachta: 0, skrina: 2500, chladiak: 14000 } },
   { id: 'man-tgl-8', cat: 'c75', brand: 'MAN', model: 'TGL 8.190 4x2 BL', spec: '140 kW, Euro 6', pay: 3.6, f: 16.5, price: 82000, bodies: { plachta: 0, skrina: 2500, chladiak: 14000 } },
@@ -119,12 +125,18 @@ const MODELS = [
   { id: 'bomag-bw213', cat: 'machine', brand: 'Bomag', model: 'BW 213 D-5', spec: 'zhutňovací valec 13 t', w: 13.2, fh: 7, rate: 52, cls: 'roller', price: 138000 },
   { id: 'liebherr-ltm1050', cat: 'machine', brand: 'Liebherr', model: 'LTM 1050-3.1', spec: 'mobilný žeriav 50 t, 3 nápravy', w: 36, fh: 14, rate: 125, cls: 'crane', drive: 70, price: 690000 },
   { id: 'tadano-ac3055', cat: 'machine', brand: 'Tadano', model: 'AC 3.055-1', spec: 'mobilný žeriav 55 t, 3 nápravy', w: 36, fh: 15, rate: 130, cls: 'crane', drive: 70, price: 745000 },
+  { id: 'kubota-u27', cat:'machine', brand:'Kubota', model:'U27-4', spec:'Minirýpadlo 2,7 t', w:2.7, fh:3, rate:35, cls:'mini', price:39000 },
+  { id: 'jcb-220x', cat:'machine', brand:'JCB', model:'220X', spec:'Pásové rýpadlo 22 t', w:22, fh:14, rate:62, cls:'excavator', price:208000 },
+  { id: 'liebherr-a914', cat:'machine', brand:'Liebherr', model:'A 914 Compact', spec:'Kolesové rýpadlo 15 t', w:15, fh:9, rate:55, cls:'wheeled', drive:30, price:175000 },
+  { id: 'cat-938', cat:'machine', brand:'CAT', model:'938', spec:'Kolesový nakladač 16 t', w:16, fh:10, rate:60, cls:'loader', drive:35, price:185000 },
+  { id: 'hamm-hd90', cat:'machine', brand:'Hamm', model:'HD 90', spec:'Tandemový valec 9 t', w:9, fh:6, rate:48, cls:'roller', price:106000 },
   { id: 'liebherr-ltm1090', cat: 'machine', brand: 'Liebherr', model: 'LTM 1090-4.2', spec: 'mobilný žeriav 90 t, 4 nápravy', w: 48, fh: 18, rate: 175, cls: 'crane', drive: 70, price: 1150000 }
 ];
 const MI = {}; MODELS.forEach(m => { MI[m.id] = m; });
 
 /* Predajcovia (fiktívne predajne, reálne značky) */
 const DEALERS = [
+  { id:'d-service-po', n:'Šariš Servisná technika', city:'PO', cats:['van','c75','c12'], special:true, leadHours:12, txt:'Mobilné dielne, pojazdný pneuservis a odťahové vozidlá' },
   { id: 'd-osobne', n: 'AutoPark Bratislava', city: 'BA', cats: ['car'], txt: 'Služobné a osobné vozidlá, pick-upy' },
   { id: 'd-dodavky', n: 'Dodávky centrum Trnava', city: 'TT', cats: ['van'], txt: 'Úžitkové dodávky vrátane elektrických' },
   { id: 'd-truck-za', n: 'Truck Centrum Žilina', city: 'ZA', cats: ['c75', 'c12', 'tractor'], txt: 'Nákladné vozidlá a ťahače, servis a financovanie' },

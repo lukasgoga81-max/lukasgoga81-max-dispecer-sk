@@ -294,6 +294,11 @@ function van(o) {
   plate(G,L+.07,.56,1);plate(G,-.055,.66,-1);
   for(const sign of [-1,1]){G.add(box(.02,Hh*.65,.018,M.dark(),cabX,.46+Hh*.33,sign*(W/2+.039)));G.add(box(.2,.045,.025,M.dark(),cabX+.24,1.0,sign*(W/2+.045)));}
   axle(G, small ? .85 : 1.1, small ? .32 : .37, W, .23, !small && L > 6.2); axle(G, L - (small ? .95 : 1.15), small ? .32 : .37, W, .23);
+  if(id.startsWith('service-')){
+    const amber=mat('#f59e0b',{r:.3,m:.1});
+    G.add(box(.43,.11,.95,amber,cabX+.4,Hh+.06,0));
+    for(const sign of [-1,1])G.add(box(cabX-.5,.16,.03,amber,cabX/2,1.05,sign*(W/2+.055)));
+  }
   return G;
 }
 function rigid(o, cat) {
@@ -303,7 +308,14 @@ function rigid(o, cat) {
   truckCab(G, o, L - 2.05, r * 2 + .1, 1.9, big ? 2.05 : 1.85, W);
   const bx = L - 2.25, blen = bx - .3, by = r * 2 + .3;
   const body = o.body || 'skrina';
-  if (body === 'sklapac') {
+  if ((o.id||'').startsWith('recovery-')) {
+    const steel=M.steel(),amber=mat('#f59e0b',{r:.35,m:.1});
+    G.add(box(blen,.18,W,steel,.3+blen/2,by,0));
+    for(const sign of [-1,1])G.add(box(blen,.12,.12,amber,.3+blen/2,by+.14,sign*(W/2-.07)));
+    G.add(box(.35,.48,W*.7,steel,bx-.25,by+.28,0));
+    G.add(box(.4,.13,1.1,amber,L-2.95,by+(big?2.1:1.9),0));
+    if(big){G.add(box(blen*.62,.38,.42,steel,bx-blen*.35,by+.65,0));G.add(box(.35,.42,1.75,steel,.48,by+.3,0));}
+  } else if (body === 'sklapac') {
     tipBox(G, o, blen - .1, 1.0, W - .1, .35, by, '#7a8189', false);
   } else if (body === 'plachta') G.add(cargoBox(o, blen, big ? 2.6 : 2.35, W, .3 + blen / 2, by + (big ? 1.3 : 1.18), '#e9ebee', true));
   else if (body === 'chladiak') { G.add(cargoBox(o, blen, big ? 2.6 : 2.35, W, .3 + blen / 2, by + (big ? 1.3 : 1.18), '#fbfbfc')); G.add(box(.35, .8, 1.5, M.grey(), bx - .1, by + (big ? 2.2 : 2.0), 0)); }
