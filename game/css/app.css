@@ -899,3 +899,9 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .service-choice .bar{width:100%}
 .service-action{font-size:.9rem}
 @media(max-width:600px){.service-choice-list{grid-template-columns:1fr}.service-summary .btn{width:100%}}
+
+.work-clerk{display:grid;gap:10px;border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:16px;background:var(--surface2)}
+.work-clerk .row.sp{flex-wrap:wrap;gap:10px}
+.work-clerk .row>div{min-width:0}
+.work-clerk .row h2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:600px){.work-clerk .row>.row{width:100%}.work-clerk .row>.row .btn{flex:1;min-width:120px}.work-clerk .work-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

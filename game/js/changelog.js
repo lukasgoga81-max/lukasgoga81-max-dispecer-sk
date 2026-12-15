@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.42.3',d:'2026-12-15',items:[
+    'Nová pracovná pozícia skladník v nábore a kancelárii. Skladník každú hernú hodinu kontroluje centrálny sklad a servisné plány, rezervácie a objednávky; najprv nakupuje sady na najbližšie termíny, voliteľne aj na naliehavé odporúčania diagnostiky.',
+    'Automatické objednávky majú mesačný rozpočet a minimálnu rezervu hotovosti, rešpektujú kapacitu skladu i objednávky na ceste, prednostného dodávateľa a termín opravy. V evidencii vidíte meno skladníka. Počas neprítomnosti, vypnutia alebo bez zamestnanca sa nové automatické nákupy nespúšťajú.',
+    'Nastavenia nájdete v Dielňa a pneuservis → Sklad alebo Zákazkové listy. Automatické servisné plány na centrále preberá skladník ako skladové rezervácie; ručne zvolených dodávateľov nemení. Už potvrdené objednávky a rezervácie sa pri vypnutí nerušia.'
+  ]},
   {v:'0.42.2',d:'2026-12-15',items:[
     'Servisné okno prepracované: namiesto rozbaľovacieho zoznamu vidíte priamo konkrétne odporúčané výmeny, naliehavosť, dôvod, opotrebenie, zostávajúci nájazd, modelovú cenu, odstávku a dostupnosť dielov. Zdravé komponenty sú v samostatnom voliteľnom zobrazení.',
     'Najurgentnejšie práce sú hore, už naplánované úkony sú označené. Najopotrebovanejší komponent je pomenovaný aj v pláne údržby; zákazkový list predvolí len nenaplánované odporúčania a nepotrebný pravidelný servis už nepridáva automaticky.',

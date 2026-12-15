@@ -1286,7 +1286,7 @@ function vZamestnanci() {
   let body;
   if (t === 'kancelaria') {
     const off = s.staff.filter(p => p.role === 'office');
-    const eff = Object.entries(E.OFFICE).map(([k, o]) => { const n = E.officeN(k); return `<div class="offc"><b>${esc(o.n)} <span class="badge ${n ? 'ok' : ''}">${n}</span></b><span class="mute">${esc(o.d)}</span>${k === 'dispecer' ? `<span class="sub">Kapacita autodispečera: ${E.autoCap()} vozidiel z ${s.vehicles.length}</span>` : k === 'uctovnicka' && !n ? '<span class="sub warn">Bez účtovníčky platíte externé účtovníctvo (250 € + 0,5 % tržieb mesačne).</span>' : k === 'mechanik' && n && E.cLv('dielna') < 1 ? '<span class="sub warn">Mechanici potrebujú dielňu v areáli.</span>' : ''}</div>`; }).join('');
+    const eff = Object.entries(E.OFFICE).map(([k, o]) => { const n = E.officeN(k); return `<div class="offc"><b>${esc(o.n)} <span class="badge ${n ? 'ok' : ''}">${n}</span></b><span class="mute">${esc(o.d)}</span>${k === 'dispecer' ? `<span class="sub">Kapacita autodispečera: ${E.autoCap()} vozidiel z ${s.vehicles.length}</span>` : k === 'uctovnicka' && !n ? '<span class="sub warn">Bez účtovníčky platíte externé účtovníctvo (250 € + 0,5 % tržieb mesačne).</span>' : k === 'mechanik' && n && E.cLv('dielna') < 1 ? '<span class="sub warn">Mechanici potrebujú dielňu v areáli.</span>' : k==='skladnik' ? '<button class="btn sm" data-a="work-tab" data-v="sklad">Sklad a nastavenia</button>' : ''}</div>`; }).join('');
     body = `<div class="offgrid">${eff}</div>` + table([{ h: 'Meno', k: 'n' }, { h: 'Pozícia', k: 'j' }, { h: 'Hodnotenie', k: 's' }, { h: 'Spokojnosť', k: 'm' }, { h: 'Mzda', k: 'w', num: true }, { h: '', k: 'a', act: true }],
       off.map(p => { const mk = E.marketSalary(p), m = Math.round(p.mor); return { n: `<b>${esc(p.n)}</b> ${trB(p)}<span class="sub">${p.age} rokov · od ${E.fmtDate(p.hired)}</span>${p.absent ? badge({ pn: 'PN', dovolenka: 'Dovolenka', skolenie: 'Školenie', zakaz: 'Zákaz' }[p.absent.k] || 'Neprítomný', 'warn') : ''}`, j: esc((E.OFFICE[p.job] || {}).n || ''), s: `<span class="warn">${stars(p.sk)}</span>`, m: `${bar(m, m < 40 ? 'bad' : m < 60 ? 'warn' : 'ok')}<span class="sub">${m} %</span>`, w: `${eur(p.sal)}<span class="sub">trh ${eur(mk)}</span>`, a: `<button class="btn sm" data-a="st-rew" data-id="${p.id}">Odmena</button><button class="btn sm" data-a="st-raise" data-id="${p.id}">Zvýšiť mzdu</button><button class="btn sm danger" data-a="fire" data-id="${p.id}">Prepustiť</button>` }; }),
       { empty: 'Zatiaľ nemáte kancelárskych zamestnancov ani mechanikov. Nájdete ich v karte Nábor.' });
@@ -1748,7 +1748,7 @@ const workResource=(kind,id)=>({vehicle:'v:',trailer:'t:',machine:'m:'})[kind]+i
 const workMeter=a=>a.cat==='machine'?nf0.format(a.mth)+' mth':kmf(a.odo);
 const workUnit=a=>a.cat==='machine'?' mth':' km';
 const workCurrency=v=>eur2(v);
-const workSourceRows=type=>[['auto','Automaticky: sklad / preferovaný partner'],['stock','Iba vlastný sklad (sídlo)'],['local','Miestny servis – bez čakania na dodávku'],...E.WORKSHOP_PARTNERS.filter(p=>p.type===type).map(p=>[p.id,p.n+' · '+p.grade])];
+const workSourceRows=(type,planning=false)=>[['auto',planning&&E.warehouseClerkInfo().available.length?'Automaticky: diely zabezpečí skladník':'Automaticky: sklad / preferovaný partner'],['stock','Iba vlastný sklad (sídlo)'],['local','Miestny servis – bez čakania na dodávku'],...E.WORKSHOP_PARTNERS.filter(p=>p.type===type).map(p=>[p.id,p.n+' · '+p.grade])];
 const workSelect=(id,label,rows,value)=>`<label class="cal-form-field" for="${id}">${esc(label)}<select id="${id}">${calOptions(rows,value,'')}</select></label>`;
 const workQuote=q=>q.error?`<p class="err">${esc(q.error)}</p>`:`<div class="sum"><div><span>Úhrada teraz</span><b>${workCurrency(q.cash)}</b></div><div><span>Celkové náklady</span><b>${workCurrency(q.total)}</b></div><div><span>Odstávka</span><b>${dur(q.minutes)}</b></div></div>${q.lead?`<p class="hint">Z toho dodanie dielu: ${dur(q.lead)}. Cena zahŕňa dodanie na miesto servisu.</p>`:''}`;
 const workDecision=r=>badge(r.decision,r.priority===0?'bad':r.priority<=2?'warn':'ok');
@@ -1822,12 +1822,32 @@ function workPartners(){
     <div class="row"><button class="btn pri" data-a="work-partner" data-id="${p.id}">Objednať</button><button class="btn ${active?'ghost':''}" data-a="work-prefer" data-k="${type}" data-id="${active?'local':p.id}">${active?'Preferovaný ✓':'Preferovať'}</button></div></article>`;
   }).join('')}</div>`).join('')}<p class="hint" style="margin-top:12px">Automatický servis najprv použije kompatibilnú sadu zo skladu v sídle, inak preferovaného partnera. Ak partner nie je zvolený, použije miestny servis.</p></div>`;
 }
+function warehouseClerkCard(){
+  const c=E.warehouseClerkInfo(),state=!c.staff.length?'Nenajatý':!c.enabled?'Vypnutý':!c.available.length?'Neprítomný':'Aktívny';
+  return `<section class="work-clerk"><div class="row sp"><div><h2>Skladník ${badge(state,c.available.length?'ok':c.staff.length?'warn':'')}</h2><span class="sub">${c.staff.length?c.staff.map(p=>esc(p.n)).join(', ')+(c.available.length?' · kontrola každú hernú hodinu':''):'Najmi skladníka cez Nábor. Zabezpečí diely na opravy.'}</span></div><div class="row">${c.staff.length?`<button class="btn sm" data-a="clerk-settings">Nastavenia nákupu</button><button class="btn sm pri" data-a="clerk-now" ${c.available.length?'':'disabled'}>Skontrolovať a objednať</button>`:'<button class="btn pri" data-a="clerk-recruit">Nábor skladníka</button>'}</div></div>
+  ${c.staff.length?`<div class="work-metrics"><div><span>Čerpanie za mesiac</span><b>${eur2(c.spent)} / ${eur2(c.limit)}</b></div><div><span>Rezerva účtu</span><b>${eur2(c.reserve)}</b></div><div><span>Voľný rozpočet</span><b>${eur2(c.budget)}</b></div></div>
+  <span class="sub">${c.diagnostics?'Servisné plány + naliehavé odporúčania diagnostiky':'Len servisné plány'} · ${c.last?'Posledná kontrola '+E.fmtT(c.last.t)+' · '+c.last.orders+' objednávok, '+c.last.sets+' sád · '+eur2(c.last.cost):'Zatiaľ bez kontroly'}</span>
+  ${c.last?.blocked?`<p class="hint warn">Zostáva objednať ${c.last.blocked} sád · ${esc(c.last.reason)}</p>`:''}`:''}</section>`;
+}
+function warehouseClerkModal(){
+  const c=E.warehouseClerkInfo();
+  if(!c.staff.length)return;
+  openModal({title:'Skladník – automatický nákup',sub:'Rozpočet a rozsah práce',body:()=>`<div class="cal-form">
+    <label class="chk"><input type="checkbox" id="clerk-enabled" ${c.enabled?'checked':''}> Automatické objednávanie</label>
+    <label class="chk"><input type="checkbox" id="clerk-diagnostics" ${c.diagnostics?'checked':''}> Pripraviť diely aj na najnaliehavejšie odporúčania diagnostiky</label>
+    <label class="cal-form-field">Mesačný limit nákupov (€)<input type="number" id="clerk-limit" min="0" max="1000000000" step="1" value="${c.limit}"></label>
+    <label class="cal-form-field">Minimálna hotovosť, ktorú musí ponechať na účte (€)<input type="number" id="clerk-reserve" min="0" max="1000000000" step="1" value="${c.reserve}"></label>
+    <p class="hint">Skladník najskôr rieši servisné plány v centrále. Pri automatickom zdroji dielov pripraví skladovú sadu a servis počká na jej doručenie. Ručne zvolené zdroje nemení. Pri voľbe diagnostiky nakupuje len pre neodkladné alebo odporúčané výmeny, nie pre zdravé súčiastky. Vypnutie nezruší už odoslané objednávky ani vytvorené skladové rezervácie.</p>
+    <p class="hint">Limit platí len pre automatické objednávky skladníka; mzdy a ručné nákupy sa účtujú oddelene. Prípadné oneskorenie vidíte v zákazkových listoch.</p></div>`,
+    foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="clerk-save">Uložiť</button>',
+    act(x){if(x==='clerk-save')modalAct(()=>{const l=$('#clerk-limit'),r=$('#clerk-reserve');if(!l.value.trim()||!r.value.trim())return 'Zadajte obe sumy.';return E.setWarehouseClerk({enabled:$('#clerk-enabled').checked,diagnostics:$('#clerk-diagnostics').checked,limit:+l.value,reserve:+r.value});});}});
+}
 function workStock(){
   const w=E.workshopState(),name=sku=>E.productInfo(sku),inbound=w.orders.filter(x=>x.status==='ordered'),value=w.stock.reduce((n,x)=>n+x.unit*x.qty,0);
-  return `<div class="bd"><div class="row sp"><div><h2>Centrálny sklad · ${cn(S().company.hq)}</h2><p class="hint">Sady sú kompatibilné podľa kategórie techniky, nie univerzálne diely.</p></div><button class="btn pri" data-a="work-tab" data-v="partneri">Objednať diely</button></div>
+  return `<div class="bd">${warehouseClerkCard()}<div class="row sp"><div><h2>Centrálny sklad · ${cn(S().company.hq)}</h2><p class="hint">Sady sú kompatibilné podľa kategórie techniky, nie univerzálne diely.</p></div><button class="btn pri" data-a="work-tab" data-v="partneri">Objednať diely</button></div>
   <div class="kpis work-kpis"><div class="kpi"><span>Sady na sklade</span><b>${w.stock.reduce((n,x)=>n+x.qty,0)} / 1 000</b></div><div class="kpi"><span>Sady na ceste</span><b>${inbound.reduce((n,x)=>n+x.qty,0)}</b></div><div class="kpi"><span>Obstarávacia hodnota</span><b>${eur(value)}</b></div></div></div>
   ${table([{h:'Položka',k:'n'},{h:'Dodávateľ',k:'p'},{h:'Sady',k:'q',num:true},{h:'Cena/sada',k:'c',num:true},{h:'Životnosť',k:'l'}],w.stock.map(x=>({n:esc(name(x.sku)?.n||x.sku)+'<span class="sub">'+esc(D.CATS[name(x.sku)?.cat]?.n||'')+'</span>',p:esc(E.partnerName(x.partner)),q:x.qty+'<span class="sub">voľné z celku '+E.stockAvailable(x.sku)+' · rezervácie '+E.stockReserved(x.sku)+'</span>',c:workCurrency(x.unit),l:Math.round(x.life*100)+' %'})),{empty:'Sklad je prázdny.'})}
-  <div class="bd"><h2>Objednávky a príjem</h2></div>${table([{h:'Položka',k:'n'},{h:'Dodávateľ',k:'p'},{h:'Množstvo',k:'q'},{h:'Cena',k:'c',num:true},{h:'Dodanie',k:'d'},{h:'Stav',k:'s'}],w.orders.slice(0,200).map(x=>({n:esc(name(x.sku)?.n||x.sku)+'<span class="sub">'+esc(D.CATS[name(x.sku)?.cat]?.n||'')+'</span>',p:esc(E.partnerName(x.partner)),q:x.qty,c:workCurrency(x.total),d:E.fmtT(x.eta),s:badge(x.status==='ordered'?'Na ceste':'Prijaté',x.status==='ordered'?'warn':'ok')})),{empty:'Žiadne objednávky.'})}`;
+  <div class="bd"><h2>Objednávky a príjem</h2></div>${table([{h:'Položka',k:'n'},{h:'Dodávateľ',k:'p'},{h:'Množstvo',k:'q'},{h:'Cena',k:'c',num:true},{h:'Dodanie',k:'d'},{h:'Stav',k:'s'}],w.orders.slice(0,200).map(x=>({n:esc(name(x.sku)?.n||x.sku)+'<span class="sub">'+esc(D.CATS[name(x.sku)?.cat]?.n||'')+'</span>',p:esc(E.partnerName(x.partner))+(x.placedByName?'<span class="sub">Skladník: '+esc(x.placedByName)+'</span>':''),q:x.qty,c:workCurrency(x.total),d:E.fmtT(x.eta),s:badge(x.status==='ordered'?'Na ceste':'Prijaté',x.status==='ordered'?'warn':'ok')})),{empty:'Žiadne objednávky.'})}`;
 }
 function workshopBundleModal(kind,id,planId=null){
   const a=workAsset(kind,id),s=S(),old=planId==null?null:E.calendarPlans().find(x=>x.id===planId);
@@ -1845,7 +1865,7 @@ function workshopBundleModal(kind,id,planId=null){
     <div class="bundle-tasks">${options.map((opt,i)=>({opt,i,r:dr.find(x=>x.task===opt.key)})).sort((a,b)=>(a.r?.priority??4)-(b.r?.priority??4)).map(({opt,i})=>{
       const r=dr.find(x=>x.task===opt.key),locked=r?.plan&&r.plan.id!==old?.id,checked=st.tasks.has(opt.key),row=q.rows?.find(x=>x.task===opt.key);
       return `<div class="bundle-task"><label for="bundle-task-${i}"><input type="checkbox" id="bundle-task-${i}" ${checked?'checked':''} ${locked?'disabled':''}><span><b>${esc(opt.key.startsWith('tyre:')?opt.n:r?.action||opt.n)}</b><span class="sub">${locked?'Už naplánované · '+E.fmtT(r.plan.start):r?(r.wear==null?'':Math.round(r.wear)+' % · ')+nf0.format(r.left)+' '+r.unit+(r.due!=null?' · odhad '+E.fmtDate(r.due):''):'Voliteľný úkon'}</span></span>${r?workDecision(r):''}</label>${r?`<span class="sub">${esc(r.reason)}${r.level==='ok'?' · voliteľné':''}</span>`:''}
-      ${checked&&opt.key!=='stk'?workSelect('bundle-source-'+i,'Zdroj dielu',workSourceRows(opt.key.startsWith('tyre:')?'tyre':'part'),st.tasks.get(opt.key)):''}
+      ${checked&&opt.key!=='stk'?workSelect('bundle-source-'+i,'Zdroj dielu',workSourceRows(opt.key.startsWith('tyre:')?'tyre':'part',true),st.tasks.get(opt.key)):''}
       ${row?`<span class="sub">${workCurrency(row.cash)} · ${dur(row.minutes)} ${row.source==='stock'?badge(row.ready?'Diel dostupný v termíne':'Chýba diel v termíne',row.ready?'ok':'warn'):''}</span>`:''}</div>`;
     }).join('')}</div>
     ${q.error?`<p class="err">${esc(q.error)}</p>`:`<div class="sum"><div><span>Úkony</span><b>${q.rows.length}</b></div><div><span>Úhrada pri nástupe (odhad)</span><b>${workCurrency(q.cash)}</b></div><div><span>Odhad odstávky</span><b>${dur(q.minutes)}</b></div></div><p class="hint">Práca ${dur(q.work)} · priame dodávky ${dur(q.lead)} · predpokladaný koniec ${E.fmtT(st.start+q.minutes)}. ${q.missing.length?'Chýbajúce skladové sady budú rezervované; list počká na príjem všetkých dielov.':'Všetky zvolené zdroje sú podľa dnešného stavu dostupné.'}</p>`}
@@ -1867,7 +1887,7 @@ function workshopBundleModal(kind,id,planId=null){
 function workOrders(units){
   const s=S(),plans=E.calendarPlans().filter(p=>p.kind==='service'&&p.task==='bundle').sort((a,b)=>a.start-b.start),open=plans.filter(x=>['planned','waiting','running'].includes(x.status)),short=E.workshopShortages();
   const best=sku=>{const type=E.productInfo(sku)?.type,w=E.workshopState();return E.WORKSHOP_PARTNERS.find(p=>p.id===w.preferred[type])||E.WORKSHOP_PARTNERS.filter(p=>p.type===type).sort((a,b)=>a.hours-b.hours)[0];};
-  return `<div class="bd"><div class="row sp"><div><h2>Servisné zákazkové listy</h2><p class="hint">Viac úkonov, jedna odstávka. Plány sú prepojené s centrálnym skladom a dispečerským kalendárom.</p></div><button class="btn" data-a="work-tab" data-v="diag">Diagnostika</button></div>
+  return `<div class="bd">${warehouseClerkCard()}<div class="row sp"><div><h2>Servisné zákazkové listy</h2><p class="hint">Viac úkonov, jedna odstávka. Plány sú prepojené s centrálnym skladom a dispečerským kalendárom.</p></div><button class="btn" data-a="work-tab" data-v="diag">Diagnostika</button></div>
   <div class="kpis work-kpis"><div class="kpi"><span>Otvorené listy</span><b>${open.length}</b></div><div class="kpi"><span>Čakajúce</span><b>${open.filter(x=>x.status==='waiting').length}</b></div><div class="kpi"><span>Chýbajúce položky</span><b>${short.length}</b></div></div>
   <h3 class="work-section-title">Plánované odstávky</h3><div class="work-components">${plans.slice().sort((a,b)=>Number(!['planned','waiting','running'].includes(a.status))-Number(!['planned','waiting','running'].includes(b.status))||b.start-a.start).slice(0,100).map(p=>{
     const [k,i]=p.resource.split(':'),kind={v:'vehicle',t:'trailer',m:'machine'}[k],a=workAsset(kind,+i),q=E.bundleQuote(kind,+i,p.tasks,{planning:true,start:p.start,exclude:p.id}),labels=a?new Map(E.plannedMaintenanceOptions(a).map(x=>[x.key,x.n])):new Map(),editable=['planned','waiting'].includes(p.status);
@@ -2515,7 +2535,7 @@ function calendarModal(seed={}){
         if(st.serviceCity===undefined)st.serviceCity=k==='v'||k==='t'&&a.on||st.source==='stock'?s.company.hq:null;
         if(st.source==='stock')st.serviceCity=s.company.hq;
         h+=select('cal-maint-task','Servisný úkon',tasks,st.task,'');
-        if(st.task!=='stk')h+=select('cal-maint-source','Zdroj dielov',workSourceRows(st.task.startsWith('tyre:')?'tyre':'part'),st.source,'');
+        if(st.task!=='stk')h+=select('cal-maint-source','Zdroj dielov',workSourceRows(st.task.startsWith('tyre:')?'tyre':'part',st.serviceCity===s.company.hq),st.source,'');
         h+=select('cal-service-city','Miesto servisu',[[s.company.hq,'Centrála – '+cn(s.company.hq)],...(st.source==='stock'&&st.task!=='stk'?[]:[['current','V meste, kde bude technika']])],st.serviceCity||'current','');
         const q=E.plannedMaintenanceQuote(({v:'vehicle',t:'trailer',m:'machine'})[k],+i,st.task,st.source,st.serviceCity);
         h+=q.error?`<p class="hint">${esc(q.error)} Plán počká na dostupnosť dielu.</p>`:`<p class="hint">Odhad platby ${workCurrency(q.cash)} · odstávka ${dur(q.minutes)}.</p>`;
@@ -2886,6 +2906,9 @@ document.addEventListener('click', e => {
     case 'export': exportSave(); break;
     case 'upd-check': checkUpdates(false); break;
     case 'd-svc': serviceModal(b.dataset.k,id,b.dataset.v||'service');break;
+    case 'clerk-recruit': tabs.zamestnanci='nabor';location.hash='zamestnanci';if(view==='zamestnanci')render();break;
+    case 'clerk-settings': warehouseClerkModal();break;
+    case 'clerk-now': {const err=E.runWarehouseClerk();if(err)toast(err,'warn');else{const last=E.warehouseClerkInfo().last;toast('Skladník: '+last.orders+' objednávok · '+last.blocked+' chýbajúcich sád',last.blocked?'warn':'ok');saveGame();render();}break;}
     case 'work-tab': tabs.dielna=b.dataset.v; if(view!=='dielna')location.hash='dielna';else render();break;
     case 'work-partner': partnerModal(b.dataset.id);break;
     case 'work-diag-order': partnerModal(b.dataset.id,b.dataset.v,+b.dataset.qty||1);break;

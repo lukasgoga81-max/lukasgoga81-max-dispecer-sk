@@ -396,5 +396,28 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev('!document.querySelector('+JSON.stringify(leaseSelector)+') && document.querySelector("#modal").hidden'));
   assert.ok(Math.abs(await ev('window.ENGINE.S.money')-(leased.money-leased.amount))<.01);
   assert.equal(await ev('window.ENGINE.S.leases.find(l=>l.id==='+leased.id+').left'),0);
+  // Skladník: nábor, nastavenia a skutočná automatická objednávka na mobilnom rozhraní.
+  await go('dielna');
+  await ev("document.querySelector('[data-a=tab][data-g=dielna][data-v=sklad]').click()");
+  assert.ok(await ev("document.querySelector('.work-clerk').innerText.includes('Nenajatý') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=clerk-recruit]').click()");
+  await until(()=>ev("location.hash==='#zamestnanci' && !!document.querySelector('[data-a=advert][data-id=skladnik]')"));
+  await ev("document.querySelector('[data-a=advert][data-id=skladnik]').click()");
+  const clerkId=await ev("ENGINE.S.market.cand.find(p=>p.job==='skladnik').id");
+  await ev(`document.querySelector('[data-a=hire][data-id="${clerkId}"]').click()`);
+  assert.equal(await ev("ENGINE.officeN('skladnik')"),1);
+  await go('dielna');
+  assert.ok(await ev("document.querySelector('.work-clerk').innerText.includes('Aktívny')"));
+  await ev("document.querySelector('[data-a=clerk-settings]').click()");
+  assert.ok(await ev("!!document.querySelector('#clerk-limit') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('#clerk-diagnostics').checked=false;document.querySelector('#clerk-limit').value='5000';document.querySelector('#clerk-reserve').value='20000';document.querySelector('[data-a=clerk-save]').click()");
+  assert.equal(await ev("ENGINE.warehouseClerkInfo().limit"),5000);
+  assert.equal(await ev("ENGINE.warehouseClerkInfo().diagnostics"),false);
+  await ev(`(()=>{const E=ENGINE,l=E.S.leases.find(l=>l.id===${leased.id}),v=E.V(l.aid);const err=E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'auto',serviceCity:E.S.company.hq,start:E.S.t+3000,end:E.S.t+3600});if(err)throw Error(err);})()`);
+  await ev("document.querySelector('[data-a=clerk-now]').click()");
+  assert.ok(await ev(`ENGINE.S.workshop.orders.some(o=>o.placedBy===${clerkId}&&o.sku==='part:tipper:brakes') && document.querySelector('.work-clerk').innerText.includes('Posledná kontrola') && document.documentElement.scrollWidth<=innerWidth+1`));
+  const orderCount=await ev("ENGINE.S.workshop.orders.filter(o=>o.placedBy).length");
+  await ev("document.querySelector('[data-a=clerk-now]').click()");
+  assert.equal(await ev("ENGINE.S.workshop.orders.filter(o=>o.placedBy).length"),orderCount);
   assert.deepEqual(errors,[]);
 });
