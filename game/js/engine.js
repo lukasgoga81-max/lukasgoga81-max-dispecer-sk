@@ -1454,13 +1454,43 @@ function ecoFinishJob(job){
   job.ecoDone=S.t;const row=ecoJobRow(job);ecoStore(row);
 }
 function projectEconomy(p){
-  const q=p.economy||ecoNew(true),committed=p.status==='active'?projectSubDue(p):0;
-  // Zostávajúce nezazmluvnené práce sa oceňujú rozpočtovou sadzbou; záväzky sa nepripočítajú druhýkrát.
-  const remaining=p.status==='active'?p.phases.reduce((sum,ph)=>sum+(ph.k==='build'&&constructionCrew(ph.crewId)?constructionQuote(p,ph,constructionCrew(ph.crewId)).total:ph.subPrice*Math.max(0,ph.qty-ph.done-(ph.subQty||0))/Math.max(1,ph.qty)),0):0;
+  const q={...(p.economy||ecoNew(true))},active=p.status==='active',committed=active?projectSubDue(p):0;
+  let jobRemaining=0;
+  // Rozpracované presuny a dovoz: skutočné náklady sa zobrazia hneď; po zlúčení
+  // do projektu už ich druhýkrát nepripočítame. Plán obsahuje iba budúcu časť jazdy.
+  for(const j of S.jobs){
+    const ref=j.ecoRef||ecoJobRef(j,V(j.vid),MA(j.mid));if(j.ecoMerged||ref?.kind!=='project'||ref.id!==p.id)continue;
+    const jq=j.economy||ecoNew(true);ecoMerge(q,jq);
+    if(active){
+      if(j.ecoPlan)jobRemaining+=Math.max(0,j.ecoPlan.cost-ecoTotal(jq));
+      else {const v=V(j.vid),m=MA(j.mid),a=v||m,d=P(j.did);
+        if(a)for(const step of j.steps.slice(j.si))if(step.k==='drive'){
+          const r=route(step.from,step.to),dist=Math.max(0,r.len-(step.done||0)),minutes=dist/(v?speedOf(v):25)*60;
+          jobRemaining+=v?dist*runCostPerKm(v,step.loaded)+tollFor(v,r)*dist/Math.max(.001,r.len)+ecoWear(v,dist)+ecoWear(T(v.trl),dist)+ecoWage(d,minutes)+ecoCapital(v,minutes)+ecoCapital(T(v.trl),minutes):model(m).fh*minutes/60*S.diesel+ecoWear(m,minutes/60)+ecoWage(d,minutes)+ecoCapital(m,minutes);
+        }
+      }
+    }
+  }
+  const plan=p.costPlan,scenario=plan?.scenario||'sub',remainingRows=active?p.phases.map(ph=>{
+    const left=subcontractLeft(ph),queued=ph.k==='material'?Math.max(0,ph.qty-ph.done-(ph.subQty||0)-(ph.transit||0)-left):0;
+    const sub=ph.k==='build'&&ph.crewId?0:subcontractQuote(ph);
+    const own=ph.mode==='own'||(scenario==='own'||scenario==='mixed'&&ph.k==='build')&&!ph.subQty;
+    const q=own&&left>EARTH_EPS?projectOwnEstimate(p,ph,left):null;
+    const future=queued>0?projectOwnEstimate(p,ph,queued).cost:0;
+    return {i:ph.i,name:ph.n,openCost:q?q.cost:sub,remaining:(q?q.cost:sub)+future,commitment:(ph.subDue||0)+(ph.subContract?.price||0),mode:q?'own':'sub',estimated:!!q&&!q.ready};
+  }):[];
+  const remaining=remainingRows.reduce((n,r)=>n+r.remaining,0)+jobRemaining;
   const direct=(p.cost||0)+ecoDirect(q),allocated=ecoAlloc(q),cost=direct+allocated;
   const revenue=p.billed||0,expected=p.src==='own'?null:p.price,finance=p.src==='state'?publicProjectFinance(p):null;
-  const forecast=p.status==='active'?cost+committed+remaining:cost;
-  return {key:'p:'+p.id,kind:p.src==='own'?'investment':'project',name:p.n+' · '+cn(p.city),client:p.client||'',start:p.accepted??null,end:p.done??null,status:p.status,asset:'',planRevenue:expected,planCost:p.est+(p.land||0),revenue,cost,direct,allocated,commitments:committed,forecast,detail:{...q},finance:(finance?.fees||0)+(finance?.invoices.filter(i=>i.status==='bad').reduce((n,i)=>n+i.amt,0)||0),cash:finance?.cash??revenue,legacy:!!q.legacy};
+  const fees=(finance?.fees||0)+(finance?.invoices.filter(i=>i.status==='bad').reduce((n,i)=>n+i.amt,0)||0);
+  const penalty=active&&expected!=null?Math.round(expected*Math.min(p.src==='client'?.2:.15,lateDays(p)*(p.src==='client'?.01:.002))):0;
+  const forecast=active?cost+committed+remaining:cost;
+  const reserve=active?remaining*(plan?.reserve??0)/100:0,target=plan?.margin??15;
+  const forecastProfit=expected==null?null:expected-forecast-fees-penalty;
+  const margin=expected>0?forecastProfit/expected*100:null;
+  const stressProfit=forecastProfit==null?null:forecastProfit-reserve;
+  const risk=active&&margin!=null?(stressProfit<0?'loss':margin<target||stressProfit/expected*100<target?'low':'ok'):null;
+  return {key:'p:'+p.id,kind:p.src==='own'?'investment':'project',name:p.n+' · '+cn(p.city),client:p.client||'',start:p.accepted??null,end:p.done??null,status:p.status,asset:'',planRevenue:expected,planCost:plan?.cost??p.est+(p.land||0),revenue,cost,direct,allocated,commitments:committed,forecast,remaining,remainingRows,jobRemaining,plan,forecastProfit,margin,stressProfit,reserve,target,risk,penalty,variance:forecast-(plan?.cost??p.est+(p.land||0)),detail:q,finance:fees,cash:finance?.cash??revenue,legacy:!!q.legacy};
 }
 function siteEconomy(site){
   const q=site.economy||ecoNew(true);
@@ -4149,23 +4179,70 @@ function tickConstruction(p,ph){
   c.hours=(c.hours||0)+fraction*q.minutes/60;ph.ownBuilt=(ph.ownBuilt||0)+amount;ph.done+=amount;
   if(ph.qty-ph.done<=EARTH_EPS)phaseDone(p,ph);
 }
-// Porovnanie pred prijatím: odhad, nie záruka; mimo čaty sú vlastné fázy
-// orientačne modelované podľa rozpočtu, materiál sa nikdy nepovažuje za bezplatný.
-function projectComparison(p,price=p.price||p.budget||0){
-  let sub=0,mixed=0,own=0,investment=0,crewReady=true;const details=[];
-  for(const ph of p.phases){
-    let a=ph.subPrice,b=a,c=a;
-    if(ph.k==='build'){
-      const need=constructionNeed(p,ph);
-      const crew=constructionCrews().find(x=>!x.assignment&&CONSTRUCTION_KITS[x.kit].level>=need.level&&!crewStaffCheck(x.members,need,x.id));
-      const q=constructionQuote(p,{...ph,done:0},crew);b=c=q.total;
-      if(!crew){crewReady=false;investment=Math.max(investment,need.price);}
-    }else if(ph.k==='dig')c=a*.64;
-    else if(ph.k==='haul')c=a*.78;
-    else if(ph.k==='material')c=a*.86;
-    sub+=a;mixed+=b;own+=c;details.push({name:ph.n,sub:a,mixed:b,own:c});
+// Vlastný výkon: cena z reálneho herného modelu techniky, ľudí, paliva,
+ // mýta, manipulácie a materiálu. Ak kapacita chýba, iba označený orientačný odhad.
+function projectOwnEstimate(p,ph,left=ph.qty){
+  if(left<=EARTH_EPS)return {cost:0,ready:true,minutes:0};
+  const fallback=(ratio)=>({cost:ph.unitSub*left*ratio,ready:false,minutes:null});
+  const choices=[];
+  if(ph.k==='build'){
+    const need=constructionNeed(p,ph),crew=constructionCrew(ph.crewId)||constructionCrews().find(c=>!c.assignment&&CONSTRUCTION_KITS[c.kit].level>=need.level&&!crewStaffCheck(c.members,need,c.id)&&!calList().some(x=>calLive(x)&&c.members.some(id=>x.keys.includes('p:'+id))));
+    const q=constructionQuote(p,{...ph,qty:left,done:0},crew);
+    return {cost:q.total,ready:!!crew,minutes:q.minutes,investment:crew?0:need.price};
   }
-  return {price,sub,mixed,own,investment,crewReady,details};
+  const freeDriver=v=>[P(v.drv),...S.staff].find(d=>d&&!driverFit(d,v)&&!calList().some(x=>calLive(x)&&x.keys.includes('p:'+d.id)));
+  const freeVehicle=v=>!vehicleIssue(v)&&!winterBound(v)&&!(S.contracts||[]).some(c=>!c.dedicated&&c.status==='active'&&c.vid===v.id)&&!v.proj&&!v.siteId&&!pendOf(v.id)&&!calList().some(x=>calLive(x)&&calIntersect(calVehicleKeys(v.id),x.keys));
+  if(ph.k==='dig'){
+    const units=projectMachines(ph).filter(u=>!projectReleasePending(ph,u.mid));
+    const pool=units.length?units.map(u=>({m:MA(u.mid),op:P(u.op)})):S.machines.filter(m=>m.status==='idle'&&m.city&&!m.proj&&!m.siteId&&wearOf(m)<110&&!componentIssue(m)&&D.MACHINE_FIT[ph.need].includes(model(m).cls)&&!calList().some(x=>calLive(x)&&x.keys.includes('m:'+m.id))).map(m=>({m,op:S.staff.find(d=>isOp(d)&&!d.busy&&!d.absent&&!logisticsDriver(d)&&!calList().some(x=>calLive(x)&&x.keys.includes('p:'+d.id)))}));
+    for(const {m,op} of pool)if(m&&op){
+      const h=ph.unit==='m3'?left/machineOutput(m):left,minutes=h*60;
+      const mobilize=!units.length&&m.city!==p.city?externalPrice(m.city,p.city,model(m).w):0;
+      choices.push({cost:model(m).fh*h*S.diesel+ecoWear(m,h)+ecoWage(op,minutes)+ecoCapital(m,minutes)+mobilize,minutes,ready:true});
+    }
+  }else if(ph.k==='haul'){
+    const ids=(ph.res?.tippers||[]).filter(id=>!projectReleasePending(ph,id));
+    const pool=ids.length?ids.map(id=>({v:V(id),d:P(ph.res.drivers[ph.res.tippers.indexOf(id)])})):S.vehicles.filter(v=>v.cat==='tipper'&&freeVehicle(v)).map(v=>({v,d:freeDriver(v)}));
+    for(const {v,d} of pool)if(v&&d){
+      const dist=p.earthwork?.distance||12,dest=haulDestination(p),trips=ph.unit==='m3'?Math.ceil(left/tipperCapacity(v)):null;
+      const kmRun=trips!=null?trips*dist*2:left*27,minutes=trips!=null?trips*(EARTH_LOAD+EARTH_UNLOAD+(dest?4:0)+120*dist/EARTH_SPEED):left*60;
+      const fuel=trips!=null?trips*dist*(fuelPerKm(v,true)+fuelPerKm(v,false)*.86)*S.diesel:kmRun*model(v).f/100*S.diesel;
+      const mobilize=!ids.length&&v.city!==p.city?km(v.city,p.city)*(runCostPerKm(v,false)+ecoWear(v,1))+tollFor(v,route(v.city,p.city)):0;
+      choices.push({cost:fuel+ecoWear(v,kmRun)+ecoWage(d,minutes)+ecoCapital(v,minutes)+(dest&&trips!=null?left*soilDensity*soilFee(dest):0)+mobilize,minutes,ready:true});
+    }
+  }else if(ph.k==='material'){
+    const f=projectSource(p,ph),o={eq:ph.eq,w:ph.w,from:ph.from,to:p.city,km:km(ph.from,p.city),pay:0,dh:96,materialSiteId:f?.id,materialPrice:f?sitePrice(f,ph.grade):0};
+    for(const v of S.vehicles)if(freeVehicle(v)&&!calCompatible(v,o)){
+      const d=freeDriver(v);if(!d)continue;
+      const first=estimate(v,{...d,day:0},o),again=estimate({...v,city:p.city},{...d,day:0},o);
+      // Pri starších všeobecných zdrojoch nie je nákupná cena evidovaná samostatne.
+      const material=f?0:ph.unitSub*.55*left;
+      choices.push({cost:first.cost+again.cost*Math.max(0,left-1)+material,minutes:first.time+again.time*Math.max(0,left-1),ready:true});
+    }
+  }
+  if(!choices.length)return fallback({dig:.64,haul:.78,material:.86}[ph.k]||1);
+  return choices.sort((a,b)=>a.cost-b.cost)[0];
+}
+function projectComparison(p,price=p.price||p.budget||0){
+  let sub=0,mixed=0,own=0,investment=0,crewReady=true,ownReady=true;const details=[];
+  for(const ph of p.phases){
+    const a=ph.subPrice,q=projectOwnEstimate(p,{...ph,mode:null,res:null,crewId:null},ph.qty),b=ph.k==='build'?q.cost:a;
+    if(ph.k==='build'){crewReady&&=q.ready;investment=Math.max(investment,q.investment||0);}
+    ownReady&&=q.ready;sub+=a;mixed+=b;own+=q.cost;details.push({i:ph.i,name:ph.n,sub:a,mixed:b,own:q.cost,ready:q.ready,minutes:q.minutes});
+  }
+  return {price,sub,mixed,own,investment,crewReady,ownReady,details};
+}
+function projectPlan(p,price,options={}){
+  const scenario=['sub','mixed','own'].includes(options.scenario)?options.scenario:'sub',margin=Number(options.margin??15),reserve=Number(options.reserve??10);
+  if(!Number.isFinite(margin)||margin<0||margin>50||!Number.isFinite(reserve)||reserve<0||reserve>50)return null;
+  const q=projectComparison(p,price),cost=q[scenario]+(p.land||0),contingency=cost*reserve/100;
+  return {scenario,margin,reserve,cost,price,contingency,minPrice:Math.ceil((cost+contingency)/(1-margin/100)/100)*100,ready:scenario==='sub'||(scenario==='mixed'?q.crewReady:q.ownReady),created:S.t,phases:q.details.map(x=>({i:x.i,cost:x[scenario]}))};
+}
+function projectBudgetWarning(p){
+  if(!p.costPlan||p.src==='own')return;
+  const r=projectEconomy(p);
+  if(r.risk===p.budgetRisk)return;p.budgetRisk=r.risk;
+  if(r.risk==='loss'||r.risk==='low')emit('warn',p.n+': '+(r.risk==='loss'?'riziko straty':'marža pod cieľom')+' · odhad výsledku '+Math.round(r.forecastProfit)+' €, cieľ '+r.target+' %.');
 }
 function buildProject(type, city, opt = {}) {
   const T0 = D.PROJECTS[type];
@@ -4211,8 +4288,10 @@ function genTender() {
   p.no = 'VO-' + new Date(START).getUTCFullYear() + '/' + String(p.id).padStart(4, '0');
   S.market.tenders.push(p);
 }
-function acceptProject(id) {
+function acceptProject(id,options=null) {
   const p = S.market.projects.find(x => x.id === id); if (!p) return 'Ponuka už nie je k dispozícii.';
+  const plan=options?projectPlan(p,p.price,options):null;if(options&&!plan)return 'Neplatný cieľ marže alebo rezerva.';
+  if(plan)p.costPlan=plan;
   S.market.projects = S.market.projects.filter(x => x !== p);
   enableEarthwork(p); activate(p, p.price);
   const adv = round(p.price * 0.3, 1);
@@ -4227,18 +4306,21 @@ function activate(p, price) {
   p.deadline = p.days ? S.t + p.days * 1440 : null;
   S.projects.push(p);
 }
-function bid(id, price) {
+function bid(id, price,options=null) {
   const p = S.market.tenders.find(x => x.id === id); if (!p) return 'Súťaž už nie je otvorená.';
   if (p.myBid) return 'Ponuku ste už podali.';
   if (STATE_LVL[p.type] && !unlocked(STATE_LVL[p.type])) return lockMsg(STATE_LVL[p.type]);
   if (S.rep < p.minRep) return `Súťaž vyžaduje spoľahlivosť aspoň ${p.minRep} %.`;
   if (S.machines.length < p.minMachines) return `Súťaž vyžaduje vlastné stroje (aspoň ${p.minMachines}).`;
-  price = round(price, 100);
+  price = round(Number(price), 100);
+  if(!Number.isFinite(price))return 'Zadajte platnú cenu.';
+  const plan=options?projectPlan(p,price,options):null;if(options&&!plan)return 'Neplatný cieľ marže alebo rezerva.';
   if (price > p.budget) return 'Ponuka nesmie prekročiť predpokladanú hodnotu zákazky.';
   if (price < p.budget * 0.6) return 'Ponuka je mimoriadne nízka – obstarávateľ by ju vylúčil.';
   const dep = round(price * 0.02, 10);
   if (S.money - dep < -bankInfo().overdraft) return 'Na zábezpeku nemáte dosť peňazí.';
   post('zabezpeka', `Zábezpeka 2 % – súťaž ${p.no} ${p.n}`, -dep);
+  if(plan)p.costPlan=plan;
   p.myBid = price; p.deposit = dep; p.bidAt = S.t;
   emit('info', `Ponuka ${price.toLocaleString('sk-SK')} € do súťaže ${p.no} podaná. Výsledok ${fmtT(p.bidUntil)}.`);
   return '';
@@ -4699,6 +4781,7 @@ function subcontract(pid, i, partner=null, expected=null) {
   if(source)Object.assign(ph.subContract,{materialSiteId:source.id,grade:ph.grade,materialTonnes:left*ph.w});
   if(volume){ph.subContract.volumeTotal=left;ph.subContract.volumeRate=left/minutes;}
   ph.subEnd=subWorkEnd(p,ph);delete ph.subNegotiations;
+  projectBudgetWarning(p);
   emit('info',p.n+': '+(q?q.name+' – ':'')+'subdodávka „'+ph.n+'“ objednaná; '+(q?.waiting?'nástup po pripravení stavby': 'odhad dokončenia '+fmtT(ph.subEnd))+'; '+price.toLocaleString('sk-SK')+' € sa uhradí pri ukončení projektu.');
   return '';
 }
@@ -5192,6 +5275,7 @@ function tickProjects() {
   for (const p of S.projects || []) {
     if (p.status !== 'active') continue;
     tickPublicAmendments(p);
+    if(p.costPlan&&S.t%60===0)projectBudgetWarning(p);
     const work = projectWorkNow(p);
     for (const ph of p.phases) {
       if (p.status !== 'active') break;
@@ -5734,7 +5818,7 @@ window.ENGINE = {
   buy, dealerModels, dealerQuote, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
-  CONSTRUCTION_KITS, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison,
+  CONSTRUCTION_KITS, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };

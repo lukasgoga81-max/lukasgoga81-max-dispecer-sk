@@ -102,6 +102,17 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
     assert.ok(await ev("document.querySelector('.project-card').getBoundingClientRect().right <= innerWidth+1"));
     assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('Bilancia zeminy')"));
     if(w===390) {
+      await ev("document.querySelector('[data-a=eco-detail]').click()");
+      assert.ok(await ev("document.querySelector('#modal').innerText.includes('Rozdiel oproti pôvodnému rozpočtu') && document.documentElement.scrollWidth<=innerWidth+1"));
+      await ev("document.querySelector('#modal [data-a=mclose]').click()");
+      const offerId=await ev("(()=>{const E=ENGINE,p=E.buildProject('plocha','ZA');Object.assign(p,{price:350000,client:'Kalkulácia test',days:30,exp:E.S.t+1000});E.S.market.projects.push(p);return p.id;})()");
+      await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=ponuky]').click()");
+      await ev(`document.querySelector('[data-a=p-accept][data-id="${offerId}"]').click()`);
+      assert.ok(await ev("!!document.querySelector('#proj-scenario') && !!document.querySelector('#proj-margin') && !!document.querySelector('#proj-reserve') && document.documentElement.scrollWidth<=innerWidth+1"));
+      await ev("(()=>{let s=document.querySelector('#proj-scenario');s.value='mixed';s.dispatchEvent(new Event('change',{bubbles:true}));s=document.querySelector('#proj-margin');s.value='20';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+      assert.ok(await ev("document.querySelector('#proj-scenario').value==='mixed' && document.querySelector('#proj-margin').value==='20' && document.querySelector('#modal').innerText.includes('Odporúčaná minimálna cena')"));
+      await ev("document.querySelector('#modal [data-a=mclose]').click()");
+      await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");
       await ev("document.querySelector('[data-a=p-settings]').click()");
       assert.ok(await ev("document.querySelector('#proj-shift') && !document.querySelector('#modal').hidden"));
       await ev("(()=>{const s=document.querySelector('#proj-shift');s.value='extended';s.dispatchEvent(new Event('change',{bubbles:true}));const d=document.querySelector('#proj-distance');d.value='22';d.dispatchEvent(new Event('change',{bubbles:true}));})()");

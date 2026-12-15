@@ -69,3 +69,41 @@ test('hodinová stavba eviduje plán, prácu a priradené náklady aj po ukonče
   assert.equal(r.status,'done');assert.equal(r.revenue,116);assert.ok(r.planCost>0&&r.cost>0&&r.detail.wage>0&&r.detail.fuel>0);close(r.direct+r.allocated,r.cost);
   assert.equal(E.economyRows().filter(x=>x.key===r.key).length,1);
 });
+
+test('0.44: kalkulácia scenárov a cieľovej marže, nemenný rozpočet po prijatí a migrácii',()=>{
+  let {E,S}=fixture();const p=E.buildProject('plocha','PO');p.price=350000;p.client='Test';p.days=30;p.exp=9999;S.market.projects.push(p);
+  const old=JSON.stringify(p),q=E.projectComparison(p,p.price);
+  assert.equal(JSON.stringify(p),old);assert.equal(q.crewReady,false);assert.equal(q.ownReady,false);
+  assert.ok(q.details.some(x=>x.ready&&x.own>0));assert.ok(q.details.some(x=>!x.ready));
+  const options={scenario:'mixed',margin:20,reserve:10},plan=E.projectPlan(p,p.price,options);
+  close(plan.cost,q.mixed);close(plan.contingency,plan.cost*.1);
+  assert.ok(plan.minPrice>=plan.cost*1.1/.8);assert.ok(plan.minPrice<plan.cost*1.1/.8+100);
+  const cash=S.money;assert.notEqual(E.acceptProject(p.id,{scenario:'sub',margin:NaN}),'');assert.equal(S.money,cash);assert.equal(JSON.stringify(p),old);
+  assert.equal(E.acceptProject(p.id,options),'');const id=p.id,baseline=JSON.stringify(p.costPlan);
+  assert.equal(p.costPlan.scenario,'mixed');assert.equal(p.costPlan.margin,20);close(E.projectEconomy(p).planCost,plan.cost);
+  p.phases[0].unitSub*=2;p.phases[0].subPrice*=2;
+  const r=E.projectEconomy(p);assert.ok(r.variance>0);assert.equal(JSON.stringify(p.costPlan),baseline);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(JSON.stringify(E.P_(id).costPlan),baseline);
+});
+test('0.44: rozbehnutý dovoz sa započíta do odhadu a po dokončení už len raz',()=>{
+  const {E,S,v}=fixture(),p=E.buildProject('plocha','PO');p.status='active';p.price=350000;p.client='Test';p.days=30;S.projects.push(p);
+  const ph=p.phases[2];ph.qty=1;ph.w=10;assert.equal(E.setProjectSupplier(p.id,ph.i,-105,'stone32'),'');
+  S.t=59;assert.equal(E.materialRun(p.id,ph.i,v.id,v.drv),'');const job=S.jobs.find(j=>j.order?.projectId===p.id);
+  assert.ok(job);let r=E.projectEconomy(p);assert.ok(r.jobRemaining>0);assert.equal(r.remainingRows.find(x=>x.i===ph.i).remaining,0);
+  steps(E,25);r=E.projectEconomy(p);
+  assert.ok(r.cost>0);assert.ok(r.detail.fuel>0||r.detail.material>0);
+  const snapshot=JSON.stringify(p),money=S.money;E.projectEconomy(p);assert.equal(S.money,money);assert.equal(JSON.stringify(p),snapshot);
+  for(let i=0;i<500&&ph.done<1;i++)E.step();
+  assert.equal(ph.done,1);const after=E.projectEconomy(p);assert.equal(after.jobRemaining,0);
+  close(after.cost,p.cost+after.allocated+after.detail.fuel+after.detail.toll+after.detail.material+after.detail.other);
+  assert.equal(after.remainingRows.find(x=>x.i===ph.i).remaining,0);
+});
+test('0.44: riziko marže vrátane rezervy a pokuty sa mení bez ďalšej platby',()=>{
+  const {E,S}=fixture(),p=E.buildProject('plocha','PO');p.price=p.est*1.1;p.client='Test';p.days=1;p.exp=10000;S.market.projects.push(p);
+  assert.equal(E.acceptProject(p.id,{scenario:'sub',margin:15,reserve:20}),'');
+  let r=E.projectEconomy(p);assert.equal(r.risk,'loss');assert.ok(r.stressProfit<0);
+  p.deadline=S.t-1440;const balance=S.money;
+  r=E.projectEconomy(p);assert.equal(r.penalty,Math.round(p.price*.01));close(r.forecastProfit,p.price-r.forecast-r.penalty);assert.equal(S.money,balance);
+  assert.equal(E.subcontract(p.id,0),'');const committed=E.projectEconomy(p);assert.ok(committed.commitments>0);assert.equal(committed.remainingRows[0].openCost,0);
+  assert.ok(committed.forecast>=committed.cost+committed.commitments);
+});

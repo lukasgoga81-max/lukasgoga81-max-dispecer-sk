@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.44.0',d:'2026-12-15',items:[
+    'Ekonomika stavieb: pred prijatím zákazky alebo súťaže zvoľte plán realizácie, cieľovú maržu a rizikovú rezervu. Odporúčaná minimálna cena, rozpis fáz a porovnanie troch scenárov. Pôvodný plán sa zachová pri uložení kariéry.',
+    'Vlastná realizácia sa pri dostupných kapacitách oceňuje podľa skutočných modelov strojov, vozidiel, výkonu, spotreby, miezd, údržby, odpisov, materiálu a skládky. Chýbajúca kapacita je označená ako orientačný odhad.',
+    'Priebežná kalkulácia stavby: náklady rozbehnutých jázd bez dvojitého účtovania, zazmluvnené záväzky, zostávajúce odhady, odchýlka od pôvodného rozpočtu, marža, rezerva a pokuta za doterajšie omeškanie. Upozornenie pri poklese marže.',
+    'Ponuky subdodávateľov: maximálna cena podľa cieľovej marže a rezervy, aktuálny dopad na výsledok celej stavby. Objednávky a investície zostávajú pod kontrolou hráča.'
+  ]},
   {v:'0.43.2',d:'2026-12-15',items:[
     'Zmluvná flotila: dispečer pri servise automaticky vyžiada kompatibilné náhradné vozidlo z voľnej flotily, rezervuje ho na rovnaký kontrakt a po oprave uvoľní po dokončení okruhu.',
     'Nepretržitá prevádzka: servis možno naplánovať aj počas zmeny. Plánovaná odstávka čaká na náhradnú kapacitu v depe; pri okamžitej oprave bez náhrady je viditeľná žiadosť a dostupnosť sa účtuje podľa skutočnosti.',
