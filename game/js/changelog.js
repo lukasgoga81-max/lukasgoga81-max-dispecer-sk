@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.42.1',d:'2026-12-15',items:[
+    'Financie: predčasné splatenie leasingu vozidla, návesu alebo stroja vrátane techniky zakúpenej pre rámcovú zmluvu. EČV alebo výrobné číslo a číslo leasingu rozlišujú rovnaké modely.',
+    'Vyčíslenie zostávajúcich zmluvných splátok, kontrola hotovosti, potvrdenie jednorazovej úhrady, zníženie mesačných záväzkov a história predčasne splatených leasingov. Bez dodatočného poplatku; existujúci herný model nerozlišuje istinu a úrok.',
+    'Splatená technika zostáva vo firme aj pri rozpracovanej zákazke. Po úhrade sa ďalšie splátky neúčtujú a leasing už nebráni predaju voľného majetku.'
+  ]},
   {v:'0.42.0',d:'2026-12-15',items:[
     'Dielňa 3.0: detailné skupiny komponentov vozidiel, návesov a strojov (elektrika, chladenie, pohon, turbo, emisie, EBS, hydraulika, čapy a ďalšie podľa techniky). Simulované chybové kódy a príznaky, filter odporúčaných prác a predpoveď termínov zo skutočného herného nájazdu/motohodín za posledných najviac 31 dní.',
     'Servisný zákazkový list: viac rôznych úkonov vrátane pravidelného servisu, komponentov, pneumatík a STK v jednej odstávke. Každý úkon má vlastný zdroj dielov; kalendár rezervuje techniku a servisné miesto v centrále, pri štarte sa overí celý sklad a rozpočet, bežiace listy sa uložia a dokončia bez dvojitého odpisu.',

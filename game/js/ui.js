@@ -1377,6 +1377,19 @@ function vEkonomika(){
     <section class="card" style="margin-top:14px"><div class="hd"><h2>Výsledky podľa vozidla</h2><span class="sub">Ukončené jazdy a presuny</span></div><div class="bd np">${table([{h:'Vozidlo',k:'v'},{h:'Jazdy',k:'n',num:true},{h:'Výnosy',k:'r',num:true},{h:'Náklady',k:'c',num:true},{h:'Výsledok',k:'p',num:true}],[...vehicles.values()].sort((a,b)=>b.profit-a.profit).map(x=>({v:esc(x.asset),n:x.count,r:ecoMoney(x.rev),c:ecoMoney(x.cost),p:`<b class="${x.profit<0?'bad':'ok'}">${ecoMoney(x.profit)}</b>`})),{empty:'Zatiaľ bez ukončených jázd.'})}</div></section>
     <p class="hint" style="margin-top:10px">Posledných 1 000 ukončených jázd/stavieb, projekty a živé nasadenia. Vlastné investície bez predaja nie sú v súhrne stratových zákaziek. Rozpočtové náklady a skutočné priradenie sa môžu líšiť; nejde o ďalšiu platbu. Staršie jazdy bez histórie spätne nedopočítavame.</p>`;
 }
+function financeLeases() {
+  const active = S().leases.filter(l => l.left > 0);
+  const closed = S().leases.filter(l => l.left === 0);
+  const total = active.reduce((n,l) => n + l.monthly*l.left,0);
+  const monthly = active.reduce((n,l) => n + l.monthly,0);
+  return `<section class="card" style="margin-top:16px"><div class="hd"><div><h2>Leasingy</h2><span class="sub">${active.length} aktívnych · ${closed.length} splatených</span></div></div>
+    <div class="bd"><div class="kpis"><div class="kpi"><span>Zostatok všetkých leasingov</span><b>${eur2(total)}</b></div><div class="kpi"><span>Mesačné splátky spolu</span><b>${eur2(monthly)}</b></div></div></div>
+    <div class="bd np">${table([{h:'Predmet',k:'t'},{h:'Mesačná splátka',k:'m',num:true},{h:'Zostáva splátok',k:'l',num:true},{h:'Zostatok',k:'z',num:true},{h:'',k:'a',act:true}],active.map(l=>{
+      const q=E.leasePayoffQuote(l.id);
+      return {t:`<b>${esc(l.txt)}</b><span class="sub">${esc(q.ref||'Majetok #'+l.aid)} · Zmluva #${l.id}</span>`,m:eur2(l.monthly),l:l.left+' / 48',z:eur2(l.monthly*l.left),a:q.error?`<span class="bad">${esc(q.error)}</span>`:`<button class="btn sm" data-a="lease-payoff" data-id="${l.id}">Predčasne splatiť</button>`};
+    }),{empty:'Žiadne aktívne leasingy.'})}</div>
+    ${closed.some(l=>l.payoff)?`<details class="bd"><summary>Predčasne splatené leasingy</summary>${table([{h:'Predmet',k:'t'},{h:'Dátum',k:'d'},{h:'Uhradené',k:'z',num:true}],closed.filter(l=>l.payoff).sort((a,b)=>b.payoff.t-a.payoff.t).map(l=>({t:`<b>${esc(l.txt)}</b><span class="sub">${esc(l.payoff.ref)} · Zmluva #${l.id}</span>`,d:E.fmtT(l.payoff.t),z:eur2(l.payoff.amount)})))}</details>`:''}</section>`;
+}
 function vFinancie() {
   const s = S(), m = sumLedger(30);
   const cats = Object.keys(m.by).filter(k => Math.abs(m.by[k]) > 0.5).sort((a, b) => m.by[b] - m.by[a]);
@@ -1385,7 +1398,7 @@ function vFinancie() {
   <div class="kpis"><div class="kpi"><span>Zostatok</span><b class="${s.money < 0 ? 'bad' : ''}">${eur(s.money)}</b></div><div class="kpi"><span>Výnosy – 30 dní</span><b class="ok">${eur(m.inc)}</b></div><div class="kpi"><span>Náklady – 30 dní</span><b>${eur(-m.exp)}</b></div><div class="kpi"><span>Výsledok – 30 dní</span><b class="${m.inc + m.exp < 0 ? 'bad' : 'ok'}">${eur(m.inc + m.exp)}</b></div><div class="kpi"><span>Hodnota majetku</span><b>${eur([...s.vehicles, ...s.trailers, ...s.machines].reduce((a, x) => a + E.assetValue(x), 0))}</b></div></div>
   <div class="cols"><section class="card"><div class="hd"><h2>Vývoj zostatku</h2><span class="mute">posledných ${s.hist.length} dní</span></div><div class="bd chart" id="chart" data-keep></div></section>
   <section class="card"><div class="hd"><h2>Členenie – 30 dní</h2></div><div class="bd np">${table([{ h: 'Položka', k: 'n' }, { h: 'Suma', k: 'a', num: true }], cats.map(k => ({ n: esc(E.LEDGER_CAT[k] || k), a: `<span class="${m.by[k] < 0 ? '' : 'ok'}">${eur(m.by[k])}</span>` })), { empty: 'Zatiaľ žiadne pohyby.' })}</div></section></div>
-  ${s.leases.length ? `<section class="card" style="margin-top:16px"><div class="hd"><h2>Leasingy</h2></div><div class="bd np">${table([{ h: 'Predmet', k: 't' }, { h: 'Mesačná splátka', k: 'm', num: true }, { h: 'Zostáva splátok', k: 'l', num: true }, { h: 'Zostatok', k: 'z', num: true }], s.leases.map(l => ({ t: esc(l.txt), m: eur2(l.monthly), l: l.left + ' / 48', z: eur(l.monthly * l.left) })))}</div></section>` : ''}
+  ${s.leases.length ? financeLeases() : ''}
   ${projectPayablesCard()}
   ${recvCard()}
   ${plCard()}
@@ -2935,6 +2948,11 @@ document.addEventListener('click', e => {
     case 'projfocus': { const pr = E.P_(id); mapSel = { k: 'site', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus([E.CITY[pr.city].lon, E.CITY[pr.city].lat], 4), 30); break; }
     case 'projdet': tabs.projekty = 'aktivne'; location.hash = 'projekty'; break;
     case 'loan-take': { const l = filters.loan; confirmModal('Požiadať o úver?', `Úver ${eur(l.amount)} na ${l.months} mesiacov, mesačná splátka ${eur2(E.annuity(l.amount, E.loanRate(l.months), l.months))}.`, 'Požiadať', () => E.takeLoan(l.amount, l.months)); break; }
+    case 'lease-payoff': {
+      const q=E.leasePayoffQuote(id);if(q.error){toast(q.error,'bad');break;}
+      confirmModal('Predčasne splatiť leasing?',`<b>${esc(q.name)} · ${esc(q.ref)}</b> · zmluva #${id}<br><br>Zostáva ${q.left} splátok po ${eur2(q.monthly)}.<br>Jednorazová úhrada: <b>${eur2(q.amount)}</b><br>Zostatok účtu po úhrade: <b class="${q.affordable?'':'bad'}">${eur2(q.after)}</b><br>Mesačné splátky sa znížia o ${eur2(q.monthly)}.<br><br>Úhrada zodpovedá zvyšným zmluvným splátkam; bez ďalšieho poplatku. Technika zostane vo firme.${q.affordable?'':'<br><b class="bad">Nedostatok peňazí na úhradu.</b>'}`,'Splatiť '+eur2(q.amount),()=>E.settleLease(id,q.amount));
+      break;
+    }
     case 'loan-repay': confirmModal('Splatiť úver predčasne?', 'Zaplatíte zvyšnú istinu a poplatok 1 %.', 'Splatiť', () => E.repayLoan(id)); break;
     case 'upd-file': ND.update.openFile().then(r => { if (r && r.error) toast(r.error, 'bad'); }); break;
     case 'upd-news': whatsNew(null); break;

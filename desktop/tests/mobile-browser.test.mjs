@@ -364,5 +364,21 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   })()`);
   await until(()=>ev('window.__siteFrames>=2'),30000);
   await ev('window.__siteClean()');
+  // Skutočný dialóg predčasnej úhrady, zrušenie a potvrdenie na mobile.
+  const leased=await ev(`(()=>{const E=window.ENGINE;E.S.money=500000;
+    const err=E.buy('man-tgs-41',null,'lease','d-truck-po');if(err)throw Error(err);
+    const l=E.S.leases.at(-1);return {id:l.id,ref:E.V(l.aid).plate,amount:E.leasePayoffQuote(l.id).amount,money:E.S.money};})()`);
+  await resize(390,844);await go('financie');
+  const leaseSelector='[data-a=lease-payoff][data-id="'+leased.id+'"]';
+  assert.ok(await ev('document.body.innerText.includes('+JSON.stringify(leased.ref)+') && document.documentElement.scrollWidth<=innerWidth+1'));
+  await ev('document.querySelector('+JSON.stringify(leaseSelector)+').click()');
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Predčasne splatiť leasing?') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  assert.equal(await ev('window.ENGINE.S.money'),leased.money);
+  await ev('document.querySelector('+JSON.stringify(leaseSelector)+').click()');
+  await ev("document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.ok(await ev('!document.querySelector('+JSON.stringify(leaseSelector)+') && document.querySelector("#modal").hidden'));
+  assert.ok(Math.abs(await ev('window.ENGINE.S.money')-(leased.money-leased.amount))<.01);
+  assert.equal(await ev('window.ENGINE.S.leases.find(l=>l.id==='+leased.id+').left'),0);
   assert.deepEqual(errors,[]);
 });
