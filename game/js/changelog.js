@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  { v: '0.38.0', d: '2026-12-15', items: [
+    'Cargo Pack: 120 nových druhov tovaru, spolu 142 v 14 kategóriách. Paletové zásielky, automotive, stavebniny, sypké materiály, poľnohospodárstvo, potraviny, chladené a mrazené náklady, drevo, recyklácia, ADR a prevoz techniky.',
+    'Rozšírená burza: pri štarte 108 vnútroštátnych a 72 medzinárodných ponúk. Export, import aj prepravy medzi zahraničnými štátmi; dovoz a návratové vyťaženie, sezónnosť a ponuky podľa techniky vo flotile. Pri väčšej flotile sa kapacita trhu prispôsobuje.',
+    'Filtrovanie podľa kategórie, názvu, výbavy, regiónu alebo zahraničnej krajiny a smeru, možnosť zobraziť len ponuky s vhodným voľným vozidlom. Stránkovanie a mobilné ovládanie.',
+    'Rešpektovanie hmotnosti, nosnosti, typu vozidla, ADR a licencie, prepojenie vybraných sypkých materiálov s existujúcimi prevádzkami. Nové ponuky sa doplnia aj do staršej hry bez zmeny rozpracovaných zákaziek a rozpočtu. Ceny a dopyt sú modelové.'
+  ] },
   { v: '0.37.0', d: '2026-12-15', items: [
     'Dispečing – Vyťaženie: päť najvhodnejších ponúk pre zvolené vozidlo, zisk a zisk za hodinu, prázdne kilometre, podiel jazdy s nákladom, dostupný vodič a dôvody vyradenia ostatných ponúk. Priamy prechod na potvrdenie jazdy.',
     'Autodispečer porovnáva všetky vhodné dvojice vozidlo – náklad a pred každým pridelením opätovne kontroluje zdroje, rezervácie a termíny. Voliteľné stratégie zisku za hodinu alebo menšieho podielu prázdnych kilometrov. Platený návrat na servis má prednosť; medzinárodné jazdy rešpektujú nastavenie aj pri hľadaní práce v zahraničí.',

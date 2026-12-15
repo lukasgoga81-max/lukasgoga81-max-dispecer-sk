@@ -806,7 +806,7 @@ function weatherCard() {
   return `<section class="card"><div class="hd"><h2>Počasie a doprava</h2><span class="mute">${tr.length} obmedzení</span></div><div class="bd">
    <div class="wgrid">${E.KRAJE.map(k => { const w = E.WEATHER[(s.weather || {})[k] || 'jasno']; const f = E.roadFactor(k); return `<div class="wcell ${w.risk >= 3 ? 'bad' : w.risk > 1 ? 'warn' : ''}"><b>${KRAJ_N[k]}</b><span><i aria-hidden="true">${WICON[(s.weather || {})[k] || 'jasno']}</i> ${w.n}</span><small>${f.spd < 0.99 ? 'rýchlosť ' + Math.round(f.spd * 100) + ' %' : 'bez obmedzení'}</small></div>`; }).join('')}</div>
    ${tr.length ? `<ul class="alerts" style="margin-top:12px">${tr.map(e => `<li><span class="dot ${e.type === 'uzavierka' || e.type === 'nehoda' ? 'bad' : 'warn'}"></span><div>${esc(e.txt)}<small class="mute" style="display:block">do ${E.fmtT(e.until)}</small></div></li>`).join('')}</ul>` : ''}
-   <p class="hint" style="margin-top:10px"><b>Sezóna: ${esc(E.season().n)}.</b> ${esc(E.season().d)}${(() => { const m = E.date(S().t).getUTCMonth(), pk = D.CARGO.filter(c => D.PEAKS[c.id] && D.PEAKS[c.id][0].includes(m)); return pk.length ? ` Teraz je viac zákaziek a lepšie ceny pre: ${pk.map(c => c.n.toLowerCase()).join(', ')}.` : ''; })()}</p>
+   <p class="hint" style="margin-top:10px"><b>Sezóna: ${esc(E.season().n)}.</b> ${esc(E.season().d)}${(() => { const m = E.date(S().t).getUTCMonth(), pk = D.CARGO.filter(c => D.PEAKS[c.id] && D.PEAKS[c.id][0].includes(m)); return pk.length ? ` Teraz je viac zákaziek a lepšie ceny pre: ${[...new Set(pk.map(c => D.CARGO_GROUPS[c.group]||c.n))].map(n=>n.toLowerCase()).join(', ')}.` : ''; })()}</p>
    <p class="hint" style="margin-top:6px">Sneh a poľadovica spomaľujú jazdu a zvyšujú riziko nehody, najmä s letnými pneumatikami. Unavený vodič (viac ako 8 h jazdy) jazdí rizikovejšie.</p></div></section>`;
 }
 function eventModal(id) {
@@ -1082,21 +1082,31 @@ function vZakazky() {
       r: `${dni(x.days)} × ${x.hours} h`, st: E.fmtT(x.startBy), p: `${eur(x.rate)}/h<span class="sub">spolu ~${eur(x.value)}</span>`, a: `<button class="btn sm pri" data-a="site" data-id="${x.id}">Ponuka</button>` }));
     body = filterBar(false) + table([{ h: 'Stavba', k: 'w' }, { h: 'Miesto', k: 'c' }, { h: 'Potrebná technika', k: 'n' }, { h: 'Rozsah', k: 'r' }, { h: 'Začiatok do', k: 'st' }, { h: 'Sadzba', k: 'p', num: true }, { h: '', k: 'a', act: true }], rows, { empty: 'Momentálne nie sú žiadne stavebné ponuky.' });
   } else {
-    let list = s.market.orders.filter(o => t === 'mkd' ? o.intl : !o.intl && (t === 'technika') === (o.eq === 'lowbed'));
-    if (filters.cc && t === 'mkd') list = list.filter(o => (o.cc || []).includes(filters.cc));
-    if (filters.eq) list = list.filter(o => o.eq === filters.eq);
-    if (filters.kraj && t !== 'mkd') list = list.filter(o => E.CITY[o.from].kraj === filters.kraj);
-    if (filters.q) { const q = filters.q.toLowerCase(); list = list.filter(o => (o.title + ' ' + cn(o.from) + ' ' + cn(o.to) + ' ' + o.client).toLowerCase().includes(q)); }
+    const intl=t==='mkd',tech=t==='technika';
+    let list = s.market.orders.filter(o => intl?o.intl:!o.intl&&tech===(o.eq==='lowbed'));
+    const allCount=list.length;
+    if (filters.cc && intl) list = list.filter(o => (o.cc || []).includes(filters.cc));
+    if (intl&&filters.cargoDir)list=list.filter(o=>{const [from,to]=o.cc||[E.countryOf(o.from),E.countryOf(o.to)];return filters.cargoDir==='export'?from==='SK'&&to!=='SK':filters.cargoDir==='import'?to==='SK'&&from!=='SK':from!=='SK'&&to!=='SK'&&from!==to;});
+    if (filters.eq&&!tech) list = list.filter(o => o.eq === filters.eq);
+    if (filters.cargoGroup)list=list.filter(o=>E.freightGroup(o)===filters.cargoGroup);
+    if (filters.kraj && !intl) list = list.filter(o => E.CITY[o.from]?.kraj === filters.kraj);
+    if (filters.cargoReady)list=list.filter(o=>(!o.intl||s.company.euLicense)&&s.vehicles.some(v=>!E.orderFit(v,o)));
+    if (filters.q) { const q = filters.q.toLowerCase(); list = list.filter(o => (o.title + ' ' + cn(o.from) + ' ' + cn(o.to) + ' ' + o.client+' '+(D.CARGO_GROUPS[E.freightGroup(o)]||'')).toLowerCase().includes(q)); }
     list.sort(filters.sort === 'perkm' ? (a, b) => b.pay / b.km - a.pay / a.km : filters.sort === 'km' ? (a, b) => a.km - b.km : filters.sort === 'exp' ? (a, b) => a.exp - b.exp : (a, b) => b.pay - a.pay);
-    const rows = list.map(o => {
-      const fit = s.vehicles.some(v => !E.orderFit(v, o));
+    const pageSize=36,pages=Math.max(1,Math.ceil(list.length/pageSize)),page=Math.min(pages-1,Math.max(0,filters.cargoPage||0)),visible=list.slice(page*pageSize,(page+1)*pageSize);
+    const pager=`<div class="cargo-pages"><span>${list.length?nf0.format(page*pageSize+1)+'–'+nf0.format(Math.min(list.length,(page+1)*pageSize))+' z ':''}${nf0.format(list.length)} ponúk · celkom ${nf0.format(allCount)}</span><div class="row"><button class="btn sm" data-a="cargo-page" data-v="${page-1}" ${page===0?'disabled':''}>Predošlá</button><span>${page+1} / ${pages}</span><button class="btn sm" data-a="cargo-page" data-v="${page+1}" ${page>=pages-1?'disabled':''}>Ďalšia</button></div></div>`;
+    const rows = visible.map(o => {
+      const fit = (!o.intl||s.company.euLicense)&&s.vehicles.some(v => !E.orderFit(v, o));
       E.ensureTerms(o);
-      return { _click: 'order', _id: o.id, w: `<b>${esc(o.title)}</b>${o.contractId ? ' ' + badge('Zmluva', 'pri') : ''}${o.adr ? ' ' + badge('ADR', 'warn') : ''}${o.hot ? ' ' + badge('Expres', 'bad') : ''}${o.peak ? ' ' + badge('Sezóna', 'ok') : ''}${o.flex ? ' ' + badge('Aj vlakom', '') : ''}${o.grp || o.lh ? ' ' + badge('Sklad', 'pri') : ''}<span class="sub">${esc(o.client)} · <span class="payer p${o.payer}" title="${esc(E.PAYER[o.payer].n)}">${o.payer}</span> splatnosť ${o.terms} dní</span>`, r: `${o.intl ? `<span class="cc">${o.cc[0]}</span> ` : ''}${cn(o.from)} → ${o.intl ? `<span class="cc">${o.cc[1]}</span> ` : ''}${cn(o.to)}<span class="sub">${kmf(o.km)}${o.intl ? ' · ' + nf2.format(o.pay / o.km) + ' €/km' : ''}</span>`, eq: `${esc(D.EQUIP[o.eq].split(' (')[0])}<span class="sub">${tf(o.w)} · ${esc(o.cls === 'lowbed' ? 'podvalník' : D.CATS[o.cls].s)}</span>`, dh: `${o.dh} h<span class="sub">od prijatia</span>`, ex: dur(o.exp - s.t), p: `<b>${eur(o.pay)}</b><span class="sub">${nf2.format(o.pay / o.km)} €/km</span>`, a: `<button class="btn sm ${fit ? 'pri' : ''}" data-a="order" data-id="${o.id}">Ponuka</button>` };
+      return { _click: 'order', _id: o.id, w: `<b>${esc(o.title)}</b>${o.contractId ? ' ' + badge('Zmluva', 'pri') : ''}${o.adr ? ' ' + badge('ADR', 'warn') : ''}${o.hot ? ' ' + badge('Expres', 'bad') : ''}${o.peak ? ' ' + badge('Sezóna', 'ok') : ''}${o.flex ? ' ' + badge('Aj vlakom', '') : ''}${o.grp || o.lh ? ' ' + badge('Sklad', 'pri') : ''}<span class="sub">${esc(D.CARGO_GROUPS[E.freightGroup(o)]||'Tovar')} · ${esc(o.client)} · <span class="payer p${o.payer}" title="${esc(E.PAYER[o.payer].n)}">${o.payer}</span> splatnosť ${o.terms} dní</span>`, r: `${o.intl ? `<span class="cc">${o.cc[0]}</span> ` : ''}${cn(o.from)} → ${o.intl ? `<span class="cc">${o.cc[1]}</span> ` : ''}${cn(o.to)}<span class="sub">${kmf(o.km)}${o.intl ? ' · ' + nf2.format(o.pay / o.km) + ' €/km' : ''}</span>`, eq: `${esc(D.EQUIP[o.eq].split(' (')[0])}<span class="sub">${tf(o.w)} · ${esc(o.cls === 'lowbed' ? 'podvalník' : D.CATS[o.cls].s)}</span>`, dh: `${o.dh} h<span class="sub">od prijatia</span>`, ex: dur(o.exp - s.t), p: `<b>${eur(o.pay)}</b><span class="sub">${nf2.format(o.pay / o.km)} €/km</span>`, a: `<button class="btn sm ${fit ? 'pri' : ''}" data-a="order" data-id="${o.id}">Ponuka</button>` };
     });
     const lic = s.company.euLicense, pend = s.company.euLicensePending;
-    const head = t === 'mkd' ? lockNote('mkd') + `<div class="mkd-head"><div class="grow"><b>Medzinárodná kamiónová doprava</b><span>Prepravy do Česka, Rakúska, Maďarska, Poľska, Nemecka, Slovinska, Chorvátska a Rumunska. Mýto sa platí podľa štátu (Rakúsko a Nemecko sú najdrahšie), vodičovi patria zahraničné diéty ${eur(D.DIET_ABROAD)} za deň. Z cudziny sa oplatí brať spätné vozby domov.</span></div>${!E.unlocked('mkd') ? badge('🔒 Od úrovne ' + E.FEATURES.mkd[0], '') : lic ? badge('Licencia Spoločenstva: platná', 'ok') : pend ? badge('Licencia sa vybavuje do ' + E.fmtDate(pend), 'warn') : `<button class="btn pri" data-a="eulic">Požiadať o licenciu Spoločenstva (${eur(D.EU_LICENSE.price)})</button>`}</div>
-      <div class="toolbar"><select id="fcc"><option value="">Všetky štáty</option>${Object.entries(D.COUNTRIES).filter(([k]) => k !== 'SK').map(([k, c]) => `<option value="${k}" ${filters.cc === k ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}</select><select id="fsort"><option value="pay" ${filters.sort === 'pay' ? 'selected' : ''}>Najvyššia cena</option><option value="perkm" ${filters.sort === 'perkm' ? 'selected' : ''}>Najlepšie €/km</option><option value="km" ${filters.sort === 'km' ? 'selected' : ''}>Najkratšie</option><option value="exp" ${filters.sort === 'exp' ? 'selected' : ''}>Končiace</option></select></div>` : filterBar(t === 'prepravy');
-    body = head + table([{ h: 'Náklad', k: 'w' }, { h: 'Trasa', k: 'r' }, { h: 'Výbava a hmotnosť', k: 'eq' }, { h: 'Doručiť do', k: 'dh' }, { h: 'Platnosť', k: 'ex' }, { h: 'Cena', k: 'p', num: true }, { h: '', k: 'a', act: true }], rows, { empty: 'Filtru nevyhovuje žiadna zákazka.' });
+    const head = intl ? lockNote('mkd') + `<div class="mkd-head"><div class="grow"><b>Medzinárodná doprava</b><span>Vývoz, dovoz a jazdy medzi zahraničnými štátmi. Zahraničné diéty ${eur(D.DIET_ABROAD)} za deň. Náklady a mýto sa počítajú podľa hernej trasy.</span></div>${!E.unlocked('mkd') ? badge('🔒 Od úrovne ' + E.FEATURES.mkd[0], '') : lic ? badge('Licencia Spoločenstva: platná', 'ok') : pend ? badge('Licencia sa vybavuje do ' + E.fmtDate(pend), 'warn') : `<button class="btn pri" data-a="eulic">Požiadať o licenciu Spoločenstva (${eur(D.EU_LICENSE.price)})</button>`}</div>` : '';
+    const controls=`<div class="toolbar cargo-toolbar"><input type="search" id="fq" placeholder="Hľadať tovar, mesto, klienta" value="${esc(filters.q)}" class="grow"><select id="fgroup" aria-label="Kategória nákladu"><option value="">Všetky kategórie</option>${Object.entries(D.CARGO_GROUPS).filter(([k])=>!tech||k==='machines').map(([k,n])=>`<option value="${k}" ${filters.cargoGroup===k?'selected':''}>${esc(n)}</option>`).join('')}</select>
+    ${!tech?`<select id="feq" aria-label="Výbava"><option value="">Všetky výbavy</option>${Object.entries(D.EQUIP).filter(([k])=>intl||k!=='lowbed').map(([k,n])=>`<option value="${k}" ${filters.eq===k?'selected':''}>${esc(n)}</option>`).join('')}</select>`:''}
+    ${intl?`<select id="fcc" aria-label="Štát"><option value="">Všetky štáty</option>${Object.entries(D.COUNTRIES).filter(([k])=>k!=='SK').map(([k,c])=>`<option value="${k}" ${filters.cc===k?'selected':''}>${esc(c.n)}</option>`).join('')}</select><select id="fcargodir" aria-label="Smer"><option value="">Všetky smery</option>${[['export','Vývoz zo SR'],['import','Dovoz do SR'],['cross','Medzi zahraničnými štátmi']].map(([k,n])=>`<option value="${k}" ${filters.cargoDir===k?'selected':''}>${n}</option>`).join('')}</select>`:`<select id="fkraj" aria-label="Kraj nakládky"><option value="">Všetky kraje</option>${G.kraje.map(k=>`<option value="${k.id}" ${filters.kraj===k.id?'selected':''}>${esc(k.n)}</option>`).join('')}</select>`}
+    <select id="fsort" aria-label="Zoradenie">${[['pay','Najvyššia cena'],['perkm','Najlepšie €/km'],['km','Najkratšie'],['exp','Čoskoro vyprší']].map(([k,n])=>`<option value="${k}" ${filters.sort===k?'selected':''}>${n}</option>`).join('')}</select><label class="cargo-ready"><input type="checkbox" id="fcargoready" ${filters.cargoReady?'checked':''}> Voľné vhodné vozidlo</label><button class="btn sm" data-a="cargo-clear">Zrušiť filtre</button></div>`;
+    body = head + controls + pager + table([{ h: 'Náklad', k: 'w' }, { h: 'Trasa', k: 'r' }, { h: 'Výbava a hmotnosť', k: 'eq' }, { h: 'Doručiť do', k: 'dh' }, { h: 'Platnosť', k: 'ex' }, { h: 'Cena', k: 'p', num: true }, { h: '', k: 'a', act: true }], rows, { empty: 'Filtru nevyhovuje žiadna zákazka.' }) + (pages>1?pager:'');
   }
   return `<div class="vh"><div><h1>Zákazky</h1><p>Burza prepráv, prevozov techniky a hodinových prác na stavbách. Ponuky sa priebežne obmieňajú.</p></div></div>
   <section class="card"><div class="tabs" style="margin:0;padding:0 12px">${tb.map(([k, n, c]) => `<button type="button" class="${t === k ? 'on' : ''}" data-a="tab" data-g="zakazky" data-v="${k}">${n}<span class="cnt">${c}</span></button>`).join('')}</div>${body}</section>`;
@@ -2585,7 +2595,7 @@ document.addEventListener('click', e => {
     case 'umenu': setUserMenu(!userMenu); break;
     case 'go': setUserMenu(false); location.hash = b.dataset.v; break;
     case 'speed': S().speed = +b.dataset.v; header(); break;
-    case 'tab': tabs[b.dataset.g] = b.dataset.v; if (b.tagName === 'A') { e.preventDefault(); location.hash = b.dataset.g; } render(); { const on = document.querySelector(`.tabs button.on[data-v="${b.dataset.v}"]`); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); } break;
+    case 'tab': if(b.dataset.g==='zakazky'&&tabs.zakazky!==b.dataset.v){filters.cargoPage=0;filters.cargoGroup='';filters.eq='';filters.cargoDir='';filters.cc='';filters.kraj='';filters.cargoReady=false;filters.q='';} tabs[b.dataset.g] = b.dataset.v; if (b.tagName === 'A') { e.preventDefault(); location.hash = b.dataset.g; } render(); { const on = document.querySelector(`.tabs button.on[data-v="${b.dataset.v}"]`); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); } break;
     case 'cal-new': calendarModal();break;
     case 'cal-add-day': calendarModal({day:id});break;
     case 'cal-edit': calendarModal({id});break;
@@ -2596,6 +2606,8 @@ document.addEventListener('click', e => {
     case 'cal-mode': filters.calMode=b.dataset.v;render();break;
     case 'cal-project': calendarModal({kind:b.dataset.v,pid:+b.dataset.p,phase:+b.dataset.i});break;
     case 'order': orderModal(id); break;
+    case 'cargo-page': filters.cargoPage=Math.max(0,+b.dataset.v||0);render();break;
+    case 'cargo-clear': Object.assign(filters,{cargoPage:0,cargoGroup:'',eq:'',cargoDir:'',cc:'',kraj:'',cargoReady:false,q:''});render();break;
     case 'dispatch-order':orderModal(id,{vid:+b.dataset.vid,did:+b.dataset.did});break;
     case 'site': siteModal(id); break;
     case 'eco-detail': ecoDetailModal(b.dataset.id);break;
@@ -2721,16 +2733,19 @@ document.addEventListener('change', e => {
   if(t.id==='cal-date'){const n=calParse(t.value+'T00:00');if(Number.isFinite(n)){filters.calDay=calDay(n);render();}}
   if(t.id==='cal-resource-filter'){filters.calResource=t.value;render();}
   if(t.id==='cal-status-filter'){filters.calStatus=t.value;render();}
-  if (t.id === 'feq') { filters.eq = t.value; render(); }
-  if (t.id === 'fkraj') { filters.kraj = t.value; render(); }
-  if (t.id === 'fsort') { filters.sort = t.value; render(); }
+  if(t.id==='fgroup'){filters.cargoGroup=t.value;filters.cargoPage=0;render();return;}
+  if(t.id==='fcargodir'){filters.cargoDir=t.value;filters.cargoPage=0;render();return;}
+  if(t.id==='fcargoready'){filters.cargoReady=t.checked;filters.cargoPage=0;render();return;}
+  if (t.id === 'feq') { filters.eq = t.value; filters.cargoPage=0;render(); }
+  if (t.id === 'fkraj') { filters.kraj = t.value; filters.cargoPage=0;render(); }
+  if (t.id === 'fsort') { filters.sort = t.value; filters.cargoPage=0;render(); }
   if(['eco-kind','eco-state'].includes(t.id)){filters[t.id==='eco-kind'?'ecoKind':'ecoState']=t.value;render();return;}
   if(['dealer-cat','dealer-region','dealer-sort'].includes(t.id)){filters[{'dealer-cat':'dealerCat','dealer-region':'dealerRegion','dealer-sort':'dealerSort'}[t.id]]=t.value;render();return;}
   if (t.id === 'fled') { filters.ledger = t.value; render(); }
   if (t.id === 'mapF') { filters.mapF = t.value; render(); }
   if(t.id==='fac-type'){filters.facType=t.value;render();}if(t.id==='fac-region'){filters.facRegion=t.value;render();}if(t.id==='fac-order'){filters.facOrder=t.value;render();}
   if (t.id === 'brc') { filters.brCity = t.value; render(); }
-  if (t.id === 'fcc') { filters.cc = t.value; render(); }
+  if (t.id === 'fcc') { filters.cc = t.value; filters.cargoPage=0;render(); }
   if (t.id === 'liv-ini') { S().company.ini = t.value.trim().toUpperCase().slice(0, 3); saveGame(); render(); }
   if(t.id==='dispatch-vehicle'){filters.dispatchVid=+t.value;render();return;}
   if(t.id==='dispatch-days'){filters.dispatchDays=+t.value;render();return;}
@@ -2748,7 +2763,7 @@ document.addEventListener('change', e => {
   if (t.id === 'loanM') { filters.loan.months = +t.value; render(); }
   if (t.id === 'imp') importSave(t.files[0]);
 });
-document.addEventListener('input', e => { if (/^snd-(master|music|sfx)$/.test(e.target.id) && window.AUDIO) { AUDIO.set({ [e.target.id.slice(4)]: +e.target.value / 100 }); const l = e.target.previousElementSibling && e.target.previousElementSibling.querySelector('.mute'); if (l) l.textContent = e.target.value + ' %'; return; } if (e.target.id === 'help-q') { filters.helpQ = e.target.value; clearTimeout(window.__hq); window.__hq = setTimeout(() => { render(); const f = $('#help-q'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); return; } if (e.target.id === 'fq') { filters.q = e.target.value; clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const f = $('#fq'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); } });
+document.addEventListener('input', e => { if (/^snd-(master|music|sfx)$/.test(e.target.id) && window.AUDIO) { AUDIO.set({ [e.target.id.slice(4)]: +e.target.value / 100 }); const l = e.target.previousElementSibling && e.target.previousElementSibling.querySelector('.mute'); if (l) l.textContent = e.target.value + ' %'; return; } if (e.target.id === 'help-q') { filters.helpQ = e.target.value; clearTimeout(window.__hq); window.__hq = setTimeout(() => { render(); const f = $('#help-q'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); return; } if (e.target.id === 'fq') { filters.q = e.target.value; filters.cargoPage=0;clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const f = $('#fq'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); } });
 document.addEventListener('submit', e => {
   if (e.target.id === 'cof') { e.preventDefault(); const n = $('#c-n').value.trim(); if (n.length > 1) { S().company.name = n; saveGame(); render(); toast('Údaje firmy sú uložené.', 'ok'); } }
 });

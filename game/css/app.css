@@ -821,3 +821,14 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .dispatch-reject summary{cursor:pointer;font-weight:600}
 .dispatch-reject>div{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}
 .dispatch-history{margin-top:5px;border-top:1px solid var(--line);padding-top:12px}
+
+/* Cargo Pack – kategórie a stránkovanie veľkej burzy */
+.cargo-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cargo-toolbar>input[type=search]{flex:1 1 220px;min-width:0}
+.cargo-toolbar select{max-width:100%;min-width:0}
+.cargo-ready{display:flex;gap:8px;align-items:center;font-size:.86rem;color:var(--ink2);min-width:0}
+.cargo-ready input{width:18px;height:18px;flex-shrink:0}
+.cargo-pages{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 14px;border-bottom:1px solid var(--line);font-size:.84rem;color:var(--mute)}
+.cargo-pages .row{gap:8px;align-items:center}
+.cargo-pages:last-child{border-bottom:0;border-top:1px solid var(--line)}
+@media(max-width:600px){.cargo-toolbar select{flex:1 1 145px;width:auto}.cargo-toolbar>input[type=search]{flex-basis:100%}.cargo-pages{padding:9px 10px}.cargo-pages .btn{min-height:40px}}
