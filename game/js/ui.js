@@ -338,6 +338,7 @@ function s3dInfo(o) {
   return `<span class="badge ${on ? 'ok' : o.done ? 'pri' : ''}">${st}</span>${(act.digs || []).length ? `<span>Rýpadlá na stavbe: ${act.digs.length}</span>` : ''}${o.dig ? `<span>Výkop ${pc(o.dig)}</span>` : ''}${o.haul ? `<span>Odvoz ${pc(o.haul)}</span>` : ''}${o.gravel && !o.rollerOnly ? `<span>Štrk ${pc(o.gravel)}</span>` : ''}${o.asphalt ? `<span>Asfalt ${pc(o.asphalt)}</span>` : ''}${o.build ? `<span>${o.rollerOnly ? 'Zhutnené' : 'Stavba'} ${pc(o.build)}</span>` : ''}`;
 }
 const NAVI = {
+  online: '<path d="M3 7h17l-4-4M20 7l-4 4M21 17H4l4 4M4 17l4-4"/>',
   kalendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2m4 0h2m-8 3h2"/>',
   materialy: '<path d="M3 19L9 7l4 7 3-4 5 9H3z"/><path d="M8 19v-3m8 3v-3"/>',
   prehlad: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
@@ -647,6 +648,7 @@ function rnd8() { return 50000000 + Math.floor(Math.random() * 49999999); }
 const ROUTES = [
   ['Prevádzka', [['prehlad', 'Prehľad'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['kalendar', 'Dispečerský kalendár'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty'], ['materialy', 'Kameňolomy a materiál']]],
   ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci'], ['pobocky', 'Pobočky']]],
+  ['Multiplayer', [['online', 'Online obchod']]],
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
   ['Firma', [['kampan', 'Kampaň'], ['areal', 'Areál firmy'], ['kariera', 'Kariéra'], ['financie', 'Financie'], ['ekonomika','Ekonomika zákaziek'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['prirucka', 'Príručka'], ['nastavenia', 'Nastavenia']]]
 ];
@@ -687,6 +689,7 @@ let dealerSel = null, mapSel = null, userMenu = false;
 let mapView = null;
 function startApp() {
   renderedView = null;
+  marketState = newMarketState();
   userMenu = false;
   if (artMap) { artMap.destroy(); artMap = null; }
   applyTheme(S().settings.theme || LS.get(K_THEME, 'system'));
@@ -748,6 +751,7 @@ function route() {
   view = TITLES[h] ? h : 'prehlad';
   setNavOpen(false); setUserMenu(false);
   render(); window.scrollTo(0, 0);
+  if(view==='online')marketRefresh(0);
 }
 
 /* ---------- výpočty pre prehľady ---------- */
@@ -2923,7 +2927,86 @@ function calendarModal(seed={}){
     },act(a){if(a==='cal-estimate'){const h=suggestion();if(h!=null){st.hours=h;drawModal();}return;}if(a==='cal-save')modalAct(()=>{const t=calParse($('#cal-start').value),h=Number($('#cal-hours').value);if(!Number.isFinite(t)||!Number.isFinite(h)||h<.25||h>720)return 'Vyberte platný začiatok a trvanie 0,25 až 720 h.';st.start=t;st.hours=h;st.note=$('#cal-note').value;const r=E.saveCalendar({...st,end:t+Math.round(h*60)},old?.id??null);if(!r){filters.calDay=calDay(t);location.hash='kalendar';}return r;});}});
 }
 
-const VIEWS = { ekonomika:vEkonomika, kalendar:vCalendar, materialy: vMaterialy, kampan: vKampan, areal: vAreal, prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
+
+/* ---------- multiplayer: separate server-authoritative business ---------- */
+const marketIdentity=()=>CLOUD_ON&&USER?.cloud&&Cloud.ses?.uid&&USER.id==='c_'+Cloud.ses.uid&&!isSandbox()?Cloud.ses.uid:null;
+const marketClient=window.EISMarket.createClient({
+  identity:marketIdentity, store:LS,
+  uuid:()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const x=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');return x.slice(0,8)+'-'+x.slice(8,12)+'-'+x.slice(12,16)+'-'+x.slice(16,20)+'-'+x.slice(20);},
+  async rpc(method,body,uid){await Cloud.token();if(marketIdentity()!==uid)throw new Error('AUTH_REQUIRED');return Cloud.req('/rest/v1/rpc/'+method,{method:'POST',body});}
+});
+const newMarketState=()=>({uid:null,offset:0,data:null,busy:false,error:''});
+let marketState=newMarketState();
+const marketLabels={aggregate:'Kamenivo',sand:'Piesok',cement:'Cement',steel:'Oceľ'};
+const moneyCents=n=>eur2(n/100);
+function marketRedraw(st){if(st===marketState&&S()&&view==='online')render();}
+async function marketRefresh(offset=0) {
+  const uid=marketIdentity();
+  if(!uid)return;
+  if(marketState.uid!==uid)marketState={...newMarketState(),uid};
+  const st=marketState;
+  if(st.busy||marketClient.busy)return;
+  st.busy=true;st.error='';marketRedraw(st);
+  try{
+    const data=await marketClient.read(offset);
+    if(marketIdentity()===uid&&marketState===st){st.data=data;st.offset=offset;}
+  }catch(e){if(marketIdentity()===uid&&marketState===st){st.data=null;st.error=EISMarket.errorText(e);}}
+  finally{st.busy=false;marketRedraw(st);}
+}
+async function marketRun(operation,payload,retry=false) {
+  const uid=marketIdentity(),st=marketState;
+  if(!uid||st.uid!==uid||st.busy||marketClient.busy)return;
+  const pending=marketClient.pending();
+  if(pending&&!retry)return toast('Najprv dokončite nepotvrdenú transakciu.','warn');
+  st.busy=true;st.error='';marketRedraw(st);
+  try{
+    const op=retry?pending?.p_operation:operation;
+    if(retry)await marketClient.retry();else await marketClient.command(operation,payload);
+    if(marketIdentity()===uid&&marketState===st)toast(EISMarket.messages[op]||'Server potvrdil transakciu.','ok');
+  }catch(e){
+    if(marketIdentity()===uid&&marketState===st){
+      st.error=e.message==='STORAGE'?'Identifikátor transakcie sa nepodarilo uložiť. Obchod nebol odoslaný.':EISMarket.errorText(e);
+      toast(st.error,'warn');
+    }
+  }finally{st.busy=false;marketRedraw(st);}
+  if(marketIdentity()===uid&&marketState===st&&!st.error)await marketRefresh(0);
+}
+function marketRegisterModal(){
+  if(!marketIdentity()||marketState.busy||marketClient.pending()||marketState.data?.company)return;
+  openModal({title:'Založiť online firmu',body:()=>'<p>Každý účet dostane raz 100 000 € a 100 t každého materiálu. Online majetok je oddelený od kariéry.</p><label class="f" for="online-name">Názov verejnej firmy (bez osobných údajov)</label><input id="online-name" maxlength="48" value="'+esc(S().company.name.slice(0,48))+'">',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="online-ok">Založiť</button>',act(a){if(a!=='online-ok')return;const name=$('#online-name').value.trim();if(name.length<3||name.length>48){$('#merr').textContent='Zadajte názov s 3 – 48 znakmi.';return;}closeModal();marketRun('register',{name});}});
+}
+function marketListModal(){
+  if(!marketIdentity()||marketState.busy||marketClient.pending()||!marketState.data?.company)return;
+  const stock=marketState.data.stock;
+  openModal({title:'Vystaviť ponuku materiálu',body:()=>'<label class="f" for="online-material">Materiál (dostupnosť)</label><select id="online-material">'+stock.map(s=>'<option value="'+esc(s.material)+'" '+(s.tonnes<1?'disabled':'')+'>'+esc(s.label)+' · '+nf0.format(s.tonnes)+' t</option>').join('')+'</select><label class="f" for="online-qty">Množstvo v tonách</label><input id="online-qty" type="number" min="1" max="10000" step="1" value="10"><label class="f" for="online-price">Cena za tonu (€)</label><input id="online-price" inputmode="decimal" value="25,00"><p class="hint">Materiál sa rezervuje. Kupujúci kupuje celú ponuku naraz.</p>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="online-ok">Zverejniť</button>',act(a){if(a!=='online-ok')return;const material=$('#online-material').value,tonnes=Number($('#online-qty').value),unit_cents=EISMarket.cents($('#online-price').value);if(!Number.isInteger(tonnes)||tonnes<1||tonnes>10000||!unit_cents||!stock.some(s=>s.material===material&&s.tonnes>=tonnes)){$('#merr').textContent='Skontrolujte sklad, celé tony a cenu 1 – 10 000 €.';return;}closeModal();marketRun('list',{material,tonnes,unit_cents});}});
+}
+function marketOfferModal(id,cancel){
+  if(!marketIdentity()||marketState.busy||marketClient.pending()||!marketState.data?.company)return;
+  const l=(cancel?marketState.data.mine:marketState.data.listings).find(x=>x.id===id);
+  if(!l)return;
+  const total=l.tonnes*l.unit_cents;
+  openModal({title:cancel?'Stiahnuť ponuku':'Potvrdiť nákup',body:()=>'<p><b>'+esc(marketLabels[l.material]||l.material)+' · '+nf0.format(l.tonnes)+' t</b></p>'+(cancel?'<p>Celé množstvo sa vráti do vášho online skladu.</p>':'<p>Predajca: '+esc(l.seller_name)+'</p><p>Cena spolu: <b>'+moneyCents(total)+'</b></p><p>Skladový prevod prebehne na serveri. Fyzická doprava zatiaľ nie je súčasťou online trhu.</p>'),foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="online-ok">'+(cancel?'Stiahnuť':'Kúpiť')+'</button>',act(a){if(a!=='online-ok')return;closeModal();marketRun(cancel?'cancel':'buy',cancel?{listing_id:id}:{listing_id:id,total_cents:total});}});
+}
+function vOnline(){
+  const shell=(body)=>'<section class="card"><div class="bd"><h2>Obchod medzi hráčmi</h2>'+body+'</div></section>';
+  if(isSandbox())return shell('<p>Online obchod nie je dostupný v testovacom režime. Prepnite na riadnu kariéru.</p>');
+  if(!CLOUD_ON)return shell('<p>Online server ešte nie je nakonfigurovaný. Táto funkcia sa aktivuje po nasadení databázy.</p>');
+  if(!marketIdentity())return shell('<p>Na obchodovanie použite online účet. Lokálna firma zostáva samostatná.</p>');
+  const st=marketState.uid===marketIdentity()?marketState:newMarketState(),d=st.data,p=marketClient.pending(),disabled=st.busy||!!p;
+  const controls='<div class="row wrap sp"><p class="hint">Online kapitál a materiál sú oddelené od vašej kariéry.</p><button class="btn sm" data-a="online-refresh" '+(st.busy?'disabled':'')+'>Obnoviť trh</button></div>'+(st.error?'<p class="err" role="status">'+esc(st.error)+'</p>':'')+(p?'<div class="bd"><p>Čaká nepotvrdená transakcia. Opakovaním odošlete ten istý identifikátor; obchod sa nevykoná dvakrát.</p><button class="btn pri" data-a="online-retry" '+(st.busy?'disabled':'')+'>Dokončiť transakciu</button></div>':'');
+  if(!d)return shell(controls+'<p class="hint">'+(st.busy?'Načítavam online údaje…':'Obnovte údaje zo servera.')+'</p>');
+  if(!d.company)return shell(controls+'<p>Založte samostatnú online firmu a vstúpte na trh.</p><button class="btn pri" data-a="online-register" '+(disabled?'disabled':'')+'>Založiť online firmu</button>');
+  const cols=[{k:'m',h:'Materiál'},{k:'q',h:'Množstvo',num:true},{k:'p',h:'Cena/t',num:true},{k:'t',h:'Spolu',num:true},{k:'a',h:'Akcia'}];
+  const offer=(l,mine)=>({m:'<b>'+esc(marketLabels[l.material]||l.material)+'</b>'+(!mine?'<span class="sub">'+esc(l.seller_name)+'</span>':''),q:nf0.format(l.tonnes)+' t',p:moneyCents(l.unit_cents),t:moneyCents(l.tonnes*l.unit_cents),a:'<button class="btn sm '+(mine?'':'pri')+'" data-a="online-'+(mine?'cancel':'buy')+'" data-id="'+esc(l.id)+'" '+(disabled||(!mine&&d.company.balance<l.tonnes*l.unit_cents)?'disabled':'')+'>'+ (mine?'Stiahnuť':'Kúpiť')+'</button>'});
+  const section=(title,body)=>'<section class="card"><div class="bd"><h3>'+title+'</h3></div>'+body+'</section>';
+  return shell(controls+'<h3>'+esc(d.company.name)+'</h3><div class="row wrap sp"><div><span class="hint">Online účet</span><h2>'+moneyCents(d.company.balance)+'</h2></div><button class="btn pri" data-a="online-list" '+(disabled||!d.stock.some(s=>s.tonnes>0)?'disabled':'')+'>Predať materiál</button></div>')+
+    section('Online sklad',table([{k:'m',h:'Materiál'},{k:'q',h:'Voľné množstvo',num:true}],d.stock.map(s=>({m:esc(s.label),q:nf0.format(s.tonnes)+' t'}))))+
+    section('Ponuky iných firiem',table(cols,d.listings.map(l=>offer(l,false)),{empty:'Na tejto strane nie sú žiadne ponuky.'})+'<div class="bd row wrap sp"><button class="btn sm" data-a="online-page" data-v="-1" '+(st.busy||st.offset===0?'disabled':'')+'>Predošlé</button><span>Strana '+(st.offset/50+1)+'</span><button class="btn sm" data-a="online-page" data-v="1" '+(st.busy||d.listings.length<50?'disabled':'')+'>Ďalšie</button></div>')+
+    section('Moje rezervované ponuky',table(cols,d.mine.map(l=>offer(l,true)),{empty:'Nemáte aktívne ponuky.'}))+
+    section('História obchodov',table([{k:'m',h:'Materiál'},{k:'a',h:'Operácia'},{k:'p',h:'Partner'},{k:'q',h:'Množstvo',num:true},{k:'t',h:'Suma',num:true},{k:'d',h:'Dátum'}],d.history.map(l=>({m:esc(marketLabels[l.material]||l.material),a:l.status==='cancelled'?'Stiahnutá ponuka':l.direction==='sale'?'Predaj':'Nákup',p:esc(l.partner||'—'),q:nf0.format(l.tonnes)+' t',t:l.status==='cancelled'?'—':moneyCents(l.unit_cents*l.tonnes),d:esc(new Date(l.closed_at).toLocaleString('sk-SK'))})),{empty:'Zatiaľ bez transakcií.'}));
+}
+
+const VIEWS = { online:vOnline,  ekonomika:vEkonomika, kalendar:vCalendar, materialy: vMaterialy, kampan: vKampan, areal: vAreal, prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
 /* Prekresľovanie bez výmeny prvkov: zachová tlačidlá pod kurzorom, fokus aj posun stránky,
    aby klik fungoval vždy na prvý raz. Prvky s data-keep sa nemenia (mapa, graf). */
 function morph(el, html) {
@@ -3235,6 +3318,13 @@ document.addEventListener('click', e => {
     return;
   }
   switch (a) {
+    case 'online-refresh': marketRefresh(marketState.offset); break;
+    case 'online-page': marketRefresh(Math.max(0,marketState.offset+Number(b.dataset.v)*50)); break;
+    case 'online-register': marketRegisterModal(); break;
+    case 'online-list': marketListModal(); break;
+    case 'online-buy': marketOfferModal(b.dataset.id,false); break;
+    case 'online-cancel': marketOfferModal(b.dataset.id,true); break;
+    case 'online-retry': marketRun(null,null,true); break;
     case 'authtab': authTab = b.dataset.v; authPicked = true; renderAuth(); break;
     case 'logout': logout(); break;
     case 'menu': setNavOpen(!$('#app').classList.contains('nav-open'), true); break;

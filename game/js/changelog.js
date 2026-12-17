@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.53.0',d:'2026-12-17',items:[
+    'Príprava multiplayera: online firmy, samostatný kapitál a sklad štyroch materiálov, trh ponúk, nákup, predaj a história.',
+    'Serverová rezervácia materiálu a atomické prevody peňazí a zásob; ochrana pred dvojitým nákupom a opakovaním požiadavky.',
+    'Online trh vyžaduje nakonfigurovaný server a online účet; nie je prepojený s offline kariérou ani testovacím režimom. Fyzické prepravy medzi hráčmi sú ďalšou etapou.'
+  ]},
   {v:'0.52.0',d:'2026-12-17',items:[
     'Pravidelné MKD linky: 16 modelových obojsmerných relácií, dva platené náklady týždenne, 8-týždňové zmluvy a vlastné pevné termíny. Samostatná karta MKD linky.',
     'Výber zmluvnej súpravy a vodiča CE, automatické vypravenie, kalendár, kontrola kompatibility a konfliktov, fakturácia jázd, história a pokuty. Licencia Spoločenstva je podmienka podpisu.',
