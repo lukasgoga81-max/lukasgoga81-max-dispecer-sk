@@ -996,3 +996,16 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .m-route.bus{stroke:#0891b2;stroke-dasharray:3 4;opacity:.8}.m-route.bus.sel{stroke:#0891b2;stroke-dasharray:none;opacity:1}
 .m-unit.bus.job circle,.m-unit.bus.m3.job .ring{fill:#0891b2}
 .m-site.port rect{fill:#075985;stroke:#e0f2fe}.m-site.port path{fill:#e0f2fe;stroke:none}
+
+/* EIS – železničná nákladná doprava */
+.rail-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:12px}
+.rail-stats>div{border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+.rail-stats span{display:block;color:var(--mute);font-size:12px}.rail-stats b{display:block;font-size:22px;margin-top:3px}
+.rail-shop{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}
+.rail-product{display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:1px solid var(--line);border-radius:9px;padding:10px;min-width:0}
+.rail-product img,.rail-product svg{width:100%;height:100px;object-fit:contain}.rail-product .btn{width:100%;margin-top:auto}
+.m-route.rail-track{stroke:#927647;stroke-width:1.6;stroke-dasharray:2 4;opacity:.65}.m-route.rail-track.wired{stroke:#7e68b0;stroke-dasharray:none}
+.m-route.train{stroke:#b45309;stroke-dasharray:5 3;opacity:1}.m-route.train.sel{stroke:#d97706;stroke-dasharray:none}
+.m-unit.train.job circle,.m-unit.train.m3.job .ring{fill:#b45309}
+@media(max-width:420px){.rail-shop{grid-template-columns:repeat(2,minmax(0,1fr))}.rail-product{padding:7px}.rail-product img,.rail-product svg{height:82px}.rail-product b{overflow-wrap:anywhere}}
+.m-site.railterminal rect{fill:#786b9c;stroke:#e1d7f0;stroke-width:1}.m-site.railterminal path{fill:#fff}
