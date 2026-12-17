@@ -95,12 +95,13 @@ function MapView(el, opts = {}) {
   const svg = el.querySelector('svg');
   const gW = svg.querySelector('.m-wx'), night = svg.querySelector('.m-night');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
-  let vb = SKVB.slice();
+  let vb = SKVB.slice(), lastAsp = 0;
   const asp = () => (svg.clientWidth && svg.clientHeight) ? svg.clientHeight / svg.clientWidth : SKVB[3] / SKVB[2];
   function fit(box) { const a = asp(); let w = box[2], h = box[3]; if (h / w > a) w = h / a; else h = w * a; vb = [box[0] + box[2] / 2 - w / 2, box[1] + box[3] / 2 - h / 2, w, h]; }
   let data = { units: [], routes: [], sites: [], events: [] };
   const scale = () => vb[2] / (svg.clientWidth || W);
   function apply() {
+    if(svg.clientWidth&&svg.clientHeight)lastAsp=asp();
     svg.setAttribute('viewBox', vb.map(f1).join(' '));
     drawLabels(); drawDynamic();
   }
@@ -222,7 +223,6 @@ function MapView(el, opts = {}) {
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('dblclick', e => { if (ml) return; const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(1.8, x, y); });
-  let lastAsp = 0;
   const ro = new ResizeObserver(() => { if (want !== 'game' && !ml && !starting && !failed && svg.clientWidth) startMl(want); if (ml) { sync(); return; } const a = asp(); if (Math.abs(a - lastAsp) > 0.01) { const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2; if (!lastAsp) fit(SKVB); else { vb[3] = vb[2] * a; vb[0] = cx - vb[2] / 2; vb[1] = cy - vb[3] / 2; } lastAsp = a; svg.setAttribute('viewBox', vb.map(f1).join(' ')); } drawLabels(); drawDynamic(); }); ro.observe(svg);
   // --- reálna / satelitná mapa ---
   let ml = null, want = opts.layers ? getLayer() : 'game'; if (opts.noSat && want === 'sat') want = 'real'; let starting = false, failed = false, raf = 0;

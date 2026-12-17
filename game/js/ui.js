@@ -690,7 +690,7 @@ function mapJump(target) {
 const TITLES = {}; ROUTES.forEach(g => g[1].forEach(r => { TITLES[r[0]] = r[1]; }));
 let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy', dielna: 'plan', naklady: 'vozidla', projekty: 'aktivne' };
 let filters = { cc: '', eq: '', kraj: '', q: '', sort: 'pay', ledger: '', mapF: 'all' };
-let dealerSel = null, mapSel = null, userMenu = false;
+let dealerSel = null, mapSel = null, mapPendingFocus = null, userMenu = false;
 let mapView = null;
 function startApp() {
   renderedView = null;
@@ -756,6 +756,7 @@ function route() {
   view = TITLES[h] ? h : 'prehlad';
   setNavOpen(false); setUserMenu(false);
   render(); window.scrollTo(0, 0);
+  if(view==='mapa'&&mapPendingFocus){const {p,z}=mapPendingFocus;mapPendingFocus=null;mapView.focus(p,z);}
   if(view==='online')marketRefresh(0);
 }
 
@@ -3013,11 +3014,15 @@ function usedBusModal(u){
     foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-used-ok" '+(!p?.licensed||!bases.length||S().money<u.price?'disabled':'')+'>Kúpiť za '+eur(u.price)+'</button>',
     act(a){if(a==='bus-used-ok')modalAct(()=>E.buyUsedBus(u.id,$('#bus-city').value));}});
 }
+function openMapAt(p,z){
+  if(!p)return;
+  if(view==='mapa'){mapPendingFocus=null;render();mapView.focus(p,z);}
+  else{mapPendingFocus={p,z};location.hash='mapa';}
+}
 function focusBusMap(id){
   const bus=S().passenger?.fleet.find(x=>x.id===id);if(!bus)return;
   filters.mapF='buses';mapSel={k:'bus',id};const q=E.busMapState(bus);
-  if(view!=='mapa')location.hash='mapa';else render();
-  if(q)setTimeout(()=>mapView?.focus(q.p,q.path?.loop||!q.active?14:6),50);
+  if(q)openMapAt(q.p,q.path?.loop||!q.active?14:6);
 }
 function busFleetModal(id){
   const b=S().passenger?.fleet.find(x=>x.id===id);if(!b)return;const m=shopBusModel(b.model);
@@ -3532,8 +3537,8 @@ document.addEventListener('click', e => {
     case 'fire': { const p = E.P(id); confirmModal(`Prepustiť ${p.n}?`, `Odstupné vo výške mesačnej mzdy ${eur(p.sal)} sa uhradí ihneď.`, 'Prepustiť', () => E.fire(id)); break; }
     case 'sitecancel': { const st = E.SITE(id); confirmModal('Zrušiť stavebnú zákazku?', `Zmluvná pokuta ${eur(st.value * 0.15)} a pokles spoľahlivosti. Technika ostane na mieste.`, 'Zrušiť zákazku', () => { E.cancelSite(id); return ''; }); break; }
     case 's3d': s3dModal(b.dataset.k, id); break;
-    case 'sitefocus': { const st = E.SITE(id); mapSel = { k: 'site', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus([E.CITY[st.city].lon, E.CITY[st.city].lat], 4), 30); break; }
-    case 'mapfocus': { const v = E.V(id); mapSel = { k: 'vehicle', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus(E.posOf('vehicle', v), 3), 30); break; }
+    case 'sitefocus': { const st = E.SITE(id); mapSel = { k: 'site', id }; openMapAt([E.CITY[st.city].lon,E.CITY[st.city].lat],4); break; }
+    case 'mapfocus': { const v = E.V(id); mapSel = { k: 'vehicle', id }; filters.mapF='all';openMapAt(E.posOf('vehicle',v),3); break; }
     case 'mapsel': mapSel = { k: b.dataset.k, id }; { if(mapSel.k==='facility'){const f=E.materialSite(id);if(f)mapView.focus([E.CITY[f.city].lon,E.CITY[f.city].lat],4);}else if(mapSel.k==='bus'){const b=S().passenger?.fleet.find(x=>x.id===id);if(b){const q=E.busMapState(b);if(q)mapView.focus(q.p,q.path?.loop||!q.active?14:6);}}else{const a2 = mapSel.k === 'vehicle' ? E.V(id) : E.MA(id); mapView.focus(E.posOf(mapSel.k, a2), 3);} } render(); break;
     case 'mapclear': mapSel = null; render(); break;
     case 'guidehide': S().guideDone = true; saveGame(); render(); break;
@@ -3631,13 +3636,13 @@ document.addEventListener('click', e => {
     case 'crew-assign': constructionAssignModal(+b.dataset.p,+b.dataset.i); break;
     case 'crew-stop': confirmModal('Uvoľniť čatu?', 'Vykonané práce a náklady zostanú. Zvyšok môžete dokončiť inou čatou alebo subdodávateľom.', 'Uvoľniť',()=>E.stopConstruction(+b.dataset.p,+b.dataset.i)); break;
     case 'p-bid': bidModal(id); break;
-    case 'road-focus': {const r=E.infrastructureList().find(x=>x.pid===id);if(r){filters.mapF='all';mapSel=null;location.hash='mapa';setTimeout(()=>mapView?.focus(r.pts[Math.floor(r.pts.length/2)],5),40);}break;}
+    case 'road-focus': {const r=E.infrastructureList().find(x=>x.pid===id);if(r){filters.mapF='all';mapSel=null;openMapAt(r.pts[Math.floor(r.pts.length/2)],5);}break;}
     case 'p-bill': {publicProjectModal(id);break;}
     case 'p-sub': { subPartnerModal(+b.dataset.p,+b.dataset.i); break; }
     case 'p-weekend': { const pr = E.P_(id); if (!pr) break; const r = E.setProjectWeekend(id, !pr.weekend); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'p-settings': projectSettingsModal(id); break;
     case 'p-source': sourceModal(+b.dataset.p,+b.dataset.i);break;
-    case 'fac-focus': {const f=E.materialSite(id);if(f){filters.mapF='facilities';mapSel={k:'facility',id};location.hash='mapa';setTimeout(()=>mapView.focus([E.CITY[f.city].lon,E.CITY[f.city].lat],4),30);}break;}
+    case 'fac-focus': {const f=E.materialSite(id);if(f){filters.mapF='facilities';mapSel={k:'facility',id};openMapAt([E.CITY[f.city].lon,E.CITY[f.city].lat],4);}break;}
     case 'ind-campus': filters.campusCity=b.dataset.v;location.hash='areal';break;
     case 'ind-build': facilityBuyModal(campusCity(),'concrete');break;
     case 'ind-contract': industryContractModal(campusCity());break;
@@ -3662,7 +3667,7 @@ document.addEventListener('click', e => {
 
     case 'p-cancel': { const pr = E.P_(id); confirmModal(pr.src === 'own' ? 'Zastaviť vlastnú stavbu?' : 'Odstúpiť od projektu?', (pr.src === 'own' ? 'Pozemok ani vynaložené náklady sa nevrátia.' : `Zaplatíte zmluvnú pokutu ${eur(pr.price * 0.2)} a klesne spoľahlivosť firmy.`) + ' Uhradia sa aj už vykonané subdodávky.', pr.src === 'own' ? 'Zastaviť' : 'Odstúpiť', () => E.cancelProject(id)); break; }
     case 'p-own-start': { const k = b.dataset.v, city = filters.ownCity || S().company.hq; confirmModal(`Začať: ${D.PROJECTS[k].n}?`, `Kúpite pozemok v meste ${cn(city)} za ${eur(E.landPrice(k, city))}. Fázy potom zadáte vlastnou technikou alebo subdodávkami v karte Rozbehnuté.`, 'Kúpiť pozemok', () => { const r = E.startOwn(k, city); if (!r) tabs.projekty = 'aktivne'; return r; }); break; }
-    case 'projfocus': { const pr = E.P_(id); mapSel = { k: 'site', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus([E.CITY[pr.city].lon, E.CITY[pr.city].lat], 4), 30); break; }
+    case 'projfocus': { const pr = E.P_(id); mapSel = { k: 'site', id }; openMapAt([E.CITY[pr.city].lon,E.CITY[pr.city].lat],4); break; }
     case 'projdet': tabs.projekty = 'aktivne'; location.hash = 'projekty'; break;
     case 'loan-take': { const l = filters.loan; confirmModal('Požiadať o úver?', `Úver ${eur(l.amount)} na ${l.months} mesiacov, mesačná splátka ${eur2(E.annuity(l.amount, E.loanRate(l.months), l.months))}.`, 'Požiadať', () => E.takeLoan(l.amount, l.months)); break; }
     case 'lease-payoff': {
