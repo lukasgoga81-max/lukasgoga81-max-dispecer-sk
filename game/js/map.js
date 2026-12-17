@@ -217,7 +217,7 @@ function MapView(el, opts = {}) {
     if (!moved && e.type === 'pointerup') {
       const t = document.elementFromPoint(e.clientX, e.clientY);
       const g = t && t.closest('[data-kind]');
-      if (g && opts.onSelect) opts.onSelect(g.dataset.kind, +g.dataset.id);
+      if (g && opts.onSelect) opts.onSelect(g.dataset.kind, g.dataset.kind==='port'?g.dataset.id:+g.dataset.id);
     }
     if (moved && !ml) drawLabels();
   };

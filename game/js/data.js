@@ -135,6 +135,12 @@ const MODELS = [
   {id:'schmitz-scs',cat:'trailer',brand:'Schmitz Cargobull',model:'S.CS',spec:'Plachtový náves',pay:24,eq:['dry','curtain'],price:35000},
   {id:'krone-coolliner',cat:'trailer',brand:'Krone',model:'Cool Liner',spec:'Chladiarenský náves',pay:22,eq:['reefer','dry'],price:64500},
   {id:'kassbohrer-lowbed',cat:'trailer',brand:'Kässbohrer',model:'Nízkoložný náves',spec:'Preprava strojov',pay:39,eq:['lowbed'],price:88500},
+  {id:'wielton-drawbar-tipper',cat:'trailer',brand:'Wielton',model:'Príves – sklápací tandem',spec:'Ojový tandemový príves, 12 t',pay:12,eq:['tipper'],drawbar:true,price:32500},
+  {id:'bodex-drawbar-tipper',cat:'trailer',brand:'Bodex',model:'Sklápací príves 3 nápravy',spec:'Ojový príves s otočným predným podvozkom, 15 t',pay:15,eq:['tipper'],drawbar:true,axles:3,price:41000},
+  {id:'krone-drawbar-curtain',cat:'trailer',brand:'Krone',model:'Príves – plachtový tandem',spec:'Ojový príves, 8 t',pay:8,eq:['dry','curtain'],drawbar:true,price:26000},
+  {id:'schmitz-drawbar-reefer',cat:'trailer',brand:'Schmitz Cargobull',model:'Príves – chladiarenský',spec:'Ojový príves, 7 t',pay:7,eq:['dry','reefer'],drawbar:true,price:47500},
+  {id:'goldhofer-drawbar-flat',cat:'trailer',brand:'Goldhofer',model:'Príves – plošinový',spec:'Ojový príves pre materiál na paletách, 9 t',pay:9,eq:['dry','curtain'],drawbar:true,price:29500},
+  {id:'faymonville-maxtrailer',cat:'trailer',brand:'Faymonville',model:'MAX Trailer – rozťahovací podvalník',spec:'Model ťažkej dopravy, 48 t',pay:48,eq:['lowbed'],needHeavy:true,price:135000},
   // Stroje: w = hmotnosť (t), fh = spotreba l/mth, rate = obvyklá hodinová sadzba so strojníkom, drive = vlastný pojazd km/h
   { id: 'cat-320', cat: 'machine', brand: 'CAT', model: '320 GC', spec: 'pásové rýpadlo 22 t', w: 22, fh: 14, rate: 62, cls: 'excavator', price: 215000 },
   { id: 'komatsu-pc210', cat: 'machine', brand: 'Komatsu', model: 'PC210LC-11', spec: 'pásové rýpadlo 23 t', w: 23, fh: 13, rate: 62, cls: 'excavator', price: 205000 },
@@ -566,6 +572,15 @@ const BUS_CORRIDORS = [
   ['regional','CY-NIC','CY-LAR'],['regional','MT-MLA','MT-MST'],['regional','LU-LUX','LU-ES'],
   ['international','PT-POR','ES-VIG'],['international','ZAG','SI-CEL'],['international','GR-ATH','BG-SOF'],
   ['international','IT-CAT','MT-MLA'],['international','FI-TAM','EE-TAL'],
+  ['regional','PO','SP'],['regional','KE','MI'],['regional','TT','SC'],['regional','ZA','RA'],
+  ['intercity','PP','KE'],['intercity','PO','HE'],['intercity','KE','PP'],['intercity','TN','BB'],
+  ['intercity','BA','BB'],['intercity','NR','ZA'],['intercity','BB','KE'],['intercity','TT','TN'],
+  ['international','BA','BRN'],['international','BA','ZAG'],['international','PO','WAW'],['international','PO','BUD'],
+  ['international','KE','KRK'],['international','ZA','PRG'],['international','PRG','VIE'],['international','MUC','SZG'],
+  ['international','FR-LIL','BE-ANT'],['international','NL-RTM','BE-ANT'],['international','DE-LUB','DK-CPH'],
+  ['international','SE-MAL','DK-CPH'],['international','PL-GDN','SE-KAR'],['intercity','IT-FLO','IT-OLB'],
+  ['international','FR-MPL','ES-BCN'],['intercity','DE-HAM','DE-LUB'],['intercity','IT-MIL','IT-LIV'],
+  ['intercity','PL-GDN','PL-GDY'],['intercity','GR-THE','GR-KAV'],['intercity','PT-LIS','PT-SIN'],
   ['charter','BA','VIE'],['charter','TT','BB'],['charter','NR','BA'],['charter','TN','PRG'],
   ['charter','ZA','PP'],['charter','BB','PP'],['charter','PO','ZAK'],['charter','KE','BUD']
 ];
@@ -629,6 +644,8 @@ const PROJECTS = {
   mur: { src: 'client', n: 'Oporný múr a terénne úpravy', phases: [['dig', [12, 24], 'excavator'], ['material', [2, 3], 'concrete'], ['build', [3, 5], 1700]], days: [10, 18] },
   parkovisko: { src: 'client', n: 'Parkovisko pre 20 áut', phases: [['dig', [16, 30], 'excavator'], ['haul', [12, 24]], ['material', [2, 4], 'gravel'], ['material', [2, 3], 'asphalt'], ['build', [3, 5], 2200]], days: [14, 24] },
   garaz: { src: 'client', n: 'Základy garáže a dielne', phases: [['dig', [8, 14], 'backhoe'], ['material', [2, 3], 'pallets'], ['build', [4, 6], 1600]], days: [10, 16] },
+  logistickyPark: {src:'client',n:'Výstavba logistického dvora',phases:[['dig',[65,110],'excavator'],['haul',[50,95]],['material',[7,12],'gravel'],['material',[5,8],'concrete'],['build',[15,22],5200]],days:[35,55]},
+  priemyselHala: {src:'client',n:'Rozšírenie výrobnej haly',phases:[['dig',[38,75],'excavator'],['haul',[25,45]],['material',[5,9],'steel'],['material',[6,10],'concrete'],['build',[20,32],5800]],days:[40,65]},
   // štátne a samosprávne zákazky (verejné obstarávanie)
   chodnik: { src: 'state', n: 'Chodník a cyklotrasa', phases: [['dig', [30, 60], 'backhoe'], ['haul', [24, 40]], ['material', [3, 6], 'gravel'], ['material', [2, 4], 'asphalt'], ['build', [6, 10], 2600]], days: [25, 40], minRep: 50 },
   cesta3: { src: 'state', n: 'Oprava cesty III. triedy', phases: [['dig', [40, 80], 'wheeled'], ['haul', [40, 70]], ['material', [5, 9], 'gravel'], ['material', [6, 10], 'asphalt'], ['build', [8, 14], 4200]], days: [30, 50], minRep: 60 },
@@ -637,6 +654,9 @@ const PROJECTS = {
   dialnica: { src: 'state', n: 'Úsek diaľnice – zemné práce a podložie', phases: [['dig', [250, 400], 'excavator'], ['haul', [250, 400]], ['material', [20, 30], 'gravel'], ['build', [30, 45], 12000]], days: [90, 140], minRep: 85, minMachines: 2 },
   novyMost: { src: 'state', n: 'Výstavba nového cestného mosta', phases: [['dig',[80,130],'excavator'],['haul',[50,90]],['material',[7,12],'steel'],['material',[8,14],'concrete'],['material',[4,7],'asphalt'],['build',[25,38],9500]], days:[65,100], minRep:75,minMachines:1 },
   tunel: { src: 'state', n: 'Výstavba cestného tunela', phases: [['dig',[240,380],'excavator'],['haul',[250,380]],['material',[15,25],'steel'],['material',[20,35],'concrete'],['material',[8,12],'asphalt'],['build',[45,65],16000]], days:[120,180], minRep:85,minMachines:2 },
+  stanica: {src:'state',n:'Rekonštrukcia autobusovej stanice',phases:[['dig',[32,68],'backhoe'],['haul',[26,55]],['material',[5,9],'gravel'],['material',[4,7],'concrete'],['material',[3,6],'asphalt'],['build',[12,20],4500]],days:[35,58],minRep:65,minMachines:1},
+  protipovoden: {src:'state',n:'Protipovodňové opatrenia a odvodnenie',phases:[['dig',[60,120],'excavator'],['haul',[45,95]],['material',[8,15],'gravel'],['material',[4,8],'pipes'],['build',[16,27],5400]],days:[45,75],minRep:70,minMachines:1},
+  obecneCesty: {src:'state',n:'Obnova miestnych komunikácií a verejných plôch',phases:[['dig',[45,85],'wheeled'],['haul',[35,65]],['material',[5,10],'gravel'],['material',[5,9],'asphalt'],['build',[9,18],4200]],days:[30,52],minRep:60},
   // vlastné stavby (developer a firemné budovy)
   rd: { src: 'own', n: 'Rodinný dom na predaj', land: 45000, phases: [['dig', [10, 16], 'backhoe'], ['haul', [6, 10]], ['material', [3, 4], 'pallets'], ['material', [2, 3], 'concrete'], ['build', [25, 30], 3200]], sale: [1.28, 1.48] },
   bytovy: { src: 'own', n: 'Bytový dom (12 bytov) na predaj', land: 180000, phases: [['dig', [40, 60], 'excavator'], ['haul', [30, 50]], ['material', [8, 12], 'pallets'], ['material', [6, 9], 'concrete'], ['material', [3, 5], 'steel'], ['build', [70, 90], 9500]], sale: [1.32, 1.55] },
