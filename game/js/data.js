@@ -613,13 +613,21 @@ const RAIL_START_CITIES = RAIL_CITIES.filter(c=>['BA','TT','TN','ZA','MT','RK','
 const RAIL_LICENSE=18000, RAIL_HIRE=2500, RAIL_WAGE=3200;
 const RAIL_LOCOS = {
  diesel:{n:'EIS D120',traction:'diesel',price:250000,speed:85,mass:750,empty:92,kmCost:3.1,serviceKm:18000,serviceCost:9500},
- electric:{n:'EIS E160',traction:'electric',price:390000,speed:105,mass:1550,empty:88,kmCost:2.1,serviceKm:26000,serviceCost:12000}
+ electric:{n:'EIS E160',traction:'electric',price:390000,speed:105,mass:1550,empty:88,kmCost:2.1,serviceKm:26000,serviceCost:12000},
+ heavy:{n:'EIS D180 Heavy',traction:'diesel',price:480000,speed:90,mass:1700,empty:120,kmCost:4.3,serviceKm:22000,serviceCost:14500},
+ express:{n:'EIS E200 Express',traction:'electric',price:650000,speed:155,mass:1250,empty:90,kmCost:2.8,serviceKm:32000,serviceCost:16000},
+ dmu:{n:'EIS D100 Regio',traction:'diesel',price:285000,speed:100,mass:110,empty:72,kmCost:2.2,serviceKm:20000,serviceCost:8200,unit:true,seats:100},
+ emu:{n:'EIS E180 City',traction:'electric',price:490000,speed:145,mass:160,empty:132,kmCost:1.9,serviceKm:30000,serviceCost:10500,unit:true,seats:180}
 };
 const RAIL_WAGONS = {
  bulk:{n:'Otvorený nákladný vagón',price:32000,capacity:56,tare:22,cargo:'Kamenivo a ruda'},
  covered:{n:'Krytý nákladný vagón',price:38000,capacity:55,tare:25,cargo:'Paletovaný tovar'},
  container:{n:'Kontajnerový plošinový vagón',price:43000,capacity:60,tare:23,cargo:'Kontajnery'},
- coach:{n:'Osobný vozeň EIS P80',price:85000,capacity:0,seats:80,tare:38,cargo:'Osobná doprava'}
+ coach:{n:'Osobný vozeň EIS P80',price:85000,capacity:0,seats:80,tare:38,cargo:'Osobná doprava'},
+ dining:{n:'Jedálenský vozeň EIS R40',price:125000,capacity:0,seats:0,tare:42,cargo:'Stravovanie',passenger:true},
+ sleeper:{n:'Lôžkový vozeň EIS N36',price:145000,capacity:0,seats:36,tare:44,cargo:'Lôžková doprava',passenger:true},
+ tank:{n:'Cisternový vozeň EIS T60',price:58000,capacity:60,tare:28,cargo:'Kvapaliny'},
+ hopper:{n:'Sypný zásobníkový vozeň EIS H66',price:51000,capacity:66,tare:27,cargo:'Obilie a sypké materiály'}
 };
 
 /* The founding sector controls the starting resources and guidance, never access to other sectors. */
