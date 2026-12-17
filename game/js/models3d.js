@@ -982,6 +982,16 @@ function railWagon(kind){
       G.add(box(3.2,.09,.13,metal,0,3.61,z*W/2));
       G.add(box(.16,.42,.13,M.dark(),.9,2.38,z*(W/2+.06)));
     }
+  }else if(kind==='coach'){
+    const paint=mat('#d9e3eb',{m:.22}),blue=mat('#235b94',{m:.27}),glass=mat('#17354e',{m:.25});
+    G.add(prof([[-6.3,1.18],[6.3,1.18],[6.3,3.55],[5.98,3.78],[-5.98,3.78],[-6.3,3.55]],W-.09,paint,.09));
+    G.add(box(L-.5,.14,W-.08,metal,0,3.74,0));
+    for(const z of [-1,1]){
+      G.add(box(L-.6,.48,.06,blue,0,1.76,z*W/2));
+      for(let x=-4.5;x<=4.51;x+=1.29)G.add(box(.94,.82,.055,glass,x,2.78,z*(W/2+.011)));
+      for(const x of [-5.62,5.62]){G.add(box(.7,1.9,.07,blue,x,2.2,z*W/2));G.add(box(.46,.64,.08,glass,x,2.82,z*(W/2+.025)));}
+    }
+    for(const x of [-6.4,6.4])G.add(box(.2,1.8,1.05,M.dark(),x,2.15,0));
   }else{
     for(const [x,color] of [[-3.05,'#55747b'],[3.05,'#ad693e']]){
       const p=mat(color,{m:.28}),rib=mat(shade(color,.75),{m:.3});

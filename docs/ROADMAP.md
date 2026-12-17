@@ -109,6 +109,11 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 
 ## Navrhovaná ďalšia expanzia
 - **0.53 – Multiplayer (odložené, nulový rozpočet; bez aktívneho servera):** serverové vlastníctvo peňazí, objednávok, zásob a kontraktov; transakcie s rezerváciou, idempotenciou a auditom. Oddelené offline, testovacie a online uloženia. Prístupová kontrola a serverový čas, nie dôvera v klientsky stav. Spoločná burza, protinávrhy cien, subdodávky, prevod tovaru a platba po splnení.
-- **Neskôr – osobná železnica, pravidelné železničné kontrakty a letectvo:** samostatná infraštruktúra, flotila, rezervácie a ekonomika, prepojené obchodné reťazce.
+- **Neskôr – pravidelné nákladné železničné kontrakty a letectvo:** samostatná infraštruktúra, flotila, rezervácie a ekonomika, prepojené obchodné reťazce.
 
 Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvie sa neoznačí ako dostupné, kým sa nedá reálne hrať.
+
+## v0.72 – výstavba železníc a osobné vlaky
+- [x] Sekcie železničného dispečingu, zoskupené vagóny, filtre a stránkovanie.
+- [x] Vlastné stanice a nové modelové trate s časovanou výstavbou a napojením do grafu.
+- [x] Osobné vozne, jednorazové spoje a denná linka striedavo z oboch konečných staníc.

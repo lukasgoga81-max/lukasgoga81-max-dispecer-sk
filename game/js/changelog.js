@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.72.0',d:'2026-12-17',items:[
+    'Železničný dispečing v šiestich sekciách, zoskupenie vagónov podľa typu, terminálu a stavu, filtre a stránkovaný detail.',
+    'Výstavba vlastných staníc a elektrifikovaných alebo neelektrifikovaných úsekov. Dokončené úseky sa skutočne zapoja do siete; nové mestá získajú železničné prepravy.',
+    'Osobné vozne EIS P80 s 3D modelom, kapacitou 80 miest, jednorazové osobné vlaky a denné striedavé linky s rezervovanou súpravou, cestovným a príjmami z lístkov.',
+    'Všetko offline, uložené hry a pôvodné nákladné prepravy zostávajú kompatibilné.'
+  ]},
   {v:'0.71.0',d:'2026-12-17',items:[
     'Siedmy podnikateľský profil: nákladná železnica. Existujúca firma sa môže rozšíriť získaním samostatnej hernej licencie.',
     '66 železničných terminálov a 74 modelových úsekov nezávislých od cestnej siete. Elektrifikované a neelektrifikované trate, samostatný filter vlakov a živé polohy súprav.',

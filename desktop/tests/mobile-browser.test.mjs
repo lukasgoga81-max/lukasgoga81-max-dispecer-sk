@@ -50,7 +50,7 @@ async function until(fn, timeout=25000) {
   throw new Error('Časový limit mobilného testu');
 }
 
-test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, projekty, mapa, dialógy', {skip:!chrome && 'Chrome/Chromium nie je nainštalovaný', timeout:150000}, async t => {
+test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, projekty, mapa, dialógy', {skip:!chrome && 'Chrome/Chromium nie je nainštalovaný', timeout:200000}, async t => {
   const profile = mkdtempSync(join(tmpdir(),'dsk-mobile-'));
   const server = createServer((req,res) => {
     try {
@@ -706,12 +706,20 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await until(()=>ev("!!document.querySelector('[data-a=rail-license]')"));
   await ev("document.querySelector('[data-a=rail-license]').click();document.querySelector('#modal [data-a=m-ok]').click()");
   assert.ok(await ev("ENGINE.S.railway.licensed"));
-  await ev("document.querySelector('[data-a=rail-buy][data-k=loco][data-v=diesel]').click()");
+  await ev("document.querySelector('[data-a=rail-tab][data-v=shop]').click();document.querySelector('[data-a=rail-buy][data-k=loco][data-v=diesel]').click()");
   await ev("document.querySelector('#rail-buy-city').value='PO';document.querySelector('#modal [data-a=rail-buy-ok]').click()");
   await ev("document.querySelector('[data-a=rail-buy][data-k=wagon][data-v=bulk]').click()");
   await ev("document.querySelector('#rail-buy-city').value='PO';document.querySelector('#rail-count').value='4';document.querySelector('#modal [data-a=rail-buy-ok]').click()");
-  await ev("document.querySelector('[data-a=rail-hire]').click();document.querySelector('#rail-hire-city').value='PO';document.querySelector('#modal [data-a=rail-hire-ok]').click()");
+  await ev("document.querySelector('[data-a=rail-tab][data-v=fleet]').click();document.querySelector('[data-a=rail-hire]').click();document.querySelector('#rail-hire-city').value='PO';document.querySelector('#modal [data-a=rail-hire-ok]').click()");
   assert.ok(await ev("ENGINE.S.railway.locos.length===1 && ENGINE.S.railway.wagons.length===4 && ENGINE.S.railway.crew.length===1"));
+  await ev("ENGINE.S.money=20000000;for(let i=0;i<3;i++)ENGINE.railBuy('wagon','bulk','PO',20);document.querySelector('[data-a=rail-tab][data-v=fleet]').click()");
+  assert.ok(await ev("document.querySelectorAll('[data-a=rail-wagon-group]').length===1 && document.querySelector('#view').innerText.includes('64')"));
+  await ev("document.querySelector('[data-a=rail-wagon-group]').click()");
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('64 vozňov')"));
+  await ev("document.querySelector('#modal [data-a=rail-wnext]').click()");
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('2 / 5')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  await ev("document.querySelector('[data-a=rail-tab][data-v=dispatch]').click()");
   for(const [w,h] of [[320,680],[390,844],[1280,800]]){
     await resize(w,h);await sleep(100);
     assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && !!document.querySelector('#rail-market-city')"));
@@ -729,6 +737,21 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#map-units').innerText.includes('EIS D120')"));
   await ev("ENGINE.S.t=ENGINE.S.railway.jobs[0].arrive-1;ENGINE.step()");
   assert.ok(await ev("ENGINE.S.railway.history.length===1 && ENGINE.S.recv.some(i=>i.id===ENGINE.S.railway.history[0].invoice)"));
+  // New rail infrastructure and passenger screens use real controls.
+  await ev("ENGINE.S.money=20000000;location.hash='zeleznica'");
+  await until(()=>ev("!!document.querySelector('[data-a=rail-tab]')"));
+  await ev("document.querySelector('[data-a=rail-tab][data-v=build]').click();document.querySelector('[data-a=rail-build][data-v=station]').click()");
+  await ev("document.querySelector('#rail-build-from').value='HE';document.querySelector('#rail-build-from').dispatchEvent(new Event('change',{bubbles:true}))");
+  assert.ok(await ev("!document.querySelector('#modal [data-a=rail-build-ok]').disabled"));
+  await ev("document.querySelector('#modal [data-a=rail-build-ok]').click()");
+  assert.ok(await ev("ENGINE.S.railway.builds.some(x=>x.kind==='station'&&x.from==='HE')"));
+  await ev("document.querySelector('[data-a=rail-tab][data-v=shop]').click();document.querySelector('[data-a=rail-buy][data-k=wagon][data-v=coach]').click()");
+  await ev("document.querySelector('#rail-buy-city').value=ENGINE.S.railway.locos[0].city;document.querySelector('#rail-count').value='2';document.querySelector('#modal [data-a=rail-buy-ok]').click()");
+  await ev("ENGINE.S.railway.crew[0].ready=0;document.querySelector('[data-a=rail-tab][data-v=passenger]').click();document.querySelector('[data-a=rail-passenger]').click()");
+  await ev("document.querySelector('#rail-p-to').value=ENGINE.S.railway.locos[0].city==='PO'?'KE':'PO';document.querySelector('#rail-p-to').dispatchEvent(new Event('change',{bubbles:true}))");
+  assert.ok(await ev("!document.querySelector('#modal [data-a=rail-p-go]').disabled"));
+  await ev("document.querySelector('#modal [data-a=rail-p-go]').click()");
+  assert.ok(await ev("ENGINE.S.railway.jobs.some(j=>j.passenger)"));
   // Contracted workshop network: real UI, nearest pickup quote, service route and responsive layout.
   await ev("ENGINE.S.vehicles[0].city='SV';location.hash='dielna'");
   await until(()=>ev("!!document.querySelector('[data-a=work-tab][data-v=siet]')"));

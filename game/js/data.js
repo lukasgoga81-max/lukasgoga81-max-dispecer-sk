@@ -618,7 +618,8 @@ const RAIL_LOCOS = {
 const RAIL_WAGONS = {
  bulk:{n:'Otvorený nákladný vagón',price:32000,capacity:56,tare:22,cargo:'Kamenivo a ruda'},
  covered:{n:'Krytý nákladný vagón',price:38000,capacity:55,tare:25,cargo:'Paletovaný tovar'},
- container:{n:'Kontajnerový plošinový vagón',price:43000,capacity:60,tare:23,cargo:'Kontajnery'}
+ container:{n:'Kontajnerový plošinový vagón',price:43000,capacity:60,tare:23,cargo:'Kontajnery'},
+ coach:{n:'Osobný vozeň EIS P80',price:85000,capacity:0,seats:80,tare:38,cargo:'Osobná doprava'}
 };
 
 /* The founding sector controls the starting resources and guidance, never access to other sectors. */
