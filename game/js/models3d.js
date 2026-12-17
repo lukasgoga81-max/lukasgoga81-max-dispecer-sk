@@ -1012,6 +1012,22 @@ function railWagon(kind){
   }
   return G;
 }
+function railWorkMachine(o){
+  const g=new T.Group(),W=2.85,L=16,base=M.frame(),yellow=mat('#d7a327',{m:.32}),metal=M.steel(),glass=M.glass();
+  railRunning(g,L,W);g.add(box(L,.35,W,base,0,1.12,0));g.add(box(3,2.2,W-.15,yellow,5.7,2.45,0));
+  for(const z of [-1,1])g.add(box(2.45,.84,.06,glass,5.7,2.97,z*W/2));g.add(box(.08,.84,W-1,glass,7.23,2.97,0));
+  if(o.cls==='crane'){
+    g.add(box(4.1,1.05,2.65,yellow,-1,1.83,0));g.add(cyl(1.05,1.05,.35,metal,-1,2.47,0,24));
+    const arm=box(9,.52,.52,yellow,0,5.1,0);arm.rotation.z=.55;g.add(arm);g.add(box(.12,2.4,.12,base,3.7,6.17,0));g.add(box(.8,.22,.85,metal,3.7,4.95,0));
+  }else if(o.cls==='layer'){
+    for(const z of [-1,1]){g.add(box(12,.25,.23,yellow,-1,3.55,z*1.25));for(const x of [-6,-2,2,4])g.add(box(.19,2.45,.19,metal,x,2.4,z*1.25));}
+    g.add(box(9,.22,1.7,metal,-1,1.47,0));for(let x=-5;x<4;x+=.8)g.add(box(.16,.18,2.2,base,x,1.61,0));
+  }else{
+    g.add(box(6,1.95,2.7,yellow,-2,2.25,0));for(const z of [-1,1])for(const x of [-3,-1,1]){g.add(box(.25,1.45,.22,metal,x,.82,z*.75));g.add(box(.22,.55,.18,base,x,.25,z*.75));}
+    g.add(box(3.1,.12,2.36,metal,.3,2.85,0));
+  }
+  return g;
+}
 function railLocomotive(o){
   const G=new T.Group(),unit=['dmu','emu'].includes(o.cls),electric=['electric','express','emu'].includes(o.cls),L=unit?23.6:o.cls==='heavy'?20.5:o.cls==='express'?19.5:electric?18.4:17.2,W=3.0,H=4.05,
     paint=mat(o.color,{m:.32}),dark=M.frame(),roof=mat('#535a60',{m:.3}),trim=M.steel(),glass=M.glass();
@@ -1071,6 +1087,7 @@ function build(spec) {
     case 'car': G = car(o); break;
     case 'bus': G = passengerBus(o); break;
     case 'train': G = railLocomotive(o); break;
+    case 'railwork': G=railWorkMachine(o);break;
     case 'railwagon': G = railWagon(o.cls); break;
     case 'van': G = van(o); break;
     case 'c75': case 'c12': G = rigid(o, o.cat); break;

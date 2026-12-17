@@ -667,8 +667,8 @@ function scaffold(w, h, d) {
   return g;
 }
 // Priemyselná zóna: modely z geometrie so skutočným stavom zásob a pohyblivými mechanizmami.
-const PLANT_POS={quarry:[-77,-67],recycle:[-46,-67],soil:[-15,-67],concrete:[16,-67],asphalt:[47,-67],precast:[78,-67]};
-const PLANT_LABEL={quarry:'KAMEŇOLOM',recycle:'RECYKLÁCIA',soil:'ZEMINA',concrete:'BETONÁREŇ',asphalt:'ASFALT',precast:'PREFABRIKÁTY'};
+const PLANT_POS={terminal:[0,-112],quarry:[-77,-67],recycle:[-46,-67],soil:[-15,-67],concrete:[16,-67],asphalt:[47,-67],precast:[78,-67]};
+const PLANT_LABEL={terminal:'PREKLADISKO',quarry:'KAMEŇOLOM',recycle:'RECYKLÁCIA',soil:'ZEMINA',concrete:'BETONÁREŇ',asphalt:'ASFALT',precast:'PREFABRIKÁTY'};
 function plantModel(f,st){
   const g=new T.Group(),moving=[],heaps=[],steel=H.mat('#aab7bf',{r:.46,m:.55}),gray=H.mat('#49545b',{r:.65,m:.25}),accent=H.mat('#d68e30',{r:.5,m:.2}),white=H.mat('#e2e8eb',{r:.6}),black=H.mat('#2d3337',{r:.88});
   const box=(w,h,d,x,y,z,m=steel)=>{const a=H.box(w,h,d,m,x,y,z);g.add(a);return a;};
@@ -685,7 +685,22 @@ function plantModel(f,st){
   const bin=(x,z,key,color)=>{box(5.5,.16,6,x,.12,z,gray);for(const dx of [-2.7,2.7])box(.25,2.3,6,x+dx,1.15,z,white);box(5.5,2.3,.25,x,1.15,z-2.85,white);const o=heapMesh(color);g.add(o);heaps.push({mesh:o,key,x,z,max:2.6});};
   const conveyor=(x,z,l,angle)=>{const a=new T.Group();a.position.set(x,1.4,z);a.rotation.z=angle;g.add(a);a.add(H.box(l,.28,2.0,gray,l/2,0,0));for(const dz of [-1,1])a.add(H.box(l,.13,.12,accent,l/2,.27,dz));for(let i=0;i<Math.floor(l/1.5);i++){const r=H.cyl(.16,.16,1.72,black,i*1.5+.65,.28,0,10);r.rotation.x=Math.PI/2;a.add(r);moving.push({o:r,axis:'y',speed:2.8});}beam([x+l*Math.cos(angle)*.76,0,z],[x+l*Math.cos(angle)*.76,1.4+l*Math.sin(angle)*.76,z],.26,gray);};
   box(28,.12,27,0,.06,0,terrainMat('#9b9d98'));
-  if(f.type==='concrete'){
+  if(f.type==='terminal'){
+    // Two rail tracks, bulk stock bays, loading gantry and handling vehicle.
+    box(66,.14,30,0,.07,0,terrainMat('#9a9c97'));
+    for(const z of [-8,-1]){
+      box(65,.16,3.8,0,.14,z,gray);
+      for(let x=-31;x<=31;x+=1.2)box(.19,.13,3.25,x,.27,z,black);
+      for(const dz of [-.77,.77])box(64,.13,.12,0,.4,z+dz,steel);
+    }
+    for(const x of [-23,-15,-7,1,9]){const color=['#b85c43','#416d87','#806653'][Math.abs(x)%3];box(6,2.4,2.55,x,1.3,7,H.mat(color,{m:.3}));for(let d=-2.7;d<3;d+=.3)box(.045,2.28,.055,x+d,1.3,8.29,steel);}
+    bin(18,9,'stone32','#a6a6a0');bin(25,9,'sand','#c2a371');bin(30,9,'stone63','#808787');
+    const cranes=Math.min(3,f.equipment?.crane||0);
+    for(let i=0;i<Math.max(1,cranes);i++){const x=-18+i*19;for(const z of [-11,10]){box(.55,10,.55,x,5,z,accent);box(2,.5,2,x,.3,z,gray);}beam([x,10,-11],[x,10,10],.55,accent);beam([x+3,10,-11],[x+3,10,10],.38,accent);
+      const trolley=new T.Group();trolley.position.set(x,9.3,-1);trolley.add(H.box(2,.5,1.7,gray,0,0,0));trolley.add(H.cyl(.05,.05,4,black,0,-2,0));trolley.add(H.box(5.8,.26,2.3,accent,0,-4,0));g.add(trolley);moving.push({o:trolley,slideZ:true,base:-1,speed:.7+i*.1});}
+    for(let i=0;i<Math.min(3,f.equipment?.stacker||0);i++){const x=-21+i*6;box(4.4,1.45,2.2,x,.95,13,accent);box(1.7,1.6,1.8,x+1.1,2.1,13,H.M.glass());for(const z of [11.8,14.2])for(const dx of [-1.4,1.4]){const w=cyl(.62,.62,.34,x+dx,.65,z,black);w.rotation.x=Math.PI/2;}beam([x-1,1.7,13],[x+2.7,4.4,13],.45,gray);}
+    for(const [i,spec] of (f.trains||[]).slice(0,2).entries()){const train=window.M3D.build(spec);if(train){train.position.set(6,0,i===0?-8:-1);g.add(train);}}
+  }else if(f.type==='concrete'){
     silo(-9,-7,14,'CEM I');silo(-4,-7,12,'CEM II');deck(8,7,5.2,3,-4);box(7,3.8,6,3,7.2,-4,white);box(7.4,.4,6.4,3,9.3,-4,gray);
     beam([-9,3,-7],[2,9,-4],.5,steel);beam([-4,3,-7],[2,9,-4],.4,steel);
     drumModel(1.75,3.7,3,4.2,-4,'x',accent);box(2.5,1.3,2.4,3,2.7,-4,gray);conveyor(1,1,10,.5);
@@ -829,6 +844,7 @@ function buildCampus(st) {
   for(let x=-85;x<87;x+=8)S.add(H.box(3.5,.026,.13,H.mat('#ececec'),x,.04,-47));
   for(const f of st.plants||[]){
     const loc=PLANT_POS[f.type];if(!loc)continue;
+    if(f.type==='terminal'){S.add(groundBox(8,.04,24,asph,21,.03,-96));S.add(groundBox(76,.035,8,asph,0,.025,-96));}
     const r=plantModel(f,st);r.g.position.set(loc[0],0,loc[1]);S.add(r.g);
     if(f.progress<1){const sc=scaffold(27,15,25);sc.position.copy(r.g.position);S.add(sc);r.sc=sc;}
     R.plants.push(r);
@@ -845,7 +861,7 @@ function buildCampus(st) {
 }
 function updateCampus(R, st, dt, time) {
   R.fogBase = [170, 420]; atmosphere(R, st, dt, time);updateBusAnnex(R,st,dt);
-  for(const p of R.plants||[]){const f=(st.plants||[]).find(x=>x.id===p.id);if(!f)continue;p.g.scale.y=Math.max(.04,clamp(f.progress));p.person.visible=!!(f.working&&f.progress>=1);if(p.person.visible){p.person.position.x=10.6+Math.sin(time*.6)*1.6;p.person.position.y=Math.abs(Math.sin(time*8))*.045;p.person.rotation.y=Math.cos(time*.6)>0?Math.PI/2:-Math.PI/2;}if(p.sc)p.sc.visible=f.progress<1;for(const h of p.heaps){const v=f.stock?.[h.key]||0;setHeap(h.mesh,clamp(v/180),h.x,h.z,h.max);}for(const m of p.moving){if(!f.working||f.progress<1)continue;if(m.slide)m.o.position.x=Math.sin(time*m.speed)*7;else if(m.vibrate)m.o.position.y=m.base+Math.sin(time*m.speed)*.06;else m.o.rotateY(dt*m.speed);}}
+  for(const p of R.plants||[]){const f=(st.plants||[]).find(x=>x.id===p.id);if(!f)continue;p.g.scale.y=Math.max(.04,clamp(f.progress));p.person.visible=!!(f.working&&f.progress>=1);if(p.person.visible){p.person.position.x=10.6+Math.sin(time*.6)*1.6;p.person.position.y=Math.abs(Math.sin(time*8))*.045;p.person.rotation.y=Math.cos(time*.6)>0?Math.PI/2:-Math.PI/2;}if(p.sc)p.sc.visible=f.progress<1;for(const h of p.heaps){const v=f.stock?.[h.key]||0;setHeap(h.mesh,clamp(v/180),h.x,h.z,h.max);}for(const m of p.moving){if(!f.working||f.progress<1)continue;if(m.slideZ)m.o.position.z=m.base+Math.sin(time*m.speed)*7;else if(m.slide)m.o.position.x=Math.sin(time*m.speed)*7;else if(m.vibrate)m.o.position.y=m.base+Math.sin(time*m.speed)*.06;else m.o.rotateY(dt*m.speed);}}
   for(const item of R.inbound||[]){
     const o=(st.inbound||[]).find(x=>x.id===item.id),loc=PLANT_POS[item.type];
     if(!o||!loc){item.truck.visible=false;continue;}
@@ -869,7 +885,7 @@ function updateCampus(R, st, dt, time) {
     w.obj.position.x = w.p[0]; w.obj.position.z = w.p[1];
   }
 }
-const campusKey = st => JSON.stringify([st.city,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
+const campusKey = st => JSON.stringify([st.city,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1,x.equipment,x.trains?.map(t=>t.id)]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
 const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, amb: (R,st) => (R.cons.length ? .8 : (st.plants||[]).some(x=>x.working)?.60:.25), ambName: 'yard', dist: 205, pitch: .72, yaw: .95, target: [0, 0, -22], dmin: 30, dmax: 360 });
 window.SITE3D = { mount, campus: mountCampus };
 })();
