@@ -22,11 +22,11 @@ function addDriver(S,base){
   const p=JSON.parse(JSON.stringify(base));p.id=S.nid++;p.n='Vodič '+p.id;p.busy=null;p.absent=null;p.day=0;p.cont=0;S.staff.push(p);return p;
 }
 test('32 ponúk, 20 modelových klientov, 5 tendrov, reálne okruhy a nosnosť',()=>{
-  const {E,D,S}=fixture();assert.equal(S.market.contracts.length,32);assert.equal(S.market.rfq.length,5);
-  assert.equal(new Set(S.market.contracts.map(c=>c.hub)).size,20);
-  assert.equal(new Set(S.market.contracts.map(c=>c.type)).size,6);
-  assert.deepEqual([...new Set(S.market.contracts.map(c=>c.shift))].sort(),['one','three','two']);
-  for(const q of [...S.market.contracts,...S.market.rfq]){
+  const {E,D,S}=fixture(),local=S.market.contracts.filter(c=>c.dedicated);assert.equal(local.length,32);assert.equal(S.market.rfq.length,5);
+  assert.equal(new Set(local.map(c=>c.hub)).size,20);
+  assert.equal(new Set(local.map(c=>c.type)).size,6);
+  assert.deepEqual([...new Set(local.map(c=>c.shift))].sort(),['one','three','two']);
+  for(const q of [...local,...S.market.rfq]){
     assert.ok(q.dedicated&&q.commodity&&D.LOGISTICS_HUBS.some(h=>h.id===q.hub));
     assert.equal(q.stops[0].node,q.from);assert.equal(q.stops.at(-1).node,q.from);
     assert.ok(q.stops.every(x=>E.CITY[x.node]&&x.minutes>0));
@@ -133,7 +133,7 @@ test('garantovaná odmena sa doplatí len za skutočnú dostupnosť a ani pri ď
 
 test('obstaranie: všetky triedy kontraktov majú kompatibilný leasingový katalóg; nábor a cenová ponuka bez zmien stavu',()=>{
   const {E,D,S}=fixture();const snapshot=JSON.stringify(S);
-  for(const c of [...S.market.contracts,...S.market.rfq]){
+  for(const c of [...S.market.contracts.filter(c=>c.dedicated),...S.market.rfq]){
     const opts=E.logisticsLeaseOptions(c);assert.ok(opts.length,c.cls+' '+c.eq);
     for(const q of opts){assert.ok(q.down>0&&q.monthly>0&&q.minutes>0);const [v,tr]=q.items.map(x=>D.MI[x.model]);assert.equal(v.cat,c.cls);
       if(c.cls==='tractor'){assert.equal(tr.cat,'trailer');assert.ok(tr.eq.includes(c.eq)&&tr.pay>=c.w);}else assert.ok(v.pay>=c.w);

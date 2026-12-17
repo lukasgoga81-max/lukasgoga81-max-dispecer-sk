@@ -85,8 +85,11 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 - Trajektové poplatky, čas, oddelenie kilometrov od tachometra a bezpečné uloženie počas plavby. Zachované pôvodné mestá, uzly, hrany aj aktívne trasy.
 - Podrobnosti a hranice simulácie: [EUROPE_MAP.md](EUROPE_MAP.md).
 
+## v0.52 – Pravidelné MKD linky
+- 16 obojsmerných modelových relácií; 8 týždňov, pondelok/piatok, pevné termíny, zmluvná súprava a vodič, faktúry a pokuty.
+- Dopravné základne a servisné pobočky v zahraničí, po získaní licencie. [Podrobnosti](MKD_LINES.md).
+
 ## Navrhovaná ďalšia expanzia
-- **0.52 – MKD:** pravidelné zahraničné kontrakty, obojsmerné linky, zmluvná kapacita, plánovanie turnusov, zahraničné depá, reálne využitie existujúcej flotily.
 - **0.53 – Multiplayer:** serverové vlastníctvo peňazí, objednávok, zásob a kontraktov; transakcie s rezerváciou, idempotenciou a auditom. Oddelené offline, testovacie a online uloženia. Prístupová kontrola a serverový čas, nie dôvera v klientsky stav. Spoločná burza, protinávrhy cien, subdodávky, prevod tovaru a platba po splnení.
 - **0.54–0.55 – Autobusy:** samostatná licencia, vodiči a typy autobusov, mestské/prímestské/diaľkové/zájazdové linky, zastávky, cestovné poriadky, obsadenosť, výnosy z lístkov a verejné objednávky.
 - **Neskôr – železnica a letectvo:** samostatná infraštruktúra, flotila, rezervácie a ekonomika, prepojené obchodné reťazce.
