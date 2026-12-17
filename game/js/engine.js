@@ -4697,14 +4697,27 @@ function constructionStages(p,ph){
   });
 }
 function constructionStage(p,ph){return constructionStages(p,ph).find(x=>x.qty-x.done>EARTH_EPS)||null;}
+function constructionAsset(id){return MA(id)||V(id);}
 function constructionMachine(p,ph){
-  const u=projectMachines(ph)[0],m=u&&MA(u.mid),op=u&&P(u.op);
+  const u=projectMachines(ph)[0],m=u&&constructionAsset(u.mid),op=u&&P(u.op);
   return u&&m&&op?{u,m,op}:null;
 }
 function constructionMachineFit(m,stage){
-  return !!m&&!!stage&&stage.classes.includes(model(m).cls)&&
+  if(m?.cat==='tipper')return !!stage&&!m.trl&&stage.classes.includes('mixer')&&equipOf(m).eq.includes('mixer');
+  return !!m&&m.cat==='machine'&&!!stage&&stage.classes.includes(model(m).cls)&&
     (!['backhoe','mini','wheeled'].includes(model(m).cls)||['bucket','wide'].includes(machineAttachment(m)));
 }
+// Cestný domiešavač ostáva vozidlom; na stavbe sa používa vodič s príslušnou skupinou VP.
+function constructionOperator(op,m){return m?.cat==='tipper'?!!op&&!driverFit(op,m):machineOperator(op,m);}
+function constructionTransportOptions(m,city){
+  if(m?.cat==='tipper')return [{method:'self',n:m.city===city?'Vozidlo je na mieste':'Vlastnou jazdou s vodičom'}];
+  return m.city===city?[{method:'external',n:'Stroj je na mieste'}]:machineTransportOptions(m);
+}
+const constructionKeys=(m,op)=>m.cat==='machine'?calMachineKeys(m.id,op.id):calVehicleKeys(m.id,op.id);
+// Modelovaná lokálna prevádzka vozidla vrátane miešania a obslužných jázd (20 km/h).
+const constructionRoadKm=20;
+const constructionFuel=m=>m.cat==='machine'?machineFuel(m):model(m).f*constructionRoadKm/100;
+const constructionWearUnits=(m,h)=>m.cat==='machine'?h:h*constructionRoadKm;
 const constructionCrews=()=>S.construction||(S.construction=[]);
 const constructionCrew=id=>id==null?null:constructionCrews().find(c=>c.id===id);
 function constructionNeed(p,ph){
@@ -4748,14 +4761,14 @@ function constructionStageQuote(p,ph,c,stage,unit=null,left=stage.qty-stage.done
   const skill=c&&people.length?people.reduce((n,x)=>n+(x.sk||3),0)/people.length:3;
   const specialist=c?.speciality===stage.group?1.18:1;
   const m=unit?.m,op=unit?.op;
-  const boost=m?1+Math.min(.65,Math.max(.25,(model(m).rate||60)/240)):1;
+  const boost=m?1+Math.min(.65,Math.max(.25,(model(m).rate||(m.cat==='tipper'?90:60))/240)):1;
   const rate=Math.max(.15,Math.min(2.5,workers/need.workers)*(.85+.05*skill))*k.rate*specialist*boost;
   const minutes=Math.max(0,left)*PROJECT_SHIFT_MIN/rate;
   const wage=(c?people.reduce((n,x)=>n+ecoWage(x,minutes),0):
     (OFFICE.stavbyveduci.sal+OFFICE.stavmajster.sal+need.workers*OFFICE.stavprac.sal)/(30*480)*minutes)+ecoWage(m?.hire?.operatorId===op?.id?null:op,minutes);
   // Kit covers small equipment and modelled spot equipment costs; actual machine replaces part of the kit's running charge.
   const material=Math.max(0,left)*ph.unitSub*.34,operating=k.run*(m?0.55:1)*minutes/60;
-  const fuel=m?machineFuel(m)*minutes/60*S.diesel:0,wear=m?ecoWear(m,minutes/60):0;
+  const fuel=m?constructionFuel(m)*minutes/60*S.diesel:0,wear=m?ecoWear(m,constructionWearUnits(m,minutes/60)):0;
   const capital=k.price/(60*30*480)*minutes+ecoCapital(m,minutes);
   return {rate,minutes,wage,material,operating,fuel,wear,capital,total:wage+material+operating+fuel+wear+capital};
 }
@@ -4774,6 +4787,16 @@ function constructionMachineCheck(p,ph,m,op,transport={method:'external'}){
   const c=constructionCrew(ph?.crewId),stage=ph&&constructionStage(p,ph);
   if(!c||!stage||!phaseAvailable(p,ph)||ph.mode!=='own'||projectMachines(ph).length)return 'Najprv spustite voľnú technologickú etapu vlastnou čatou.';
   if(!constructionMachineFit(m,stage))return 'Nevhodný stroj pre etapu '+stage.n+'.';
+  const road=m.cat==='tipper';
+  if(road){
+    const issue=vehicleIssue(m);if(issue)return issue;
+    if(m.proj||m.siteId||pendOf(m.id)||winterBound(m)||serviceFleet(m)||mkdVehicle(m)||(S.contracts||[]).some(c=>c.status==='active'&&c.vid===m.id))return 'Vozidlo má iné nasadenie alebo zmluvu.';
+    const df=driverFit(op,m);if(df)return df;
+    if(transport.method!=='self'&&m.city!==p.city)return 'Autodomiešavač presuňte vlastnou jazdou.';
+    const trip=m.city===p.city?0:Math.ceil(travelTime(route(m.city,p.city),speedOf(m))*1.5)+60;
+    const end=projectWorkEnd(p,constructionStageQuote(p,ph,c,stage,{m,op}).minutes,S.t+trip);
+    return calendarGuard(constructionKeys(m,op),end);
+  }
   if(m.status!=='idle'||!m.city||m.siteId||m.proj||m.fieldUntil>S.t||m.hire?.until<=S.t||wearOf(m)>=110||componentIssue(m))return 'Stroj nie je dostupný alebo potrebuje servis.';
   if(!machineOperator(op,m)||op.busy||op.absent||logisticsDriver(op))return 'Vyberte voľného oprávneného strojníka.';
   if(m.city!==p.city){
@@ -4787,17 +4810,22 @@ function constructionMachineCheck(p,ph,m,op,transport={method:'external'}){
   return calendarGuard(calMachineKeys(m.id,op.id),end)|| (m.city!==p.city&&transport.method==='own'?calendarGuard(calVehicleKeys(transport.vid,transport.did),S.t+Math.ceil(trip)): '');
 }
 function assignConstructionMachine(pid,i,mid,opId,transport={method:'external'}){
-  const p=P_(pid),ph=p?.phases[i],m=MA(mid),op=P(opId);
+  const p=P_(pid),ph=p?.phases[i],m=constructionAsset(mid),op=P(opId);
   const err=constructionMachineCheck(p,ph,m,op,transport);if(err)return err;
   m.siteId=p.id;m.proj=p.id;op.busy='proj:'+p.id;
-  const r=moveMachine(mid,p.city,transport.method==='self'?{method:'self',did:op.id}:transport);
-  if(r){m.siteId=null;m.proj=null;op.busy=null;return r;}
+  if(m.cat==='tipper'){
+    if(m.city===p.city)m.status='site';
+    else startJob({kind:'site',vid:m.id,did:op.id,dest:p.city,origin:m.city,keepDriver:'proj:'+p.id,steps:[makeDrive(m.city,p.city,false,'Jazda na stavbu'),{k:'evt',e:'siteArrived'}]});
+  }else{
+    const r=moveMachine(mid,p.city,transport.method==='self'?{method:'self',did:op.id}:transport);
+    if(r){m.siteId=null;m.proj=null;op.busy=null;return r;}
+  }
   ph.res={machines:[{mid,op:opId}]};emit('ok',assetName(m)+' – nasadený na '+constructionStage(p,ph).n+' / '+p.n+'.');return '';
 }
 function releaseConstructionMachine(p,ph){
   for(const u of projectMachines(ph)){
-    const m=MA(u.mid),op=P(u.op);
-    for(const job of S.jobs)if(job.mid===u.mid&&job.keepDriver==='proj:'+p.id)job.keepDriver=null;
+    const m=constructionAsset(u.mid),op=P(u.op);
+    for(const job of S.jobs)if((job.mid===u.mid||job.vid===u.mid)&&job.keepDriver==='proj:'+p.id)job.keepDriver=null;
     if(m?.proj===p.id){m.siteId=null;m.proj=null;if(m.status==='site')m.status='idle';}
     if(op?.busy==='proj:'+p.id&&!op.absent)op.busy=null;
   }
@@ -4812,9 +4840,9 @@ function stopConstructionMachine(pid,i){
 function autoConstructionMachine(p,ph,c,stage){
   if(!c.autoEquipment||projectMachines(ph).length||ph.autoMachineSkip===stage.i||stage.done>EARTH_EPS&&S.t%15!==0)return;
   // Výlučne existujúca vlastná technika na mieste. Žiadny automatický nákup, nájom ani platený presun.
-  const pool=S.machines.filter(m=>m.city===p.city&&!m.hire&&m.status==='idle'&&!m.proj&&!m.siteId&&constructionMachineFit(m,stage));
+  const pool=[...S.machines,...S.vehicles].filter(m=>m.city===p.city&&!m.hire&&m.status==='idle'&&!m.proj&&!m.siteId&&constructionMachineFit(m,stage));
   const baseline=constructionStageQuote(p,ph,c,stage).total,candidates=[];
-  for(const m of pool)for(const op of S.staff.filter(op=>machineOperator(op,m)&&!op.busy&&!op.absent)){
+  for(const m of pool)for(const op of S.staff.filter(op=>constructionOperator(op,m)&&!op.busy&&!op.absent)){
     const q=constructionStageQuote(p,ph,c,stage,{m,op});
     if(q.total<=baseline&&!constructionMachineCheck(p,ph,m,op))candidates.push({m,op,cost:q.total});
   }
@@ -4874,7 +4902,7 @@ function tickConstruction(p,ph){
   ph.constructionPause=null;cost('materialy',material);cost('servis',operating);if(fuel)cost('palivo',fuel);p.cost+=material+operating+fuel;
   const minutes=fraction*q.minutes,eco=ecoData(p);eco.wage+=q.wage*fraction;eco.capital+=q.capital*fraction;eco.wear+=q.wear*fraction;eco.hours+=minutes/60;
   for(const person of [...people,...(unit?[unit.op]:[])]){projectPremium(p,person,minutes);person.wd=(person.wd||0)+minutes;}
-  if(unit){unit.m.mth+=minutes/60;perfAdd('p',unit.op.id,3,minutes/60);}
+  if(unit){if(unit.m.cat==='machine')unit.m.mth+=minutes/60;else{const distance=constructionWearUnits(unit.m,minutes/60);unit.m.odo+=distance;advanceTyres(unit.m,distance,true);perfAdd('v',unit.m.id,2,distance);}perfAdd('p',unit.op.id,3,minutes/60);}
   c.hours=(c.hours||0)+minutes/60;ph.ownBuilt=(ph.ownBuilt||0)+amount;ph.done+=amount;
   if(stage.end-ph.done<=EARTH_EPS){ph.done=stage.end;releaseConstructionMachine(p,ph);emit('ok',p.n+' – '+stage.n+' dokončené.');}
   if(ph.qty-ph.done<=EARTH_EPS)phaseDone(p,ph);
@@ -6674,7 +6702,7 @@ function calendarActual(){
     if(p?.status==='active'&&ph?.crewId===c.id){
       const ready=phaseAvailable(p,ph)&&!ph.constructionPause,unit=constructionMachine(p,ph),stage=constructionStage(p,ph);
       rows.push({title:c.name+' – '+p.n,place:cn(p.city),keys:c.members.map(id=>'p:'+id),start:S.t,end:ready&&constructionReadiness(p,ph).ready===10?projectWorkEnd(p,constructionQuote(p,ph,c).minutes):null,kind:'site',status:'running'});
-      if(unit&&stage)rows.push({title:stage.n+' – '+p.n,place:cn(p.city),keys:['m:'+unit.m.id,'p:'+unit.op.id],start:S.t,end:ready&&constructionReadiness(p,ph).ready===10&&unit.m.status==='site'?projectWorkEnd(p,constructionStageQuote(p,ph,c,stage,unit).minutes):null,kind:'site',status:'running'});
+      if(unit&&stage)rows.push({title:stage.n+' – '+p.n,place:cn(p.city),keys:constructionKeys(unit.m,unit.op),start:S.t,end:ready&&constructionReadiness(p,ph).ready===10&&unit.m.status==='site'?projectWorkEnd(p,constructionStageQuote(p,ph,c,stage,unit).minutes):null,kind:'site',status:'running'});
     }
   }
   for(const p of S.staff)if(p.absent)rows.push({title:ABS[p.absent.k]||'Neprítomnosť',place:'',keys:['p:'+p.id],start:S.t,end:p.absent.until,kind:'block',status:'running'});
@@ -8196,7 +8224,7 @@ window.ENGINE = {
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, managementInfo, setManagement, runManagement, managementResolve,
-  CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, constructionStages, constructionStage, constructionReadiness, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
+  CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, constructionStages, constructionStage, constructionReadiness, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, isTipper, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };

@@ -147,3 +147,46 @@ test('0.76: vlastná čata buduje pripravené úseky, zastaví na limite a pokra
   for(let i=0;i<3000&&p.status==='active';i++)E.step();
   assert.equal(p.status,'done');assert.equal(ph.done,ph.qty);assert.equal(E.constructionCrew(cid).assignment,null);
 });
+
+test('jazdený cestný autodomiešavač s vodičom: betonáž, rezervácie, uloženie a uvoľnenie',()=>{
+  let {E,S,p,ph,ids}=fixture('mur',[],[['driver',['C']]],3);
+  S.money=500000;
+  S.market.used.push({id:999999,model:'man-tgs-mixer',city:'PO',price:45000,year:2018,odo:350000,wear:25});
+  assert.equal(E.buyUsed(999999),'');
+  const mixer=S.vehicles.find(v=>v.model==='man-tgs-mixer'),d=S.staff.find(x=>x.role==='driver');
+  S.deliveries.find(x=>x.aid===mixer.id).eta=S.t+1;E.step();
+  assert.equal(mixer.status,'idle');assert.equal(mixer.city,'PO');mixer.drv=d.id;
+  assert.equal(E.saveConstructionCrew('Betonári','basic',ids),'');
+  for(const x of p.phases)if(x!==ph)x.done=x.qty;
+  ph.qty=1;assert.equal(E.assignConstruction(p.id,ph.i,E.constructionCrews()[0].id),'');
+  const stage=E.constructionStage(p,ph);assert.equal(stage.key,'concrete');
+  assert.equal(E.constructionMachineFit(mixer,stage),true);
+  assert.equal(E.constructionMachineFit(mixer,{classes:['roller']}),false);
+  assert.equal(E.constructionOperator(d,mixer),true);
+  assert.equal(E.saveCalendar({kind:'block',resource:'v:'+mixer.id,start:S.t+1,end:S.t+60,note:'Rezerva'}),'');
+  assert.match(E.assignConstructionMachine(p.id,ph.i,mixer.id,d.id,{method:'self'}),/Rezerv|kalendár/);
+  assert.equal(E.cancelCalendar(E.calendarPlans()[0].id),'');
+  assert.equal(E.assignConstructionMachine(p.id,ph.i,mixer.id,d.id,{method:'self'}),'');
+  assert.equal(mixer.status,'site');assert.equal(d.busy,'proj:'+p.id);
+  assert.ok(E.calendarActual().some(x=>x.keys.includes('v:'+mixer.id)&&x.keys.includes('p:'+d.id)));
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=E.P_(p.id);ph=p.phases[ph.i];
+  const saved=E.V(mixer.id),before=saved.odo;
+  S.t=59;for(let i=0;i<30;i++)E.step();
+  assert.ok(ph.done>0);assert.ok(saved.odo>before);assert.ok(Number.isFinite(p.cost));assert.ok(Number.isFinite(E.projectEconomy(p).forecast));
+  for(let i=0;i<500&&E.constructionStage(p,ph)?.key==='concrete';i++)E.step();
+  assert.equal(E.constructionStage(p,ph)?.key,'assembly');assert.equal(saved.status,'idle');assert.equal(saved.proj,null);assert.equal(E.P(d.id).busy,null);
+  assert.equal(saved.drv,d.id);
+});
+
+test('cestný autodomiešavač má reálny presun a pri odvolaní nepríde do zrušenej rezervácie',()=>{
+  const {E,S,p,ph,ids}=fixture('mur',[['mb-arocs-mixer']],[['driver',['C']]],3);
+  const v=S.vehicles[0],d=S.staff.find(x=>x.role==='driver');v.city='KE';v.drv=d.id;
+  assert.equal(E.saveConstructionCrew('Betonári','basic',ids),'');for(const x of p.phases)if(x!==ph)x.done=x.qty;
+  assert.equal(E.assignConstruction(p.id,ph.i,E.constructionCrews()[0].id),'');
+  assert.equal(E.assignConstructionMachine(p.id,ph.i,v.id,d.id,{method:'self'}),'');
+  assert.equal(v.status,'job');assert.ok(S.jobs.some(j=>j.vid===v.id&&j.keepDriver==='proj:'+p.id));
+  assert.equal(E.stopConstructionMachine(p.id,ph.i),'');
+  assert.equal(v.proj,null);assert.equal(S.jobs.find(j=>j.vid===v.id).keepDriver,null);
+  for(let i=0;i<2000&&v.status==='job';i++)E.step();
+  assert.equal(v.status,'idle');assert.equal(v.city,p.city);assert.equal(d.busy,null);
+});
