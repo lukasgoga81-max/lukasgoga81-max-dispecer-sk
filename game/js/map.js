@@ -95,12 +95,13 @@ function MapView(el, opts = {}) {
   const svg = el.querySelector('svg');
   const gW = svg.querySelector('.m-wx'), night = svg.querySelector('.m-night');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
-  let vb = SKVB.slice();
+  let vb = SKVB.slice(), lastAsp = 0;
   const asp = () => (svg.clientWidth && svg.clientHeight) ? svg.clientHeight / svg.clientWidth : SKVB[3] / SKVB[2];
   function fit(box) { const a = asp(); let w = box[2], h = box[3]; if (h / w > a) w = h / a; else h = w * a; vb = [box[0] + box[2] / 2 - w / 2, box[1] + box[3] / 2 - h / 2, w, h]; }
   let data = { units: [], routes: [], sites: [], events: [] };
   const scale = () => vb[2] / (svg.clientWidth || W);
   function apply() {
+    if(svg.clientWidth&&svg.clientHeight)lastAsp=asp();
     svg.setAttribute('viewBox', vb.map(f1).join(' '));
     drawLabels(); drawDynamic();
   }
@@ -182,9 +183,9 @@ function MapView(el, opts = {}) {
       const spr = M3 && u.sp ? M3.sprite(u.sp, u.dir == null ? -1 : u.dir / (Math.PI / 4)) : null;
       if (spr) {
         const w = (u.sel ? 58 : 46) * s, h = w * .8, br = 6 * s;
-        return `<g class="m-unit m3 ${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><ellipse class="ring" rx="${f1(w * .34)}" ry="${f1(w * .2)}" cy="${f1(h * .08)}"/><image href="${spr}" x="${f1(-w / 2)}" y="${f1(-h * .62)}" width="${f1(w)}" height="${f1(h)}"/><g transform="translate(${f1(w * .3)},${f1(-h * .5)})"><circle r="${f1(br)}"/><text y="${f1(2.6 * s)}" font-size="${f1(7 * s)}">${esc(u.label)}</text></g><title>${esc(u.title)}</title></g>`;
+        return `<g class="m-unit m3 ${u.kind==='bus'?'bus ':''}${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><ellipse class="ring" rx="${f1(w * .34)}" ry="${f1(w * .2)}" cy="${f1(h * .08)}"/><image href="${spr}" x="${f1(-w / 2)}" y="${f1(-h * .62)}" width="${f1(w)}" height="${f1(h)}"/><g transform="translate(${f1(w * .3)},${f1(-h * .5)})"><circle r="${f1(br)}"/><text y="${f1(2.6 * s)}" font-size="${f1(7 * s)}">${esc(u.label)}</text></g><title>${esc(u.title)}</title></g>`;
       }
-      const r = (u.sel ? 9 : 7.5) * s; return `<g class="m-unit ${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><circle r="${f1(r)}"/><text y="${f1(3.4 * s)}" font-size="${f1(9 * s)}">${esc(u.label)}</text><title>${esc(u.title)}</title></g>`; }).join('');
+      const r = (u.sel ? 9 : 7.5) * s; return `<g class="m-unit ${u.kind==='bus'?'bus ':''}${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><circle r="${f1(r)}"/><text y="${f1(3.4 * s)}" font-size="${f1(9 * s)}">${esc(u.label)}</text><title>${esc(u.title)}</title></g>`; }).join('');
   }
   // ovládanie
   el.querySelector('.map-tools').addEventListener('click', e => {
@@ -222,7 +223,6 @@ function MapView(el, opts = {}) {
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('dblclick', e => { if (ml) return; const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(1.8, x, y); });
-  let lastAsp = 0;
   const ro = new ResizeObserver(() => { if (want !== 'game' && !ml && !starting && !failed && svg.clientWidth) startMl(want); if (ml) { sync(); return; } const a = asp(); if (Math.abs(a - lastAsp) > 0.01) { const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2; if (!lastAsp) fit(SKVB); else { vb[3] = vb[2] * a; vb[0] = cx - vb[2] / 2; vb[1] = cy - vb[3] / 2; } lastAsp = a; svg.setAttribute('viewBox', vb.map(f1).join(' ')); } drawLabels(); drawDynamic(); }); ro.observe(svg);
   // --- reálna / satelitná mapa ---
   let ml = null, want = opts.layers ? getLayer() : 'game'; if (opts.noSat && want === 'sat') want = 'real'; let starting = false, failed = false, raf = 0;

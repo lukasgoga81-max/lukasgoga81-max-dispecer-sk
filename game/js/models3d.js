@@ -759,20 +759,28 @@ function batchStatic(root,protectedNodes){
 }
 /* Original low-poly passenger coach bodies: distinct city / regional / touring proportions. */
 function passengerBus(o){
-  const G=new T.Group(),kind=o.id||o.cls||'city12',L={mini:8,city12:12,artic18:18,regional:12,intercity:13,coach:14}[kind]||12;
+  const G=new T.Group(),kind=o.cls||o.id||'city12',L={mini:8,city12:12,artic18:18,regional:12,intercity:13,coach:14}[kind]||12,face=o.face||'standard';
   const urban=['mini','city12','artic18'].includes(kind),W=2.52,H=urban?3.15:3.72,base=urban?.58:.83;
   const col=mat(o.color,{r:.48}),light=mat('#ebeff1',{r:.45}),black=M.dark(),glass=M.glass(),rubber=M.tire();
   const part=(len,center,front,rear)=>{
-    G.add(box(len-.10,H-base,W-.08,col,center,(H+base)/2,0));
-    G.add(box(len-.10,.26,W-.02,light,center,H-.15,0));
-    const winY=H-.98,winH=urban?1.11:.93;
+    const inset=face==='rounded'?.17:face==='compact'?.055:.10;
+    const shell=prof([[-len/2+.07,base],[len/2-.07,base],[len/2-.07,H-.42],[len/2-.32,H-.07],[-len/2+.30,H-.07],[-len/2+.07,H-.37]],W-.12,col,inset*.48);
+    shell.position.x=center;G.add(shell);
+    G.add(box(len-.60,.13,W-.16,light,center,H-.08,0));
+    // Distinct original front styles and coach luggage hatches; no trademark textures.
+    const skirt=urban?base+.10:base+.20;
+    G.add(box(len-.22,.19,W-.035,black,center,skirt,0));
+    const winY=H-.98,winH=urban?1.11:face==='rounded'?1.04:.93;
     for(const z of [-1,1]){
       G.add(box(len-.6,winH+.13,.045,black,center,winY,z*W/2));
       const count=Math.ceil(len/1.53),step=(len-.65)/count;
       for(let j=0;j<count;j++){
         const x=center-len/2+.33+(j+.5)*step;
         G.add(box(step-.10,winH,.055,glass,x,winY,z*(W/2+.03)));
-        if(!urban)G.add(box(step-.10,.14,.035,black,x,base+.55,z*(W/2+.018)));
+        if(!urban){
+          G.add(box(step-.14,.54,.028,mat(shade(o.color,.83),{r:.43}),x,base+.53,z*(W/2+.019)));
+          G.add(box(.14,.035,.038,light,x+.18,base+.63,z*(W/2+.032)));
+        }
       }
       G.add(box(len-.22,.13,.06,light,center,base+.25,z*(W/2+.03)));
     }
@@ -781,10 +789,20 @@ function passengerBus(o){
       const x=center+len/2;
       G.add(box(.08,urban?1.58:1.43,W-.18,black,x-.025,H-1.11,0));
       G.add(box(.09,urban?1.20:1.14,W-.33,glass,x+.015,H-1.15,0));
-      G.add(box(.10,.24,1.55,black,x+.055,H-.30,0));
-      G.add(box(.11,.08,1.14,mat('#e6bb55',{e:'#d6a53f'}),x+.11,H-.29,0));
+      if(urban){
+        G.add(box(.10,.24,1.55,black,x+.055,H-.30,0));
+        G.add(box(.11,.08,1.14,mat('#e6bb55',{e:'#d6a53f'}),x+.11,H-.29,0));
+      }else{
+        G.add(box(.10,.19,W-.46,col,x+.058,H-.37,0));
+      }
+      if(face==='split')G.add(box(.12,urban?1.20:1.14,.055,black,x+.072,H-1.15,0));
+      G.add(box(.13,face==='wide'?.40:.22,W-.45,black,x+.06,base+.31,0));
       for(const z of [-.89,.89]){
-        G.add(box(.14,.20,.43,light,x+.01,base+.35,z));
+        const lamp=face==='rounded'?.31:face==='wide'?.57:.42;
+        G.add(box(.16,.18,lamp,black,x+.07,base+.42,z));
+        G.add(box(.17,.09,lamp*.78,M.head(),x+.09,base+.45,z));
+        G.add(box(.15,.06,.12,M.amber(),x+.09,base+.31,z));
+        if(face==='compact')G.add(box(.17,.11,.14,M.head(),x+.09,base+.57,z));
         G.add(box(.34,.12,.27,black,x-.32,H-1.58,z>0?W/2+.19:-W/2-.19));
         G.add(box(.19,.62,.22,black,x-.25,H-1.50,z>0?W/2+.37:-W/2-.37));
       }
@@ -795,8 +813,10 @@ function passengerBus(o){
       G.add(box(.075,.86,W-.27,glass,x,H-.83,0));
       for(const z of [-.99,.99])G.add(box(.10,.37,.22,mat('#b91c1c'),x-.03,base+.50,z));
       G.add(box(.095,.28,W,black,x,base-.1,0));
+      G.add(box(.10,.42,1.15,black,x-.055,base+.46,0));
+      for(let j=0;j<4;j++)G.add(box(.11,.035,1.02,light,x-.07,base+.31+j*.09,0));
     }
-    const doors=urban?2:1;
+    const doors=urban?(len>=11?3:2):1;
     for(let i=0;i<doors;i++){
       const x=center+len/2-1.18-i*Math.min(4,len/2);
       G.add(box(urban?.98:.78,H-base-.53,.11,black,x,(H+base)/2-.18,W/2+.03));
@@ -873,7 +893,7 @@ function frame(cam, obj, yaw, pitch, aspect, pad = 1.08) {
   cam.position.set(Math.cos(yaw) * Math.cos(pitch) * dist, cy + Math.sin(pitch) * dist, Math.sin(yaw) * Math.cos(pitch) * dist);
   cam.lookAt(0, cy, 0); cam.updateProjectionMatrix();
 }
-function key(spec) { return [spec.cat, spec.id, spec.body, spec.cls, spec.color, spec.ini, spec.trl && spec.trl.id, (spec.eq || []).join(',')].join('|'); }
+function key(spec) { return [spec.cat, spec.id, spec.body, spec.cls, spec.face, spec.color, spec.ini, spec.trl && spec.trl.id, (spec.eq || []).join(',')].join('|'); }
 function render(spec, w, h, yaw, pitch, shadow = true, fov = 30) {
   const obj = build(spec), S = stage(obj, shadow), cam = new T.PerspectiveCamera(fov, w / h, .1, 400);
   frame(cam, obj, yaw, pitch, w / h, 1.0);

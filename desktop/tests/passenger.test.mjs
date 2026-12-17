@@ -17,11 +17,11 @@ function sign(x,pm=true){
   assert.equal(x.E.busSign('PO-1',b.id,a.id,pm?d.id:null),'');
   return p.lines[0];
 }
-test('bus start: six profiles, six bus models, 16 original city routes; one initial purchase/licence and two drivers',()=>{
+test('bus start: six profiles, eighteen bus models, 16 original city routes; one initial purchase/licence and two drivers',()=>{
   const {D,E,S}=fixture();
   const p=E.busState();
   assert.equal(D.BUS_ROUTES.length,16);assert.equal(new Set(D.BUS_ROUTES.map(r=>r.id)).size,16);
-  assert.equal(Object.keys(D.BUS_MODELS).length,6);
+  assert.equal(Object.keys(D.BUS_MODELS).length,18);
   assert.equal(S.company.sector,'passenger');
   assert.equal(S.money,225000);assert.equal(p.licensed,true);
   assert.equal(p.fleet.length,1);assert.equal(p.drivers.length,2);
@@ -181,4 +181,18 @@ test('custom timetable rejects unsafe interval, no subsidy and can be signed/rem
   assert.equal(E.busBuy('intercity','PO'),'');assert.equal(E.busSign(route.id,p.fleet.at(-1).id,p.drivers[0].id),'');assert.notEqual(E.busDeleteCustom(route.id),'');
   E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(E.busState().custom.length,1);assert.equal(E.busState().facilities.length,2);
   assert.ok(E.busInfraValue()>=210000);assert.equal(E.busCancel(E.busState().lines[0].id),'');assert.equal(E.busDeleteCustom(route.id),'');
+});
+
+test('0.61: urban buses move along a complete closed model loop, refresh position on reload, and show service status',()=>{
+  const x=fixture(),{E,S}=x,l=sign(x),b=S.passenger.fleet[0];
+  const initial=E.busPosition(b),path=E.busMapPath(E.busLineRoute(l));
+  assert.ok(path.loop);assert.ok(path.pts.length>4);assert.deepEqual(path.pts[0],path.pts.at(-1));
+  assert.ok(Math.abs(path.len-E.busLineRoute(l).km)<.001);
+  nstep(E,60);assert.ok(l.trip);assert.equal(E.busMapState(b).cls,'job');
+  nstep(E,15);const q=E.busMapState(b);assert.ok(q.progress>0);assert.ok(Number.isFinite(q.dir));
+  assert.notDeepEqual(q.p,initial);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));const bb=E.S.passenger.fleet[0];
+  assert.deepEqual(E.busPosition(bb),q.p);
+  nstep(E,25);assert.deepEqual(E.busPosition(bb),initial);assert.equal(E.busMapState(bb).cls,'idle');
+  assert.equal(E.busService(bb.id),'');assert.equal(E.busMapState(bb).cls,'service');
 });

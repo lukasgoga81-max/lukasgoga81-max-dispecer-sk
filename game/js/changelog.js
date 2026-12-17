@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.61.0',d:'2026-12-17',items:[
+    'Značkové showroomy Scania, Volvo, MAN, IVECO, DAF, TATRA a ďalšie; samostatné autobusové centrá.',
+    'Nový katalóg s kategóriami, filtrom značky, radením, vyhľadávaním a 3D náhľadmi; veľký bazár s 90 ponukami týždenne.',
+    '18 autobusových modelov vrátane mestských, prímestských a diaľkových typov; nový nákup jazdených autobusov so servisným intervalom a kilometrami.',
+    'Autobusy na hlavnej mape: filter, 3D značka vozidla, symbolické mestské okruhy aj medzinárodné trasy, údaj o vodičovi a príchode; prechod na mapu z flotily.',
+    'Všetky zmeny fungujú offline; pôvodné kariéry a vozidlá zostávajú zachované.'
+  ]},
   {v:'0.60.0',d:'2026-12-17',items:[
     'Jedna spoločná offline expanzia 0.55–0.60: 95 modelových autobusových liniek a zájazdov, šesť typov autobusov, 90-dňové regionálne a školské tendre, vlastné komerčné cestovné poriadky, prenájom a medzinárodná licencia.',
     'Diaľkové turnusy s modelovanými prestávkami a odpočinkom, odhadom rezervácií, jednorazovými zájazdmi, poplatkami, palivom a výnosmi. Autobusová stanica a depo v každej vhodnej základni.',

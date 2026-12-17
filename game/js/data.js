@@ -119,6 +119,22 @@ const MODELS = [
   { id: 'goldhofer-stz', cat: 'trailer', brand: 'Goldhofer', model: 'STZ-L4 4-nápravový', spec: 'podvalník pre ťažké stroje', pay: 55, eq: ['lowbed'], price: 122000, needHeavy: true },
   { id:'nooteboom-euro48',cat:'trailer',brand:'Nooteboom',model:'EURO-48',spec:'nízkoložný náves 3 nápravy',pay:38,eq:['lowbed'],price:102000 },
   { id:'faymonville-vario',cat:'trailer',brand:'Faymonville',model:'VarioMAX',spec:'ťažkotonážny podvalník',pay:65,eq:['lowbed'],price:174000,needHeavy:true },
+  // Rozšírený katalóg – herné technické parametre, bez zmeny starých modelov.
+  {id:'scania-s500',cat:'tractor',brand:'Scania',model:'S 500 4×2',spec:'Diaľkový ťahač',f:27.2,price:148000},
+  {id:'scania-r660',cat:'tractor',brand:'Scania',model:'R 660 V8 6×4',spec:'Ťažká doprava',f:36,price:196000,heavy:true},
+  {id:'volvo-fh540',cat:'tractor',brand:'Volvo',model:'FH 540 4×2',spec:'Diaľkový ťahač',f:28,price:147000},
+  {id:'man-tgx-480',cat:'tractor',brand:'MAN',model:'TGX 18.480 4×2',spec:'Diaľkový ťahač',f:27,price:119000},
+  {id:'iveco-xway-tipper',cat:'tipper',brand:'Iveco',model:'X-Way 8×4',spec:'Stavebný sklápač',pay:19.2,f:36,price:169000},
+  {id:'daf-xf480',cat:'tractor',brand:'DAF',model:'XF 480 FT',spec:'Diaľkový ťahač',f:27,price:115000},
+  {id:'daf-xdc-tipper',cat:'tipper',brand:'DAF',model:'XDC 8×4',spec:'Stavebný sklápač',pay:19.5,f:36,price:172000},
+  {id:'daf-xb',cat:'c12',brand:'DAF',model:'XB 230',spec:'Distribučné vozidlo',pay:6,f:20.8,price:94000,bodies:{plachta:0,skrina:3000,chladiak:18000}},
+  {id:'tatra-terra',cat:'tipper',brand:'Tatra',model:'Terra 8×8',spec:'Terénny sklápač',pay:20,f:42,price:185000},
+  {id:'tatra-force',cat:'tipper',brand:'Tatra',model:'Force 8×8',spec:'Ťažký terénny sklápač',pay:22,f:44,price:232000},
+  {id:'bodex-kipper',cat:'trailer',brand:'Bodex',model:'Sklápací náves 3 nápravy',spec:'Oceľová korba',pay:26,eq:['tipper'],price:44500},
+  {id:'wielton-nw',cat:'trailer',brand:'Wielton',model:'NW – sklápací náves',spec:'Sypké materiály',pay:26,eq:['tipper'],price:46800},
+  {id:'schmitz-scs',cat:'trailer',brand:'Schmitz Cargobull',model:'S.CS',spec:'Plachtový náves',pay:24,eq:['dry','curtain'],price:35000},
+  {id:'krone-coolliner',cat:'trailer',brand:'Krone',model:'Cool Liner',spec:'Chladiarenský náves',pay:22,eq:['reefer','dry'],price:64500},
+  {id:'kassbohrer-lowbed',cat:'trailer',brand:'Kässbohrer',model:'Nízkoložný náves',spec:'Preprava strojov',pay:39,eq:['lowbed'],price:88500},
   // Stroje: w = hmotnosť (t), fh = spotreba l/mth, rate = obvyklá hodinová sadzba so strojníkom, drive = vlastný pojazd km/h
   { id: 'cat-320', cat: 'machine', brand: 'CAT', model: '320 GC', spec: 'pásové rýpadlo 22 t', w: 22, fh: 14, rate: 62, cls: 'excavator', price: 215000 },
   { id: 'komatsu-pc210', cat: 'machine', brand: 'Komatsu', model: 'PC210LC-11', spec: 'pásové rýpadlo 23 t', w: 23, fh: 13, rate: 62, cls: 'excavator', price: 205000 },
@@ -165,6 +181,17 @@ const MI = {}; MODELS.forEach(m => { MI[m.id] = m; });
 
 /* Predajcovia (fiktívne predajne, reálne značky) */
 const DEALERS = [
+  // Samostatné modelové značkové showroomy, zachované pôvodné ID predajcov.
+  {id:'brand-scania',n:'Scania Trucks',city:'PO',cats:['tractor','tipper'],brands:['Scania'],leadHours:12,priceFactor:1.00,showroom:true,txt:'R, S a G · diaľková a stavebná doprava'},
+  {id:'brand-volvo',n:'Volvo Trucks',city:'ZA',cats:['tractor','tipper','c12'],brands:['Volvo'],leadHours:16,priceFactor:1.00,showroom:true,txt:'FH, FH16, FMX a FL · vrátane elektrických'},
+  {id:'brand-man',n:'MAN Truck & Bus',city:'BB',cats:['tractor','tipper','c75','c12'],brands:['MAN'],leadHours:15,priceFactor:1.00,showroom:true,txt:'TGX, TGS a TGL'},
+  {id:'brand-iveco',n:'IVECO',city:'TT',cats:['van','tractor','tipper','c75','c12'],brands:['Iveco'],leadHours:18,priceFactor:1.00,showroom:true,txt:'Daily, Eurocargo, S-Way a X-Way'},
+  {id:'brand-daf',n:'DAF Trucks',city:'SC',cats:['tractor','tipper','c12'],brands:['DAF'],leadHours:12,priceFactor:1.00,showroom:true,txt:'XF, XG, XDC a XB'},
+  {id:'brand-tatra',n:'TATRA Trucks',city:'KE',cats:['tipper'],brands:['Tatra'],leadHours:24,priceFactor:1.00,showroom:true,txt:'Phoenix, Terra a Force · terénne vozidlá'},
+  {id:'brand-mercedes',n:'Mercedes-Benz Trucks & Vans',city:'BA',cats:['van','tractor','tipper','c75','c12'],brands:['Mercedes-Benz'],leadHours:12,showroom:true,txt:'Actros, Arocs, Atego a Sprinter'},
+  {id:'brand-renault',n:'Renault Trucks',city:'TN',cats:['tractor'],brands:['Renault Trucks'],leadHours:20,showroom:true,txt:'Diaľková nákladná doprava'},
+  {id:'brand-bodex',n:'BODEX a Wielton',city:'KE',cats:['trailer'],brands:['Bodex','Wielton'],leadHours:20,showroom:true,txt:'Sklápacie návesy pre stavebnú dopravu'},
+
   { id:'d-service-po', n:'Šariš Servisná technika', city:'PO', cats:['van','c75','c12'], special:true, leadHours:12, txt:'Mobilné dielne, pojazdný pneuservis a odťahové vozidlá' },
   { id: 'd-osobne', n: 'AutoPark Bratislava', city: 'BA', cats: ['car'], txt: 'Služobné a osobné vozidlá, pick-upy' },
   { id: 'd-dodavky', n: 'Dodávky centrum Trnava', city: 'TT', cats: ['van'], txt: 'Úžitkové dodávky vrátane elektrických' },
@@ -486,8 +513,29 @@ const BUS_MODELS = Object.freeze({
   artic18:{n:'CityLine 18',length:18,capacity:135,seats:48,price:225000,litres:45,serviceKm:18000,servicePrice:2400,insurance:390},
   regional:{n:'Regional 12',length:12,capacity:57,seats:49,price:148000,litres:26,serviceKm:30000,servicePrice:1700,insurance:280,kind:'regional'},
   intercity:{n:'InterCity 13',length:13,capacity:53,seats:53,price:192000,litres:25,serviceKm:40000,servicePrice:1850,insurance:320,kind:'coach'},
-  coach:{n:'Touring 14',length:14,capacity:59,seats:59,price:265000,litres:28,serviceKm:50000,servicePrice:2300,insurance:420,kind:'coach'}
+  coach:{n:'Touring 14',length:14,capacity:59,seats:59,price:265000,litres:28,serviceKm:50000,servicePrice:2300,insurance:420,kind:'coach'},
+  'sor-nb12':{n:'SOR NB 12',brand:'SOR',shape:'city12',face:'compact',length:12,capacity:90,seats:32,price:139000,litres:32,serviceKm:18000,servicePrice:1650,insurance:270},
+  'sor-lh12':{n:'SOR LH 12',brand:'SOR',shape:'regional',face:'compact',length:12,capacity:55,seats:49,price:156000,litres:24,serviceKm:30000,servicePrice:1720,insurance:280,kind:'regional'},
+  'man-lions-city':{n:'MAN Lion’s City 12',brand:'MAN',shape:'city12',face:'wide',length:12,capacity:91,seats:34,price:178000,litres:31,serviceKm:22000,servicePrice:1780,insurance:300},
+  'man-lions-city18':{n:'MAN Lion’s City 18',brand:'MAN',shape:'artic18',face:'wide',length:18,capacity:140,seats:48,price:269000,litres:43,serviceKm:22000,servicePrice:2500,insurance:420},
+  'man-lions-coach':{n:'MAN Lion’s Coach',brand:'MAN',shape:'coach',face:'wide',length:14,capacity:57,seats:57,price:295000,litres:27,serviceKm:50000,servicePrice:2450,insurance:440,kind:'coach'},
+  'iveco-crossway':{n:'IVECO Crossway 12',brand:'Iveco',shape:'regional',face:'split',length:12,capacity:57,seats:51,price:171000,litres:25,serviceKm:35000,servicePrice:1800,insurance:310,kind:'regional'},
+  'iveco-urbanway':{n:'IVECO Urbanway 12',brand:'Iveco',shape:'city12',face:'split',length:12,capacity:89,seats:32,price:161000,litres:32,serviceKm:20000,servicePrice:1710,insurance:280},
+  'mb-citaro':{n:'Mercedes-Benz Citaro',brand:'Mercedes-Benz',shape:'city12',face:'rounded',length:12,capacity:90,seats:33,price:190000,litres:32,serviceKm:22000,servicePrice:1850,insurance:325},
+  'mb-tourismo':{n:'Mercedes-Benz Tourismo',brand:'Mercedes-Benz',shape:'intercity',face:'rounded',length:13,capacity:55,seats:55,price:278000,litres:27,serviceKm:50000,servicePrice:2350,insurance:430,kind:'coach'},
+  'volvo-9700':{n:'Volvo 9700',brand:'Volvo',shape:'coach',face:'split',length:14,capacity:59,seats:59,price:298000,litres:28,serviceKm:50000,servicePrice:2520,insurance:460,kind:'coach'},
+  'scania-interlink':{n:'Scania Interlink',brand:'Scania',shape:'intercity',face:'wide',length:13,capacity:55,seats:55,price:245000,litres:26,serviceKm:45000,servicePrice:2180,insurance:385,kind:'coach'},
+  'setra-s515':{n:'Setra S 515 HD',brand:'Setra',shape:'intercity',face:'rounded',length:13,capacity:51,seats:51,price:310000,litres:26,serviceKm:50000,servicePrice:2540,insurance:470,kind:'coach'}
 });
+const BUS_DEALERS = [
+  {id:'bus-eis',n:'EIS Bus Centrum',city:'NR',brands:['EIS'],txt:'Dostupné mestské, regionálne a diaľkové autobusy'},
+  {id:'bus-sor',n:'SOR Bus Centrum',city:'PO',brands:['SOR'],txt:'Mestské a prímestské autobusy'},
+  {id:'bus-man',n:'MAN Bus Centrum',city:'BB',brands:['MAN'],txt:'Mestské, kĺbové a diaľkové autobusy'},
+  {id:'bus-iveco',n:'IVECO BUS',city:'TT',brands:['Iveco'],txt:'Mestské autobusy a Crossway'},
+  {id:'bus-mercedes',n:'Mercedes-Benz & Setra Bus',city:'BA',brands:['Mercedes-Benz','Setra'],txt:'MHD a zájazdové autobusy'},
+  {id:'bus-volvo',n:'Volvo Bus Centrum',city:'ZA',brands:['Volvo'],txt:'Diaľková doprava'},
+  {id:'bus-scania',n:'Scania Bus Centrum',city:'KE',brands:['Scania'],txt:'Medzimestská a diaľková doprava'}
+];
 const BUS_LICENSE=8000, BUS_HIRE=1000, BUS_WAGE=1900;
 const BUS_CITIES=['BA','TT','NR','TN','ZA','BB','PO','KE'];
 const BUS_ROUTES=Object.freeze(BUS_CITIES.flatMap((city,i)=>[
@@ -688,5 +736,5 @@ const LOGISTICS_TYPES = {
   parcel:{n:'Rozvoz menších prevádzok a dep',billing:'cycle',handling:15,returnLoad:true}
 };
 
-window.DATA = { BUS_MODELS, BUS_LICENSE, BUS_HIRE, BUS_WAGE, BUS_CITIES, BUS_ROUTES, BUS_CORRIDORS, BUS_TYPES, BUS_INFRA, MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, TRANSIT_TOLLS, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
+window.DATA = { BUS_MODELS, BUS_DEALERS, BUS_LICENSE, BUS_HIRE, BUS_WAGE, BUS_CITIES, BUS_ROUTES, BUS_CORRIDORS, BUS_TYPES, BUS_INFRA, MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, TRANSIT_TOLLS, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
 })();
