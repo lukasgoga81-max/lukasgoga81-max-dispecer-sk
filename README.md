@@ -82,7 +82,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 - [x] 0.50.0 – nová herná identita, výber podnikateľského profilu, štart s vlastnou materiálovou prevádzkou
 - [x] 0.51.0 – mapa všetkých 27 štátov EÚ, nové logistické mestá a trajekty
-- [ ] 0.52 – pravidelné medzinárodné kontrakty a spiatočné vyťaženie
+- [x] 0.52 – pravidelné medzinárodné kontrakty, spiatočné náklady a zahraničné základne ([model](docs/MKD_LINES.md))
 - [ ] 0.53 – oddelená serverová multiplayer ekonomika a obchod medzi hráčmi
 - [ ] 0.54–0.55 – mestská, prímestská, diaľková a zájazdová autobusová doprava
 - [ ] Neskôr – plnohodnotná železničná a letecká doprava

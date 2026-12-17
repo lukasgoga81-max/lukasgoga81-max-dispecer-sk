@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.52.0',d:'2026-12-17',items:[
+    'Pravidelné MKD linky: 16 modelových obojsmerných relácií, dva platené náklady týždenne, 8-týždňové zmluvy a vlastné pevné termíny. Samostatná karta MKD linky.',
+    'Výber zmluvnej súpravy a vodiča CE, automatické vypravenie, kalendár, kontrola kompatibility a konfliktov, fakturácia jázd, história a pokuty. Licencia Spoločenstva je podmienka podpisu.',
+    'Kalkulácia nákladov a marže za oba smery, samostatné tržby z jazdy a z návratu. Výmena kapacity medzi jazdami a korektné ukončenie linky.',
+    'Zahraničné dopravné základne a pobočky s dielňou vo všetkých 27 štátoch EÚ: parkovanie, lokálny servis a herné ceny paliva. Výroba a regionálne centrá v zahraničí zatiaľ nie sú dostupné.'
+  ]},
   {v:'0.51.0',d:'2026-12-17',items:[
     'European Map Expansion: mapa všetkých 27 členských štátov EÚ a 324 dostupných miest, vrátane všetkých hlavných miest. Nové modelové cestné koridory a 15 trajektových spojení.',
     'Tlačidlo EU ukáže celý kontinent, výber mesta priblíži konkrétne logistické centrum; nové medzinárodné ponuky uprednostňujú aj menej zastúpené štáty.',
