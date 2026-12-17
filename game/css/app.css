@@ -922,3 +922,4 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .campus-fallback{height:100%;display:grid;place-items:center;color:#334155;text-align:center;padding:20px}.c3d:has(canvas) .campus-fallback{display:none}
 
 .industry-item{flex-wrap:wrap}.industry-item>span{flex:1;min-width:120px}.industry-item>.btn{flex-shrink:0}
+.top .sandbox-title{color:var(--warn)}

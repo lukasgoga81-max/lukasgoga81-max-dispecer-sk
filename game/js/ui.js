@@ -49,7 +49,7 @@ const LS = {
   set(k, v) { try { if (ND && NATIVE_KEYS.test(k)) return !!ND.store.set(k, JSON.stringify(v)); localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   del(k) { try { if (ND && NATIVE_KEYS.test(k)) ND.store.del(k); localStorage.removeItem(k); } catch (e) {} }
 };
-const K_ACC = 'dsk2.accounts', K_SES = 'dsk2.session', K_SAVE = id => 'dsk2.save.' + id, K_THEME = 'dsk2.theme';
+const K_ACC = 'dsk2.accounts', K_SES = 'dsk2.session', K_SAVE = id => 'dsk2.save.' + id, K_THEME = 'dsk2.theme', K_TEST = id => 'dsk2.save.sandbox.' + id, K_TEST_ACTIVE = id => 'dsk2.save.sandbox-active.' + id;
 let USER = null;
 function sessionGet() { try { return sessionStorage.getItem(K_SES) || localStorage.getItem(K_SES); } catch (e) { return null; } }
 function sessionSet(id, remember) { try { sessionStorage.setItem(K_SES, id); if (remember) localStorage.setItem(K_SES, id); } catch (e) {} }
@@ -65,7 +65,15 @@ async function hashPw(pw, salt) {
     return 'f1:' + h.toString(16);
   }
 }
-function saveGame() { if (!S() || !USER) return; S().last = Date.now(); if (!LS.set(K_SAVE(USER.id), S())) toast('Postup sa nepodarilo uložiť – úložisko je plné alebo zakázané.', 'bad'); if (USER.cloud) Sync.dirty = true; }
+const isSandbox = () => S()?.sandbox === true;
+function saveGame() {
+  if (!S() || !USER) return false;
+  S().last = Date.now();
+  const test = isSandbox(), ok = LS.set(test ? K_TEST(USER.id) : K_SAVE(USER.id), S());
+  if (!ok) toast('Postup sa nepodarilo uložiť – úložisko je plné alebo zakázané.', 'bad');
+  if (!test && USER.cloud) Sync.dirty = true;
+  return ok;
+}
 
 /* ---------- online účet (Supabase): rovnaký účet na PC aj v mobile ---------- */
 const CCFG = window.DSK_CLOUD || {};
@@ -105,6 +113,7 @@ const Cloud = {
   async meta() { await this.token(); const r = await this.req(`/rest/v1/saves?user_id=eq.${this.ses.uid}&select=rev,updated_at,device`); return (r && r[0]) || null; },
   async get() { await this.token(); const r = await this.req(`/rest/v1/saves?user_id=eq.${this.ses.uid}&select=rev,updated_at,device,data`, { timeout: 60000 }); return (r && r[0]) || null; },
   async put(st, base) {
+    if(st?.sandbox===true)throw new Error("Testovacia kópia sa nesynchronizuje.");
     await this.token();
     const row = { data: st, rev: base + 1, updated_at: new Date().toISOString(), device: deviceId() };
     if (!base) {
@@ -121,7 +130,7 @@ const Sync = {
   start(uid, rev) { this.rev = rev || 0; this.uid = uid; this.lost = false; this.state = 'ok'; clearInterval(this.timer); this.timer = setInterval(() => this.push(), 60000); },
   stop() { clearInterval(this.timer); this.timer = null; this.state = 'off'; },
   async push(force) {
-    if (!USER || !USER.cloud || this.busy || this.lost || !S()) return;
+    if (!USER || !USER.cloud || this.busy || this.lost || !S() || isSandbox()) return;
     if (!force && !this.dirty) return;
     this.busy = true;
     try {
@@ -138,10 +147,11 @@ const Sync = {
     finally { this.busy = false; }
   },
   async check() {
-    if (!USER || !USER.cloud || this.lost) return;
-    try { const m = await Cloud.meta(); if (m && m.rev > this.rev && m.device !== deviceId()) this.conflict(m); } catch (e) {}
+    if (!USER || !USER.cloud || this.lost || isSandbox()) return;
+    try { const m = await Cloud.meta(); if (!isSandbox() && m && m.rev > this.rev && m.device !== deviceId()) this.conflict(m); } catch (e) {}
   },
   conflict(m) {
+    if(isSandbox())return;
     this.lost = true; stopLoop();
     this.state = 'iné zariadenie';
     openModal({ noClose: true, title: 'Hra pokračuje na inom zariadení', sub: `Posledné uloženie: ${devName(m.device)}, ${new Date(m.updated_at).toLocaleString('sk-SK')}`,
@@ -493,8 +503,8 @@ async function cloudEnter(acc, preferRemote) {
   if (!local) { const leg = LS.get(K_ACC, []).find(a => !a.cloud && a.email === acc.email); if (leg) local = LS.get(K_SAVE(leg.id), null); }
   let remote = null, rev = LS.get(K_CREV(uid), 0), offline = false;
   try { remote = await Cloud.get(); } catch (e) { offline = true; }
-  let st = local && local.v === 2 ? local : null;
-  if (remote && remote.data && remote.data.v === 2 && (preferRemote || !st || (remote.data.last || 0) >= (st.last || 0))) { st = remote.data; rev = remote.rev; }
+  let st = local && local.v === 2 && local.sandbox!==true ? local : null;
+  if (remote && remote.data && remote.data.v === 2 && remote.data.sandbox!==true && (preferRemote || !st || (remote.data.last || 0) >= (st.last || 0))) { st = remote.data; rev = remote.rev; }
   else if (remote) rev = remote.rev;
   if (st) LS.set(K_SAVE(acc.id), st);
   Sync.start(uid, rev); Sync.dirty = true;
@@ -554,11 +564,13 @@ async function onAuth(e) {
 }
 async function login(acc, rem) {
   USER = acc; sessionSet(acc.id, rem);
-  const st = LS.get(K_SAVE(acc.id), null);
-  if (!(st && st.v === 2)) { hideLoader(); renderOnboard(); return; }
+  let st = LS.get(K_SAVE(acc.id), null);
+  if (!(st && st.v === 2 && st.sandbox!==true)) { hideLoader(); renderOnboard(); return; }
+  const test = LS.get(K_TEST(acc.id),null);
+  if(LS.get(K_TEST_ACTIVE(acc.id),false) && validSandbox(test,acc.id))st=test;
   showLoader('Otváram firmu ' + st.company.name + '…');
   E.S = E.migrate(st);
-  const total = Math.min(1440, Math.max(0, Math.floor((Date.now() - (st.last || Date.now())) / 1000)));
+  const total = isSandbox() ? 0 : Math.min(1440, Math.max(0, Math.floor((Date.now() - (st.last || Date.now())) / 1000)));
   await runStages([['Načítavam vozový park a zamestnancov…', null, 350], ['Obnovujem dispečing a stavby…', null, 350]], 0, 30);
   if (total > 0) {
     quiet = true;
@@ -700,7 +712,8 @@ function header() {
   document.documentElement.style.setProperty('--livery', s.company.color || '#1d4ed8');
   $('#co-name').textContent = s.company.name;
   { const ini = s.company.ini || s.company.name.replace(/[^A-Za-zÁ-ž ]/g, '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); const lg = $('#co-logo'); if (lg && lg.textContent !== ini) lg.textContent = ini; } $('#co-sub').textContent = `Úroveň ${E.level()} · ${E.LEVELS[E.level() - 1].n}`;
-  $('#ttl').textContent = TITLES[view] || '';
+  $('#ttl').textContent = (isSandbox()?'TEST · ':'')+(TITLES[view] || '');
+  $('#ttl').classList.toggle('sandbox-title',isSandbox());
   const d = E.date(s.t);
   $('#clk').textContent = E.fmtT(s.t); $('#clk2').textContent = 'Nafta ' + nf2.format(s.diesel) + ' €/l';
   const b = $('#bal'); b.textContent = eur(s.money); b.classList.toggle('neg', s.money < 0);
@@ -1660,6 +1673,7 @@ function notifyCard() {
   </div></section>`;
 }
 function cloudCard() {
+  if(isSandbox())return '<section class="card"><div class="hd"><h2>Online účet</h2></div><div class="bd">Testovacia kópia je len na tomto zariadení. Bežná kariéra sa neprepisuje.</div></section>';
   if (!CLOUD_ON) return '';
   if (!USER.cloud) return `<section class="card"><div class="hd"><h2>Online účet</h2></div><div class="bd"><p class="hint">Tento účet je len v tomto zariadení. Odhláste sa a prihláste sa rovnakým e-mailom a heslom – účet sa prepojí s online účtom a postup sa prenesie, takže budete môcť hrať aj v mobile.</p></div></section>`;
   const st = { 'iné zariadenie': ['Hra beží na inom zariadení', 'warn'], ok: ['Synchronizované', 'ok'], offline: ['Offline – čaká na internet', 'warn'], chyba: ['Chyba synchronizácie', 'bad'], off: ['Vypnuté', ''] }[Sync.state] || ['–', ''];
@@ -1667,11 +1681,56 @@ function cloudCard() {
    <p class="hint" style="margin-top:10px">Postup sa ukladá online každú minútu a pri zatvorení hry. Na inom zariadení sa stačí prihlásiť rovnakým e-mailom a heslom.</p>
    <div class="row" style="margin-top:10px"><button class="btn" data-a="sync">Uložiť online teraz</button></div></div></section>`;
 }
+function validSandbox(st,id){return st?.v===2&&st.sandbox===true&&st.user===id;}
+function sandboxSwitch(next){
+  stopLoop();closeModal();acc=0;mapSel=null;
+  E.S=E.migrate(next);E.S.speed=0;
+  if(mapView){mapView.destroy();mapView=null;}
+  startApp();saveGame();
+}
+function sandboxEnter(reset=false){
+  if(isSandbox()||Sync.lost||Sync.busy)return toast('Počkajte na dokončenie synchronizácie.','warn');
+  if(!saveGame())return;
+  let next=LS.get(K_TEST(USER.id),null);
+  if(reset||!validSandbox(next,USER.id))next=E.sandboxClone(S());
+  next.user=USER.id;
+  if(!LS.set(K_TEST(USER.id),next)||!LS.set(K_TEST_ACTIVE(USER.id),true))return toast('Testovaciu kópiu sa nepodarilo uložiť.','bad');
+  sandboxSwitch(next);toast('Testovací režim je zapnutý.','ok');
+}
+function sandboxExit(){
+  if(!isSandbox()||!saveGame())return;
+  const next=LS.get(K_SAVE(USER.id),null);
+  if(!next||next.v!==2||next.sandbox===true)return toast('Pôvodnú kariéru sa nepodarilo načítať.','bad');
+  if(!LS.set(K_TEST_ACTIVE(USER.id),false))return toast('Nepodarilo sa prepnúť režim.','bad');
+  sandboxSwitch(next);Sync.check();toast('Ste späť v bežnej kariére.','ok');
+}
+function sandboxCard(){
+  const test=isSandbox(), saved=validSandbox(LS.get(K_TEST(USER.id),null),USER.id);
+  if(!test)return `<section class="card"><div class="hd"><h2>Testovací režim</h2></div><div class="bd"><p class="hint">Samostatná kópia firmy na skúšanie funkcií bez rizika pre kariéru. Lokálna, bez synchronizácie a úspechov.</p><div class="row" style="flex-wrap:wrap;margin-top:12px"><button class="btn pri" data-a="sb-enter">${saved?'Pokračovať v teste':'Vytvoriť testovaciu kópiu'}</button>${saved?'<button class="btn" data-a="sb-reset">Nová kópia kariéry</button>':''}</div></div></section>`;
+  const assets=[...S().vehicles.map(a=>['vehicle',a]),...S().machines.map(a=>['machine',a]),...S().trailers.map(a=>['trailer',a])].filter(([,a])=>a.status==='idle'&&a.city&&!a.job&&!a.on&&!a.hire&&!(a.fieldUntil>S().t));
+  return `<section class="card"><div class="hd"><h2>Testovací režim</h2>${badge('AKTÍVNY','warn')}</div><div class="bd stackv">
+    <p class="hint">Zmeny sa ukladajú iba do testovacej firmy. Pôvodná kariéra je zachovaná.</p>
+    <b>Testovacia hotovosť</b><div class="row" style="flex-wrap:wrap">${[100000,1000000,10000000].map(n=>`<button class="btn pri" data-a="sb-money" data-v="${n}">+ ${eur(n)}</button>`).join('')}</div>
+    <div class="row" style="flex-wrap:wrap"><input id="sb-amount" type="number" min="1" max="100000000" step="1" placeholder="Vlastná suma v €" aria-label="Vlastná suma v eurách"><button class="btn" data-a="sb-custom">Pridať sumu</button></div>
+    <b>Testovacie nástroje</b><div class="row" style="flex-wrap:wrap">
+    <button class="btn" data-a="sb-unlock">Odomknúť kariérne funkcie</button><button class="btn" data-a="sb-deliver">Dodať zakúpenú techniku</button><button class="btn" data-a="sb-build">Dokončiť výstavbu areálu</button><button class="btn" data-a="sb-stock">Doplniť suroviny (4 h výroby)</button><button class="btn" data-a="sb-offers">Vygenerovať ponuky</button></div>
+    <div class="field"><label class="f" for="sb-role">Okamžitý nábor</label><select id="sb-role" class="input">${[...Object.entries(E.HIRE_POS).map(([k,p])=>[k,p[2]]),...Object.entries(E.OFFICE).map(([k,p])=>[k,p.n])].map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')}</select></div>
+    <div class="row" style="flex-wrap:wrap"><input id="sb-count" type="number" min="1" max="10" value="1" aria-label="Počet zamestnancov"><button class="btn" data-a="sb-hire">Prijať zamestnancov</button></div>
+    <div class="field"><label class="f" for="sb-asset">Simulácia poruchy voľnej techniky</label><select id="sb-asset"><option value="">Vyberte techniku</option>${assets.map(([k,a])=>`<option value="${k}:${a.id}">${esc(a.plate||E.assetName(a))} · ${esc(cn(a.city))}</option>`).join('')}</select></div><button class="btn" data-a="sb-fault">Vyvolať servisnú poruchu</button>
+    <button class="btn pri" data-a="sb-exit">Návrat do bežnej kariéry</button>
+    </div></section>`;
+}
+function sandboxAction(fn){
+  if(!isSandbox())return;
+  const err=fn();if(err){toast(err,'warn');return;}
+  saveGame();render();toast('Testovacia akcia vykonaná.','ok');
+}
 function vNastavenia() {
   const s = S(), th = s.settings.theme || 'system';
   return `<div class="vh"><div><h1>Nastavenia</h1><p>Firma, účet, vzhľad a záloha.</p></div></div>
   <div class="cols"><div class="stackv">
   <section class="card"><div class="hd"><h2>Firma</h2></div><div class="bd"><form id="cof"><div class="grid2"><div class="field"><label class="f" for="c-n">Obchodné meno</label><input id="c-n" type="text" value="${esc(s.company.name)}" maxlength="70"></div><div class="field"><label class="f">Sídlo</label><input type="text" value="${esc(cn(s.company.hq))}" disabled></div><div class="field"><label class="f">IČO</label><input type="text" value="${esc(s.company.ico)}" disabled></div><div class="field"><label class="f">DIČ</label><input type="text" value="${esc(s.company.dic)}" disabled></div></div><button class="btn pri" type="submit">Uložiť</button></form></div></section>
+  ${sandboxCard()}
   ${soundCard()}
   ${notifyCard()}
   ${liveryCard()}
@@ -1685,7 +1744,7 @@ function vNastavenia() {
   ${updatesCard()}
   <section class="card"><div class="hd"><h2>Účet</h2></div><div class="bd"><dl class="dl"><dt>Meno</dt><dd>${esc(USER.name)}</dd><dt>E-mail</dt><dd>${esc(USER.email)}</dd><dt>Založená firma</dt><dd>${new Date(s.company.founded).toLocaleDateString('sk-SK')}</dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-a="logout">Odhlásiť sa</button></div></div></section>
   <section class="card"><div class="hd"><h2>Záloha postupu</h2></div><div class="bd"><p class="hint">Postup je uložený v tomto zariadení. Zálohu si môžete stiahnuť a neskôr obnoviť, aj na inom zariadení.</p><div class="row" style="margin-top:10px"><button class="btn" data-a="export">Stiahnuť zálohu</button><label class="btn" for="imp">Obnoviť zo zálohy</label><input id="imp" type="file" accept=".json,application/json" hidden></div></div></section>
-  <section class="card"><div class="hd"><h2>Zrušenie firmy</h2></div><div class="bd"><p class="hint">Vymaže firmu aj celý postup. Účet ostane a môžete založiť novú firmu.</p><button class="btn danger" style="margin-top:10px" data-a="wipe">Zrušiť firmu</button></div></section>
+  ${isSandbox()?'':`<section class="card"><div class="hd"><h2>Zrušenie firmy</h2></div><div class="bd"><p class="hint">Vymaže firmu aj celý postup. Účet ostane a môžete založiť novú firmu.</p><button class="btn danger" style="margin-top:10px" data-a="wipe">Zrušiť firmu</button></div></section>`}
   </div></div>`;
 }
 
@@ -1719,7 +1778,7 @@ const ACH = [
   ['million', 'Milionár', 'Maj na účte 1 000 000 €.', s => s.money >= 1e6, s => eur(s.money)]
 ];
 function checkAch() {
-  const s = S(); if (!s) return; s.ach = s.ach || {};
+  const s = S(); if (!s || isSandbox()) return; s.ach = s.ach || {};
   for (const [id, n, , ok] of ACH) if (!s.ach[id] && ok(s)) {
     s.ach[id] = s.t;
     toast('Úspech odomknutý: ' + n, 'ok'); if (window.AUDIO) AUDIO.play('achievement', 1500);
@@ -1728,6 +1787,7 @@ function checkAch() {
 }
 const TROPHY = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>';
 function vUspechy() {
+  if(isSandbox())return '<div class="vh"><h1>Úspechy</h1></div><div class="card"><div class="bd">V testovacom režime sa úspechy nezískavajú.</div></div>';
   const s = S(); s.ach = s.ach || {};
   const got = ACH.filter(a => s.ach[a[0]]).length;
   return `<div class="vh"><div><h1>Úspechy</h1><p>Odomknuté ${got} z ${ACH.length}.</p></div></div>
@@ -3226,7 +3286,19 @@ document.addEventListener('click', e => {
     case 'stp': filters.stP = b.dataset.id; render(); break;
     case 'auto-toggle': E.setAuto({ on: !(S().auto || {}).on }); saveGame(); toast(S().auto.on ? (E.autoCap() ? `Autodispečer zapnutý – dispečeri riadia ${Math.min(E.autoCap(), S().vehicles.length)} vozidiel.` : 'Autodispečer je zapnutý, ale nemáte dispečera – prijmite ho v Zamestnanci → Nábor.') : 'Autodispečer vypnutý.', E.autoCap() || !S().auto.on ? 'ok' : 'warn'); render(); break;
     case 'yr': yearModal(+b.dataset.id); break;
-    case 'sync': saveGame(); Sync.push(true).then(() => { toast(Sync.lost ? 'Hra pokračuje na inom zariadení.' : Sync.state === 'ok' ? 'Postup je uložený online.' : 'Online uloženie zlyhalo – skúsime znova.', Sync.state === 'ok' ? 'ok' : 'warn'); render(); }); break;
+    case 'sb-enter': sandboxEnter();break;
+    case 'sb-reset': confirmModal('Vytvoriť novú testovaciu kópiu?','Doterajší test sa prepíše aktuálnou kariérou. Kariéra zostane nezmenená.','Vytvoriť kópiu',()=>{sandboxEnter(true);return '';});break;
+    case 'sb-exit': sandboxExit();break;
+    case 'sb-money': sandboxAction(()=>E.sandboxMoney(b.dataset.v));break;
+    case 'sb-custom': sandboxAction(()=>E.sandboxMoney($('#sb-amount').value));break;
+    case 'sb-unlock': sandboxAction(E.sandboxUnlock);break;
+    case 'sb-deliver': sandboxAction(E.sandboxDeliver);break;
+    case 'sb-build': sandboxAction(E.sandboxBuild);break;
+    case 'sb-stock': sandboxAction(E.sandboxStock);break;
+    case 'sb-offers': sandboxAction(E.sandboxOffers);break;
+    case 'sb-hire': sandboxAction(()=>E.sandboxHire($('#sb-role').value,$('#sb-count').value));break;
+    case 'sb-fault': sandboxAction(()=>{const [k,id]=$('#sb-asset').value.split(':');return E.sandboxFault(k,+id);});break;
+    case 'sync': if(isSandbox())break; saveGame(); Sync.push(true).then(() => { toast(Sync.lost ? 'Hra pokračuje na inom zariadení.' : Sync.state === 'ok' ? 'Postup je uložený online.' : 'Online uloženie zlyhalo – skúsime znova.', Sync.state === 'ok' ? 'ok' : 'warn'); render(); }); break;
     case 'eulic': confirmModal('Požiadať o licenciu Spoločenstva?', `Licencia Spoločenstva (EÚ licencia) oprávňuje firmu na medzinárodnú cestnú dopravu. Poplatky a doklady ${eur(D.EU_LICENSE.price)}, vybavenie trvá ${D.EU_LICENSE.days} dní.`, 'Požiadať', () => E.buyEuLicense()); break;
     case 'w-accept': { const r = E.acceptWinter(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
     case 'br-open': { const c = filters.brCity; const t = b.dataset.id; confirmModal(`Otvoriť ${E.BRANCH_TYPES[t].n.toLowerCase()} – ${cn(c)}?`, `Zriadenie ${eur(E.branchSetup(t, c))}, nájom ${eur(E.branchRent(t, c))} mesačne.`, 'Otvoriť', () => E.openBranch(c, t)); break; }
@@ -3301,7 +3373,7 @@ document.addEventListener('click', e => {
     case 'upd-news': whatsNew(null); break;
     case 'fs': setUserMenu(false); toggleFs(); break;
     case 'quit': saveGame(); if (window.dsk) window.dsk.quit(); else if (window.DSKAndroid) window.DSKAndroid.quit(); else window.close(); break;
-    case 'wipe': confirmModal('Zrušiť firmu?', 'Celý postup firmy sa natrvalo vymaže z tohto zariadenia. Odporúčame najprv stiahnuť zálohu.', 'Zrušiť firmu', () => { stopLoop(); LS.del(K_SAVE(USER.id)); E.S = null; setTimeout(() => renderOnboard(), 0); return ''; }); break;
+    case 'wipe': if(isSandbox())break; confirmModal('Zrušiť firmu?', 'Celý postup firmy sa natrvalo vymaže z tohto zariadenia. Odporúčame najprv stiahnuť zálohu.', 'Zrušiť firmu', () => { stopLoop(); LS.del(K_SAVE(USER.id)); LS.del(K_TEST(USER.id)); LS.del(K_TEST_ACTIVE(USER.id)); E.S = null; setTimeout(() => renderOnboard(), 0); return ''; }); break;
   }
 });
 document.addEventListener('keydown', e => {
@@ -3378,7 +3450,7 @@ function exportSave() {
   const data = JSON.stringify({ app: 'dispecer-sk', v: 2, exported: Date.now(), state: S() });
   const blob = new Blob([data], { type: 'application/json' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'Dispecer-SK-zaloha-' + E.fmtDate(S().t).replace(/\. /g, '-').replace('.', '') + '.json';
+  a.href = URL.createObjectURL(blob); a.download = 'Dispecer-SK-'+(isSandbox()?'TEST-':'')+'zaloha-' + E.fmtDate(S().t).replace(/\. /g, '-').replace('.', '') + '.json';
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast('Záloha sa stiahla.', 'ok');
@@ -3390,6 +3462,7 @@ function importSave(file) {
     try {
       const d = JSON.parse(r.result);
       if (d.app !== 'dispecer-sk' || !d.state || d.state.v !== 2) throw new Error('bad');
+      if((d.state.sandbox===true)!==isSandbox()){toast('Zálohu obnovte v zodpovedajúcom režime (TEST alebo kariéra).','warn');return;}
       confirmModal('Obnoviť zo zálohy?', `Súčasný postup sa nahradí zálohou firmy ${esc(d.state.company.name)} (${E.fmtT(d.state.t)}).`, 'Obnoviť', () => { d.state.user = USER.id; d.state.last = Date.now(); E.S = E.migrate(d.state); saveGame(); startApp(); return ''; });
     } catch (e) { toast('Súbor nie je platná záloha Dispečer SK.', 'bad'); }
   };
@@ -3426,7 +3499,7 @@ async function notifyRequest() {
 }
 let lastNote = 0;
 function sysNotify(type, msg) {
-  const s = S(); if (!s || !USER) return;
+  const s = S(); if (!s || !USER || isSandbox()) return;
   const c = notifyCfg(); if (!c.on) return;
   if (!document.hidden && document.hasFocus()) return;
   const cat = Object.keys(NOTIFY_CATS).find(k => c[k] && NOTIFY_CATS[k][1].test(msg)); if (!cat) return;

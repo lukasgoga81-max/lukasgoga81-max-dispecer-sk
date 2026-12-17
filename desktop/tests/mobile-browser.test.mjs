@@ -524,6 +524,25 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("(()=>{const e=document.querySelector('#campus-city');e.value='ZA';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
   assert.ok(await ev("document.querySelector('#campus-city').value==='ZA' && !document.querySelector('.industry-card')"));
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  // Izolovaný testovací režim: pozastavená kópia, vklad, návrat, opätovné otvorenie.
+  await go('nastavenia');
+  const normalBalance=await ev("ENGINE.S.money");
+  await ev("document.querySelector('[data-a=sb-enter]').click()");
+  assert.equal(await ev("ENGINE.S.sandbox"),true);
+  assert.equal(await ev("JSON.parse(localStorage.getItem('dsk2.save.sandbox-active.mobile-test'))"),true);
+  await ev("document.querySelector('[data-a=sb-money][data-v=10000000]').click()");
+  assert.equal(await ev("ENGINE.S.money"),normalBalance+10000000);
+  assert.equal(await ev("JSON.parse(localStorage.getItem('dsk2.save.mobile-test')).money"),normalBalance);
+  assert.ok(await ev("document.querySelector('#ttl').textContent.startsWith('TEST') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await go('uspechy');
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('úspechy nezískavajú')"));
+  await go('nastavenia');
+  await ev("document.querySelector('[data-a=sb-exit]').click()");
+  assert.equal(await ev("!!ENGINE.S.sandbox"),false);
+  assert.equal(await ev("ENGINE.S.money"),normalBalance);
+  await ev("document.querySelector('[data-a=sb-enter]').click()");
+  assert.equal(await ev("ENGINE.S.money"),normalBalance+10000000);
+  await ev("document.querySelector('[data-a=sb-exit]').click()");
   await go('prehlad');
   assert.deepEqual(errors,[]);
 });

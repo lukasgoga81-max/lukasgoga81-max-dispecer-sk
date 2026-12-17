@@ -6424,7 +6424,78 @@ function posOf(kind, a) {
   const c = CITY[S.company.hq]; return [c.lon, c.lat];
 }
 
+/* ---------- izolované testovacie prostredie ---------- */
+const sandboxGuard = () => S?.sandbox===true ? '' : 'Táto akcia je dostupná iba v testovacom režime.';
+function sandboxClone(st){
+  if(!st||st.v!==2||st.sandbox===true)throw new Error('Neplatný zdroj testovacej kópie.');
+  const copy=JSON.parse(JSON.stringify(st));
+  copy.sandbox=true;copy.speed=0;copy.settings={...copy.settings,notify:{...copy.settings?.notify,on:false},evPopup:false};
+  return copy;
+}
+function sandboxMoney(amount){
+  const err=sandboxGuard();if(err)return err;
+  const n=Number(amount);
+  if(!Number.isSafeInteger(n)||n<1||n>100000000||S.money+n>1000000000)return 'Zadajte vklad 1 až 100 000 000 € (najviac 1 mld. na účte).';
+  post('vklad','TEST – vklad testovacích prostriedkov',n);return '';
+}
+function sandboxUnlock(){
+  const err=sandboxGuard();if(err)return err;
+  S.career={...S.career,free:true,level:LEVELS.length};S.company.euLicense=true;S.company.euLicensePending=null;return '';
+}
+function sandboxDeliver(){
+  const err=sandboxGuard();if(err)return err;
+  const pending=S.deliveries.filter(d=>d.txt!=='Externá preprava');
+  if(!pending.length)return 'Žiadna technika nečaká na dodanie.';
+  for(const d of pending)d.eta=S.t;
+  tickDeliveries();return '';
+}
+function sandboxBuild(){
+  const err=sandboxGuard();if(err)return err;
+  const building=campus().build,facilities=materialsState().owned.filter(f=>f.readyAt>S.t);
+  if(!building.length&&!facilities.length)return 'Nie je rozostavaný areál ani výrobná linka.';
+  for(const b of building){b.end=S.t;if(b.own)b.own.until=S.t;}
+  tickCampus();for(const f of facilities)f.readyAt=S.t;return '';
+}
+function sandboxStock(){
+  const err=sandboxGuard();if(err)return err;
+  let added=0;
+  for(const f of materialsState().owned){
+    const opt=D.FACILITY_TYPES[f.type];if(!opt?.recipe||f.readyAt>S.t)continue;
+    const a=siteData(f);
+    const space=Math.max(0,opt.capacity-totalSiteStock(f)-industryIncoming(f.id).reduce((n,o)=>n+o.qty,0));
+    const missing=Object.entries(opt.recipe).map(([k,q])=>[k,Math.max(0,opt.rate*4*q-(a.stock[k]||0))]);
+    const total=missing.reduce((n,[,q])=>n+q,0);if(!total)continue;
+    for(const [k,q] of missing){
+      const n=Math.floor(q*Math.min(1,space/total)*10)/10;if(!n)continue;
+      a.stock[k]=(a.stock[k]||0)+n;a.received+=n;added+=n;
+      siteRecord(f,'TEST – doplnenie '+D.MATERIAL_PRODUCTS[k].n,n,0);
+    }
+  }
+  return added?'':'Žiadna dokončená výrobná linka s voľným priestorom a chýbajúcimi surovinami.';
+}
+function sandboxFault(kind,id){
+  const err=sandboxGuard();if(err)return err;
+  const a=kind==='vehicle'?V(id):kind==='machine'?MA(id):kind==='trailer'?T(id):null;
+  if(!a||a.status!=='idle'||!a.city||a.fieldUntil>S.t||a.job||a.on||a.hire)return 'Vyberte voľnú, nepoužívanú vlastnú techniku.';
+  const rows=componentRows(a),r=rows.find(x=>x.key===(kind==='machine'?'hydraulic':'brakes'))||rows[0];
+  if(!r)return 'Technika nemá servisovateľný komponent.';
+  Object.assign(a.components[r.key],{used:r.interval*1.12,at:meterOf(a)});return '';
+}
+function sandboxHire(k,count){
+  const err=sandboxGuard();if(err)return err;
+  const n=Number(count),off=Object.hasOwn(OFFICE,k),pos=Object.hasOwn(HIRE_POS,k)?HIRE_POS[k]:null;
+  if((!off&&!pos)||!Number.isInteger(n)||n<1||n>10)return 'Vyberte pozíciu a počet 1 až 10.';
+  for(let i=0;i<n;i++){const p=off?genOffice(k):genPerson(pos[0],pos[1]);S.market.cand.push(p);hire(p.id);}return '';
+}
+function sandboxOffers(){
+  const err=sandboxGuard();if(err)return err;
+  if(S.market.orders.length>400||S.market.sites.length>100||S.market.projects.length>100||S.market.tenders.length>100)return 'Burza je plná. Najprv využite existujúce ponuky.';
+  for(let i=0;i<10;i++){genOrder();genIntlOrder();genSite();}
+  for(let i=0;i<3;i++){genClientProject();genTender();}return '';
+}
+
 window.ENGINE = {
+  sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },
   CITY, CITY_IDS, cn, km, route, along, fmtT, fmtDate, date, minOfDay, isWorkday,
   newState, step, catchUp, on, emit, post, publicProjectFinance,projectVehicleAvailable,billPublicProject,publicAmendmentQuote,requestPublicAmendment,infrastructureList,planInfrastructure,
