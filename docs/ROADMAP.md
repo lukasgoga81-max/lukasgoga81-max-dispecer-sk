@@ -1,4 +1,4 @@
-# Dispečer SK – plán vývoja SP
+# European Industry Simulator – plán vývoja
 
 Priorita: realistické riadenie stavebnej dopravy, funkčná mobilná verzia, kompatibilita uložených hier.
 
@@ -71,3 +71,19 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 - Dostupné vozidlá bez kapacít zmluvnej flotily a rezervácií na stavbe.
 - Čiastková fakturácia podľa postupu, 30-dňové pohľadávky, záverečné vyúčtovanie. Dodatky na nové práce a termín; herný limit 20 % a 30 dní, nie zákonné pravidlo.
 - Dokončené úseky cestnej infraštruktúry sa ukladajú v konkrétnej hre, zobrazujú na mape a menia výber a čas trasy. Herné úseky a geometria modelové.
+
+
+## v0.50 – Identita a podnikateľský profil
+- Vybrať kuriérsku službu, nákladnú dopravu, stavebnú spoločnosť, materiálovú prevádzku alebo univerzálnu firmu. Profil určuje zdroje, kapitál a úvodné odporúčania, nebráni diverzifikácii. Materiálový štart založí vlastný kameňolom v sídle firmy prostredníctvom existujúcej investičnej transakcie.
+- Zachovať formát uloženia, lokálne účty, cloudové ID, podpisy a aktualizačné kanály; nerozdelíme existujúcu aplikáciu na novú inštaláciu.
+- Pôvodný hráč sa migruje na univerzálny profil bez zmeny kapitálu, flotily, prevádzok alebo záväzkov.
+- Nezverejňovať novú verziu pred prechodom regresií a úspešným zostavením.
+
+## Navrhovaná ďalšia expanzia
+- **0.51 – EÚ:** geografické dáta, funkčná cestná sieť, hraničné a trajektové spojenia, náklady podľa krajín, kontrola trasovateľnosti všetkých 27 štátov. Zachovať mestské ID a uložené trasy.
+- **0.52 – MKD:** pravidelné zahraničné kontrakty, obojsmerné linky, zmluvná kapacita, plánovanie turnusov, zahraničné depá, reálne využitie existujúcej flotily.
+- **0.53 – Multiplayer:** serverové vlastníctvo peňazí, objednávok, zásob a kontraktov; transakcie s rezerváciou, idempotenciou a auditom. Oddelené offline, testovacie a online uloženia. Prístupová kontrola a serverový čas, nie dôvera v klientsky stav. Spoločná burza, protinávrhy cien, subdodávky, prevod tovaru a platba po splnení.
+- **0.54–0.55 – Autobusy:** samostatná licencia, vodiči a typy autobusov, mestské/prímestské/diaľkové/zájazdové linky, zastávky, cestovné poriadky, obsadenosť, výnosy z lístkov a verejné objednávky.
+- **Neskôr – železnica a letectvo:** samostatná infraštruktúra, flotila, rezervácie a ekonomika, prepojené obchodné reťazce.
+
+Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvie sa neoznačí ako dostupné, kým sa nedá reálne hrať.

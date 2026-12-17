@@ -1,6 +1,6 @@
-# Dispečer SK
+# European Industry Simulator
 
-Dispečerský systém dopravnej firmy na Slovensku ako manažérska simulácia. Vzhľadom pripomína firemný softvér (TMS / fleet manager), so svetlou aj tmavou témou.
+Pôvodne Dispečer SK. Ekonomická simulácia riadenia dopravných, stavebných a priemyselných spoločností. Vzhľadom pripomína firemný softvér (TMS / fleet manager), so svetlou aj tmavou témou.
 
 - **Účet a firma:** registrácia a prihlásenie (lokálne, heslo PBKDF2), založenie firmy so sídlom v jednom zo 47 miest a štartovacím balíkom
 - **Mapa Slovenska:** skutočné hranice, kraje, diaľnice a cesty, rieky (Natural Earth); vozidlá jazdia po cestnej sieti, trasy sa hľadajú po cestách
@@ -79,6 +79,15 @@ Aby sa nová verzia APK dala nainštalovať cez starú (bez straty postupu), mus
 Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným kľúčom a aktualizácia cez staršiu verziu nepôjde.
 
 ## Plán
+
+- [x] 0.50.0 – nová herná identita, výber podnikateľského profilu, štart s vlastnou materiálovou prevádzkou
+- [ ] 0.51 – mapa všetkých štátov EÚ
+- [ ] 0.52 – pravidelné medzinárodné kontrakty a spiatočné vyťaženie
+- [ ] 0.53 – oddelená serverová multiplayer ekonomika a obchod medzi hráčmi
+- [ ] 0.54–0.55 – mestská, prímestská, diaľková a zájazdová autobusová doprava
+- [ ] Neskôr – plnohodnotná železničná a letecká doprava
+
+Interné ID, úložisko, aktualizačný repozitár a formát zálohy ostávajú kompatibilné s Dispečer SK. Samotné UI sa premenuje aj cez hernú aktualizáciu .dsk; natívny názov v Androide sa zmení až po inštalácii APK a názov existujúceho Windows inštalátora/skratiek ostáva kvôli kompatibilite.
 
 - [x] 0.49.0 – vlastné zásobovanie, presuny medzi pobočkami, automatické pravidlá, predaj s dopravou, výrobné vozidlá
 - [x] 0.48.0 – prepínateľné areály pobočiek, výrobné linky, zásobovanie a rámcové ceny, animovaná priemyselná 3D zóna

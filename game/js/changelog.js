@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.50.0',d:'2026-12-17',items:[
+    'Nový názov European Industry Simulator, značka a rozšírené zameranie na dopravu, stavebníctvo a výrobu materiálov.',
+    'Výber podnikateľského profilu pri založení: kuriér, nákladná doprava, stavebná spoločnosť, univerzálna firma alebo materiálová prevádzka s vlastným kameňolomom.',
+    'Zobrazenie dostupného štartovacieho kapitálu podľa obtiažnosti vrátane investície; odporúčané prvé kroky podľa odvetvia. Existujúce firmy zachovajú majetok, peniaze a postup.',
+    'Autobusová, železničná a letecká doprava sú uvedené ako pripravované odvetvia; zatiaľ ich nie je možné zvoliť.'
+  ]},
   {v:'0.49.2',d:'2026-12-17',items:[
     'Plynulejší čas pri 20× a 60×: časová slučka spracúva minúty v krátkych dávkach, priebežne obnovuje hodiny a necháva priestor na ovládanie aj na mobile.',
     '100× výhradne v testovacom režime, vrátane rozloženia ovládania na úzkych displejoch. Bežná kariéra naďalej najviac 60×.',

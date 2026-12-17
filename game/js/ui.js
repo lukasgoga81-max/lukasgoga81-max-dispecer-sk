@@ -365,7 +365,10 @@ const NAVI = {
   uspechy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
   nastavenia: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
 };
-const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h11v9H2zM13 10h5l4 4v2h-9"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>';
+const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19V10l7-4v7l6-4v4l5-3v9H3zM6 17h2m4 0h2m4 0h1M5 8V4h3v2"/></svg>';
+const GAME_NAME = 'European Industry Simulator';
+const BRAND = '<span class="logo" aria-hidden="true">'+LOGO+'</span><span class="brand-wordmark">European Industry <span>Simulator</span></span>';
+const focusOf = s => s?.company?.startProfile ? D.BUSINESS_SECTORS[D.businessSector(s.company.sector)] : { ...D.BUSINESS_SECTORS.general, route: 'zakazky', action: 'Nová zákazka' };
 
 /* ---------- pomocné prvky ---------- */
 const badge = (t, tone = '') => `<span class="badge ${tone}">${esc(t)}</span>`;
@@ -417,8 +420,8 @@ function showLoader(title) {
     const pts = sk.r[0].map(p => [((p[0] - 16.8) * 0.661 * 100).toFixed(1), ((49.65 - p[1]) * 100).toFixed(1)]);
     const d = 'M' + pts.map(p => p.join(',')).join('L') + 'Z';
     loaderEl.innerHTML = `<div class="ld-in"><svg class="ld-map" viewBox="-6 -6 400 220" aria-hidden="true"><path pathLength="1" d="${d}"/><g class="ld-dots">${G.cities.filter(c => c[5] >= 40 && E.SK_KRAJE.includes(c[4])).map(c => `<circle cx="${((c[2] - 16.8) * 66.1).toFixed(1)}" cy="${((49.65 - c[3]) * 100).toFixed(1)}" r="3"/>`).join('')}</g></svg>
-      <div class="brand ld-brand"><span class="logo">${LOGO}</span>Dispečer SK</div>
-      <p class="ld-sub">Dopravná a stavebná firma na Slovensku</p>
+      <div class="brand ld-brand">${BRAND}</div>
+      <p class="ld-sub">Doprava · Stavebníctvo · Výroba</p>
       <div class="ld-bar"><i id="ld-fill"></i></div><p class="ld-st" id="ld-st"></p>
       <div class="ld-act" id="ld-act" hidden></div>
       <p class="ld-tip" id="ld-tip"></p>
@@ -461,10 +464,10 @@ function renderAuth(msg) {
   if (!accs.length && authTab === 'login' && !authPicked) authTab = 'register';
   $('#root').innerHTML = `<div class="auth">
   <section class="auth-art"><div class="mapbg" id="artmap"></div>
-    <div class="brand"><span class="logo">${LOGO}</span>Dispečer SK</div>
-    <div><h2>Dispečing, vozový park a stavebná technika na jednom mieste.</h2>
-    <p>Riaďte dopravnú firmu na skutočnej mape Slovenska: prepravy, prevoz techniky, hodinové zákazky na stavbách, vodiči a financie.</p>
-    <ul><li>Burza prepráv a stavebných zákaziek</li><li>Osobné autá, dodávky, 7,5 t, 12 t, ťahače, návesy, osemkolky a bagre</li><li>Pracovný čas vodičov, STK, servis, leasing a mýto</li></ul></div>
+    <div class="brand">${BRAND}</div>
+    <div><h2>Vybudujte vlastnú priemyselnú a dopravnú spoločnosť.</h2>
+    <p>Vyberte si odvetvie a riaďte firmu: prepravy, stavebné projekty, výrobu, vlastné areály, zamestnancov a financie.</p>
+    <ul><li>Domáca a medzinárodná doprava</li><li>Stavebné zákazky, vlastné prevádzky a výroba</li><li>Vozový park, ľudia, financie a rast firmy</li></ul></div>
     <p class="hint" style="color:#8f9bb0">Verzia ${VER.startsWith('__') ? 'vývojová' : esc(VER)} · simulácia, údaje sú orientačné</p>
   </section>
   <section class="auth-form"><div class="auth-box">
@@ -593,36 +596,49 @@ async function logout() {
 function renderOnboard(msg) {
   const ico = String(rnd8());
   $('#root').innerHTML = `<div class="onb">
-  <div class="brand" style="color:var(--ink)"><span class="logo">${LOGO}</span>Dispečer SK</div>
-  <div class="steps"><span>1 Účet vytvorený</span><span class="on">2 Založenie firmy</span><span>3 Prvá preprava</span></div>
-  <h1>Založte svoju dopravnú firmu</h1><p class="mute">Dobrý deň, ${esc(USER.name)}. Vyplňte údaje firmy a zvoľte, s čím začínate.</p>
+  <div class="brand" style="color:var(--ink)">${BRAND}</div>
+  <div class="steps"><span>1 Účet vytvorený</span><span class="on">2 Založenie firmy</span><span>3 Začiatok podnikania</span></div>
+  <h1>Založte svoju firmu</h1><p class="mute">Dobrý deň, ${esc(USER.name)}. Vyberte odvetvie – neskôr sa môžete rozšíriť do všetkých dostupných oblastí.</p>
   <form id="onbf" class="card" style="margin-top:18px" novalidate><div class="bd">
-   <h2 style="margin-bottom:12px">Údaje firmy</h2>
+   <h2 style="margin-bottom:12px">V čom chcete podnikať?</h2>
+   <div class="packs business-packs" role="group" aria-label="Štartovací podnikateľský profil">${D.START_PACKS.map((p, i) => `<label class="pack business-pack"><span class="pack-title"><input type="radio" name="pack" value="${p.id}" ${i === 1 ? 'checked' : ''}><b>${esc(p.n)}</b></span><p class="mute">${esc(p.txt)}</p><p class="money" data-capital="${p.id}">${eur(E.starterCapital(p,'normalna').available)} na účte</p>${p.facility?'<p class="hint">Po investícii do vlastného areálu</p>':''}</label>`).join('')}</div>
+   <div class="upcoming-sectors" aria-label="Pripravované odvetvia"><span>Pripravujeme:</span><span>Autobusová doprava</span><span>Železnica</span><span>Letectvo</span></div>
+   <h2 style="margin:22px 0 12px">Údaje firmy</h2>
    <div class="grid2">
-    <div class="field"><label class="f" for="o-name">Obchodné meno</label><input id="o-name" type="text" placeholder="napr. Horváth Transport" required maxlength="60"></div>
+    <div class="field"><label class="f" for="o-name">Obchodné meno</label><input id="o-name" type="text" placeholder="napr. European Company" required maxlength="60"></div>
     <div class="field"><label class="f" for="o-form">Právna forma</label><select id="o-form"><option>s.r.o.</option><option>a.s.</option><option>k.s.</option><option value="">živnostník (bez prívlastku)</option></select></div>
     <div class="field"><label class="f" for="o-hq">Sídlo a hlavná prevádzka</label><select id="o-hq">${cityOptions('ZA')}</select><p class="hint">Sem sa dodávajú nové vozidlá a odtiaľ začínajú.</p></div>
     <div class="field"><label class="f" for="o-ico">IČO</label><input id="o-ico" type="text" inputmode="numeric" value="${ico}" maxlength="8"><p class="hint">Vygenerované, môžete zmeniť.</p></div>
    </div>
-   <h2 style="margin:8px 0 12px">Začiatok podnikania</h2>
-   <div class="packs">${D.START_PACKS.map((p, i) => `<label class="pack"><input type="radio" name="pack" value="${p.id}" ${i === 1 ? 'checked' : ''}><b>${esc(p.n)}</b><p class="mute">${esc(p.txt)}</p><p class="money">${eur(p.money)} na účte</p></label>`).join('')}</div>
+
    <h2 style="margin:18px 0 12px">Režim hry</h2>
    <div class="packs"><label class="pack"><input type="radio" name="mode" value="career" checked><b>Kariéra</b><p class="mute">Začínate ako živnostník a za splnené ciele postupne odomykáte medzinárodnú dopravu, štátne zákazky, pobočky a väčšie úvery. Odporúčané.</p></label><label class="pack"><input type="radio" name="mode" value="free"><b>Voľná hra</b><p class="mute">Všetko je odomknuté hneď od začiatku, úrovne slúžia len ako ciele.</p></label></div>
    <h2 style="margin:18px 0 12px">Obtiažnosť</h2>
    <div class="packs">${Object.entries(E.DIFF).map(([k, d]) => `<label class="pack"><input type="radio" name="diff" value="${k}" ${k === 'normalna' ? 'checked' : ''}><b>${esc(d.n)}</b><p class="mute">${esc(d.d)}</p></label>`).join('')}</div>
    <p class="err" id="o-err" style="margin-top:12px">${esc(msg || '')}</p>
   </div><div class="row" style="justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)"><button type="button" class="btn ghost" data-a="logout">Odhlásiť sa</button><button class="btn pri" type="submit">Založiť firmu</button></div></form></div>`;
+  $('#onbf').addEventListener('change', e => {
+    if (e.target.name !== 'diff') return;
+    for (const p of D.START_PACKS) {
+      const el = $('#onbf [data-capital="'+p.id+'"]');
+      if (el) el.textContent = eur(E.starterCapital(p,e.target.value).available)+' na účte';
+    }
+  });
   $('#onbf').addEventListener('submit', e => {
     e.preventDefault();
     const name = $('#o-name').value.trim(), form = $('#o-form').value, hq = $('#o-hq').value, icoV = $('#o-ico').value.trim();
     if (name.length < 2) { $('#o-err').textContent = 'Zadajte obchodné meno.'; return; }
     if (!/^\d{8}$/.test(icoV)) { $('#o-err').textContent = 'IČO má 8 číslic.'; return; }
-    const pack = D.START_PACKS.find(p => p.id === document.querySelector('input[name=pack]:checked').value);
+    const pack = D.START_PACKS.find(p => p.id === document.querySelector('input[name=pack]:checked')?.value);
+    if (!pack) { $('#o-err').textContent = 'Vyberte dostupný podnikateľský profil.'; return; }
     const company = { name: name + (form ? ' ' + form : ''), ico: icoV, dic: '20' + icoV.slice(0, 8), hq, color: '#1d4ed8', founded: Date.now() };
-    E.newState(USER, company, pack, (document.querySelector('input[name=diff]:checked') || {}).value, (document.querySelector('input[name=mode]:checked') || {}).value);
-    if (!navigator.webdriver) E.S.tut = { i: 0 };
+    try {
+      E.newState(USER, company, pack, (document.querySelector('input[name=diff]:checked') || {}).value, (document.querySelector('input[name=mode]:checked') || {}).value);
+    } catch (error) { E.S = null; $('#o-err').textContent = error.message || 'Firmu sa nepodarilo založiť.'; return; }
+    if (!navigator.webdriver && E.S.company.sector === 'transport') E.S.tut = { i: 0 };
+    location.hash = 'prehlad';
     saveGame(); startApp();
-    toast('Firma je založená. Začnite v module Zákazky.', 'ok');
+    toast('Firma je založená. '+focusOf(E.S).intro, 'ok');
   });
 }
 function rnd8() { return 50000000 + Math.floor(Math.random() * 49999999); }
@@ -675,7 +691,7 @@ function startApp() {
   if (artMap) { artMap.destroy(); artMap = null; }
   applyTheme(S().settings.theme || LS.get(K_THEME, 'system'));
   $('#root').innerHTML = `<div class="app ${isSandbox()?'sandbox':''}" id="app">
-   <button type="button" class="nav-scrim" id="nav-scrim" data-a="nav-close" aria-label="Zavrieť menu" hidden></button><aside class="side" id="side" aria-label="Všetky moduly"><div class="brand"><span class="logo">${LOGO}</span>Dispečer SK<button type="button" class="nav-close" id="nav-close" data-a="nav-close" aria-label="Zavrieť menu">✕</button></div>
+   <button type="button" class="nav-scrim" id="nav-scrim" data-a="nav-close" aria-label="Zavrieť menu" hidden></button><aside class="side" id="side" aria-label="Všetky moduly"><div class="brand">${BRAND}<button type="button" class="nav-close" id="nav-close" data-a="nav-close" aria-label="Zavrieť menu">✕</button></div>
     <div class="co"><span class="co-logo" id="co-logo"></span><div><b id="co-name"></b><span id="co-sub"></span></div></div>
     <nav id="nav"></nav><div class="foot">Verzia ${VER.startsWith('__') ? 'vývojová' : esc(VER)}<br>Mapa: Natural Earth</div></aside>
    <div class="mainw"><header class="top"><span class="ttl" id="ttl"></span>
@@ -860,7 +876,7 @@ function vKampan() {
       <p class="hint" style="margin-top:10px">Bonus za celú kapitolu: <b>${eur(ch.bonus)}</b>${done ? ` · ${esc(ch.outro)}` : ''}</p>` : ''}
     </div></section>`;
   }).join('');
-  return `<div class="vh"><div><h1>Kampaň</h1><p>Príbeh tvojej firmy od živnostníka po dopravné impérium. Každá kapitola má úlohy s odmenami a odomyká sa s úrovňou kariéry.</p></div><button class="btn sm" data-a="tut-restart">Spustiť návod znova</button></div>${chs}`;
+  return `<div class="vh"><div><h1>Kampaň</h1><p>Príbeh tvojej firmy od živnostníka po medzinárodnú spoločnosť. Každá kapitola má úlohy s odmenami a odomyká sa s úrovňou kariéry.</p></div><button class="btn sm" data-a="tut-restart">Spustiť návod znova</button></div>${chs}`;
 }
 function campaignCard() {
   const c = E.camp(); let cur = -1;
@@ -899,7 +915,7 @@ function tutTick() {
   const st = TUT[t.i]; if (!st) { t.done = true; saveGame(); return tutHide(); }
   if (st.k === 'intro') {
     tutHide();
-    if (!MOD) openModal({ title: 'Vitaj v Dispečer SK', sub: 'Návod – prvá zákazka', noClose: true,
+    if (!MOD) openModal({ title: 'Vitaj v '+GAME_NAME, sub: 'Návod – prvá zákazka', noClose: true,
       body: () => `<div class="mentor"><span class="av">J</span><p>Ahoj, som <b>Jozef</b>. Tridsať rokov som robil dispečera a teraz ti pomôžem rozbehnúť tvoju firmu ${esc(s.company.name)}. Za pár minút ťa prevediem prvou zákazkou – od výberu prepravy cez vypravenie vozidla až po faktúru.</p></div>`,
       foot: () => `<button class="btn ghost" data-a="tut-skip">Preskočiť návod</button><button class="btn pri" data-a="tut-next">Začať</button>`,
       act(a) { if (a === 'tut-next') { t.i++; closeModal(); saveGame(); } if (a === 'tut-skip') { t.done = true; closeModal(); saveGame(); } } });
@@ -941,7 +957,7 @@ function vPrehlad() {
   const onRoad = s.vehicles.filter(v => v.status === 'job').length;
   const act = s.sites.filter(x => x.status === 'accepted' || x.status === 'running');
   const rows = s.jobs.filter(j => j.vid&&!E.workshopJourney(j)).map(j => jobRow(j));
-  return `<div class="vh"><div><h1>Prehľad</h1><p>${esc(s.company.name)} · ${E.fmtT(s.t)}</p></div><div class="row"><a class="btn pri" href="#zakazky">Nová zákazka</a></div></div>
+  return `<div class="vh"><div><h1>Prehľad</h1><p>${esc(s.company.name)} · ${esc(focusOf(s).n)} · ${E.fmtT(s.t)}</p></div><div class="row"><a class="btn pri" href="#${focusOf(s).route}">${esc(focusOf(s).action)}</a></div></div>
   <div class="kpis">
    <div class="kpi"><span>Zostatok na účte</span><b class="${s.money < 0 ? 'bad' : ''}">${eur(s.money)}</b><small>vrátane priebežných nákladov</small></div>
    <div class="kpi"><span>Tržby v tomto mesiaci</span><b>${eur(monthRevenue())}</b><small>prepravy a stavby</small></div>
@@ -954,6 +970,7 @@ function vPrehlad() {
    <section class="card"><div class="hd"><h2>Aktívne jazdy</h2><span class="mute">${rows.length}</span></div><div class="bd np">${table(JOB_COLS, rows, { empty: 'Žiadne vozidlo nie je na trase. Prijmite zákazku v module Zákazky.' })}</div></section>
   </div><div class="stackv">
    ${eventsCard()}
+   ${s.t<7*1440 && s.company.startProfile && s.company.sector!=='transport' ? `<section class="card"><div class="hd"><h2>${esc(focusOf(s).n)}</h2></div><div class="bd"><p>${esc(focusOf(s).intro)}</p><a class="btn sm pri" href="#${focusOf(s).route}">${esc(focusOf(s).action)}</a></div></section>` : ''}
    ${campaignCard()}
    <section class="card"><div class="hd"><h2>Upozornenia</h2>${al.length ? badge(al.length, al.some(a => a[0] === 'bad') ? 'bad' : 'warn') : badge('V poriadku', 'ok')}</div><div class="bd np">${al.length ? `<ul class="alerts">${al.slice(0, 12).map(a => `<li><span class="dot ${a[0]}"></span><span>${esc(a[1])}</span></li>`).join('')}</ul>` : '<div class="empty">Všetko je v poriadku.</div>'}</div></section>
    ${weatherCard()}
@@ -3487,7 +3504,7 @@ function importSave(file) {
       if (d.app !== 'dispecer-sk' || !d.state || d.state.v !== 2) throw new Error('bad');
       if((d.state.sandbox===true)!==isSandbox()){toast('Zálohu obnovte v zodpovedajúcom režime (TEST alebo kariéra).','warn');return;}
       confirmModal('Obnoviť zo zálohy?', `Súčasný postup sa nahradí zálohou firmy ${esc(d.state.company.name)} (${E.fmtT(d.state.t)}).`, 'Obnoviť', () => { d.state.user = USER.id; d.state.last = Date.now(); E.S = E.migrate(d.state); saveGame(); startApp(); return ''; });
-    } catch (e) { toast('Súbor nie je platná záloha Dispečer SK.', 'bad'); }
+    } catch (e) { toast('Súbor nie je platná záloha hry.', 'bad'); }
   };
   r.readAsText(file);
 }
@@ -3556,7 +3573,7 @@ function sysNotify(type, msg) {
   if (!document.hidden && document.hasFocus()) return;
   const cat = Object.keys(NOTIFY_CATS).find(k => c[k] && NOTIFY_CATS[k][1].test(msg)); if (!cat) return;
   const now = Date.now(); if (now - lastNote < 4000) return; lastNote = now;
-  const title = 'Dispečer SK – ' + s.company.name;
+  const title = GAME_NAME+' – '+s.company.name;
   try {
     if (window.DSKAndroid && DSKAndroid.notify) DSKAndroid.notify(title, msg);
     else if ('Notification' in window && Notification.permission === 'granted') { const n = new Notification(title, { body: msg, tag: 'dsk-' + cat, silent: type === 'info' }); n.onclick = () => { window.focus(); n.close(); }; }
