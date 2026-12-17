@@ -386,7 +386,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
       await ev("document.querySelector('[data-a=shop-cat][data-v=bus]').click()");
       assert.equal(await ev("document.querySelectorAll('.shop-vehicle').length"),12);
-      await ev("document.querySelector('[data-a=shop-page][data-g=usedPage][data-v=1]').click()");
+      await ev(`document.querySelector('[data-a=shop-page][data-g=usedPage][data-v="1"]').click()`);
       assert.equal(await ev("document.querySelectorAll('.shop-vehicle').length"),2);
       await ev("document.querySelector('[data-a=buyused]').click()");
       assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#bus-city')"));
