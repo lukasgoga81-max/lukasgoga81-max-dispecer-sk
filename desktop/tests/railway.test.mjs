@@ -169,3 +169,57 @@ test('0.73: own construction crew is reserved and depot lowers servicing price',
   assert.ok(b.price<a.price&&b.days>a.days);assert.equal(E.railBuild(b.kind,b.from,b.to,b.wire,b.price,c.id),'');assert.ok(E.railBuildQuote('station','KE',null,false,c.id).error);assert.ok(E.railFireWorks(c.id));
   S.t=p.builds[0].end-1;E.step();assert.equal(E.railServiceCost(l),Math.round(D.RAIL_LOCOS[l.model].serviceCost*.7));assert.equal(E.railFireWorks(c.id),'');
 });
+test('0.74: integrated cargo reserves both terminal capacities, transfers exactly once after save/load',()=>{
+  let {E,S,p,D}=fixture();S.money=40000000;assert.equal(E.openBranch('KE','pobocka'),'');
+  assert.equal(E.chainBuildTerminal('PO'),'');assert.equal(E.chainBuildTerminal('KE'),'');
+  assert.equal(E.buyMaterialFacility('quarry','PO','stone32'),'');
+  const src=S.materials.owned.find(f=>f.type==='quarry'),[a,b]=E.chainTerminalInfo();
+  S.t=Math.max(a.readyAt,b.readyAt)+1;S.materials.sites[src.id].stock.stone32=200;
+  const l=p.locos[0],d=p.crew[0],ids=p.wagons.slice(0,3).map(w=>w.id),q=E.chainQuote(src.id,'stone32',a.id,b.id,0,168,l.id,d.id,ids,'external','external');assert.ok(!q.error,q.error);
+  assert.equal(E.chainStart(src.id,'stone32',a.id,b.id,0,168,l.id,d.id,ids,'external','external',q.total),'');
+  const id=E.integratedState().chains[0].id;assert.equal(S.materials.sites[src.id].stock.stone32,32);assert.ok(E.railAssetLocked('loco',l.id));assert.equal(E.chainTerminalInfo().find(x=>x.id===b.id).reserved,168);
+  assert.ok(E.chainTerminalUpgrade(b.id));assert.ok(E.chainQuote(src.id,'stone32',a.id,b.id,0,168,l.id,d.id,ids,'external','external').error);
+  function stepUntil(stage){let x=E.integratedState().chains.find(x=>x.id===id);for(let i=0;i<5000&&x.stage!==stage;i++){E.step();x=E.integratedState().chains.find(x=>x.id===id);}assert.equal(x.stage,stage,x.reason);return x;}
+  stepUntil('rail');E.S=E.migrate(JSON.parse(JSON.stringify(E.S)));S=E.S;stepUntil('done');
+  assert.equal(S.materials.sites[b.id].stock.stone32,168);assert.equal(S.recv.length,0);assert.equal(E.chainTerminalInfo().find(x=>x.id===b.id).reserved,0);
+  E.step();assert.equal(S.materials.sites[b.id].stock.stone32,168);assert.equal(E.railAssetLocked('loco',l.id),false);
+  assert.equal(E.chainSaleSign(b.id,'stone32',100,4,null),'');S.t=E.integratedState().sales[0].next-1;for(let i=0;i<5;i++)E.step();
+  assert.equal(S.materials.sites[b.id].stock.stone32,68);assert.equal(S.recv.length,1);assert.equal(E.integratedState().sales[0].runs,1);
+});
+test('0.74: terminal upgrades and machinery increase capacity and handling without duplicate investment',()=>{
+  const {E,S}=fixture();S.money=3000000;assert.equal(E.chainBuildTerminal('PO'),'');assert.ok(E.chainBuildTerminal('PO'));
+  let t=E.chainTerminalInfo()[0];assert.ok(E.chainTerminalEquipment(t.id,'crane'));S.t=t.readyAt;
+  assert.equal(E.chainTerminalEquipment(t.id,'crane'),'');assert.equal(E.chainTerminalInfo()[0].rate,100);
+  assert.equal(E.chainTerminalUpgrade(t.id),'');assert.equal(E.chainTerminalInfo()[0].capacity,1600);assert.ok(E.chainTerminalUpgrade(t.id));
+});
+test('0.74: leased rail stock cannot be sold, expiry blocks dispatch, extension and return work',()=>{
+  const {E,S,p}=fixture();S.money=3000000;assert.equal(E.railRent('loco','diesel','PO',1,7),'');const l=p.locos.at(-1),d=p.crew[0];
+  assert.equal(E.railAssetValue(l),0);assert.ok(E.railSell('loco',l.id));assert.ok(!E.railQuote(null,l.id,d.id,[],'KE').error);
+  S.t=l.rent.until;assert.ok(E.railQuote(null,l.id,d.id,[],'KE').error);assert.equal(E.railRentExtend('loco',l.id,7),'');assert.ok(!E.railQuote(null,l.id,d.id,[],'KE').error);assert.equal(E.railRentReturn('loco',l.id),'');
+  const w=p.wagons[0];w.serviceKm=60000;assert.ok(E.railQuote(null,p.locos[0].id,d.id,[w.id],'KE').error);assert.equal(E.railWagonService(w.id),'');S.t=w.serviceUntil-1;E.step();assert.equal(w.serviceKm,0);
+});
+test('0.74: rail tender consumes local stock, reserves crew and machine and invoices once',()=>{
+  const {E,S,p}=fixture();S.money=3000000;assert.equal(E.buyMaterialFacility('quarry','PO','stone32'),'');const f=S.materials.owned[0];S.materials.sites[f.id].stock.stone32=200;
+  assert.equal(E.railHireWorks(),'');assert.equal(E.railWorkBuy('tamper','PO'),'');const c=p.works[0],m=p.workMachines[0],q=E.railTenderQuote('PO','track',c.id,m.id,f.id);
+  assert.ok(!q.error,q.error);assert.equal(E.railTenderStart('PO','track',c.id,m.id,f.id,q.cost),'');assert.equal(S.materials.sites[f.id].stock.stone32,20);assert.ok(E.railFireWorks(c.id));assert.ok(E.railBuildQuote('depot','PO',null,false,c.id).error);
+  S.t=p.tenders[0].end-1;E.step();assert.ok(p.tenders[0].done);assert.equal(m.job,null);assert.ok(S.recv.some(x=>x.amt===q.pay));const n=S.recv.length;E.step();assert.equal(S.recv.length,n);
+});
+test('0.74: saved consist shunting blocks assets then releases them; crew transfer takes time',()=>{
+  const {E,S,p}=fixture();S.money=3000000;const l=p.locos[0],d=p.crew[0],ws=p.wagons.map(w=>w.id);
+  assert.equal(E.railConsistSave('Nákladná súprava',l.id,ws),'');const c=p.consists[0];assert.equal(E.railConsistSplit(c.id,[ws[0]]),'');assert.equal(c.wagons.length,3);assert.equal(E.railShunt(c.id),'');assert.ok(E.railAssetLocked('loco',l.id));S.t=p.shunts[0].end-1;E.step();assert.ok(!E.railAssetLocked('loco',l.id));
+  assert.equal(E.railCrewTransfer(d.id,'KE'),'');assert.ok(E.railFire(d.id));assert.ok(E.railQuote(null,l.id,d.id,[],'KE').error);S.t=d.transfer.end-1;E.step();assert.equal(d.city,'KE');assert.equal(d.transfer,null);
+});
+test('0.74: own road truck performs multiple loads through the real dispatcher and respects resource occupancy',()=>{
+  const {E,S}=fixture('materialy','PO');S.money=40000000;assert.equal(E.railLicense(),'');assert.equal(E.railBuy('loco','diesel','PO'),'');assert.equal(E.railBuy('wagon','bulk','PO',3),'');assert.equal(E.railHire('PO'),'');
+  assert.equal(E.openBranch('KE','pobocka'),'');assert.equal(E.chainBuildTerminal('PO'),'');assert.equal(E.chainBuildTerminal('KE'),'');
+  assert.equal(E.buyMaterialFacility('quarry','HE','stone32'),'');
+  const src=S.materials.owned.find(f=>f.type==='quarry'&&f.city==='HE'),[a,b]=E.chainTerminalInfo();S.t=b.readyAt+1;S.materials.sites[src.id].stock.stone32=80;E.setMaterialFacility(src.id,'producing',false);
+  const p=S.railway,truck=S.vehicles[0],driver=S.staff.find(x=>x.role==='driver'),l=p.locos[0],d=p.crew[0],ids=p.wagons.map(w=>w.id);
+  // Start date moves forward without simulating insurance/inspection; maintain valid inspection.
+  const q=E.chainQuote(src.id,'stone32',a.id,b.id,0,40,l.id,d.id,ids,'own','external');assert.ok(!q.error,q.error);
+  assert.equal(E.chainStart(src.id,'stone32',a.id,b.id,0,40,l.id,d.id,ids,'own','external',q.total),'');
+  const chain=E.integratedState().chains[0];for(let i=0;i<5;i++)E.step();
+  assert.ok(chain.roadJob);assert.equal(truck.status,'job');assert.ok(driver.busy);assert.ok(E.vehicleIssue(truck));
+  const first=chain.roadJob;let seen=new Set([first]);for(let i=0;i<6000&&chain.stage!=='done';i++){E.step();if(chain.roadJob)seen.add(chain.roadJob);}
+  assert.equal(chain.stage,'done',chain.reason);assert.ok(seen.size>=2);assert.equal(S.materials.sites[b.id].stock.stone32,40);assert.ok(truck.odo>0);assert.equal(S.materials.sites[src.id].stock.stone32,40);
+});

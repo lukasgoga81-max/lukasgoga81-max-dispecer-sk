@@ -1914,6 +1914,7 @@ function handleEvent(job, s) {
   const o = job.order, v = job.vid && V(job.vid), m = job.mid && MA(job.mid);
   switch (s.e) {
     case 'industryDelivered': industryDelivered(job); break;
+    case 'chainDelivered': chainRoadDone(job); break;
     case 'logisticsStop': logStop(job); break;
     case 'logisticsDone': logStop(job,true); break;
     case 'loaded': {
@@ -3334,7 +3335,7 @@ function openBranch(city, type) {
 function closeBranch(id) {
   const b = (S.company.branches || []).find(x => x.id === id); if (!b) return '';
   if((S.passenger?.fleet||[]).some(a=>a.city===b.city)||(S.passenger?.drivers||[]).some(a=>a.city===b.city)||(S.passenger?.facilities||[]).some(a=>a.city===b.city))return 'Pobočku s autobusmi alebo vodičmi MHD nemožno zrušiť.';
-  if(materialsState().owned.some(f=>f.city===b.city&&D.FACILITY_TYPES[f.type]?.recipe))return 'Pobočku s výrobnou prevádzkou nemožno zrušiť.';
+  if(materialsState().owned.some(f=>f.city===b.city&&(D.FACILITY_TYPES[f.type]?.recipe||f.type==='terminal')))return 'Pobočku s výrobnou prevádzkou nemožno zrušiť.';
   if(industryContracts(b.city).some(c=>c.until>S.t&&c.remaining>0))return 'Najprv ukončite platné dodávateľské zmluvy.';
   S.company.branches = S.company.branches.filter(x => x !== b);
   emit('info', `Pobočka ${cn(b.city)} bola zrušená.`);
@@ -3770,7 +3771,7 @@ function accident(job, v, p, r) {
 /* ---------- dane a výkaz ---------- */
 const REV = ['trzby-vlaky','trzby-autobusy','trzby-mhd','trzby-materialy','trzby-preprava', 'trzby-stavby', 'trzby-projekty', 'najomne', 'trzby-prenajom', 'trzby-zimna'];
 const OPEX = ['materialy','palivo', 'myto', 'mzdy', 'servis', 'stk', 'poistenie', 'leasing', 'subdodavky', 'uroky', 'pokuty', 'ostatne', 'prenajom'];
-function depreciationMonth() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + (x.hire?0:x.price) / (x.cat === 'machine' ? 72 : 48), 0)+(S.passenger?.fleet||[]).reduce((a,b)=>a+b.price/72,0)+busInfraValue()/120+(S.railway?.locos||[]).reduce((a,x)=>a+x.price/180,0)+(S.railway?.wagons||[]).reduce((a,x)=>a+x.price/240,0); }
+function depreciationMonth() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + (x.hire?0:x.price) / (x.cat === 'machine' ? 72 : 48), 0)+(S.passenger?.fleet||[]).reduce((a,b)=>a+b.price/72,0)+busInfraValue()/120+(S.railway?.locos||[]).reduce((a,x)=>a+(x.rent?0:x.price/180),0)+(S.railway?.wagons||[]).reduce((a,x)=>a+(x.rent?0:x.price/240),0); }
 function monthResult(key) {
   const m = (S.monthly || {})[key] || {};
   const rev = REV.reduce((a, c) => a + (m[c] || 0), 0);
@@ -5013,7 +5014,7 @@ function materialsState(){
 }
 function materialSite(id){return D.MATERIAL_SITES.find(f=>f.id===Number(id))||materialsState().owned.find(f=>f.id===Number(id));}
 function allMaterialSites(){return D.MATERIAL_SITES.concat(materialsState().owned);}
-function facilityProducts(f){if(f.own&&D.FACILITY_TYPES[f.type]?.recipe)return [D.FACILITY_TYPES[f.type].output];return f.own?(f.type==='quarry'?[f.product]:f.type==='recycle'?['recycled','soil']:['soil']):MATERIAL_KIND_PRODUCTS[f.type]||[];}
+function facilityProducts(f){if(f.type==='terminal')return CHAIN_KEYS;if(f.own&&D.FACILITY_TYPES[f.type]?.recipe)return [D.FACILITY_TYPES[f.type].output];return f.own?(f.type==='quarry'?[f.product]:f.type==='recycle'?['recycled','soil']:['soil']):MATERIAL_KIND_PRODUCTS[f.type]||[];}
 function soilAccepts(f){return !!f&&['soil','recycle'].includes(f.type);}
 function siteData(f){
   const m=materialsState();
@@ -5049,7 +5050,7 @@ function facilityGate(f,token,minutes){
 }
 function siteInfo(f){
   const v=siteData(f), q=v.queue.filter(x=>x.seen>=S.t-1);
-  return {...f,kind:D.SITE_TYPES[f.type],products:facilityProducts(f).map(k=>({key:k,name:D.MATERIAL_PRODUCTS[k].n,price:sitePrice(f,k),stock:v.stock[k]||0,available:availableMaterial(f,k)})),open:facilityOpen(f),queue:q.length,wait:q.reduce((a,x)=>a+x.left,0),received:v.received,sold:v.sold,processed:v.processed,waste:v.waste,expense:v.expense,income:v.income,soil:soilAccepts(f),fee:soilAccepts(f)?soilFee(f):null,free:soilAccepts(f)&&f.own?freeSoil(f):null,capacity:f.own?D.FACILITY_TYPES[f.type].capacity:null,total:totalSiteStock(f),raw:v.stock.rubble||0};
+  return {...f,kind:D.SITE_TYPES[f.type],products:facilityProducts(f).map(k=>({key:k,name:D.MATERIAL_PRODUCTS[k].n,price:sitePrice(f,k),stock:v.stock[k]||0,available:availableMaterial(f,k)})),open:facilityOpen(f),queue:q.length,wait:q.reduce((a,x)=>a+x.left,0),received:v.received,sold:v.sold,processed:v.processed,waste:v.waste,expense:v.expense,income:v.income,soil:soilAccepts(f),fee:soilAccepts(f)?soilFee(f):null,free:soilAccepts(f)&&f.own?freeSoil(f):null,capacity:f.own?facilityCapacity(f):null,total:totalSiteStock(f),raw:v.stock.rubble||0};
 }
 function materialSites(){return allMaterialSites().map(siteInfo);}
 function siteRecord(f,txt,tonnes,amount){
@@ -5057,6 +5058,7 @@ function siteRecord(f,txt,tonnes,amount){
   if(m.entries.length>150)m.entries.length=150;
 }
 function buyMaterialFacility(type,city,product='stone32'){
+  if(type==='terminal')return chainBuildTerminal(city);
   const opt=D.FACILITY_TYPES[type];
   if(!opt||!CITY_IDS.includes(city)||isForeign(city))return 'Vyberte typ prevádzky a slovenské mesto.';
   if(opt.recipe&&!isBase(city))return 'Najprv otvorte pobočku v tomto meste.';
@@ -5120,7 +5122,7 @@ function industrySources(id,key){
 function industryIncoming(id){return materialsState().inbound.filter(o=>o.id===id).map(o=>{
   const j=o.jobId&&J(o.jobId);
   return j?{...o,eta:jobEta(j),vid:j.vid,plate:V(j.vid)?.plate,stage:jobLabel(j),progress:jobProgress(j),unloading:j.steps[j.si]?.ev==='industryDelivered',unloadProgress:j.steps[j.si]?.ev==='industryDelivered'?1-(j.steps[j.si].left/Math.max(1,j.steps[j.si].total||15)):0,near:j.si>=3||j.si===2&&(j.steps[2].len-j.steps[2].done)<=2}:o;
-});}
+}).concat(chainIncoming(id));}
 function industryEquip(key){return ({cement:'cement',bitumen:'bitumen',water:'water',readymix:'mixer',precast:'curtain',rebar:'curtain'})[key]||'tipper';}
 function industryTransportFit(id,key,sid,quantity,vid,did,saleCity=null){
   const v=V(vid),p=P(did),src=materialSite(sid),dst=materialSite(id),n=Number(quantity);
@@ -5259,7 +5261,7 @@ function industryRepair(id){
   post('servis','Servis výrobnej linky – '+f.name,-amount);siteData(f).expense+=amount;f.wear=0;f.maintenanceUntil=S.t+1440;return '';
 }
 function monthlyIndustry(){
-  for(const f of materialsState().owned){const opt=D.FACILITY_TYPES[f.type];if(!opt?.recipe||f.readyAt>S.t)continue;const a=siteData(f);a.expense+=opt.upkeep;post('ostatne','Prevádzka – '+f.name,-opt.upkeep);}
+  for(const f of materialsState().owned){const opt=D.FACILITY_TYPES[f.type];if((!opt?.recipe&&f.type!=='terminal')||f.readyAt>S.t)continue;const a=siteData(f);a.expense+=opt.upkeep;post('ostatne','Prevádzka – '+f.name,-opt.upkeep);}
 }
 function industryInfo(city){
   const facilities=materialsState().owned.filter(f=>f.city===city).map(f=>{
@@ -5305,7 +5307,7 @@ function tickMaterials(){
     const a=siteData(f);
     if(f.own&&D.FACILITY_TYPES[f.type]?.recipe){tickIndustry(f);continue;}
     if(!f.own){if(minOfDay(S.t)===360&&isWorkday(S.t))for(const k of facilityProducts(f)){const cap=k==='asphalt'?500:k==='soil'?300:1800;a.stock[k]=Math.min(cap,(a.stock[k]||0)+cap*.65);}continue;}
-    if(!f.producing||!facilityOpen(f)||f.type==='soil')continue;
+    if(!f.producing||!facilityOpen(f)||['soil','terminal'].includes(f.type))continue;
     const opt=D.FACILITY_TYPES[f.type],space=Math.max(0,opt.capacity-totalSiteStock(f)-activeSoilLoads(f.id));
     let n=0,key=f.product;
     if(f.type==='quarry')n=Math.min(opt.rate,space,Math.max(0,S.money)/opt.cost);
@@ -6997,7 +6999,7 @@ function railRoute(from,to,traction='diesel'){
 }
 function railwayState(){
   const p=S.railway||(S.railway={licensed:false,locos:[],wagons:[],crew:[],offers:[],jobs:[],history:[],day:-1,done:0,tonnes:0,km:0});
-  p.builds??=[];p.lines??=[];p.passengers??=0;p.works??=[];return p;
+  p.builds??=[];p.lines??=[];p.passengers??=0;p.works??=[];p.consists??=[];p.shunts??=[];p.workMachines??=[];p.tenders??=[];return p;
 }
 function railwayNetwork(){return [...D.RAIL_LINKS.map(([a,b,len,wire])=>({from:a,to:b,len,wire:!!wire,pts:[railPoint(a),railPoint(b)]})),...(S?.railway?.builds||[]).filter(x=>x.kind==='track'&&x.done).map(x=>({...x,owned:true,pts:[railPoint(x.from),railPoint(x.to)]}))];}
 function railBuildQuote(kind,from,to,wire=false,crewId=null){
@@ -7006,7 +7008,7 @@ function railBuildQuote(kind,from,to,wire=false,crewId=null){
   if(!Object.hasOwn(CITY,from)||!['station','track','depot','upgrade','double'].includes(kind))return bad('Neplatná stavba.');
   if(p.builds.length>=180)return bad('Dosiahli ste limit infraštruktúry.');
   const crew=crewId==null?null:p.works.find(c=>c.id===crewId);
-  if(crewId!=null&&(!crew||p.builds.some(x=>x.crewId===crewId&&!x.done)))return bad('Stavebná čata je obsadená alebo neexistuje.');
+  if(crewId!=null&&(!crew||(p.builds.some(x=>x.crewId===crewId&&!x.done)||p.tenders.some(x=>x.crewId===crewId&&!x.done))))return bad('Stavebná čata je obsadená alebo neexistuje.');
   const quote=q=>({...q,crewId:crew?.id||null,price:crew?Math.round(q.price*.78/1000)*1000:q.price,days:crew?Math.ceil(q.days*1.15):q.days});
   if(kind==='depot'||kind==='upgrade'){
     if(!railCities().includes(from))return bad('Najprv pripojte stanicu k sieti.');
@@ -7042,7 +7044,7 @@ function railHireWorks(){
   post('mzdy','Nábor železničnej stavebnej čaty',-12000);p.works.push({id:nid(),name:'Stavebná čata '+(p.works.length+1),wage:18000});return '';
 }
 function railFireWorks(id){
-  const p=railwayState();if(!p.works.some(x=>x.id===id)||p.builds.some(x=>x.crewId===id&&!x.done))return 'Čata je obsadená alebo neexistuje.';
+  const p=railwayState();if(!p.works.some(x=>x.id===id)||(p.builds.some(x=>x.crewId===id&&!x.done)||p.tenders.some(x=>x.crewId===id&&!x.done)))return 'Čata je obsadená alebo neexistuje.';
   p.works=p.works.filter(x=>x.id!==id);return '';
 }
 const railEdgeKey=(a,b)=>[a,b].sort().join('|');
@@ -7085,7 +7087,7 @@ function railTimetable(job){
   const ss=railSections(job),stops=job.stops||[job.from,job.to];
   return stops.map((city,i)=>({city,arrive:i?ss.find(x=>x.to===city)?.end:null,depart:i<stops.length-1?ss.find(x=>x.from===city)?.start:null}));
 }
-function railAssetLocked(kind,id,except=null){return (S?.railway?.lines||[]).some(x=>x.id!==except&&(kind==='loco'?x.loco===id:kind==='crew'?x.driver===id:x.wagons.includes(id)));}
+function railAssetLocked(kind,id,except=null){return (S?.railway?.shunts||[]).some(x=>x.end>S.t&&(kind==='loco'?x.loco===id:kind==='wagon'?x.wagons.includes(id):false))||(S?.railway?.lines||[]).some(x=>x.id!==except&&(kind==='loco'?x.loco===id:kind==='crew'?x.driver===id:x.wagons.includes(id)))||(S?.integrated?.chains||[]).some(x=>x.id!==except&&['pickup','load','rail'].includes(x.stage)&&(kind==='loco'?x.loco===id:kind==='crew'?x.driver===id:x.wagons.includes(id)));}
 
 function railLicense(){
   const p=railwayState();if(p.licensed)return 'Železničná licencia už bola získaná.';
@@ -7111,14 +7113,14 @@ function railHire(city){
   p.crew.push({id:nid(),name:D.FIRST_M[rint(0,D.FIRST_M.length-1)]+' '+D.LAST_M[rint(0,D.LAST_M.length-1)],city,job:null,ready:S.t});return '';
 }
 function railFire(id){
-  const p=railwayState(),d=p.crew.find(x=>x.id===id);if(!d||d.job||railAssetLocked('crew',id))return 'Rušňovodič nie je voľný.';
+  const p=railwayState(),d=p.crew.find(x=>x.id===id);if(!d||d.job||d.transfer||railAssetLocked('crew',id))return 'Rušňovodič nie je voľný.';
   p.crew=p.crew.filter(x=>x!==d);return '';
 }
-function railAssetValue(x){return Math.round(x.price*Math.max(.2,1-(x.km||0)/900000));}
-function railwayValue(){const p=S.railway;return p?[...p.locos,...p.wagons].reduce((a,x)=>a+railAssetValue(x),0)+(p.builds||[]).reduce((a,x)=>a+x.price,0):0;}
+function railAssetValue(x){if(x.rent)return 0;return Math.round(x.price*Math.max(.2,1-(x.km||0)/900000));}
+function railwayValue(){const p=S.railway;return p?[...p.locos,...p.wagons].reduce((a,x)=>a+railAssetValue(x),0)+(p.builds||[]).reduce((a,x)=>a+x.price,0)+(p.workMachines||[]).reduce((a,x)=>a+x.price,0):0;}
 function railSell(kind,id){
   const p=railwayState(),stock=kind==='loco'?p.locos:kind==='wagon'?p.wagons:null,x=stock?.find(x=>x.id===id);
-  if(!x||x.job||x.serviceUntil>S.t||railAssetLocked(kind,id))return 'Predať možno len voľnú techniku mimo servisu a pravidelnej linky.';
+  if(!x||x.rent||x.job||x.serviceUntil>S.t||railAssetLocked(kind,id))return 'Predať možno len voľnú techniku mimo servisu a pravidelnej linky.';
   post('predaj','Predaj železničnej techniky #'+id,railAssetValue(x));stock.splice(stock.indexOf(x),1);return '';
 }
 function railServiceCost(l){return Math.round(D.RAIL_LOCOS[l.model].serviceCost*(railwayState().builds.some(x=>x.kind==='depot'&&x.from===l.city&&x.done) ? 0.7 : 1));}
@@ -7150,12 +7152,12 @@ function railQuote(offerId,locoId,driverId,wagonIds,destination,lineId=null,opti
   const error=message=>({error:message});
   if(!p.licensed)return error('Vyžaduje sa železničná licencia.');
   if(offerId!=null&&!o)return error('Ponuka už nie je dostupná.');
-  if(!l||l.job||l.serviceUntil>S.t||railAssetLocked('loco',locoId,lineId))return error('Vyberte voľný rušeň.');
+  if(!l||l.job||l.serviceUntil>S.t||l.rent&&l.rent.until<=S.t||railAssetLocked('loco',locoId,lineId))return error('Vyberte voľný rušeň.');
   if(!d||d.job||d.ready>S.t||d.city!==l.city||railAssetLocked('crew',driverId,lineId))return error('Vyberte odpočinutého rušňovodiča v rovnakom termináli.');
   if(o&&o.from!==l.city)return error('Rušeň sa musí nachádzať v nakladacom termináli.');
   if(!Array.isArray(wagonIds)||wagonIds.length>20||new Set(wagonIds).size!==wagonIds.length)return error('Neplatná súprava.');
   const wagons=wagonIds.map(id=>p.wagons.find(w=>w.id===id));
-  if(wagons.some(w=>!w||w.job||w.city!==l.city||railAssetLocked('wagon',w.id,lineId)||o&&w.model!==o.model))return error('Vagóny musia byť voľné, v rovnakom termináli a vhodné pre náklad.');
+  if(wagons.some(w=>!w||w.job||w.serviceUntil>S.t||w.rent&&w.rent.until<=S.t||w.city!==l.city||railAssetLocked('wagon',w.id,lineId)||o&&w.model!==o.model))return error('Vagóny musia byť voľné, v rovnakom termináli a vhodné pre náklad.');
   const m=D.RAIL_LOCOS[l.model],tonnes=o?.tonnes||0,to=o?.to||destination,stops=[l.city,...(options.via||[]),to],r=railPath(stops,m.traction);
   if(m.unit&&(o||wagons.length))return error('Motorová alebo elektrická jednotka neťahá náklad ani samostatné vozne.');
   if(!r)return error('Pre tento typ trakcie nie je dostupná trať.');
@@ -7164,6 +7166,7 @@ function railQuote(offerId,locoId,driverId,wagonIds,destination,lineId=null,opti
   if(capacity<tonnes)return error('Nedostatočná nosnosť vagónov.');
   if(mass>m.mass)return error('Prekročená prípustná hmotnosť vlaku.');
   if(l.serviceKm+r.len>m.serviceKm)return error('Pred jazdou je potrebný servis rušňa.');
+  if(wagons.some(w=>(w.serviceKm||0)+r.len>RAIL_WAGON_INTERVAL))return error('Pred jazdou je potrebný servis vozňa.');
   const handling=o?90:15,feeder=options.feeder||null;
   const schedule=railSchedule(r,m.speed,S.t+handling+(feeder?.before||0),stops,options.dwell||0);
   const arrive=schedule.travelEnd+handling+(feeder?.after||0);
@@ -7290,19 +7293,280 @@ function tickRailway(){
   for(const x of p.builds)if(!x.done&&S.t>=x.end){x.done=true;if(x.kind==='track'){p.day=-1;railGraphCache=null;}emit('ok','Dokončená železničná stavba: '+cn(x.from)+(x.to?' → '+cn(x.to):''));}
   if(p.crew.length)cost('mzdy',p.crew.length*D.RAIL_WAGE/30/1440);if(p.works.length)cost('mzdy',p.works.reduce((sum,c)=>sum+c.wage,0)/30/1440);
   if(p.locos.length)cost('poistenie',p.locos.length*1100/30/1440);
-  for(const l of p.locos)if(l.serviceUntil&&l.serviceUntil<=S.t){l.serviceUntil=0;l.serviceKm=0;}
+  for(const d of p.crew)if(d.transfer&&d.transfer.end<=S.t){d.city=d.transfer.to;d.transfer=null;}
+  p.shunts=p.shunts.filter(x=>x.end>S.t);
+  for(const l of [...p.locos,...p.wagons])if(l.serviceUntil&&l.serviceUntil<=S.t){l.serviceUntil=0;l.serviceKm=0;}
   for(const j of p.jobs.slice()){
     if(j.arrive>S.t)continue;
     const l=p.locos.find(x=>x.id===j.loco),d=p.crew.find(x=>x.id===j.driver);
     if(l){l.city=j.to;l.job=null;l.km+=j.route.len;l.serviceKm+=j.route.len;}
     if(d){d.city=j.to;d.job=null;d.ready=S.t+660;}
-    for(const w of p.wagons)if(j.wagons.includes(w.id)){w.city=j.to;w.job=null;w.km+=j.route.len;}
-    if(j.passenger){post('trzby-vlaky','Cestovné lístky '+cn(j.from)+' – '+cn(j.to),j.pay);p.passengers+=j.passengers;const line=p.lines.find(x=>x.id===j.lineId);if(line){line.runs++;line.passengers+=j.passengers;}}
+    for(const w of p.wagons)if(j.wagons.includes(w.id)){w.city=j.to;w.job=null;w.km+=j.route.len;w.serviceKm=(w.serviceKm||0)+j.route.len;}
+    if(j.chainId){chainRailDone(j);p.tonnes+=j.tonnes;p.done++;}
+    else if(j.passenger){post('trzby-vlaky','Cestovné lístky '+cn(j.from)+' – '+cn(j.to),j.pay);p.passengers+=j.passengers;const line=p.lines.find(x=>x.id===j.lineId);if(line){line.runs++;line.passengers+=j.passengers;}}
     else if(j.pay){j.invoice=invoiceIssue({client:j.client,payer:'A',terms:30},j.pay,'Železničná preprava '+cn(j.from)+' – '+cn(j.to)).id;p.done++;p.tonnes+=j.tonnes;const line=p.lines.find(x=>x.id===j.lineId);if(line){line.runs++;line.tonnes=(line.tonnes||0)+j.tonnes;line.earned=(line.earned||0)+j.pay;}}
     p.km+=j.route.len;j.status='done';j.done=S.t;p.history.unshift(j);p.history=p.history.slice(0,100);p.jobs=p.jobs.filter(x=>x!==j);
     emit('ok','Vlak #'+j.loco+' dorazil do '+cn(j.to)+'.'+(j.invoice?' Faktúra bola vystavená.':''));
   }
-  tickRailLines(p);if(p.licensed&&p.day!==Math.floor(S.t/1440))railRefresh();
+  tickRailLines(p);tickRailTenders(p);if(p.licensed&&p.day!==Math.floor(S.t/1440))railRefresh();
+}
+
+/* ---------- Integrated Logistics 0.74 (local economy) ---------- */
+const CHAIN_KEYS=['stone32','stone63','gravel','sand','recycled','cement','bitumen','water','rebar','precast','soil','rubble'];
+const RAIL_WAGON_INTERVAL=60000;
+const CHAIN_MODELS={cement:'hopper',bitumen:'tank',water:'tank',rebar:'covered',precast:'covered'};
+const CHAIN_TERMINAL_EQUIPMENT={crane:{n:'Portálový žeriav',price:145000,rate:65},stacker:{n:'Reachstacker',price:95000,rate:45}};
+const integratedState=()=>{const p=S.integrated||(S.integrated={});p.chains??=[];p.sales??=[];p.history??=[];return p;};
+const activeChain=x=>!['done','cancelled'].includes(x.stage);
+function facilityCapacity(f){return D.FACILITY_TYPES[f.type]?.capacity*(f.type==='terminal'?(f.level||1):1);}
+function chainTerminalReserved(id){
+  return (S.integrated?.chains||[]).filter(activeChain).reduce((n,x)=>n+(x.fromId===id&&['pickup','load'].includes(x.stage)?x.qty:0)+(x.toId===id?x.qty:0),0);
+}
+function chainIncoming(id){
+  return (S?.integrated?.chains||[]).filter(x=>activeChain(x)&&x.destId===id).map(x=>({deliveryId:x.id,id,key:x.key,qty:x.qty,sid:x.sourceId,start:x.start,eta:Math.max(S.t,x.estimate||S.t),chain:true,stage:x.stage}));
+}
+function chainTerminalRate(f){return 35+Object.entries(f.equipment||{}).reduce((n,[k,v])=>n+(CHAIN_TERMINAL_EQUIPMENT[k]?.rate||0)*v,0);}
+function chainBuildTerminal(city){
+  if(!S.railway?.licensed||!isBase(city)||!railCities().includes(city))return 'Vyžaduje sa železničná licencia, pobočka a pripojené železničné mesto.';
+  if(materialsState().owned.some(f=>f.type==='terminal'&&f.city===city))return 'Terminál v tomto meste už existuje.';
+  const opt=D.FACILITY_TYPES.terminal;if(S.money<opt.price)return 'Nedostatok financií.';
+  const f={id:nid(),type:'terminal',name:'Intermodálny terminál – '+cn(city),city,node:city,local:0,m:1,own:true,weekend:true,producing:false,investment:opt.price,level:1,equipment:{},buildStart:S.t,readyAt:S.t+opt.days*1440,handlingUntil:0};
+  materialsState().owned.push(f);siteData(f);post('investicie-materialy','Výstavba – '+f.name,-opt.price);return '';
+}
+function chainTerminalInfo(){
+  return materialsState().owned.filter(f=>f.type==='terminal').map(f=>({...siteInfo(f),level:f.level||1,rate:chainTerminalRate(f),reserved:chainTerminalReserved(f.id),equipment:{...f.equipment},handlingUntil:f.handlingUntil||0}));
+}
+function chainTerminalUpgrade(id){
+  const f=materialSite(id);if(f?.type!=='terminal'||!f.own||f.readyAt>S.t||(f.level||1)>=3)return 'Terminál musí byť dokončený a mať voľnú úroveň.';
+  if(chainTerminalReserved(f.id)>0||f.handlingUntil>S.t)return 'Najprv dokončite rozpracované prepravy.';
+  const next=(f.level||1)+1,price=next*65000;if(S.money<price)return 'Nedostatok financií.';
+  post('investicie-materialy','Rozšírenie – '+f.name,-price);f.investment+=price;f.level=next;f.buildStart=S.t;f.readyAt=S.t+4*1440;return '';
+}
+function chainTerminalEquipment(id,kind){
+  const f=materialSite(id),m=Object.hasOwn(CHAIN_TERMINAL_EQUIPMENT,kind)?CHAIN_TERMINAL_EQUIPMENT[kind]:null;
+  if(f?.type!=='terminal'||!f.own||f.readyAt>S.t||!m)return 'Vyberte dokončený terminál a vybavenie.';
+  f.equipment||={};if((f.equipment[kind]||0)>=3)return 'Najviac tri zariadenia z jedného typu.';
+  if(S.money<m.price)return 'Nedostatok financií.';
+  post('investicie-materialy',m.n+' – '+f.name,-m.price);f.equipment[kind]=(f.equipment[kind]||0)+1;f.investment+=m.price;return '';
+}
+function chainSources(){return materialsState().owned.filter(f=>(!f.readyAt||f.readyAt<=S.t)&&facilityProducts(f).some(k=>CHAIN_KEYS.includes(k)&&availableMaterial(f,k)>=1)).map(siteInfo);}
+function chainDestinations(terminalId,key){
+  const t=materialSite(terminalId);if(t?.type!=='terminal')return [];
+  return materialsState().owned.filter(f=>f!==t&&f.readyAt<=S.t&&D.FACILITY_TYPES[f.type]?.recipe?.[key]&&km(t.city,f.node)<=200).map(siteInfo);
+}
+function chainRoadOrder(from,to,key,n){
+  return {title:'Integrovaná logistika – '+D.MATERIAL_PRODUCTS[key].n,client:'Interná logistika',from,to,eq:industryEquip(key),w:n,km:km(from,to),pay:0,dh:96,transportOnly:true};
+}
+function chainRoadOption(from,to,key,left){
+  const options=[];
+  for(const v of S.vehicles){
+    const e=equipOf(v);if(!e.eq.includes(industryEquip(key))||e.pay<1)continue;
+    const n=Math.min(left,Math.floor(e.pay*10)/10),o=chainRoadOrder(from,to,key,n);
+    if(orderFit(v,o)||mkdVehicle(v))continue;
+    for(const d of S.staff){
+      if(driverFit(d,v,o)||mkdDriver(d))continue;
+      const est=estimate(v,d,o),end=S.t+Math.ceil(est.time*1.35)+120;
+      if(calendarGuard(calVehicleKeys(v.id,d.id),end)||homeOrderFit(v,d,o,{...est,time:end-S.t}))continue;
+      options.push({vid:v.id,did:d.id,n,o,est,end});
+    }
+  }
+  return options.sort((a,b)=>a.est.cost/a.n-b.est.cost/b.n||b.n-a.n)[0]||null;
+}
+function chainRailOptions(fromId,key){
+  const t=materialSite(fromId),p=railwayState(),model=CHAIN_MODELS[key]||'bulk';if(t?.type!=='terminal')return {model,locos:[],drivers:[],wagons:[]};
+  const free=(kind,x)=>!x.job&&!railAssetLocked(kind,x.id)&&!(x.serviceUntil>S.t)&&!(x.rent&&x.rent.until<=S.t);
+  return {model,locos:p.locos.filter(x=>x.city===t.city&&!D.RAIL_LOCOS[x.model].unit&&free('loco',x)),drivers:p.crew.filter(x=>x.city===t.city&&x.ready<=S.t&&free('crew',x)),wagons:p.wagons.filter(x=>x.city===t.city&&x.model===model&&free('wagon',x))};
+}
+function chainExternalRoad(from,to,n){
+  const r=route(from,to);if(!Number.isFinite(r.len)||r.len>200||r.ferries?.length)return null;
+  if(from===to)return {cost:Math.round(n*1.2),duration:30};
+  return {cost:Math.round(Math.ceil(n/22)*(55+r.len*1.8)),duration:Math.ceil(r.len/45*60+90)};
+}
+function chainQuote(sourceId,key,fromId,toId,destId,qty,loco,driver,wagonIds,pickMode='own',deliveryMode='own'){
+  const bad=error=>({error}),source=materialSite(sourceId),from=materialSite(fromId),to=materialSite(toId),dest=destId?materialSite(destId):to,n=Number(qty);
+  if(!source?.own||!from?.own||!to?.own||!dest?.own||from.type!=='terminal'||to.type!=='terminal'||from===to||source===to||source===dest)return bad('Vyberte vlastný zdroj a dva odlišné terminály.');
+  if([source,from,to,dest].some(f=>f.readyAt>S.t)||!CHAIN_KEYS.includes(key)||!facilityProducts(source).includes(key)||!Number.isInteger(n)||n<1||n>500)return bad('Prevádzky musia byť dokončené; vyberte 1–500 t vhodného materiálu.');
+  if(dest!==to&&!D.FACILITY_TYPES[dest.type]?.recipe?.[key])return bad('Cieľová výroba tento materiál nepoužíva.');
+  if(!['own','external'].includes(pickMode)||!['own','external'].includes(deliveryMode))return bad('Neplatný režim cestnej dopravy.');
+  if(availableMaterial(source,key)<n)return bad('Nedostatok voľných zásob zdroja.');
+  const fromSpace=facilityCapacity(from)-totalSiteStock(from)-chainTerminalReserved(from.id)+(source===from?n:0);
+  const toSpace=facilityCapacity(to)-totalSiteStock(to)-chainTerminalReserved(to.id);
+  if(fromSpace<n||toSpace<n)return bad('Nedostatočná kapacita terminálov vrátane rezervovaného nákladu.');
+  if(dest!==to&&facilityCapacity(dest)-totalSiteStock(dest)-industryIncoming(dest.id).reduce((a,b)=>a+b.qty,0)<n)return bad('Nedostatočná kapacita cieľovej výroby.');
+  const pick=source===from?{cost:0,duration:0}:chainExternalRoad(source.node,from.city,n),delivery=to===dest?{cost:0,duration:0}:chainExternalRoad(to.city,dest.node,n);
+  if(!pick||!delivery)return bad('Cestný úsek musí mať najviac 200 km a nesmie využívať trajekt.');
+  if(source.node!==from.city&&pickMode==='own'&&!chainRoadOption(source.node,from.city,key,n))return bad('Pre zvoz nie je dostupný vhodný kamión a vodič; zvoľte externú dopravu.');
+  if(to.city!==dest.node&&deliveryMode==='own'&&!S.vehicles.some(v=>equipOf(v).eq.includes(industryEquip(key))&&equipOf(v).pay>=1))return bad('Na rozvoz potrebujete vhodný typ vozidla.');
+  const model=CHAIN_MODELS[key]||'bulk',o={from:from.city,to:to.city,model,tonnes:n,pay:0,client:'Interný presun'};
+  const q=railQuote(null,loco,driver,wagonIds,to.city,null,{freight:o});if(q.error)return q;
+  const handling=Math.ceil(n/chainTerminalRate(from)*60)+Math.ceil(n/chainTerminalRate(to)*60),fee=Math.round(n*2);
+  const total=q.cost+pick.cost+delivery.cost+fee;
+  return {error:S.money<total?'Nedostatok financií na predbežnú kalkuláciu.':'',sourceId:source.id,fromId:from.id,toId:to.id,destId:dest.id,key,qty:n,loco,driver,wagons:wagonIds.slice(),pickMode,deliveryMode,rail:q,pick,delivery,fee,total,estimate:q.arrive+pick.duration+delivery.duration+handling};
+}
+function chainStart(sourceId,key,fromId,toId,destId,qty,loco,driver,wagonIds,pickMode,deliveryMode,expected){
+  const q=chainQuote(sourceId,key,fromId,toId,destId,qty,loco,driver,wagonIds,pickMode,deliveryMode);if(q.error)return q.error;
+  if(q.total!==expected)return 'Cena sa zmenila, prepočítajte ponuku.';
+  const p=integratedState();if(p.chains.filter(activeChain).length>=30)return 'Maximálne 30 rozpracovaných prepráv.';
+  const source=materialSite(q.sourceId),stock=siteData(source);stock.stock[key]-=q.qty;stock.sold+=q.qty;
+  siteRecord(source,'Rezervovaný výdaj na integrovanú prepravu',q.qty,0);
+  post('ostatne','Manipulácia integrovaného nákladu',-q.fee);
+  const {rail,pick,delivery,error,total,...fields}=q;
+  p.chains.push({...fields,id:nid(),stage:'pickup',start:S.t,moved:source.id===q.fromId?q.qty:0,cost:q.fee,estimatedCost:total,roadJob:null,railJob:null,eta:null,reason:''});return '';
+}
+function chainRoadDone(j){
+  const x=integratedState().chains.find(a=>a.id===j.chainId&&a.roadJob===j.id);
+  if(!x||!['pickup','delivery'].includes(x.stage))return;
+  x.moved=Math.min(x.qty,x.moved+j.order.w);x.cost+=money2(j.cost||0);x.roadJob=null;x.reason='';
+}
+function chainRailDone(j){
+  const x=integratedState().chains.find(a=>a.id===j.chainId&&a.railJob===j.id&&a.stage==='rail');
+  if(!x)return;x.stage='unload';x.railJob=null;x.moved=0;x.eta=null;x.reason='';
+}
+function chainSetMode(id,mode){
+  const x=integratedState().chains.find(a=>a.id===id);
+  if(!x||!['pickup','delivery'].includes(x.stage)||x.roadJob||x.eta||!['own','external'].includes(mode))return 'Režim možno zmeniť medzi cestnými jazdami.';
+  x[x.stage==='pickup'?'pickMode':'deliveryMode']=mode;x.reason='';return '';
+}
+function chainCancel(id){
+  const x=integratedState().chains.find(a=>a.id===id);
+  if(!x||x.stage!=='pickup'||x.moved||x.roadJob||x.eta)return 'Zrušenie je možné iba pred začiatkom zvozu.';
+  const f=materialSite(x.sourceId);if(totalSiteStock(f)+x.qty>facilityCapacity(f))return 'Zdroj nemá miesto na vrátenie zásob.';
+  const a=siteData(f);a.stock[x.key]=(a.stock[x.key]||0)+x.qty;a.sold=Math.max(0,a.sold-x.qty);x.stage='cancelled';x.done=S.t;siteRecord(f,'Vrátený rezervovaný náklad',x.qty,0);return '';
+}
+function chainHandle(x,f,next){
+  if(x.eta==null){
+    if(f.readyAt>S.t||f.handlingUntil>S.t){x.reason='Čaká na manipulačnú kapacitu terminálu.';return;}
+    x.eta=S.t+Math.max(1,Math.ceil(x.qty/chainTerminalRate(f)*60));f.handlingUntil=x.eta;x.reason='Manipulácia v termináli';return;
+  }
+  if(x.eta>S.t)return;x.eta=null;x.stage=next;x.moved=0;x.reason='';
+}
+function chainRoadTick(x,from,to,mode,next){
+  if(x.roadJob)return;
+  if(x.eta!=null){if(x.eta>S.t)return;x.moved=x.qty;x.eta=null;}
+  if(x.moved>=x.qty||from===to){x.stage=next;x.moved=0;x.reason='';return;}
+  if(mode==='external'){
+    const q=chainExternalRoad(from,to,x.qty-x.moved);if(!q||S.money<q.cost){x.reason='Čaká na hotovosť na cestnú subdodávku.';return;}
+    post('subdodavky','Integrovaný cestný úsek #'+x.id,-q.cost);x.cost+=q.cost;x.eta=S.t+q.duration;x.reason='Externý cestný úsek';return;
+  }
+  const q=chainRoadOption(from,to,x.key,x.qty-x.moved);if(!q){x.reason='Čaká na voľnú kompatibilnú súpravu a vodiča.';return;}
+  if(S.money<q.est.fuel+q.est.toll){x.reason='Čaká na prevádzkovú hotovosť.';return;}
+  const v=V(q.vid),j=startJob({kind:'industry',chainId:x.id,vid:q.vid,did:q.did,origin:v.city,order:q.o,steps:[makeDrive(v.city,from,false,'Zvoz – pristavenie'),makeWait(loadMin(v),'Nakládka '+q.n+' t'),makeDrive(from,to,true,'Integrovaná preprava'),makeWait(loadMin(v),'Vykládka','chainDelivered')]});
+  x.roadJob=j.id;x.reason='';
+}
+function tickIntegrated(){
+  if(!S.integrated||S.t%5!==0)return;const p=integratedState();
+  for(const x of p.chains.filter(activeChain)){
+    const source=materialSite(x.sourceId),from=materialSite(x.fromId),to=materialSite(x.toId),dest=materialSite(x.destId);if(!source||!from||!to||!dest){x.reason='Chýba prevádzka.';continue;}
+    if(x.stage==='pickup')chainRoadTick(x,source.node,from.city,x.pickMode,'load');
+    else if(x.stage==='load')chainHandle(x,from,'rail');
+    else if(x.stage==='rail'){
+      if(x.railJob)continue;
+      const o={from:from.city,to:to.city,model:CHAIN_MODELS[x.key]||'bulk',tonnes:x.qty,pay:0,client:'Interný presun'},q=railQuote(null,x.loco,x.driver,x.wagons,to.city,x.id,{freight:o});
+      if(q.error||S.money<q.cost){x.reason=q.error||'Čaká na hotovosť na železničnú prepravu.';continue;}
+      railStartJob({...q,chainId:x.id},x.loco,x.driver,o);x.railJob=railwayState().jobs.at(-1).id;x.cost+=q.cost;x.reason='';
+    }else if(x.stage==='unload')chainHandle(x,to,'delivery');
+    else if(x.stage==='delivery')chainRoadTick(x,to.city,dest.node,x.deliveryMode,'settle');
+    else if(x.stage==='settle'){
+      const a=siteData(dest);if(totalSiteStock(dest)+x.qty>facilityCapacity(dest)+1e-7){x.reason='Cieľ nemá voľný sklad, náklad čaká.';continue;}
+      a.stock[x.key]=(a.stock[x.key]||0)+x.qty;a.received+=x.qty;a.expense+=x.cost;siteRecord(dest,'Integrovaná dodávka – '+D.MATERIAL_PRODUCTS[x.key].n,x.qty,-x.cost);
+      x.stage='done';x.done=S.t;x.reason='';emit('ok','Integrovaná preprava #'+x.id+' – '+x.qty+' t dodaných.');
+    }
+  }
+  const completed=p.chains.filter(x=>!activeChain(x));if(completed.length>100)p.chains=p.chains.filter(x=>activeChain(x)||completed.slice(-100).includes(x));
+  for(const c of p.sales){
+    if(c.until<=S.t||c.closed||c.next>S.t)continue;
+    const f=materialSite(c.sid);
+    if(!f||f.readyAt>S.t||availableMaterial(f,c.key)<c.qty){c.missed++;c.reason='Nedostatočná zásoba';}
+    else{
+      const a=siteData(f);a.stock[c.key]-=c.qty;a.sold+=c.qty;
+      const pay=money2(c.qty*c.price);a.income+=pay;const inv=invoiceIssue({client:'Pravidelný odberateľ '+cn(f.city),payer:'A',terms:30},pay,'Rámcový odber '+D.MATERIAL_PRODUCTS[c.key].n);
+      siteRecord(f,'Pravidelný odber – faktúra '+inv.no,c.qty,pay);c.runs++;c.tonnes+=c.qty;c.earned+=pay;c.reason='';
+    }
+    c.next+=7*1440;if(c.next<=S.t)c.next=S.t+7*1440;
+  }
+}
+function chainSaleQuote(sid,key,qty,weeks,price){
+  const f=materialSite(sid),n=Number(qty),w=Number(weeks),ask=Number(price),max=f&&D.MATERIAL_PRODUCTS[key]?money2(sitePrice(f,key)*(.95+Math.min(.10,w/520))):0,min=money2(max*.8);
+  if(!f?.own||f.readyAt>S.t||!facilityProducts(f).includes(key)||!CHAIN_KEYS.includes(key)||!Number.isInteger(n)||n<1||n>500||![4,13,26,52].includes(w))return {error:'Vyberte vlastný zdroj, 1–500 t a 4/13/26/52 týždňov.'};
+  const p=price==null?max:ask;if(!Number.isFinite(p)||p<min||p>max)return {error:'Cena musí byť '+min+' – '+max+' €/t.',min,max};
+  return {error:'',sid:f.id,key,qty:n,weeks:w,price:money2(p),min,max,pay:money2(n*p)};
+}
+function chainSaleSign(sid,key,qty,weeks,price){
+  const q=chainSaleQuote(sid,key,qty,weeks,price);if(q.error)return q.error;
+  const p=integratedState();if(p.sales.filter(c=>!c.closed&&c.until>S.t).length>=40||p.sales.some(c=>!c.closed&&c.until>S.t&&c.sid===q.sid&&c.key===key))return 'Kontrakt pre tento výrobok už existuje alebo je dosiahnutý limit.';
+  const {error,...x}=q;p.sales.push({...x,id:nid(),start:S.t,next:S.t+5,until:S.t+q.weeks*7*1440,runs:0,missed:0,tonnes:0,earned:0,reason:''});return '';
+}
+function chainSaleClose(id){const c=integratedState().sales.find(x=>x.id===id&&!x.closed&&x.until>S.t);if(!c)return 'Kontrakt nie je aktívny.';c.closed=true;return '';}
+/* Rail asset management: owned/leased stock, preventive service and saved consists. */
+function railRent(kind,model,city,count,days){
+  const p=railwayState(),cat=kind==='loco'?D.RAIL_LOCOS:kind==='wagon'?D.RAIL_WAGONS:null,m=cat&&Object.hasOwn(cat,model)&&cat[model],stock=kind==='loco'?p.locos:p.wagons;
+  if(!p.licensed||!m||!railCities().includes(city)||![7,30,90].includes(days)||!Number.isInteger(count)||count<1||count>(kind==='loco'?1:20)||stock.length+count>(kind==='loco'?80:800))return 'Neplatný prenájom.';
+  const rate=Math.ceil(m.price*.0016),price=rate*days*count;if(S.money<price)return 'Nedostatok financií.';
+  post('prenajom','Prenájom železničnej techniky – '+m.n,-price);
+  for(let i=0;i<count;i++)stock.push({id:nid(),model,city,km:0,serviceKm:0,price:m.price,job:null,serviceUntil:0,rent:{rate,until:S.t+days*1440}});return '';
+}
+function railRentExtend(kind,id,days){
+  const p=railwayState(),x=(kind==='loco'?p.locos:kind==='wagon'?p.wagons:[]).find(a=>a.id===id);
+  if(!x?.rent||![7,30,90].includes(days))return 'Neplatný nájom.';
+  const price=x.rent.rate*days;if(S.money<price)return 'Nedostatok financií.';post('prenajom','Predĺženie nájmu #'+id,-price);x.rent.until=Math.max(S.t,x.rent.until)+days*1440;return '';
+}
+function railRentReturn(kind,id){
+  const p=railwayState(),xs=kind==='loco'?p.locos:kind==='wagon'?p.wagons:[],x=xs.find(a=>a.id===id);
+  if(!x?.rent||x.job||x.serviceUntil>S.t||railAssetLocked(kind,id))return 'Vrátiť možno iba voľné prenajaté vozidlo.';
+  xs.splice(xs.indexOf(x),1);p.consists=p.consists.filter(c=>c.loco!==id&&!c.wagons.includes(id));return '';
+}
+function railWagonService(id){
+  const p=railwayState(),w=p.wagons.find(x=>x.id===id);
+  if(!w||w.job||w.serviceUntil>S.t)return 'Vozeň nie je voľný.';
+  const depot=p.builds.some(x=>x.kind==='depot'&&x.done&&x.from===w.city),fee=Math.round(D.RAIL_WAGONS[w.model].price*.035*(depot?.7:1));if(S.money<fee)return 'Nedostatok financií.';
+  post('servis','Údržba železničného vozňa #'+id,-fee);w.serviceUntil=S.t+(depot?180:360);return '';
+}
+function railConsistSave(name,loco,wagons){
+  const p=railwayState(),l=p.locos.find(x=>x.id===loco),n=String(name||'').trim();
+  if(!l||l.job||railAssetLocked('loco',loco)||!n||n.length>48||!Array.isArray(wagons)||wagons.length>20||new Set(wagons).size!==wagons.length||wagons.some(id=>!p.wagons.some(w=>w.id===id&&w.city===l.city&&!w.job&&!railAssetLocked('wagon',id)))||D.RAIL_LOCOS[l.model].unit&&wagons.length)return 'Vyberte voľný rušeň a kompatibilné vozne v rovnakom termináli.';
+  if(p.consists.length>=100)return 'Príliš veľa šablón súprav.';
+  p.consists.push({id:nid(),name:n,loco,wagons:wagons.slice()});return '';
+}
+function railConsistDelete(id){const p=railwayState();p.consists=p.consists.filter(c=>c.id!==id);return '';}
+function railConsistSplit(id,wagonIds){
+  const c=railwayState().consists.find(x=>x.id===id);
+  if(!c||!Array.isArray(wagonIds)||!wagonIds.length||!wagonIds.every(w=>c.wagons.includes(w)))return 'Neplatný výber vozňov.';
+  c.wagons=c.wagons.filter(x=>!wagonIds.includes(x));return '';
+}
+function railCrewTransfer(id,to){
+  const p=railwayState(),d=p.crew.find(x=>x.id===id);if(!d||d.job||d.transfer||railAssetLocked('crew',id)||d.city===to)return 'Rušňovodič nie je dostupný na presun.';
+  const r=railRoute(d.city,to);if(!r)return 'Nedostupná železničná trasa.';
+  const price=Math.round(15+r.len*.15),end=S.t+Math.ceil(r.len/80*60+45);if(S.money<price)return 'Nedostatok financií.';
+  post('mzdy','Presun rušňovodiča '+d.name,-price);d.transfer={to,end};d.ready=Math.max(d.ready,end+660);return '';
+}
+function railShunt(id){
+  const p=railwayState(),c=p.consists.find(x=>x.id===id),l=c&&p.locos.find(x=>x.id===c.loco);
+  if(!l||l.job||l.serviceUntil>S.t||l.rent&&l.rent.until<=S.t||railAssetLocked('loco',l.id)||c.wagons.some(id=>!p.wagons.some(w=>w.id===id&&w.city===l.city&&!w.job&&w.serviceUntil<=S.t&&(!w.rent||w.rent.until>S.t)&&!railAssetLocked('wagon',id))))return 'Súprava musí byť voľná v rovnakom termináli.';
+  const fee=40+c.wagons.length*18;if(S.money<fee)return 'Nedostatok financií.';
+  post('ostatne','Posun a zostavenie súpravy '+c.name,-fee);p.shunts.push({loco:l.id,wagons:c.wagons.slice(),end:S.t+15+c.wagons.length*5});return '';
+}
+/* Public railway tenders: one owned crew and dedicated machinery, material drawn from owned stock. */
+const RAIL_WORK_MACHINES={tamper:{n:'Podbíjačka',price:260000,kind:'track'},layer:{n:'Pokladač koľají',price:390000,kind:'track'},crane:{n:'Koľajový žeriav',price:285000,kind:'bridge'}};
+function railWorkBuy(kind,city){
+  const p=railwayState(),m=Object.hasOwn(RAIL_WORK_MACHINES,kind)?RAIL_WORK_MACHINES[kind]:null;
+  if(!p.licensed||!m||!railCities().includes(city)||p.workMachines.length>=30)return 'Neplatná technika alebo terminál.';
+  if(S.money<m.price)return 'Nedostatok financií.';post('nakup','Železničný stavebný stroj – '+m.n,-m.price);p.workMachines.push({id:nid(),kind,city,price:m.price,job:null});return '';
+}
+function railTenderOptions(city){return railCities().includes(city)?[{kind:'track',n:'Rekonštrukcia traťového úseku',qty:180,days:5,pay:72000,cost:28000},{kind:'platform',n:'Výstavba nástupišťa',qty:100,days:4,pay:48000,cost:16500},{kind:'bridge',n:'Rekonštrukcia železničného mosta',qty:240,days:8,pay:120000,cost:48000}]:[];}
+function railTenderQuote(city,kind,crewId,machineId,sourceId){
+  const p=railwayState(),q=railTenderOptions(city).find(x=>x.kind===kind),c=p.works.find(x=>x.id===crewId),m=p.workMachines.find(x=>x.id===machineId),f=materialSite(sourceId);
+  if(!q||!c||p.builds.some(x=>x.crewId===crewId&&!x.done)||p.tenders.some(x=>x.crewId===crewId&&!x.done)||!m||m.job||m.city!==city||!f?.own||f.city!==city||!facilityProducts(f).includes('stone32')||availableMaterial(f,'stone32')<q.qty)return {error:'Vyžaduje sa voľná čata, stroj a zásoba kameniva v meste zákazky.'};
+  if((kind==='track'&&RAIL_WORK_MACHINES[m.kind].kind!=='track')||(kind!=='track'&&m.kind!=='crane'))return {error:'Nevhodný stroj pre tento typ zákazky.'};
+  if(p.tenders.some(x=>x.city===city&&x.kind===kind&&(!x.done||x.done+14*1440>S.t)))return {error:'Táto zákazka je rozpracovaná alebo bude ešte dostupná neskôr.'};
+  return {...q,city,crewId,machineId,sourceId:f.id,error:S.money<q.cost?'Nedostatok financií.':''};
+}
+function railTenderStart(city,kind,crewId,machineId,sourceId,expected){
+  const q=railTenderQuote(city,kind,crewId,machineId,sourceId);if(q.error)return q.error;if(q.cost!==expected)return 'Cena sa zmenila.';
+  const p=railwayState(),f=materialSite(sourceId),a=siteData(f);a.stock.stone32-=q.qty;a.sold+=q.qty;siteRecord(f,'Výdaj na železničnú stavbu',q.qty,0);
+  post('ostatne','Náklady železničnej stavby – '+q.n,-q.cost);const x={...q,id:nid(),start:S.t,end:S.t+q.days*1440,done:null};p.tenders.push(x);p.workMachines.find(m=>m.id===machineId).job=x.id;return '';
+}
+function tickRailTenders(p){
+  for(const x of p.tenders)if(!x.done&&x.end<=S.t){x.done=S.t;const m=p.workMachines.find(a=>a.id===x.machineId);if(m)m.job=null;x.invoice=invoiceIssue({client:'Správa železničnej infraštruktúry',payer:'A',terms:30},x.pay,x.n+' – '+cn(x.city)).id;emit('ok','Železničná stavba odovzdaná – '+cn(x.city));}
 }
 
 /* ---------- Zmluvné servisné siete (offline, modeloví partneri) ---------- */
@@ -7534,7 +7798,7 @@ function networkCanInterrupt(v,plan,city=v.city){
 function step() {
   S.t++;
   const mod = minOfDay(S.t);
-  tickMaterials();tickWorkshop();tickPassenger();tickBusiness();tickRailway();
+  tickMaterials();tickWorkshop();tickPassenger();tickBusiness();tickRailway();tickIntegrated();
   for (const job of S.jobs.slice()) tickJob(job);
   tickDeliveries(); tickService(); tickNetwork(); tickSites();
   // odpočinok vodičov mimo jazdy
@@ -7757,7 +8021,7 @@ function sandboxStock(){
   const err=sandboxGuard();if(err)return err;
   let added=0;
   for(const f of materialsState().owned){
-    const opt=D.FACILITY_TYPES[f.type];if(!opt?.recipe||f.readyAt>S.t)continue;
+    const opt=D.FACILITY_TYPES[f.type];if((!opt?.recipe&&f.type!=='terminal')||f.readyAt>S.t)continue;
     const a=siteData(f);
     const space=Math.max(0,opt.capacity-totalSiteStock(f)-industryIncoming(f.id).reduce((n,o)=>n+o.qty,0));
     const missing=Object.entries(opt.recipe).map(([k,q])=>[k,Math.max(0,opt.rate*4*q-(a.stock[k]||0))]);
@@ -7793,6 +8057,7 @@ function sandboxOffers(){
 
 window.ENGINE = {
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,
+  integratedState,chainBuildTerminal,chainTerminalInfo,chainTerminalUpgrade,chainTerminalEquipment,chainQuote,chainStart,chainSetMode,chainCancel,chainSources,chainDestinations,chainRailOptions,chainSaleQuote,chainSaleSign,chainSaleClose,railRent,railRentExtend,railRentReturn,railWagonService,railConsistSave,railConsistDelete,railConsistSplit,railShunt,railCrewTransfer,RAIL_WORK_MACHINES,railWorkBuy,railTenderQuote,railTenderStart,railTenderOptions,
   railwayState,railwayNetwork,railCities,railBuildQuote,railBuild,railHireWorks,railFireWorks,railEdgeCapacity,railTimetable,railServiceCost,RAIL_PASS_TYPES,railFreightQuote,railOpenFreightLine,railIntermodalQuote,railIntermodalDispatch,railAssetLocked,railPassengerQuote,railPassengerDispatch,railOpenLine,railCloseLine,railRoute,railLicense,railBuy,railHire,railFire,railSell,railAssetValue,railwayValue,railService,railRefresh,railQuote,railDispatch,railMapState,railStatus,
   busState,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,busStops,busStationBoard,
   simulationSpeeds,normalizeSpeed,setSimulationSpeed,

@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.74.0',d:'2026-12-17',items:[
+    'Vlastné intermodálne terminály so skladom, rezerváciou kapacity, rozšírením, žeriavmi a reachstackermi.',
+    'Prepojené materiálové reťazce kamión – železnica – kamión; vlastný dispečing alebo externý zvoz a rozvoz, pravidelný odber materiálu.',
+    'Prenájom rušňov a vozňov, údržba vozňov, uložené súpravy, posun a platené presuny rušňovodičov.',
+    'Železničné stavebné zákazky s vlastnou čatou, kamenivom a tromi novými 3D strojmi; 3D terminál v areáli. Offline a bez platených služieb.'
+  ]},
   {v:'0.73.0',d:'2026-12-17',items:[
     'Grafikon s rezerváciami úsekov, čakaním v staniciach, časmi príchodu a odchodu a rozšírením na dve koľaje.',
     'Regionálne vlaky, rýchliky a medzinárodné linky až so šiestimi medzistanicami; motorové a elektrické jednotky, nové rušne, lôžkové a jedálenské vozne.',

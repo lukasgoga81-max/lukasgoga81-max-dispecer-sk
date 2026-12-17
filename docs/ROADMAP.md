@@ -124,3 +124,10 @@ Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvi
 - Dlhodobé nákladné kontrakty a intermodálne cestné subdodávky.
 - Vlastné stavebné čaty, depá, modernizácia staníc.
 - [Pravidlá a zjednodušenia simulácie](RAILWAY_073.md).
+
+## v0.74 – Integrovaná logistika
+- Vlastné terminály, skladové kapacity a manipulačná technika.
+- Kombinovaná doprava zo skutočných zásob cez vlastný cestný dispečing a železnicu, pravidelné materiálové kontrakty.
+- Prenájmy, údržba vozňov, šablóny súprav a posun, presuny rušňovodičov.
+- Železničné stavebné zákazky a špecializované 3D stroje.
+- [Prevádzkové pravidlá a hranice simulácie](INTEGRATED_074.md).

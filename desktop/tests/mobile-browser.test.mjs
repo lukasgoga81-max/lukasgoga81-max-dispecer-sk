@@ -757,6 +757,18 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=rail-tab][data-v=freight]').click();document.querySelector('[data-a=rail-freight]').click()");
   assert.ok(await ev("!!document.querySelector('#rail-f-weeks')"));
   await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  // 0.74 integrated logistics and railway asset management screens.
+  await ev("document.querySelector('[data-a=rail-tab][data-v=integrated]').click()");
+  assert.ok(await ev("document.body.innerText.includes('Intermodálne terminály')"));
+  await ev("document.querySelector('[data-a=chain-terminal]').click()");
+  assert.ok(await ev("!!document.querySelector('#chain-city')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click();document.querySelector('[data-a=chain-start]').click()");
+  assert.ok(await ev("!!document.querySelector('#modal')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click();document.querySelector('[data-a=rail-tab][data-v=consists]').click()");
+  assert.ok(await ev("!!document.querySelector('[data-a=rail-consist-new]')"));
+  await ev("document.querySelector('[data-a=rail-tab][data-v=tenders]').click();document.querySelector('[data-a=rail-tender]').click()");
+  assert.ok(await ev("!!document.querySelector('#rt-machine')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
   // Contracted workshop network: real UI, nearest pickup quote, service route and responsive layout.
   await ev("ENGINE.S.vehicles[0].city='SV';location.hash='dielna'");
   await until(()=>ev("!!document.querySelector('[data-a=work-tab][data-v=siet]')"));
