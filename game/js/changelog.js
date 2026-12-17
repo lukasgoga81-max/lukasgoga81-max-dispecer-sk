@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.46.0',d:'2026-12-17',items:[
+    'Rozšírený katalóg: 19 modelov strojov a dva ťažké návesy. Grejdre, finišery, frézy, teleskopické manipulátory, drviče, triediče, domiešavače, čerpadlá, zametače a cisterny majú vlastné hodinové zákazky a modelové 3D siluety.',
+    'Zákazky → Prenájom techniky: tri externé požičovne, nájom od 4 hodín do 30 dní s dopravou na miesto a vyzdvihnutím, voliteľný viazaný strojník. Predĺženie, vrátenie, nadčas a ochrana pred predajom, ďalším prenájmom a konfliktom rezervácie.',
+    'Príslušenstvo: štandardná a veľkoobjemová lyžica, hydraulické kladivo, drapák a hutniaca doska. Nákup a výmena voľného stroja, kompatibilita zákaziek, spotreba a výkon. Prenajatý stroj má zmluvne zvolenú výbavu.',
+    'Porovnanie nákladov kúpy, leasingu, nájmu a hodinovej subdodávky. Nájom sa platí dopredu, do kalkulácie práce sa alokuje podľa odhadovaného využitia; predĺženia a nadčas sú v účtovníctve. Vlastné prenájmy sa účtujú po skutočných celých dňoch.'
+  ]},
   {v:'0.45.0',d:'2026-12-15',items:[
     'Zamestnanci → Delegovanie: pracovné zmeny dispečerov, garážmajstrov, mechanikov, skladníkov, účtovníkov, stavbyvedúcich a ekonómov. Dostupná náhrada rovnakej pozície preberá automatiku; existujúce uloženia zachovávajú pôvodný neobmedzený režim.',
     'Nová pozícia ekonóma: porovnanie subdodávok. Stavbyvedúci pripravuje nasadenie kompatibilnej vlastnej čaty podľa schváleného scenára projektu. Ručný režim, návrhy na schválenie alebo automatika v rámci poverenia.',

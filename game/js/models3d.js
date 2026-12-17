@@ -519,6 +519,13 @@ function shellBucket(G,pts,width,m,teeth=true){
   }
 }
 function arm(G, pts, w, m, x, y, z) { const a = prof(pts, w, m, .03); a.position.set(x, y, z); G.add(a); return a; }
+function workAttachment(group,o,pts,width,material){
+  const key=o.attachment||'bucket';
+  if(key==='hammer'){group.add(box(.42,.82,.39,material,0,-.39,0));group.add(cyl(.07,.10,.55,M.steel(),0,-1.03,0,12));}
+  else if(key==='compactor'){group.add(box(.32,.45,.32,material,0,-.23,0));group.add(box(.88,.16,width,M.steel(),0,-.54,0));}
+  else if(key==='grapple'){for(const sign of [-1,1]){const a=box(.23,.66,width*.75,material,sign*.2,-.33,0);a.rotation.z=sign*.42;group.add(a);}group.add(box(.23,.18,width*.5,M.steel(),0,.01,0));}
+  else shellBucket(group,pts,width*(key==='wide'?1.4:1),material);
+}
 function excavator(o, kind) {
   const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 }), dk = mat('#3a3e44', { r: .55, m: .4 }), mini = kind === 'mini', sc = mini ? .55 : 1;
   if (kind === 'wheeled') {
@@ -551,7 +558,7 @@ function excavator(o, kind) {
   const stick = new T.Group(); stick.position.set(4.3, 2.15, 0); boom.add(stick);
   stick.add(prof([[-.22, .3], [.22, .3], [.4, -2.75], [.05, -2.85], [-.22, 0]], .42, cm, .03));
   const bucket = new T.Group(); bucket.position.set(.22, -2.75, 0); stick.add(bucket);
-  shellBucket(bucket,[[.25,.16],[-.25,.16],[-.42,-.22],[-.30,-.60],[.05,-.80],[.61,-.77]],1.0,dk);
+  workAttachment(bucket,o,[[.25,.16],[-.25,.16],[-.42,-.22],[-.30,-.60],[.05,-.80],[.61,-.77]],1.0,dk);
   pin(bucket,0,0,.42,.13);
   hydraulic(stick,[-.29,.10,.0],[-.32,-1.62,.0],.09);
   pin(stick,.22,-2.61,.44,.12);
@@ -571,7 +578,7 @@ function backhoe(o) {
   const stick = new T.Group(); stick.position.set(-1.9, 2.2, 0); boom.add(stick);
   stick.add(prof([[0, 0], [-.3, .1], [-.7, -1.9], [-.35, -2.0]], .26, cm, .03));
   const bucket = new T.Group(); bucket.position.set(-.55, -1.95, 0); stick.add(bucket);
-  shellBucket(bucket,[[.16,.22],[.30,-.04],[.15,-.38],[-.18,-.43],[-.49,-.35]],.7,dk);
+  workAttachment(bucket,o,[[.16,.22],[.30,-.04],[.15,-.38],[-.18,-.43],[-.49,-.35]],.7,dk);
   hydraulic(boom,[-.13,.08,.19],[-1.40,1.77,.19],.08);pin(boom,0,0,.32,.13);
   hydraulic(stick,[.02,.05,.16],[-.27,-1.26,.16],.065);pin(bucket,0,0,.32,.11);
   for (const s of [1, -1]) G.add(box(.25, 1.1, .25, M.dark(), -1.85, .6, s * 1.25));
@@ -656,6 +663,33 @@ function crane(o) {
   return G;
 }
 
+// Modelové siluety špeciálnej techniky; schematické herné modely, nie CAD výrobcu.
+function specialMachine(o,k){
+  const g=new T.Group(),col=mcolor(o),cm=mat(col,{r:.48,m:.2}),steel=M.steel(),dark=M.dark();
+  const drum=(r,len,x,y,z=0)=>{const a=cyl(r,r,len,steel,x,y,z,24);a.rotation.z=Math.PI/2;g.add(a);};
+  if(['mixer','pump','sweeper','water'].includes(k)){
+    for(const x of [-2.4,-.9,2.4])axle(g,x,.55,2.5,.45);
+    g.add(box(7.5,.5,2.4,M.frame(),0,.9,0));opCab(g,2.65,1.9,0,1.7,1.65,2.3,col);
+    if(k==='mixer'){drum(1.05,4,-.65,2);g.add(box(.8,.3,1.1,steel,-3.0,1.4,0));}
+    if(k==='water'){drum(.95,4.6,-.6,1.95);g.add(box(.3,.3,2.4,steel,-3.3,.7,0));}
+    if(k==='pump'){g.add(box(4.5,.8,2.1,cm,-.7,1.5,0));for(let i=0;i<3;i++){const a=box(4.5,.25,.35,cm,-.4,2.2+i*.34,0);a.rotation.z=(i%2?.13:-.13);g.add(a);}g.add(box(1.2,.25,2.6,steel,-2.5,1.0,0));}
+    if(k==='sweeper'){g.add(box(4,1.6,2.1,cm,-.7,1.95,0));for(const sign of [-1,1])g.add(cyl(.55,.55,.13,dark,.8,.2,sign*1.1,16));}
+  }else if(k==='telehandler'){
+    axle(g,1.55,.65,2.35,.53);axle(g,-1.55,.65,2.35,.53);g.add(box(4.2,.8,1.95,cm,0,1.05,0));opCab(g,-.45,2,-.55,1.3,1.5,1.0,col);
+    const arm=box(4.0,.38,.55,cm,.4,2.1,.4);arm.rotation.z=.25;g.add(arm);g.add(box(.18,1.0,.85,steel,2.5,2.25,.4));for(const z of [.12,.68])g.add(box(1.2,.08,.15,steel,3.0,1.8,z));
+  }else if(k==='grader'){
+    for(const x of [-2.4,-1.0,3.15])axle(g,x,.65,2.6,.53);
+    g.add(box(7.2,.55,.95,cm,0,1.05,0));g.add(box(2.4,1.2,1.7,cm,-1.8,1.65,0));opCab(g,-.45,2.35,0,1.4,1.4,1.6,col);
+    const b=box(.22,.65,3.4,steel,.95,.55,0);b.rotation.y=.35;g.add(b);
+  }else{
+    tracks(g,4.4,.95,.65,2.5);g.add(box(5.2,.7,2.4,cm,0,1.15,0));
+    if(k==='paver'){g.add(box(2.0,.7,3.2,steel,2.3,1.7,0));g.add(box(1.6,.3,3.6,steel,-2.7,.45,0));opCab(g,-.65,2.2,0,1.2,1.4,1.7,col,false);}
+    else if(k==='milling'){g.add(box(4.4,1.4,2.4,cm,-.1,2.05,0));const a=box(4,.25,.8,steel,3.2,2.8,0);a.rotation.z=.3;g.add(a);opCab(g,-1.25,3,0,1.15,1.1,1.3,col,false);}
+    else{g.add(box(3.0,1.55,2.3,cm,-.3,2.05,0));g.add(box(2.0,.35,2.6,steel,-2.4,2.8,0));const a=box(5,.25,.85,dark,2.8,2.4,0);a.rotation.z=.35;g.add(a);if(k==='screen'){const b=box(4,.22,1.0,steel,-3.0,2.4,1.35);b.rotation.z=-.25;g.add(b);}}
+  }
+  return g;
+}
+
 // ---------- zostava ----------
 // Zlučovanie podľa materiálu v rámci statickej vetvy. Každý pohyblivý
 // kĺb a náklad zostáva samostatný; počet draw calls je tým výrazne nižší.
@@ -707,7 +741,7 @@ function build(spec) {
     case 'trailer': G = trailer(o); break;
     case 'machine': {
       const k = o.cls || 'excavator';
-      G = k === 'loader' ? loader(o) : k === 'dozer' ? dozer(o) : k === 'roller' ? roller(o) : k === 'crane' ? crane(o) : k === 'backhoe' ? backhoe(o) : excavator(o, k);
+      G = ['telehandler','grader','paver','milling','crusher','screen','mixer','pump','sweeper','water'].includes(k)?specialMachine(o,k):k === 'loader' ? loader(o) : k === 'dozer' ? dozer(o) : k === 'roller' ? roller(o) : k === 'crane' ? crane(o) : k === 'backhoe' ? backhoe(o) : excavator(o, k);
       break;
     }
     default: G = van(o);

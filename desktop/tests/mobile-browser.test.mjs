@@ -466,5 +466,18 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev("ENGINE.managementInfo().policy.subMode"),'approval');
   assert.equal(await ev("ENGINE.managementInfo().policy.maxOrder"),12345);
   assert.ok(await ev("document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
+  // Prenájom techniky v mobilnom rozhraní: voľba stroja, výbavy, strojníka, objednávka.
+  await go('zakazky');
+  await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=prenajom]').click()");
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Externé požičovne') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=hire-machine]').click()");
+  assert.ok(await ev("!!document.querySelector('#hr-model') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("(()=>{const s=document.querySelector('#hr-model');s.value='cat-336';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await ev("(()=>{const s=document.querySelector('#hr-op');s.value='yes';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await ev("(()=>{const s=document.querySelector('#hr-attachment');s.value='hammer';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Investičné porovnanie') && document.querySelector('#hr-attachment').value==='hammer'"));
+  await ev("document.querySelector('#modal [data-a=hr-order]').click()");
+  assert.ok(await ev("ENGINE.S.machines.some(m=>m.model==='cat-336'&&m.hire?.withOperator&&m.attachment==='hammer') && document.querySelector('#modal').hidden"));
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   assert.deepEqual(errors,[]);
 });

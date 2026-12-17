@@ -109,6 +109,8 @@ const MODELS = [
   { id: 'schwarzmueller-kipper', cat: 'trailer', brand: 'Schwarzmüller', model: 'K-Serie 3-nápravový', spec: 'sklápací, 27 m³', pay: 26, eq: ['tipper'], price: 52000 },
   { id: 'faymonville-multimax', cat: 'trailer', brand: 'Faymonville', model: 'MultiMAX 3-nápravový', spec: 'podvalník, nízka plošina', pay: 38, eq: ['lowbed'], price: 85000 },
   { id: 'goldhofer-stz', cat: 'trailer', brand: 'Goldhofer', model: 'STZ-L4 4-nápravový', spec: 'podvalník pre ťažké stroje', pay: 55, eq: ['lowbed'], price: 122000, needHeavy: true },
+  { id:'nooteboom-euro48',cat:'trailer',brand:'Nooteboom',model:'EURO-48',spec:'nízkoložný náves 3 nápravy',pay:38,eq:['lowbed'],price:102000 },
+  { id:'faymonville-vario',cat:'trailer',brand:'Faymonville',model:'VarioMAX',spec:'ťažkotonážny podvalník',pay:65,eq:['lowbed'],price:174000,needHeavy:true },
   // Stroje: w = hmotnosť (t), fh = spotreba l/mth, rate = obvyklá hodinová sadzba so strojníkom, drive = vlastný pojazd km/h
   { id: 'cat-320', cat: 'machine', brand: 'CAT', model: '320 GC', spec: 'pásové rýpadlo 22 t', w: 22, fh: 14, rate: 62, cls: 'excavator', price: 215000 },
   { id: 'komatsu-pc210', cat: 'machine', brand: 'Komatsu', model: 'PC210LC-11', spec: 'pásové rýpadlo 23 t', w: 23, fh: 13, rate: 62, cls: 'excavator', price: 205000 },
@@ -130,7 +132,26 @@ const MODELS = [
   { id: 'liebherr-a914', cat:'machine', brand:'Liebherr', model:'A 914 Compact', spec:'Kolesové rýpadlo 15 t', w:15, fh:9, rate:55, cls:'wheeled', drive:30, price:175000 },
   { id: 'cat-938', cat:'machine', brand:'CAT', model:'938', spec:'Kolesový nakladač 16 t', w:16, fh:10, rate:60, cls:'loader', drive:35, price:185000 },
   { id: 'hamm-hd90', cat:'machine', brand:'Hamm', model:'HD 90', spec:'Tandemový valec 9 t', w:9, fh:6, rate:48, cls:'roller', price:106000 },
-  { id: 'liebherr-ltm1090', cat: 'machine', brand: 'Liebherr', model: 'LTM 1090-4.2', spec: 'mobilný žeriav 90 t, 4 nápravy', w: 48, fh: 18, rate: 175, cls: 'crane', drive: 70, price: 1150000 }
+  { id: 'liebherr-ltm1090', cat: 'machine', brand: 'Liebherr', model: 'LTM 1090-4.2', spec: 'mobilný žeriav 90 t, 4 nápravy', w: 48, fh: 18, rate: 175, cls: 'crane', drive: 70, price: 1150000 },
+  {"id":"kubota-kx080","cat":"machine","brand":"Kubota","model":"KX080-4","spec":"Minirýpadlo 8 t","w":8.2,"fh":6,"rate":49,"cls":"mini","price":89000,"output":23},
+  {"id":"cat-336","cat":"machine","brand":"CAT","model":"336","spec":"Pásové rýpadlo 36 t","w":36,"fh":24,"rate":94,"cls":"excavator","price":385000,"output":76},
+  {"id":"liebherr-r924","cat":"machine","brand":"Liebherr","model":"R 924","spec":"Pásové rýpadlo 24 t","w":24,"fh":15,"rate":68,"cls":"excavator","price":242000,"output":52},
+  {"id":"komatsu-pw160","cat":"machine","brand":"Komatsu","model":"PW160-11","spec":"Kolesové rýpadlo 17 t","w":17,"fh":11,"rate":60,"cls":"wheeled","price":192000,"drive":30,"output":39},
+  {"id":"case-695","cat":"machine","brand":"Case","model":"695 SV","spec":"Rýpadlo-nakladač 9 t","w":9,"fh":7,"rate":48,"cls":"backhoe","price":115000,"drive":35,"output":29},
+  {"id":"jcb-540","cat":"machine","brand":"JCB","model":"540-140","spec":"Teleskopický manipulátor 14 m","w":11,"fh":7,"rate":58,"cls":"telehandler","price":119000,"drive":30},
+  {"id":"manitou-mt1840","cat":"machine","brand":"Manitou","model":"MT 1840","spec":"Teleskopický manipulátor 18 m","w":12,"fh":8,"rate":66,"cls":"telehandler","price":147000,"drive":30},
+  {"id":"cat-140","cat":"machine","brand":"CAT","model":"140","spec":"Grejder 19 t","w":19,"fh":15,"rate":91,"cls":"grader","price":299000,"drive":30},
+  {"id":"komatsu-gd655","cat":"machine","brand":"Komatsu","model":"GD655-7","spec":"Grejder 18 t","w":18,"fh":14,"rate":85,"cls":"grader","price":272000,"drive":30},
+  {"id":"vogele-1800","cat":"machine","brand":"Vögele","model":"SUPER 1800-3i","spec":"Pásový finišer 20 t","w":20,"fh":18,"rate":151,"cls":"paver","price":399000},
+  {"id":"bomag-bf600","cat":"machine","brand":"Bomag","model":"BF 600 C","spec":"Pásový finišer 19 t","w":19,"fh":16,"rate":142,"cls":"paver","price":365000},
+  {"id":"wirtgen-w120","cat":"machine","brand":"Wirtgen","model":"W 120 Fi","spec":"Cestná fréza 20 t","w":20,"fh":22,"rate":157,"cls":"milling","price":448000},
+  {"id":"wirtgen-w200","cat":"machine","brand":"Wirtgen","model":"W 200 Fi","spec":"Cestná fréza 30 t","w":30,"fh":34,"rate":205,"cls":"milling","price":645000},
+  {"id":"kleemann-mc110","cat":"machine","brand":"Kleemann","model":"MC 110 EVO2","spec":"Mobilný čeľusťový drvič 42 t","w":42,"fh":30,"rate":190,"cls":"crusher","price":640000},
+  {"id":"sandvik-qa451","cat":"machine","brand":"Sandvik","model":"QA451","spec":"Mobilný triedič 34 t","w":34,"fh":19,"rate":135,"cls":"screen","price":365000},
+  {"id":"liebherr-htm","cat":"machine","brand":"Liebherr","model":"HTM 905","spec":"Autodomiešavač 9 m³","w":32,"fh":15,"rate":91,"cls":"mixer","price":170000,"drive":45},
+  {"id":"putzmeister-m36","cat":"machine","brand":"Putzmeister","model":"M36-4","spec":"Autočerpadlo betónu 36 m","w":32,"fh":20,"rate":155,"cls":"pump","price":340000,"drive":45},
+  {"id":"bucher-citycat","cat":"machine","brand":"Bucher","model":"CityCat 5006","spec":"Komunálny zametač","w":12,"fh":9,"rate":65,"cls":"sweeper","price":185000,"drive":40},
+  {"id":"tatra-water","cat":"machine","brand":"Tatra","model":"Phoenix cisterna 8×8","spec":"Vodná cisterna 14 m³","w":32,"fh":13,"rate":72,"cls":"water","price":205000,"drive":45}
 ];
 const MI = {}; MODELS.forEach(m => { MI[m.id] = m; });
 
@@ -151,12 +172,12 @@ const DEALERS = [
   { id:'d-van-pp', n:'Tatry Auto & Van',city:'PP',cats:['van','car'],brands:['Mercedes-Benz','Volkswagen','Toyota','Peugeot'],priceFactor:1.015,leadHours:10,txt:'Dodávky, elektrické vozidlá a pick-upy' },
   { id:'d-trailer-tt',n:'Trailer Hub Trnava',city:'TT',cats:['trailer'],brands:['Krone','Kögel','Schmitz Cargobull'],priceFactor:.975,leadHours:24,txt:'Plachtové a chladiarenské návesy' },
   { id:'d-trailer-ke',n:'SteelRoad Návesy Košice',city:'KE',cats:['trailer'],brands:['Schwarzmüller','Faymonville','Goldhofer'],priceFactor:1.02,leadHours:12,txt:'Sklápacie návesy a podvalníky pre nadrozmernú techniku' },
-  { id:'d-mach-nr',n:'AgroStav Technik Nitra',city:'NR',cats:['machine'],classes:['mini','backhoe','wheeled','loader'],priceFactor:.985,leadHours:22,txt:'Mini- a kolesové rýpadlá, rýpadlo-nakladače a nakladače' },
-  { id:'d-mach-ke',n:'Východ Mechanizácia Košice',city:'KE',cats:['machine'],classes:['excavator','dozer','loader'],priceFactor:1.01,leadHours:12,txt:'Pásové rýpadlá, buldozéry a veľké nakladače' },
+  { id:'d-mach-nr',n:'AgroStav Technik Nitra',city:'NR',cats:['machine'],classes:['mini','backhoe','wheeled','loader','telehandler'],priceFactor:.985,leadHours:22,txt:'Mini- a kolesové rýpadlá, rýpadlo-nakladače a nakladače' },
+  { id:'d-mach-ke',n:'Východ Mechanizácia Košice',city:'KE',cats:['machine'],classes:['excavator','dozer','loader','crusher','screen'],priceFactor:1.01,leadHours:12,txt:'Pásové rýpadlá, buldozéry a veľké nakladače' },
   { id:'d-mach-pp',n:'Tatry Kompakt Technik',city:'PP',cats:['machine'],classes:['mini','backhoe','roller','wheeled'],priceFactor:1.015,leadHours:10,txt:'Kompaktné stavebné stroje a zhutňovacia technika' },
   { id:'d-mach-za',n:'Sever Heavy Lift Žilina',city:'ZA',cats:['machine'],classes:['crane','excavator','loader'],priceFactor:1.025,leadHours:36,txt:'Mobilné žeriavy, ťažké rýpadlá a nakladače' },
-  { id:'d-mach-lc',n:'Novohrad Zemné Stroje',city:'LC',cats:['machine'],classes:['excavator','roller','dozer'],priceFactor:.97,leadHours:36,txt:'Zemné práce a zhutňovanie, úsporná obstarávacia cena' },
-  { id:'d-mach-he',n:'Horný Zemplín StavTech',city:'HE',cats:['machine'],classes:['mini','backhoe','loader','excavator'],priceFactor:.99,leadHours:18,txt:'Rýpadlá a nakladače pre regionálne stavby' }
+  { id:'d-mach-lc',n:'Novohrad Zemné Stroje',city:'LC',cats:['machine'],classes:['excavator','roller','dozer','grader','paver','milling'],priceFactor:.97,leadHours:36,txt:'Zemné práce a zhutňovanie, úsporná obstarávacia cena' },
+  { id:'d-mach-he',n:'Horný Zemplín StavTech',city:'HE',cats:['machine'],classes:['mini','backhoe','loader','excavator','mixer','pump','sweeper','water'],priceFactor:.99,leadHours:18,txt:'Rýpadlá a nakladače pre regionálne stavby' }
 ];
 
 /* Druhy nákladu: eq = potrebná výbava, w = rozsah hmotnosti (t), maxKm = max. vzdialenosť, rate = €/km na triedu */
@@ -376,7 +397,20 @@ const SITE_KINDS = [
   { n: 'Hutnenie podložia cesty', need: 'roller', hours: [8, 10], days: [3, 7] },
   { n: 'Montáž oceľovej konštrukcie haly', need: 'crane', hours: [8, 10], days: [2, 6] },
   { n: 'Osadenie prefabrikátov a panelov', need: 'crane', hours: [6, 10], days: [1, 3] },
-  { n: 'Montáž strešných vazníkov', need: 'crane', hours: [6, 8], days: [1, 2] }
+  { n: 'Montáž strešných vazníkov', need: 'crane', hours: [6, 8], days: [1, 2] },
+  { n:'Hydraulické búranie betónu',need:'excavator',attachment:'hammer',hours:[6,8],days:[1,3] },
+  { n:'Triedenie stavebnej sute',need:'wheeled',attachment:'grapple',hours:[6,8],days:[2,4] },
+  { n:'Hutnenie ryhy',need:'backhoe',attachment:'compactor',hours:[6,8],days:[1,3] },
+  { n:'Manipulácia s paletami na stavbe',need:'telehandler',hours:[6,8],days:[2,5] },
+  { n:'Nivelácia cestného podložia',need:'grader',hours:[8,10],days:[2,6] },
+  { n:'Pokládka asfaltovej vrstvy',need:'paver',hours:[8,10],days:[2,5] },
+  { n:'Frézovanie vozovky',need:'milling',hours:[8,10],days:[2,5] },
+  { n:'Drvenie stavebného odpadu',need:'crusher',hours:[8,10],days:[3,7] },
+  { n:'Triedenie kameniva',need:'screen',hours:[8,10],days:[3,7] },
+  { n:'Dovoz a miešanie betónu na stavbe',need:'mixer',hours:[6,8],days:[1,4] },
+  { n:'Čerpanie betónu',need:'pump',hours:[6,8],days:[1,3] },
+  { n:'Čistenie komunikácií',need:'sweeper',hours:[6,8],days:[1,4] },
+  { n:'Kropenie staveniska a potláčanie prachu',need:'water',hours:[6,8],days:[1,4] }
 ];
 /* Ktoré stroje vyhovujú požiadavke */
 const MACHINE_FIT = {
@@ -387,10 +421,20 @@ const MACHINE_FIT = {
   loader: ['loader'],
   dozer: ['dozer'],
   roller: ['roller'],
-  crane: ['crane']
+  crane: ['crane'],
+  ...Object.fromEntries(['telehandler','grader','paver','milling','crusher','screen','mixer','pump','sweeper','water'].map(k=>[k,[k]]))
 };
 const NEED_N = { excavator: 'Pásové rýpadlo 20 t+', wheeled: 'Kolesové alebo pásové rýpadlo', backhoe: 'Rýpadlo-nakladač', mini: 'Minirýpadlo', loader: 'Kolesový nakladač', dozer: 'Buldozér', roller: 'Zhutňovací valec', crane: 'Mobilný žeriav' };
 const MCLS_N = { excavator: 'Pásové rýpadlá', wheeled: 'Kolesové rýpadlá', backhoe: 'Rýpadlo-nakladače', mini: 'Minirýpadlá', loader: 'Kolesové nakladače', dozer: 'Buldozéry', roller: 'Valce', crane: 'Mobilné žeriavy' };
+const EXTRA_MACHINE_CLASSES={telehandler:'Teleskopické manipulátory',grader:'Grejdre',paver:'Asfaltové finišery',milling:'Cestné frézy',crusher:'Mobilné drviče',screen:'Mobilné triediče',mixer:'Domiešavače betónu',pump:'Čerpadlá betónu',sweeper:'Zametacie stroje',water:'Vodné cisterny'};
+Object.assign(MCLS_N,EXTRA_MACHINE_CLASSES);Object.assign(NEED_N,EXTRA_MACHINE_CLASSES);
+const MACHINE_ATTACHMENTS={
+  bucket:{n:'Štandardná výkopová lyžica',price:0,classes:['mini','backhoe','wheeled','excavator'],fuel:1},
+  hammer:{n:'Hydraulické kladivo',price:8500,classes:['mini','backhoe','wheeled','excavator'],fuel:1.18},
+  grapple:{n:'Triediaci drapák',price:6200,classes:['backhoe','wheeled','excavator'],fuel:1.08},
+  compactor:{n:'Hydraulická hutniaca doska',price:4300,classes:['mini','backhoe','wheeled','excavator'],fuel:1.10},
+  wide:{n:'Veľkoobjemová lyžica',price:3900,classes:['backhoe','wheeled','excavator'],fuel:1.08,output:1.16}
+};
 const WINTER_KIT = { c12: 16500, tipper: 21000 };
 
 const CLIENT_PREFIX = ['Agro', 'Betón', 'Drevo', 'Elektro', 'Kovo', 'Logis', 'Mlyn', 'Nápoje', 'Plasty', 'Potraviny', 'Sklad', 'Stavby', 'Štrkopiesky', 'Textil', 'Autodiely', 'Papier'];
@@ -546,5 +590,5 @@ const LOGISTICS_TYPES = {
   parcel:{n:'Rozvoz menších prevádzok a dep',billing:'cycle',handling:15,returnLoad:true}
 };
 
-window.DATA = { LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
 })();
