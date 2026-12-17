@@ -376,6 +376,28 @@ const RATES = { car: [24, 0.64], van: [39, 1.02], c75: [62, 1.38], c12: [62, 1.4
 /* Medzinárodná doprava: sadzby za km (celá trasa), mýto podľa štátu ako násobok slovenskej diaľničnej sadzby [diaľnice, cesty I. triedy] */
 const INTL_RATES = { tipper: [80, 1.65], car: [45, 0.78], van: [58, 0.95], c75: [78, 1.25], c12: [92, 1.45], tractor: [100, 1.22], lowbed: [380, 3.4] };
 const COUNTRIES = { SK: { n: 'Slovensko', f: 'Slovenska', suf: ['s.r.o.', 'a.s.'], toll: [1, 1] }, CZ: { n: 'Česko', f: 'Česka', suf: ['s.r.o.', 'a.s.'], toll: [1.2, 1.2] }, AT: { n: 'Rakúsko', f: 'Rakúska', suf: ['GmbH', 'AG'], toll: [2.0, 0.1] }, HU: { n: 'Maďarsko', f: 'Maďarska', suf: ['Kft.', 'Zrt.'], toll: [1.4, 1.0] }, PL: { n: 'Poľsko', f: 'Poľska', suf: ['Sp. z o.o.', 'S.A.'], toll: [0.85, 0.45] }, DE: { n: 'Nemecko', f: 'Nemecka', suf: ['GmbH', 'AG', 'GmbH & Co. KG'], toll: [1.65, 1.65] }, SI: { n: 'Slovinsko', f: 'Slovinska', suf: ['d.o.o.'], toll: [1.9, 0.1] }, HR: { n: 'Chorvátsko', f: 'Chorvátska', suf: ['d.o.o.'], toll: [1.3, 0] }, RO: { n: 'Rumunsko', f: 'Rumunska', suf: ['S.R.L.', 'S.A.'], toll: [0.6, 0.6] } };
+// Orientačné násobky pre hernú ekonomiku, nie aktuálny sadzobník mýta.
+Object.assign(COUNTRIES,{
+  BE:{n:'Belgicko',f:'Belgicka',suf:['BV','SA'],toll:[1.15,.85]},
+  BG:{n:'Bulharsko',f:'Bulharska',suf:['OOD','AD'],toll:[.6,.4]},
+  CY:{n:'Cyprus',f:'Cypru',suf:['Ltd'],toll:[0,0]},
+  DK:{n:'Dánsko',f:'Dánska',suf:['ApS','A/S'],toll:[1.1,.55]},
+  EE:{n:'Estónsko',f:'Estónska',suf:['OÜ','AS'],toll:[.4,.25]},
+  ES:{n:'Španielsko',f:'Španielska',suf:['S.L.','S.A.'],toll:[.65,.05]},
+  FI:{n:'Fínsko',f:'Fínska',suf:['Oy','Oyj'],toll:[0,0]},
+  FR:{n:'Francúzsko',f:'Francúzska',suf:['SAS','SARL'],toll:[1.55,.05]},
+  GR:{n:'Grécko',f:'Grécka',suf:['AE','IKE'],toll:[1.2,.1]},
+  IE:{n:'Írsko',f:'Írska',suf:['Ltd','PLC'],toll:[.55,.05]},
+  IT:{n:'Taliansko',f:'Talianska',suf:['S.r.l.','S.p.A.'],toll:[1.2,.05]},
+  LT:{n:'Litva',f:'Litvy',suf:['UAB','AB'],toll:[.35,.2]},
+  LU:{n:'Luxembursko',f:'Luxemburska',suf:['Sàrl','SA'],toll:[.35,.15]},
+  LV:{n:'Lotyšsko',f:'Lotyšska',suf:['SIA','AS'],toll:[.35,.25]},
+  MT:{n:'Malta',f:'Malty',suf:['Ltd','PLC'],toll:[0,0]},
+  NL:{n:'Holandsko',f:'Holandska',suf:['BV','NV'],toll:[.95,.45]},
+  PT:{n:'Portugalsko',f:'Portugalska',suf:['Lda','SA'],toll:[1.2,.05]},
+  SE:{n:'Švédsko',f:'Švédska',suf:['AB'],toll:[.35,.1]}
+});
+const TRANSIT_TOLLS={CH:[2.1,2.1],RS:[.85,.1],UA:[0,0]};
 const EU_LICENSE = { price: 1200, days: 5 };
 const DIET_ABROAD = 52;
 /* sezónne špičky: náklad → [mesiace (0 = január), váha výberu, cenový koeficient] */
@@ -616,5 +638,5 @@ const LOGISTICS_TYPES = {
   parcel:{n:'Rozvoz menších prevádzok a dep',billing:'cycle',handling:15,returnLoad:true}
 };
 
-window.DATA = { MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
+window.DATA = { MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, TRANSIT_TOLLS, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
 })();

@@ -79,8 +79,13 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 - Pôvodný hráč sa migruje na univerzálny profil bez zmeny kapitálu, flotily, prevádzok alebo záväzkov.
 - Nezverejňovať novú verziu pred prechodom regresií a úspešným zostavením.
 
+## v0.51 – European Map Expansion
+- 324 miest, všetkých 27 hlavných miest EÚ, 982 uzlov a 1 331 hrán (vrátane 15 modelových trajektov).
+- Mapa celej EÚ s rýchlym výberom mesta; herná, reálna a satelitná vrstva. Nové trasy, krajiny, odhadované mýto a regionálna burza.
+- Trajektové poplatky, čas, oddelenie kilometrov od tachometra a bezpečné uloženie počas plavby. Zachované pôvodné mestá, uzly, hrany aj aktívne trasy.
+- Podrobnosti a hranice simulácie: [EUROPE_MAP.md](EUROPE_MAP.md).
+
 ## Navrhovaná ďalšia expanzia
-- **0.51 – EÚ:** geografické dáta, funkčná cestná sieť, hraničné a trajektové spojenia, náklady podľa krajín, kontrola trasovateľnosti všetkých 27 štátov. Zachovať mestské ID a uložené trasy.
 - **0.52 – MKD:** pravidelné zahraničné kontrakty, obojsmerné linky, zmluvná kapacita, plánovanie turnusov, zahraničné depá, reálne využitie existujúcej flotily.
 - **0.53 – Multiplayer:** serverové vlastníctvo peňazí, objednávok, zásob a kontraktov; transakcie s rezerváciou, idempotenciou a auditom. Oddelené offline, testovacie a online uloženia. Prístupová kontrola a serverový čas, nie dôvera v klientsky stav. Spoločná burza, protinávrhy cien, subdodávky, prevod tovaru a platba po splnení.
 - **0.54–0.55 – Autobusy:** samostatná licencia, vodiči a typy autobusov, mestské/prímestské/diaľkové/zájazdové linky, zastávky, cestovné poriadky, obsadenosť, výnosy z lístkov a verejné objednávky.
