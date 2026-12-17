@@ -479,9 +479,22 @@ const LAST_F = ['Nováková', 'Horváthová', 'Kováčová', 'Vargová', 'Tótho
 /* EČV podľa okresu mesta */
 const PLATE = { ST: 'NZ' };
 
+/* Municipal passenger transport: fictional game parameters, not real operator tariffs. */
+const BUS_MODELS = Object.freeze({
+  mini:{n:'City Mini 8',length:8,capacity:34,seats:18,price:58000,litres:22,serviceKm:12000,servicePrice:950,insurance:160},
+  city12:{n:'CityLine 12',length:12,capacity:85,seats:32,price:125000,litres:33,serviceKm:18000,servicePrice:1600,insurance:260},
+  artic18:{n:'CityLine 18',length:18,capacity:135,seats:48,price:225000,litres:45,serviceKm:18000,servicePrice:2400,insurance:390}
+});
+const BUS_LICENSE=8000, BUS_HIRE=1000, BUS_WAGE=1900;
+const BUS_CITIES=['BA','TT','NR','TN','ZA','BB','PO','KE'];
+const BUS_ROUTES=Object.freeze(BUS_CITIES.flatMap((city,i)=>[
+  {id:city+'-1',city,n:'Centrum – sídlisko',stops:['Stanica','Centrum','Nemocnica','Sídlisko','Stanica'],km:12+i%3*2,duration:40,headway:60,fare:1.0,subsidy:1.30,demand:68+i%3*9},
+  {id:city+'-2',city,n:'Stanica – priemyselný park',stops:['Stanica','Námestie','Obchodná zóna','Priemyselný park','Stanica'],km:18+i%3*2,duration:50,headway:60,fare:1.20,subsidy:1.45,demand:82+i%3*9}
+]));
 /* The founding sector controls the starting resources and guidance, never access to other sectors. */
 const BUSINESS_SECTORS = Object.freeze({
   transport: { n: 'Nákladná doprava', route: 'zakazky', action: 'Otvoriť burzu prepráv', intro: 'Vyberte prvú prepravu podľa typu vozidla.' },
+  passenger: { n: 'Autobusová doprava', route: 'autobusy', action: 'Otvoriť mestské linky', intro: 'Vyberte mestskú linku, autobus a vodičov na rannú a popoludňajšiu zmenu.' },
   construction: { n: 'Stavebníctvo', route: 'stavby', action: 'Otvoriť stavebné zákazky', intro: 'Vyberte hodinovú zákazku pre sklápač alebo rýpadlo. Neskôr môžete realizovať aj celé projekty.' },
   industry: { n: 'Výroba materiálov', route: 'materialy', action: 'Otvoriť materiálové prevádzky', intro: 'Vlastný kameňolom vyrába kamenivo počas prevádzky. Sledujte zásoby a náklady, predávajte materiál alebo ho použite na vlastných stavbách.' },
   general: { n: 'Univerzálna firma', route: 'predajcovia', action: 'Otvoriť predajcov', intro: 'Vyberte si techniku a rozbehnite ľubovoľné podporované odvetvie.' }
@@ -496,7 +509,8 @@ const START_PACKS = [
     items: [['jcb-3cx'], ['man-tgs-41']], staff: [['operator', ['B', 'STROJ']], ['driver', ['B', 'C1', 'C']]] },
   { id: 'prazdna', sector: 'general', n: 'Univerzálna firma', txt: 'Len kapitál, všetko si nakúpiš sám', money: 420000, items: [], staff: [] },
   { id: 'materialy', sector: 'industry', n: 'Výroba materiálov', txt: 'Vlastný kameňolom, sklápač 8×4 a vodič; frakcia 0/32', money: 800000, facility: 'quarry',
-    items: [['man-tgs-41']], staff: [['driver', ['B', 'C1', 'C']]] }
+    items: [['man-tgs-41']], staff: [['driver', ['B', 'C1', 'C']]] },
+  { id: 'autobusy', sector: 'passenger', n: 'Mestská autobusová doprava', txt: 'Mestský autobus 12 m, licencia MHD a dvaja vodiči D', money: 360000, bus: 'city12', busCrew: 2, items: [], staff: [] }
 ];
 
 
@@ -638,5 +652,5 @@ const LOGISTICS_TYPES = {
   parcel:{n:'Rozvoz menších prevádzok a dep',billing:'cycle',handling:15,returnLoad:true}
 };
 
-window.DATA = { MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, TRANSIT_TOLLS, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
+window.DATA = { BUS_MODELS, BUS_LICENSE, BUS_HIRE, BUS_WAGE, BUS_CITIES, BUS_ROUTES, MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, TRANSIT_TOLLS, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
 })();

@@ -89,9 +89,13 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 - 16 obojsmerných modelových relácií; 8 týždňov, pondelok/piatok, pevné termíny, zmluvná súprava a vodič, faktúry a pokuty.
 - Dopravné základne a servisné pobočky v zahraničí, po získaní licencie. [Podrobnosti](MKD_LINES.md).
 
+## v0.54 – Mestská autobusová doprava (offline)
+- Tri modelové autobusy (8/12/18 m), herná licencia, vodiči skupiny D, 16 mestských okruhov, ranná a popoludňajšia zmena, obsadenosť, tržby z lístkov a verejnej objednávky, palivo, servis, účtovníctvo a história.
+- Samostatný autobusový štart, možnosť pridať MHD do existujúcej firmy, žiadny povinný cloud. [Model a limity](PASSENGER.md).
+
 ## Navrhovaná ďalšia expanzia
-- **0.53 – Multiplayer:** serverové vlastníctvo peňazí, objednávok, zásob a kontraktov; transakcie s rezerváciou, idempotenciou a auditom. Oddelené offline, testovacie a online uloženia. Prístupová kontrola a serverový čas, nie dôvera v klientsky stav. Spoločná burza, protinávrhy cien, subdodávky, prevod tovaru a platba po splnení.
-- **0.54–0.55 – Autobusy:** samostatná licencia, vodiči a typy autobusov, mestské/prímestské/diaľkové/zájazdové linky, zastávky, cestovné poriadky, obsadenosť, výnosy z lístkov a verejné objednávky.
+- **0.53 – Multiplayer (odložené, nulový rozpočet; bez aktívneho servera):** serverové vlastníctvo peňazí, objednávok, zásob a kontraktov; transakcie s rezerváciou, idempotenciou a auditom. Oddelené offline, testovacie a online uloženia. Prístupová kontrola a serverový čas, nie dôvera v klientsky stav. Spoločná burza, protinávrhy cien, subdodávky, prevod tovaru a platba po splnení.
+- **0.55 – Prímestské a medzimestské autobusy:** regionálne linky, zastávky a obraty medzi mestami. **0.56 – Diaľkové a zájazdové autobusy:** medzinárodné trasy, rezervácie, prestávky a diaľkové vozidlá. Všetko offline; bez povinného hostingu alebo predplatného.
 - **Neskôr – železnica a letectvo:** samostatná infraštruktúra, flotila, rezervácie a ekonomika, prepojené obchodné reťazce.
 
 Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvie sa neoznačí ako dostupné, kým sa nedá reálne hrať.

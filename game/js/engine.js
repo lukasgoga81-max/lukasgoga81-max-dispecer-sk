@@ -187,13 +187,14 @@ function setSimulationSpeed(value){
 }
 function starterCapital(pack, difficulty) {
   const deposit = Math.round(pack.money * (DIFF[difficulty] || DIFF.normalna).money);
-  const investment = pack.facility ? D.FACILITY_TYPES[pack.facility]?.price : 0;
+  const investment = (pack.facility ? D.FACILITY_TYPES[pack.facility]?.price : 0) + (pack.bus ? D.BUS_LICENSE+D.BUS_MODELS[pack.bus]?.price+D.BUS_HIRE*pack.busCrew : 0);
   if (!Number.isFinite(deposit) || !Number.isFinite(investment) || deposit < investment) throw new RangeError('Neplatný štartovací kapitál.');
   return { deposit, investment, available: deposit - investment };
 }
 function newState(user, company, pack, difficulty, career) {
   const funds = starterCapital(pack, difficulty);
   if (pack.facility && (!CITY_IDS.includes(company.hq) || isForeign(company.hq))) throw new RangeError('Výrobný štart vyžaduje slovenské mesto.');
+  if(pack.bus && !D.BUS_CITIES.includes(company.hq)) throw new RangeError('Autobusový štart vyžaduje krajské mesto SR.');
   company.sector = D.businessSector(pack.sector);
   if (D.START_PACKS.some(p => p.id===pack.id)) company.startProfile = pack.id;
   S = {
@@ -240,6 +241,11 @@ function newState(user, company, pack, difficulty, career) {
   if (pack.facility) {
     const error = buyMaterialFacility(pack.facility, company.hq);
     if (error) throw new Error(error);
+  }
+  if(pack.bus){
+    const err=busLicense()||busBuy(pack.bus,company.hq);
+    if(err)throw new Error(err);
+    for(let i=0;i<pack.busCrew;i++){const e=busHire(company.hq);if(e)throw new Error(e);}
   }
   fillMkdContracts();
   S.hist.push({ t: 0, bal: S.money });
@@ -329,7 +335,7 @@ function buyCompany(id) {
   return '';
 }
 /* ---------- kampaň: kapitoly s príbehom, úlohami a odmenami ---------- */
-const fleetN = () => S.vehicles.length + S.machines.filter(m=>!m.hire).length;
+const fleetN = () => S.vehicles.length + S.machines.filter(m=>!m.hire).length+(S.passenger?.fleet.length||0);
 const campLvSum = () => Object.keys(CAMPUS).reduce((a, k) => a + cLv(k), 0), campLvMax = () => Object.values(CAMPUS).reduce((a, B) => a + B.lv.length - 1, 0);
 const projDone = f => (S.projects || []).some(p => p.status === 'done' && (!f || f(p)));
 const CAMPAIGN = [
@@ -1157,9 +1163,31 @@ function refuel(v, place, delta) {
 }
 
 /* ---------- financie ---------- */
-const LEDGER_CAT = { materialy:'Materiál a spracovanie', 'trzby-materialy':'Tržby – predaj materiálu', 'investicie-materialy':'Investície do materiálových prevádzok', 'trzby-prenajom': 'Tržby – prenájom techniky', 'trzby-zimna': 'Tržby – zimná údržba', prenajom: 'Prenájom a parkovné', dane: 'Dane', vklad: 'Vklad', 'trzby-preprava': 'Tržby – prepravy', 'trzby-stavby': 'Tržby – stavby', 'trzby-projekty': 'Tržby – projekty', najomne: 'Nájomné', subdodavky: 'Subdodávky', pozemky: 'Pozemky', uver: 'Úvery – čerpanie', splatka: 'Splátky úverov', uroky: 'Úroky', zabezpeka: 'Zábezpeky do súťaží', palivo: 'Palivo a energia', myto: 'Mýto', mzdy: 'Mzdy', servis: 'Servis a opravy', stk: 'STK a EK', poistenie: 'Poistenie', leasing: 'Leasing', nakup: 'Nákup majetku', predaj: 'Predaj majetku', pokuty: 'Zmluvné pokuty', ostatne: 'Ostatné' };
+const LEDGER_CAT = { 'trzby-autobusy':'Tržby – autobusové lístky','trzby-mhd':'Tržby – objednaná MHD', materialy:'Materiál a spracovanie', 'trzby-materialy':'Tržby – predaj materiálu', 'investicie-materialy':'Investície do materiálových prevádzok', 'trzby-prenajom': 'Tržby – prenájom techniky', 'trzby-zimna': 'Tržby – zimná údržba', prenajom: 'Prenájom a parkovné', dane: 'Dane', vklad: 'Vklad', 'trzby-preprava': 'Tržby – prepravy', 'trzby-stavby': 'Tržby – stavby', 'trzby-projekty': 'Tržby – projekty', najomne: 'Nájomné', subdodavky: 'Subdodávky', pozemky: 'Pozemky', uver: 'Úvery – čerpanie', splatka: 'Splátky úverov', uroky: 'Úroky', zabezpeka: 'Zábezpeky do súťaží', palivo: 'Palivo a energia', myto: 'Mýto', mzdy: 'Mzdy', servis: 'Servis a opravy', stk: 'STK a EK', poistenie: 'Poistenie', leasing: 'Leasing', nakup: 'Nákup majetku', predaj: 'Predaj majetku', pokuty: 'Zmluvné pokuty', ostatne: 'Ostatné' };
 const monthKey = t => { const d = date(t); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+// Bounded daily aggregate keeps 30-day reporting correct even when the detailed
+// 600-entry transaction log rolls over. Legacy saves recover the known log only.
+const ledgerDay=t=>Math.floor((t+360)/1440);
+function addLedgerDay(days,e){
+  if(e.cat==='vklad')return;
+  const k=ledgerDay(e.t),d=days[k]||(days[k]={by:{},inc:0,exp:0});
+  d.by[e.cat]=round((d.by[e.cat]||0)+e.amt,0.01);
+  if(e.amt>0)d.inc=round(d.inc+e.amt,0.01);else d.exp=round(d.exp+e.amt,0.01);
+}
+function ledgerDays(){
+  if(!S.dailyLedger){S.dailyLedger={};for(const e of S.ledger)addLedgerDay(S.dailyLedger,e);}
+  return S.dailyLedger;
+}
+function ledgerWindow(n=30){
+  const cur=ledgerDay(S.t),days=ledgerDays(),by={};let inc=0,exp=0;
+  for(const [k,d] of Object.entries(days))if(+k>=cur-n+1&&+k<=cur){
+    inc+=d.inc;exp+=d.exp;for(const [cat,amt] of Object.entries(d.by))by[cat]=(by[cat]||0)+amt;
+  }
+  return {by,inc,exp};
+}
 function ledgerAdd(e) {
+  const days=ledgerDays();addLedgerDay(days,e);
+  const cutoff=ledgerDay(S.t)-34;for(const k of Object.keys(days))if(+k<cutoff)delete days[k];
   S.ledger.unshift(e); if (S.ledger.length > 600) S.ledger.length = 600;
   S.monthly = S.monthly || {}; const k = monthKey(e.t); const m = S.monthly[k] = S.monthly[k] || {};
   m[e.cat] = Math.round(((m[e.cat] || 0) + e.amt) * 100) / 100;
@@ -2879,13 +2907,13 @@ function dailyPoints() {
 const LEVELS = [
   { n: 'Živnostník', d: 'Začiatok podnikania – domáce prepravy, hodinové stavby a malé zákazky.', loan: 80000, req: [] },
   { n: 'Malá firma', d: 'Rámcové zmluvy, medzinárodná doprava a väčšie úvery.', loan: 180000,
-    req: [['done', 'Doručené prepravy', 30], ['fleet', 'Vozidlá a stroje', 3], ['rev30', 'Tržby za 30 dní', 20000]] },
+    req: [['done', 'Dokončené prepravy a spoje', 30], ['fleet', 'Vozidlá a stroje', 3], ['rev30', 'Tržby za 30 dní', 20000]] },
   { n: 'Regionálny dopravca', d: 'Veľkí odberatelia, pobočky s dielňou a menšie štátne zákazky.', loan: 450000,
-    req: [['done', 'Doručené prepravy', 150], ['fleet', 'Vozidlá a stroje', 5], ['rev30', 'Tržby za 30 dní', 55000], ['rep', 'Spoľahlivosť (%)', 85]] },
+    req: [['done', 'Dokončené prepravy a spoje', 150], ['fleet', 'Vozidlá a stroje', 5], ['rev30', 'Tržby za 30 dní', 55000], ['rep', 'Spoľahlivosť (%)', 85]] },
   { n: 'Celoslovenská spoločnosť', d: 'Mosty, obchvaty, ťažká technika a zimná údržba ciest.', loan: 1100000,
-    req: [['done', 'Doručené prepravy', 450], ['fleet', 'Vozidlá a stroje', 10], ['bases', 'Základne (sídlo a pobočky)', 2], ['rev30', 'Tržby za 30 dní', 120000], ['profit3', 'Zisk za posledné 3 mesiace', 1]] },
+    req: [['done', 'Dokončené prepravy a spoje', 450], ['fleet', 'Vozidlá a stroje', 10], ['bases', 'Základne (sídlo a pobočky)', 2], ['rev30', 'Tržby za 30 dní', 120000], ['profit3', 'Zisk za posledné 3 mesiace', 1]] },
   { n: 'Medzinárodná spoločnosť', d: 'Diaľnice a najväčšie zákazky na trhu.', loan: 3000000,
-    req: [['done', 'Doručené prepravy', 1200], ['fleet', 'Vozidlá a stroje', 20], ['intl', 'Medzinárodné prepravy', 200], ['rev30', 'Tržby za 30 dní', 260000], ['rank', 'Poradie na trhu', 3]] }
+    req: [['done', 'Dokončené prepravy a spoje', 1200], ['fleet', 'Vozidlá a stroje', 20], ['intl', 'Medzinárodné prepravy', 200], ['rev30', 'Tržby za 30 dní', 260000], ['rank', 'Poradie na trhu', 3]] }
 ];
 const FEATURES = {
   zmluvy: [2, 'Rámcové zmluvy'], mkd: [2, 'Medzinárodná doprava'], prenajom: [2, 'Prenájom techniky'], parkovisko: [2, 'Odstavné plochy'],
@@ -2899,7 +2927,7 @@ const unlocked = f => !S.career || S.career.free || !FEATURES[f] || level() >= F
 const lockMsg = f => `Odomkne sa na úrovni ${FEATURES[f][0]} – ${LEVELS[FEATURES[f][0] - 1].n}. Pozrite si Kariéru.`;
 function careerMetric(k) {
   switch (k) {
-    case 'done': return S.stats.done || 0;
+    case 'done': return (S.stats.done||0)+(S.passenger?.stats.runs||0);
     case 'fleet': return fleetN();
     case 'rev30': return Math.round(playerRev30());
     case 'rep': return Math.round(S.rep);
@@ -3231,9 +3259,9 @@ function yearReport(y) {
   const rev = REV.reduce((a, c) => a + (cats[c] || 0), 0), opex = -OPEX.reduce((a, c) => a + (cats[c] || 0), 0);
   const dep = months.reduce((a, [, m]) => a + (m._dep || 0), 0), tax = (cats.dane ? -cats.dane : 0);
   const st0 = (S.yearStart || {})[y] || { done: 0, km: 0, late: 0 };
-  const assets = Math.round([...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + assetValue(x), 0));
+  const assets = Math.round([...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + assetValue(x), 0)+(S.passenger?.fleet||[]).reduce((a,b)=>a+busValue(b),0));
   const debt = Math.round(((S.bank || {}).loans || []).reduce((a, l) => a + (l.left || 0), 0));
-  return { y, rev, opex, dep, ebt: rev - opex - dep, tax, net: rev - opex - dep - tax, cats, done: S.stats.done - st0.done, km: Math.round(S.stats.km - st0.km), late: (S.stats.late || 0) - (st0.late || 0), fleet: S.vehicles.length, machines: S.machines.filter(m=>!m.hire).length, staff: S.staff.filter(p=>!p.rentalMachine).length, money: Math.round(S.money), assets, debt, rep: Math.round(S.rep), rank: ranking().find(r => r.me).pos, of: ranking().length };
+  return { y, rev, opex, dep, ebt: rev - opex - dep, tax, net: rev - opex - dep - tax, cats, done: S.stats.done - st0.done, km: Math.round(S.stats.km - st0.km), late: (S.stats.late || 0) - (st0.late || 0), fleet: S.vehicles.length+(S.passenger?.fleet.length||0), machines: S.machines.filter(m=>!m.hire).length, staff: S.staff.filter(p=>!p.rentalMachine).length+(S.passenger?.drivers.length||0), money: Math.round(S.money), assets, debt, rep: Math.round(S.rep), rank: ranking().find(r => r.me).pos, of: ranking().length };
 }
 
 /* ---------- pobočky ---------- */
@@ -3268,6 +3296,7 @@ function openBranch(city, type) {
 }
 function closeBranch(id) {
   const b = (S.company.branches || []).find(x => x.id === id); if (!b) return '';
+  if((S.passenger?.fleet||[]).some(a=>a.city===b.city)||(S.passenger?.drivers||[]).some(a=>a.city===b.city))return 'Pobočku s autobusmi alebo vodičmi MHD nemožno zrušiť.';
   if(materialsState().owned.some(f=>f.city===b.city&&D.FACILITY_TYPES[f.type]?.recipe))return 'Pobočku s výrobnou prevádzkou nemožno zrušiť.';
   if(industryContracts(b.city).some(c=>c.until>S.t&&c.remaining>0))return 'Najprv ukončite platné dodávateľské zmluvy.';
   S.company.branches = S.company.branches.filter(x => x !== b);
@@ -3313,7 +3342,7 @@ function tickCompetitorsMonthly() {
     c.rep = Math.max(40, Math.min(98, c.rep + rint(-3, 3)));
   }
 }
-function playerRev30() { return S.ledger.filter(l => S.t - l.t <= 30 * 1440 && REV.includes(l.cat)).reduce((a, l) => a + l.amt, 0); }
+function playerRev30() { const totals=ledgerWindow(30).by; return REV.reduce((n,k)=>n+(totals[k]||0),0); }
 function ranking() {
   const me = { me: true, n: S.company.name, hq: S.company.hq, fleet: S.vehicles.length, rev: playerRev30(), rep: S.rep };
   const all = [...(S.competitors || []), me].sort((a, b) => b.rev - a.rev);
@@ -3635,9 +3664,9 @@ function accident(job, v, p, r) {
 }
 
 /* ---------- dane a výkaz ---------- */
-const REV = ['trzby-materialy','trzby-preprava', 'trzby-stavby', 'trzby-projekty', 'najomne', 'trzby-prenajom', 'trzby-zimna'];
+const REV = ['trzby-autobusy','trzby-mhd','trzby-materialy','trzby-preprava', 'trzby-stavby', 'trzby-projekty', 'najomne', 'trzby-prenajom', 'trzby-zimna'];
 const OPEX = ['materialy','palivo', 'myto', 'mzdy', 'servis', 'stk', 'poistenie', 'leasing', 'subdodavky', 'uroky', 'pokuty', 'ostatne', 'prenajom'];
-function depreciationMonth() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + (x.hire?0:x.price) / (x.cat === 'machine' ? 72 : 48), 0); }
+function depreciationMonth() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + (x.hire?0:x.price) / (x.cat === 'machine' ? 72 : 48), 0)+(S.passenger?.fleet||[]).reduce((a,b)=>a+b.price/72,0); }
 function monthResult(key) {
   const m = (S.monthly || {})[key] || {};
   const rev = REV.reduce((a, c) => a + (m[c] || 0), 0);
@@ -4359,7 +4388,7 @@ function settleLease(id, expectedAmount) {
   return '';
 }
 function debt() { return (S.bank && S.bank.loans || []).reduce((a, l) => a + l.left, 0) + S.leases.reduce((a, l) => a + l.monthly * l.left, 0); }
-function fleetValue() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + assetValue(x), 0) + (S.buildings || []).reduce((a, b) => a + (b.value || 0), 0); }
+function fleetValue() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + assetValue(x), 0) + (S.buildings || []).reduce((a, b) => a + (b.value || 0), 0)+(S.passenger?.fleet||[]).reduce((a,b)=>a+busValue(b),0); }
 function bankInfo() {
   S.bank = S.bank || { loans: [] };
   const fv = fleetValue(), d = debt();
@@ -6443,10 +6472,142 @@ function calendarActual(){
 }
 
 /* ---------- hlavný krok: 1 minúta ---------- */
+
+/* ---------- Municipal passenger transport: offline time, shared company finances ---------- */
+function busState(){
+  return S.passenger||(S.passenger={version:1,licensed:false,fleet:[],drivers:[],lines:[],history:[],stats:{runs:0,missed:0,passengers:0,km:0,tickets:0,subsidy:0,fuel:0}});
+}
+const busBaseCities=()=>D.BUS_CITIES.filter(city=>isBase(city));
+const busRoute=id=>D.BUS_ROUTES.find(r=>r.id===id);
+const busAsset=id=>busState().fleet.find(b=>b.id===id);
+const busDriver=id=>busState().drivers.find(d=>d.id===id);
+const busAssigned=id=>busState().lines.find(l=>l.bus===id);
+const driverAssigned=id=>busState().lines.find(l=>l.am===id||l.pm===id);
+function busLicense(){
+  const p=busState();if(p.licensed)return 'Licencia MHD už bola získaná.';
+  if(!busBaseCities().length)return 'Potrebujete dopravnú základňu v krajskom meste SR.';
+  if(S.money<D.BUS_LICENSE)return 'Nedostatok financií.';
+  post('ostatne','Herná licencia MHD',-D.BUS_LICENSE);p.licensed=true;return '';
+}
+function busBuy(model,city){
+  const m=Object.hasOwn(D.BUS_MODELS,model)?D.BUS_MODELS[model]:null,p=busState();
+  if(!p.licensed)return 'Najprv získajte licenciu MHD.';
+  if(!m||!busBaseCities().includes(city))return 'Neplatný autobus alebo základňa.';
+  if(!Number.isFinite(S.money)||S.money<m.price)return 'Nedostatok financií.';
+  if(p.fleet.length>=100)return 'Kapacita autobusovej divízie je 100 vozidiel.';
+  post('nakup','Nákup autobusu '+m.n,-m.price);
+  p.fleet.push({id:nid(),model,city,price:m.price,bought:S.t,km:0,serviceKm:0,serviceUntil:null});
+  return '';
+}
+function busHire(city){
+  const p=busState();
+  if(!p.licensed||!busBaseCities().includes(city))return 'Potrebujete licenciu MHD a miestnu základňu.';
+  if(S.money<D.BUS_HIRE)return 'Nedostatok financií.';
+  if(p.drivers.length>=200)return 'Kapacita autobusovej divízie je 200 vodičov.';
+  post('ostatne','Nábor vodiča skupiny D',-D.BUS_HIRE);
+  p.drivers.push({id:nid(),name:pick(D.FIRST_M)+' '+pick(D.LAST_M),city,lic:'D',hired:S.t,runs:0,km:0});
+  return '';
+}
+function busFire(id){
+  const d=busDriver(id);if(!d)return 'Vodič neexistuje.';
+  if(driverAssigned(id))return 'Vodič je pridelený na linku. Najprv ukončite linku.';
+  busState().drivers=busState().drivers.filter(x=>x.id!==id);return '';
+}
+function busValue(b){return Math.max(Math.round(b.price*0.2),Math.round(b.price*(1-Math.min(0.8,b.km/600000))));}
+function busSell(id){
+  const b=busAsset(id);if(!b)return 'Autobus neexistuje.';
+  if(busAssigned(id)||b.serviceUntil!=null)return 'Autobus je pridelený na linku alebo v servise.';
+  post('predaj','Predaj autobusu '+D.BUS_MODELS[b.model].n,busValue(b));
+  busState().fleet=busState().fleet.filter(x=>x.id!==id);return '';
+}
+function busStatus(b){
+  if(b.serviceUntil!=null)return 'Servis do '+fmtT(b.serviceUntil);
+  if(b.serviceKm>=D.BUS_MODELS[b.model].serviceKm)return 'Nutný servis';
+  const l=busAssigned(b.id);
+  if(l?.trip)return 'Na linke · do '+fmtT(l.trip.arrive);
+  return l?'Pridelený na linku':'Voľný v depe';
+}
+function busService(id){
+  const b=busAsset(id);if(!b)return 'Autobus neexistuje.';
+  if(busAssigned(id)?.trip||b.serviceUntil!=null)return 'Autobus momentálne nie je voľný.';
+  if(b.serviceKm===0)return 'Autobus servis nepotrebuje.';
+  const m=D.BUS_MODELS[b.model];if(S.money<m.servicePrice)return 'Nedostatok financií na servis.';
+  post('servis','Servis autobusu '+m.n,-m.servicePrice);b.serviceUntil=S.t+240;return '';
+}
+function busLineQuote(routeId,bid,am,pm=null){
+  const p=busState(),r=busRoute(routeId),b=busAsset(bid),a=busDriver(am),d=pm==null?null:busDriver(pm);
+  const fail=error=>({error});
+  if(!p.licensed)return fail('Najprv získajte licenciu MHD.');
+  if(!r||!busBaseCities().includes(r.city))return fail('Linka vyžaduje miestnu základňu.');
+  if(p.lines.some(x=>x.route===r.id))return fail('Túto linku už obsluhujete.');
+  if(!b||b.city!==r.city||busAssigned(bid)||b.serviceUntil!=null||b.serviceKm>=D.BUS_MODELS[b.model].serviceKm)return fail('Vyberte voľný autobus z príslušného depa.');
+  if(!a||a.city!==r.city||driverAssigned(am))return fail('Vyberte voľného vodiča D na rannú zmenu.');
+  if(pm!=null&&(!d||d.city!==r.city||d.id===a.id||driverAssigned(pm)))return fail('Popoludňajšia zmena vyžaduje druhého voľného vodiča D.');
+  const m=D.BUS_MODELS[b.model],runs=pm!=null?16:8,passengers=Math.min(m.capacity,Math.round(r.demand*0.7));
+  const tickets=round(passengers*r.fare*runs,0.01),subsidy=round(r.km*r.subsidy*runs,0.01),fuel=round(r.km*m.litres/100*S.diesel*runs,0.01),wages=round((pm!=null?2:1)*D.BUS_WAGE/30,0.01);
+  return {runs,passengers,tickets,subsidy,fuel,wages,insurance:round(m.insurance/30,0.01),maintenance:round(r.km*runs/m.serviceKm*m.servicePrice,0.01)};
+}
+function busSign(routeId,bid,am,pm=null){
+  const q=busLineQuote(routeId,bid,am,pm);if(q.error)return q.error;
+  busState().lines.push({id:nid(),route:routeId,bus:bid,am,pm,started:S.t,trip:null,runs:0,missed:0,passengers:0,tickets:0,subsidy:0,fuel:0});
+  return '';
+}
+function busCancel(id){
+  const p=busState(),l=p.lines.find(x=>x.id===id);
+  if(!l)return 'Linka neexistuje.';
+  if(l.trip)return 'Najprv nechajte autobus dokončiť aktuálny spoj.';
+  p.lines=p.lines.filter(x=>x.id!==id);
+  return '';
+}
+// 06:00–13:00, optional second driver 14:00–21:00, every hour.
+// All routes finish within each hour: fixed layover and shift separation.
+function busNext(l){
+  const now=minOfDay(S.t),hours=l.pm==null?[6,7,8,9,10,11,12,13]:[6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21];
+  const next=hours.find(h=>h*60>now);
+  return next!=null?S.t+(next*60-now):S.t+(1440-now+360);
+}
+function tickPassenger(){
+  const p=S.passenger;if(!p)return;
+  // Actual daily prorated labour and insurance; no network or separate money.
+  if(p.drivers.length)cost('mzdy',p.drivers.length*D.BUS_WAGE/30/1440);
+  const ins=p.fleet.reduce((v,b)=>v+D.BUS_MODELS[b.model].insurance,0);
+  if(ins)cost('poistenie',ins/30/1440);
+  const mod=minOfDay(S.t),h=Math.floor(mod/60),depart=mod%60===0&&h>=6&&h<=21;
+  for(const b of p.fleet)if(b.serviceUntil!=null&&S.t>=b.serviceUntil){b.serviceUntil=null;b.serviceKm=0;}
+  for(const l of p.lines){
+    const r=busRoute(l.route),b=busAsset(l.bus);
+    if(!r||!b)continue;
+    const m=D.BUS_MODELS[b.model];
+    if(l.trip&&S.t>=l.trip.arrive){
+      const t=l.trip;l.trip=null;
+      b.km+=r.km;b.serviceKm+=r.km;
+      const d=busDriver(t.driver);if(d){d.runs++;d.km+=r.km;}
+      post('trzby-autobusy',cn(r.city)+' – '+r.n+' · '+t.passengers+' cestujúcich',t.tickets);
+      post('trzby-mhd',cn(r.city)+' – objednaný spoj',t.subsidy);
+      post('palivo','Palivo MHD – '+m.n,-t.fuel);
+      for(const stats of [l,p.stats]){stats.runs++;stats.passengers+=t.passengers;stats.tickets=round(stats.tickets+t.tickets,0.01);stats.subsidy=round(stats.subsidy+t.subsidy,0.01);stats.fuel=round(stats.fuel+t.fuel,0.01);}
+      p.stats.km+=r.km;S.rep=Math.min(100,S.rep+0.015);
+      p.history.unshift({route:r.id,bus:b.id,driver:t.driver,depart:t.depart,arrive:t.arrive,passengers:t.passengers,tickets:t.tickets,subsidy:t.subsidy,fuel:t.fuel});
+      if(p.history.length>120)p.history.length=120;
+    }
+    const driver=h<14?l.am:l.pm;
+    if(!depart||driver==null||l.started>=S.t)continue;
+    if(l.trip||b.serviceUntil!=null||b.serviceKm>=m.serviceKm||!busDriver(driver)||!busBaseCities().includes(r.city)){
+      l.missed++;p.stats.missed++;S.rep=Math.max(0,S.rep-0.1);
+      post('pokuty','Nevykonaný spoj MHD – '+r.n,-40);
+      continue;
+    }
+    // Predictable, bounded local demand: peak commuting and weekend reduction.
+    const multiplier=(isWorkday(S.t)?1:0.65)*([6,7,8,15,16,17].includes(h)?1:0.68);
+    const passengers=Math.min(m.capacity,Math.max(1,Math.round(r.demand*multiplier*(0.9+0.2*rnd()))));
+    l.trip={depart:S.t,arrive:S.t+r.duration,driver,passengers,tickets:round(passengers*r.fare,0.01),subsidy:round(r.km*r.subsidy,0.01),fuel:round(r.km*m.litres/100*S.diesel,0.01)};
+  }
+}
+
 function step() {
   S.t++;
   const mod = minOfDay(S.t);
-  tickMaterials();tickWorkshop();
+  tickMaterials();tickWorkshop();tickPassenger();
   for (const job of S.jobs.slice()) tickJob(job);
   tickDeliveries(); tickService(); tickSites();
   // odpočinok vodičov mimo jazdy
@@ -6703,6 +6864,7 @@ function sandboxOffers(){
 }
 
 window.ENGINE = {
+  busState,busBaseCities,busLicense,busBuy,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busStatus,busValue,
   simulationSpeeds,normalizeSpeed,setSimulationSpeed,
   sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },
@@ -6712,7 +6874,7 @@ window.ENGINE = {
   jobLabel, jobEta, jobProgress, jobPos, posOf, economyRows, economyProfit, projectEconomy,
   serviceFleet,workshopJourney,serviceContract,contractServiceCity,contractServiceFree,supportQuote, dispatchSupport, acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, dealerModels, dealerQuote, buyUsed, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
-  LEDGER_CAT, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, mkdContractView, mkdAllocation, mkdSlot, mkdVehicle, mkdDriver, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
+  LEDGER_CAT, ledgerWindow, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, mkdContractView, mkdAllocation, mkdSlot, mkdVehicle, mkdDriver, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, managementInfo, setManagement, runManagement, managementResolve,

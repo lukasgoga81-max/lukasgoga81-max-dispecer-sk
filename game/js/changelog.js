@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.54.0',d:'2026-12-17',items:[
+    'Prvá plne offline osobná doprava: nový štart Mestská autobusová doprava, licencia MHD, tri modelové autobusy 8/12/18 m, vodiči D, dve zmeny.',
+    '16 modelových mestských okruhov v 8 krajských mestách SR. Hodinové odchody, odhad obsadenosti, lístky a objednávka MHD, história, kilometre, palivo, servis a pokuty za nevypravenie.',
+    'Spoločné financie, kariérne ciele, majetok a 30-dňové súhrny aj pri zrolovaní detailného denníka. Staré uloženia bez automatických darov.',
+    'Žiadna platená služba ani pripojenie nie je potrebné na hranie. Multiplayer ostáva pripravený, bez aktívneho servera a v offline menu skrytý.'
+  ]},
   {v:'0.53.0',d:'2026-12-17',items:[
     'Príprava multiplayera: online firmy, samostatný kapitál a sklad štyroch materiálov, trh ponúk, nákup, predaj a história.',
     'Serverová rezervácia materiálu a atomické prevody peňazí a zásob; ochrana pred dvojitým nákupom a opakovaním požiadavky.',

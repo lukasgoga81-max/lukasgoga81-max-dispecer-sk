@@ -606,6 +606,17 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await go('online');
   assert.ok(await ev("document.querySelector('#view').innerText.includes('Online server ešte nie je nakonfigurovaný')"));
   assert.equal(await ev("document.querySelector('#view [data-a=online-register]')"),null);
+  await go('autobusy');
+  await ev("ENGINE.S.money=500000");
+  await ev("document.querySelector('[data-a=bus-license]').click();document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.ok(await ev("ENGINE.S.passenger.licensed"));
+  await ev("document.querySelector('[data-a=bus-buy][data-v=city12]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  assert.equal(await ev("ENGINE.S.passenger.fleet.length"),1);
+  await ev("document.querySelector('[data-a=bus-hire]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  await ev("document.querySelector('[data-a=bus-sign]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  assert.equal(await ev("ENGINE.S.passenger.lines.length"),1);
+  await resize(390,844);
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Moje aktívne linky') && document.documentElement.scrollWidth<=innerWidth+1"));
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?onboard=1'});
@@ -615,8 +626,8 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev("document.title"),"European Industry Simulator");
   for(const [w,h] of [[320,680],[390,844],[1280,800]]){
     await resize(w,h);await sleep(100);
-    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===5"));
-    assert.ok(await ev("document.querySelector('.upcoming-sectors').textContent.includes('Autobusová doprava') && !document.querySelector('.upcoming-sectors input')"));
+    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===6"));
+    assert.ok(await ev("document.querySelector('.upcoming-sectors').textContent.includes('Prímestská a diaľková autobusová doprava') && !document.querySelector('.upcoming-sectors input')"));
   }
   await resize(390,844);
   await ev("document.querySelector('input[name=pack][value=materialy]').click();document.querySelector('input[name=diff][value=tazka]').click()");
