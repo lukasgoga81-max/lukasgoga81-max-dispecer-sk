@@ -211,9 +211,9 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.equal(await ev("document.querySelectorAll('.m-site.facility').length"),33);
       assert.ok(await ev("document.querySelectorAll('.m-open-road').length>=1"));
       await ev("document.querySelector('#mapHost [data-z=eu]').click()");
-      assert.ok(await ev("document.querySelector('#mapHost svg.eu-overview') && document.querySelector('#mapHost .rferry').getAttribute('d').length>0 && document.querySelector('#map-city option[value=MT-MLA]') && document.querySelector('#map-city option[value=CY-NIC]')"));
+      await until(()=>ev("!!document.querySelector('#mapHost svg.eu-overview') && document.querySelector('#mapHost .rferry')?.getAttribute('d').length>0 && !!document.querySelector('#map-city option[value=MT-MLA]') && !!document.querySelector('#map-city option[value=CY-NIC]')"));
       await ev("(()=>{const s=document.querySelector('#map-city');s.value='FI-HEL';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
-      assert.ok(await ev("document.querySelector('#mapHost .m-labels').textContent.includes('Helsinki') && document.documentElement.scrollWidth<=innerWidth+1"));
+      await until(()=>ev("document.querySelector('#mapHost .m-labels')?.textContent.includes('Helsinki') && document.documentElement.scrollWidth<=innerWidth+1"));
       await ev("document.querySelector('#mapHost [data-z=reset]').click()");
       await ev("document.querySelector('[data-a=mapclear]').click()");
       await ev("(()=>{const s=document.querySelector('#mapF');s.value='all';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
