@@ -825,7 +825,7 @@ function mapData() {
     units.push({kind:'train',id:l.id,p:q.p,dir:q.dir,sp:m3ok()?railSpec(l):null,cls:q.cls,label:'V',title:D.RAIL_LOCOS[l.model].n+' · '+E.railStatus(l),sel:selected});
     if(q.path&&(selected||filters.mapF==='trains')&&['all','trains'].includes(filters.mapF))routes.push({pts:q.path.pts,cls:'train'+(selected?' sel':'')});
   }
-  if(filters.mapF==='trains')for(const r of E.railwayNetwork())routes.unshift({pts:r.pts,cls:'rail-track'+(r.wire?' wired':'')});
+  if(filters.mapF==='trains'){for(const r of E.railwayNetwork())routes.unshift({pts:r.pts,cls:'rail-track'+(r.wire?' wired':'')+(r.owned?' owned':'')});for(const x of s.railway?.builds||[])if(x.kind==='track'&&!x.done)routes.push({pts:[x.from,x.to].map(id=>[E.CITY[id].lon,E.CITY[id].lat]),cls:'rail-track building'});}
   for(const x of s.workshop?.network?.visits||[]){
     if(!['out','back'].includes(x.stage)||!['all',x.kind==='vehicle'?'vehicles':'machines'].includes(filters.mapF))continue;
     if(x.kind==='trailer')continue;
@@ -856,7 +856,7 @@ function mapData() {
   }
   if(filters.mapF==='trains'){
     sites.length=0;
-    for(const id of D.RAIL_CITIES){const c=E.CITY[id];sites.push({id,kind:'railterminal',p:[c.lon,c.lat],cls:'railterminal',title:'Železničný terminál · '+cn(id)});}
+    for(const id of [...new Set([...E.railCities(),...(s.railway?.builds||[]).filter(x=>x.kind==='station').map(x=>x.from)])]){const c=E.CITY[id];sites.push({id,kind:'railterminal',p:[c.lon,c.lat],cls:'railterminal',title:'Železničný terminál · '+cn(id)+((s.railway?.builds||[]).some(x=>x.kind==='station'&&x.from===id&&!x.done)?' · vo výstavbe':'')});}
   }
   if(filters.mapF==='ports'){
     sites.length=0;
@@ -1046,7 +1046,7 @@ function vMapa() {
 }
 function selDetail() {
   const s = S(), k = mapSel.k;
-  if(k==='railterminal'){return '<b>'+esc(cn(mapSel.id))+'</b><p class="hint">Modelový nákladný železničný terminál · '+E.railwayNetwork().filter(r=>r.from===mapSel.id||r.to===mapSel.id).length+' napojení.</p><div class="row wrap"><button class="btn sm" data-a="rail-terminal-market" data-v="'+esc(mapSel.id)+'">Burza terminálu</button><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>';}
+  if(k==='railterminal'){return '<b>'+esc(cn(mapSel.id))+'</b><p class="hint">Modelová železničná stanica · '+E.railwayNetwork().filter(r=>r.from===mapSel.id||r.to===mapSel.id).length+' napojení.</p><div class="row wrap"><button class="btn sm" data-a="rail-terminal-market" data-v="'+esc(mapSel.id)+'">Burza terminálu</button><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>';}
   if(k==='port'){return '<b>'+esc(cn(mapSel.id))+'</b><p class="hint">Modelový prístav v európskej dopravnej sieti. Trajekty sú zobrazené prerušovanou čiarou.</p><button class="btn sm ghost" data-a="mapclear">Zavrieť</button>';}
   if(k==='facility'){
     const f=E.materialSite(mapSel.id);if(!f)return '';
@@ -3159,14 +3159,14 @@ function vBus(){
 }
 
 /* ---------- vlastná železničná doprava ---------- */
-let railCity=null;
+let railCity=null,railTab='dispatch',railFilterCity='all',railFilterModel='all',railFilterStatus='all';
 const railModel=(kind,key)=>({brand:'EIS',cat:kind==='loco'?'train':'railwagon',id:key,cls:key,n:(kind==='loco'?D.RAIL_LOCOS:D.RAIL_WAGONS)[key].n});
 function railSpec(l){
   const job=S().railway?.jobs.find(j=>j.id===l.job);
   return spec3(railModel('loco',l.model),{wagons:job?job.wagons.slice(0,2).map(id=>S().railway.wagons.find(w=>w.id===id)?.model).filter(Boolean):[]});
 }
-function railCityOptions(selected){return D.RAIL_CITIES.slice().sort((a,b)=>cn(a).localeCompare(cn(b),'sk')).map(c=>'<option value="'+esc(c)+'" '+(c===selected?'selected':'')+'>'+esc(cn(c))+'</option>').join('');}
-function railDefaultCity(){const s=S();return railCity||s.railway?.locos[0]?.city||(D.RAIL_CITIES.includes(s.company.hq)?s.company.hq:'BA');}
+function railCityOptions(selected){return E.railCities().sort((a,b)=>cn(a).localeCompare(cn(b),'sk')).map(c=>'<option value="'+esc(c)+'" '+(c===selected?'selected':'')+'>'+esc(cn(c))+'</option>').join('');}
+function railDefaultCity(){const s=S();return (E.railCities().includes(railCity)?railCity:null)||s.railway?.locos[0]?.city||(E.railCities().includes(s.company.hq)?s.company.hq:'BA');}
 function railFocus(id){
   const l=S().railway?.locos.find(x=>x.id===id);if(!l)return;
   filters.mapF='trains';mapSel={k:'train',id};openMapAt(E.railMapState(l).p,l.job?6:9);
@@ -3174,18 +3174,18 @@ function railFocus(id){
 function railBuyModal(kind,key){
   const m=(kind==='loco'?D.RAIL_LOCOS:D.RAIL_WAGONS)[key];if(!m)return;
   const model=railModel(kind,key);
-  openModal({title:esc(m.n),body:()=>view3(model)+'<dl class="dl"><dt>Cena za kus</dt><dd>'+eur(m.price)+'</dd>'+(kind==='loco'?'<dt>Trakcia</dt><dd>'+(key==='diesel'?'Dieselová':'Elektrická')+'</dd><dt>Max. hmotnosť vlaku</dt><dd>'+m.mass+' t</dd>':'<dt>Nosnosť</dt><dd>'+m.capacity+' t</dd><dt>Náklad</dt><dd>'+esc(m.cargo)+'</dd>')+'</dl><label class="f" for="rail-buy-city">Terminál prevzatia</label><select id="rail-buy-city">'+railCityOptions(railDefaultCity())+'</select>'+(kind==='wagon'?'<label class="f" for="rail-count">Počet (1–20)</label><input id="rail-count" type="number" min="1" max="20" value="1">':'')+'<p class="hint">Vozidlo je po kúpe dostupné v zvolenom modelovom termináli.</p>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="rail-buy-ok">Kúpiť</button>',act(a){if(a==='rail-buy-ok')modalAct(()=>E.railBuy(kind,key,$('#rail-buy-city').value,kind==='wagon'?+$('#rail-count').value:1));}});
+  openModal({title:esc(m.n),body:()=>view3(model)+'<dl class="dl"><dt>Cena za kus</dt><dd>'+eur(m.price)+'</dd>'+(kind==='loco'?'<dt>Trakcia</dt><dd>'+(key==='diesel'?'Dieselová':'Elektrická')+'</dd><dt>Max. hmotnosť vlaku</dt><dd>'+m.mass+' t</dd>':(m.seats?'<dt>Kapacita</dt><dd>'+m.seats+' cestujúcich</dd>':'<dt>Nosnosť</dt><dd>'+m.capacity+' t</dd><dt>Náklad</dt><dd>'+esc(m.cargo)+'</dd>'))+'</dl><label class="f" for="rail-buy-city">Terminál prevzatia</label><select id="rail-buy-city">'+railCityOptions(railDefaultCity())+'</select>'+(kind==='wagon'?'<label class="f" for="rail-count">Počet (1–20)</label><input id="rail-count" type="number" min="1" max="20" value="1">':'')+'<p class="hint">Vozidlo je po kúpe dostupné v zvolenom modelovom termináli.</p>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="rail-buy-ok">Kúpiť</button>',act(a){if(a==='rail-buy-ok')modalAct(()=>E.railBuy(kind,key,$('#rail-buy-city').value,kind==='wagon'?+$('#rail-count').value:1));}});
 }
 function railHireModal(){
   openModal({title:'Prijať rušňovodiča',body:()=>'<p>Nábor '+eur(D.RAIL_HIRE)+' · mesačná mzda '+eur(D.RAIL_WAGE)+'.</p><label class="f" for="rail-hire-city">Terminál nástupu</label><select id="rail-hire-city">'+railCityOptions(railDefaultCity())+'</select>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="rail-hire-ok">Prijať</button>',act(a){if(a==='rail-hire-ok')modalAct(()=>E.railHire($('#rail-hire-city').value));}});
 }
 function railDispatchModal(offerId,locoId=null){
   const p=E.railwayState(),o=offerId==null?null:p.offers.find(x=>x.id===offerId);if(offerId!=null&&!o)return toast('Ponuka už nie je dostupná.','warn');
-  const locos=p.locos.filter(l=>!l.job&&l.serviceUntil<=S().t&&(!o||l.city===o.from)&&(!locoId||l.id===locoId));
-  let lid=locos[0]?.id,driver=null,kind=o?.model||'bulk',count=o?Math.ceil(o.tonnes/D.RAIL_WAGONS[kind].capacity):0,dest=D.RAIL_CITIES.find(c=>c!==locos[0]?.city),quoted=null;
-  const available=()=>p.wagons.filter(w=>w.model===kind&&!w.job&&w.city===locos.find(l=>l.id===lid)?.city);
+  const locos=p.locos.filter(l=>!l.job&&!E.railAssetLocked('loco',l.id)&&l.serviceUntil<=S().t&&(!o||l.city===o.from)&&(!locoId||l.id===locoId));
+  let lid=locos[0]?.id,driver=null,kind=o?.model||'bulk',count=o?Math.ceil(o.tonnes/D.RAIL_WAGONS[kind].capacity):0,dest=E.railCities().find(c=>c!==locos[0]?.city),quoted=null;
+  const available=()=>p.wagons.filter(w=>w.model===kind&&!w.job&&!E.railAssetLocked('wagon',w.id)&&w.city===locos.find(l=>l.id===lid)?.city);
   const recalc=()=>{
-    const l=locos.find(x=>x.id===lid),drivers=p.crew.filter(d=>!d.job&&d.ready<=S().t&&d.city===l?.city);
+    const l=locos.find(x=>x.id===lid),drivers=p.crew.filter(d=>!d.job&&!E.railAssetLocked('crew',d.id)&&d.ready<=S().t&&d.city===l?.city);
     if(!drivers.some(d=>d.id===driver))driver=drivers[0]?.id;
     const sel=$('#rail-driver');if(sel){sel.innerHTML=drivers.map(d=>'<option value="'+d.id+'" '+(d.id===driver?'selected':'')+'>'+esc(d.name)+'</option>').join('');}
     const ws=available(),ids=ws.slice(0,count).map(w=>w.id);
@@ -3202,17 +3202,56 @@ function railDetail(id){
   const l=S().railway?.locos.find(l=>l.id===id);if(!l)return;const m=D.RAIL_LOCOS[l.model];
   openModal({title:esc(m.n)+' #'+id,body:()=>view3(railModel('loco',l.model),railSpec(l))+'<dl class="dl"><dt>Stav</dt><dd>'+esc(E.railStatus(l))+'</dd><dt>Najazdené</dt><dd>'+kmf(l.km)+'</dd><dt>Servis</dt><dd>'+kmf(l.serviceKm)+' / '+kmf(m.serviceKm)+'</dd><dt>Hodnota</dt><dd>'+eur(E.railAssetValue(l))+'</dd></dl>',foot:()=>'<button class="btn" data-a="rail-map-modal">Mapa</button><button class="btn pri" data-a="mclose">Zavrieť</button>',act(a){if(a==='rail-map-modal'){closeModal();railFocus(id);}}});
 }
+function railWagonGroup(value){
+  const [city,model,state]=value.split('|'),p=E.railwayState();
+  const wagons=p.wagons.filter(w=>w.city===city&&w.model===model&&(w.job?'job':E.railAssetLocked('wagon',w.id)?'line':'idle')===state);
+  let page=0;
+  let body=()=>'<p>'+wagons.length+' vozňov · '+esc(cn(city))+'</p>'+table([{k:'id',h:'Vagón'},{k:'km',h:'Kilometre'},{k:'value',h:'Hodnota'}],wagons.slice(page*15,page*15+15).map(w=>({id:'#'+w.id,km:kmf(w.km),value:eur(E.railAssetValue(w))})))+'<div class="row wrap sp"><button class="btn sm" data-a="rail-wprev" '+(!page?'disabled':'')+'>Predošlé</button><span>'+ (page+1)+' / '+Math.max(1,Math.ceil(wagons.length/15))+'</span><button class="btn sm" data-a="rail-wnext" '+((page+1)*15>=wagons.length?'disabled':'')+'>Ďalšie</button></div>'+(state==='idle'?'<label class="f">Predať konkrétny vozeň</label><select id="rail-sell-wagon">'+wagons.slice(page*15,page*15+15).map(w=>'<option value="'+w.id+'">#'+w.id+' · '+eur(E.railAssetValue(w))+'</option>').join('')+'</select><button class="btn bad" data-a="rail-group-sell">Predať vybraný</button>':'');
+  openModal({title:D.RAIL_WAGONS[model].n,body,foot:()=>'<button class="btn pri" data-a="mclose">Zavrieť</button>',act:handler});
+  function handler(a){if(a==='rail-group-sell'){const id=+$('#rail-sell-wagon').value;closeModal();confirmModal('Predaj vozňa #'+id,'Predaj je nevratný.','Predať',()=>E.railSell('wagon',id));}else if(a==='rail-wprev'||a==='rail-wnext'){page+=a==='rail-wprev'?-1:1;closeModal();openModal({title:D.RAIL_WAGONS[model].n,body,foot:()=>'<button class="btn pri" data-a="mclose">Zavrieť</button>',act:handler});}}
+}
+function railBuildView(group){
+  const p=E.railwayState();
+  return group('Železničná infraštruktúra','<div class="bd"><div class="row wrap"><button class="btn pri" data-a="rail-build" data-v="station">Postaviť stanicu</button><button class="btn pri" data-a="rail-build" data-v="track">Postaviť trať</button><button class="btn" data-a="rail-network">Mapa siete</button></div><p class="hint">Najprv postavte stanicu v novom meste, potom ju pripojte k existujúcej sieti. Trať je dostupná až po dokončení výstavby.</p></div>'+table([{k:'n',h:'Stavba'},{k:'s',h:'Stav / termín'},{k:'c',h:'Investícia'}],p.builds.map(x=>({n:'<b>'+esc(cn(x.from)+(x.to?' → '+cn(x.to):''))+'</b><span class="sub">'+(x.kind==='station'?'Stanica':kmf(x.len)+' · '+(x.wire?'Elektrifikovaná':'Neelektrifikovaná'))+'</span>',s:x.done?badge('Dokončená','ok'):bar(Math.min(100,(S().t-x.start)/(x.end-x.start)*100))+'<span class="sub">'+E.fmtT(x.end)+'</span>',c:eur(x.price)})),{empty:'Nemáte objednanú železničnú stavbu.'}));
+}
+function railBuildModal(kind){
+  const cities=Object.keys(E.CITY).sort((a,b)=>cn(a).localeCompare(cn(b),'sk')),all=selected=>cities.map(c=>'<option value="'+esc(c)+'" '+(c===selected?'selected':'')+'>'+esc(cn(c))+'</option>').join('');
+  let q;const update=()=>{q=E.railBuildQuote(kind,$('#rail-build-from').value,$('#rail-build-to')?.value,$('#rail-build-wire')?.checked);$('#rail-build-quote').innerHTML=q.error?'<p class="err">'+esc(q.error)+'</p>':'<dl class="dl"><dt>Investícia</dt><dd>'+eur(q.price)+'</dd><dt>Trvanie</dt><dd>'+q.days+' dní</dd>'+(q.len?'<dt>Dĺžka</dt><dd>'+kmf(q.len)+'</dd>':'')+'</dl>';$('#modal [data-a=rail-build-ok]').disabled=!!q.error||S().money<q.price;};
+  openModal({title:kind==='station'?'Výstavba vlastnej stanice':'Výstavba železničného úseku',body:()=>'<label class="f">Mesto / východisková stanica</label><select id="rail-build-from">'+(kind==='station'?all(railDefaultCity()):railCityOptions(railDefaultCity()))+'</select>'+(kind==='track'?'<label class="f">Cieľová stanica</label><select id="rail-build-to">'+all(null)+'</select><label class="row"><input type="checkbox" id="rail-build-wire"> Elektrifikovaná trať</label>':'')+'<div id="rail-build-quote"></div>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="rail-build-ok" disabled>Objednať stavbu</button>',change:update,act(a){if(a==='rail-build-ok'&&q&&!q.error)modalAct(()=>E.railBuild(q.kind,q.from,q.to,q.wire,q.price));}});update();
+}
+function railPassengerView(group){
+  const p=E.railwayState();return group('Osobná železničná doprava','<div class="bd"><div class="row wrap sp"><b>'+nf0.format(p.passengers)+' prepravených cestujúcich</b><button class="btn pri" data-a="rail-passenger">Vypraviť osobný vlak / linku</button></div><p class="hint">Denná linka odchádza v zvolenom čase striedavo z oboch konečných staníc. Rušeň, osobné vozne a rušňovodič sú rezervovaní na linke. Príjmy z lístkov sa pripíšu po príchode.</p></div>'+table([{k:'r',h:'Linka'},{k:'s',h:'Odchod / stav'},{k:'p',h:'Cestujúci'},{k:'a',h:'Akcia',act:true}],p.lines.map(l=>({r:'<b>'+esc(cn(l.from)+' ↔ '+cn(l.to))+'</b><span class="sub">'+l.wagons.length+' vozňov · rušeň #'+l.loco+'</span>',s:(l.closing?'Ukončuje sa':E.fmtT(l.next))+(l.reason?'<span class="sub">'+esc(l.reason)+'</span>':'')+'<span class="sub">Odjazdené '+l.runs+' · zmeškané '+l.missed+'</span>',p:l.passengers,a:'<button class="btn sm" data-a="rail-line-close" data-id="'+l.id+'" '+(l.closing?'disabled':'')+'>Ukončiť</button>'})),{empty:'Zatiaľ nemáte pravidelnú osobnú linku.'}));
+}
+function railPassengerModal(){
+  const p=E.railwayState(),locos=p.locos.filter(l=>!l.job&&!E.railAssetLocked('loco',l.id)&&l.serviceUntil<=S().t);
+  let q=null,lid=locos[0]?.id,driver=null,dest=E.railCities().find(c=>c!==locos[0]?.city),count=2;
+  const recalc=()=>{const l=locos.find(x=>x.id===lid),drivers=p.crew.filter(d=>!d.job&&!E.railAssetLocked('crew',d.id)&&d.city===l?.city&&d.ready<=S().t);if(!drivers.some(d=>d.id===driver))driver=drivers[0]?.id;
+    $('#rail-p-driver').innerHTML=drivers.map(d=>'<option value="'+d.id+'" '+(d.id===driver?'selected':'')+'>'+esc(d.name)+'</option>').join('');
+    const ws=p.wagons.filter(w=>w.model==='coach'&&!w.job&&!E.railAssetLocked('wagon',w.id)&&w.city===l?.city);
+    $('#rail-p-available').textContent='Voľné osobné vozne: '+ws.length;
+    q=count>ws.length||count<1||count>8||!Number.isInteger(count)?{error:'Nedostatok vozňov alebo neplatný počet.'}:E.railPassengerQuote(lid,driver,ws.slice(0,count).map(w=>w.id),dest);
+    $('#rail-p-quote').innerHTML=q.error?'<p class="err">'+esc(q.error)+'</p>':'<dl class="dl"><dt>Trať</dt><dd>'+esc(q.route.cities.map(cn).join(' → '))+'</dd><dt>Kapacita / očakávaní cestujúci</dt><dd>'+q.seats+' / '+q.passengers+'</dd><dt>Lístok / tržby</dt><dd>'+eur(q.fare)+' / '+eur(q.pay)+'</dd><dt>Prevádzka / marža</dt><dd>'+eur(q.cost)+' / '+eur(q.margin)+'</dd></dl>';
+    $('#modal [data-a=rail-p-go]').disabled=!!q.error||S().money<q.cost;$('#modal [data-a=rail-p-line]').disabled=!!q.error||S().money<q.cost||q.arrive-S().t+660>1440;};
+  openModal({title:'Osobný vlak',body:()=>'<label class="f">Rušeň</label><select id="rail-p-loco">'+locos.map(l=>'<option value="'+l.id+'">'+esc(D.RAIL_LOCOS[l.model].n+' #'+l.id+' · '+cn(l.city))+'</option>').join('')+'</select><label class="f">Rušňovodič</label><select id="rail-p-driver"></select><label class="f">Cieľová stanica</label><select id="rail-p-to">'+railCityOptions(dest)+'</select><label class="f">Počet osobných vozňov (1–8)</label><input id="rail-p-count" type="number" min="1" max="8" value="2"><p class="hint" id="rail-p-available"></p><label class="f">Hodina odchodu dennej linky</label><input id="rail-p-hour" type="number" min="0" max="23" value="6"><div id="rail-p-quote"></div>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn" data-a="rail-p-go" disabled>Jednorazový vlak</button><button class="btn pri" data-a="rail-p-line" disabled>Založiť dennú linku</button>',change(t){if(t.id==='rail-p-loco'){lid=+t.value;driver=null;}if(t.id==='rail-p-driver')driver=+t.value;if(t.id==='rail-p-to')dest=t.value;if(t.id==='rail-p-count')count=+t.value;recalc();},act(a){if(q&&!q.error){if(a==='rail-p-go')modalAct(()=>E.railPassengerDispatch(lid,driver,q.wagons,dest,q.cost));if(a==='rail-p-line')modalAct(()=>E.railOpenLine(lid,driver,q.wagons,dest,+$('#rail-p-hour').value,q.cost));}}});recalc();
+}
 function vRailway(){
   const p=E.railwayState(),s=S(),city=railDefaultCity(),group=(t,b)=>'<section class="card rail-section"><div class="hd"><h2>'+t+'</h2></div>'+b+'</section>';
-  const top='<section class="card"><div class="hd"><h2>Železničná nákladná doprava</h2>'+badge(p.licensed?'Licencia aktívna':'Bez licencie',p.licensed?'ok':'warn')+'</div><div class="bd"><div class="rail-stats"><div><span>Rušne</span><b>'+p.locos.length+'</b></div><div><span>Vagóny</span><b>'+p.wagons.length+'</b></div><div><span>Vlaky na trase</span><b>'+p.jobs.length+'</b></div><div><span>Prepravené</span><b>'+nf0.format(p.tonnes)+' t</b></div></div><div class="row wrap"><button class="btn '+(p.licensed?'':'pri')+'" data-a="rail-license" '+(p.licensed?'disabled':'')+'>Licencia '+eur(D.RAIL_LICENSE)+'</button><button class="btn" data-a="rail-network">Železničná mapa</button></div><p class="hint">'+D.RAIL_CITIES.length+' terminálov · '+D.RAIL_LINKS.length+' modelových úsekov. Elektrické rušne vyžadujú elektrifikovanú trasu.</p></div></section>';
-  const shops=group('Predaj železničnej techniky','<div class="bd rail-shop">'+Object.entries(D.RAIL_LOCOS).map(([k,m])=>'<div class="rail-product">'+ic3(railModel('loco',k))+'<b>'+esc(m.n)+'</b><span class="sub">'+(k==='diesel'?'Diesel':'Elektrický')+' · '+m.mass+' t súprava</span><button class="btn sm pri" data-a="rail-buy" data-k="loco" data-v="'+k+'" '+(!p.licensed?'disabled':'')+'>'+eur(m.price)+'</button></div>').join('')+Object.entries(D.RAIL_WAGONS).map(([k,m])=>'<div class="rail-product">'+ic3(railModel('wagon',k))+'<b>'+esc(m.n)+'</b><span class="sub">'+m.capacity+' t · '+esc(m.cargo)+'</span><button class="btn sm pri" data-a="rail-buy" data-k="wagon" data-v="'+k+'" '+(!p.licensed?'disabled':'')+'>'+eur(m.price)+'</button></div>').join('')+'</div>');
-  const active=group('Vypravené vlaky',table([{k:'r',h:'Trasa'},{k:'t',h:'Náklad'},{k:'p',h:'Postup'},{k:'a',h:'Akcia',act:true}],p.jobs.map(j=>({r:'<b>'+esc(cn(j.from)+' → '+cn(j.to))+'</b><span class="sub">'+E.fmtT(j.arrive)+' · '+kmf(j.route.len)+'</span>',t:j.tonnes?j.tonnes+' t · '+j.wagons.length+' vag.':'Prázdny presun',p:bar(E.railMapState(p.locos.find(l=>l.id===j.loco)).progress*100),a:'<button class="btn sm" data-a="rail-map" data-id="'+j.loco+'">Mapa</button>'})),{empty:'Momentálne žiadny vlak na trase.'}));
+  const top='<section class="card"><div class="hd"><h2>Železničná doprava</h2>'+badge(p.licensed?'Licencia aktívna':'Bez licencie',p.licensed?'ok':'warn')+'</div><div class="bd"><div class="rail-stats"><div><span>Rušne</span><b>'+p.locos.length+'</b></div><div><span>Vagóny</span><b>'+p.wagons.length+'</b></div><div><span>Vlaky na trase</span><b>'+p.jobs.length+'</b></div><div><span>Prepravené</span><b>'+nf0.format(p.tonnes)+' t</b></div></div><div class="row wrap"><button class="btn '+(p.licensed?'':'pri')+'" data-a="rail-license" '+(p.licensed?'disabled':'')+'>Licencia '+eur(D.RAIL_LICENSE)+'</button><button class="btn" data-a="rail-network">Železničná mapa</button></div><p class="hint">'+E.railCities().length+' terminálov · '+E.railwayNetwork().length+' modelových úsekov. Elektrické rušne vyžadujú elektrifikovanú trasu.</p></div></section>';
+  const shops=group('Predaj železničnej techniky','<div class="bd rail-shop">'+Object.entries(D.RAIL_LOCOS).map(([k,m])=>'<div class="rail-product">'+ic3(railModel('loco',k))+'<b>'+esc(m.n)+'</b><span class="sub">'+(k==='diesel'?'Diesel':'Elektrický')+' · '+m.mass+' t súprava</span><button class="btn sm pri" data-a="rail-buy" data-k="loco" data-v="'+k+'" '+(!p.licensed?'disabled':'')+'>'+eur(m.price)+'</button></div>').join('')+Object.entries(D.RAIL_WAGONS).map(([k,m])=>'<div class="rail-product">'+ic3(railModel('wagon',k))+'<b>'+esc(m.n)+'</b><span class="sub">'+(m.seats?m.seats+' miest':m.capacity+' t')+' · '+esc(m.cargo)+'</span><button class="btn sm pri" data-a="rail-buy" data-k="wagon" data-v="'+k+'" '+(!p.licensed?'disabled':'')+'>'+eur(m.price)+'</button></div>').join('')+'</div>');
+  const active=group('Vypravené vlaky',table([{k:'r',h:'Trasa'},{k:'t',h:'Náklad'},{k:'p',h:'Postup'},{k:'a',h:'Akcia',act:true}],p.jobs.map(j=>({r:'<b>'+esc(cn(j.from)+' → '+cn(j.to))+'</b><span class="sub">'+E.fmtT(j.arrive)+' · '+kmf(j.route.len)+'</span>',t:j.passenger?j.passengers+' cestujúcich · '+j.wagons.length+' voz.':j.tonnes?j.tonnes+' t · '+j.wagons.length+' vag.':'Prázdny presun',p:bar(E.railMapState(p.locos.find(l=>l.id===j.loco)).progress*100),a:'<button class="btn sm" data-a="rail-map" data-id="'+j.loco+'">Mapa</button>'})),{empty:'Momentálne žiadny vlak na trase.'}));
   const market=group('Burza železničných prepráv','<div class="bd"><label class="f" for="rail-market-city">Nakladací terminál</label><select id="rail-market-city">'+railCityOptions(city)+'</select><p class="hint">Ponuky sa obnovujú každý herný deň. Faktúra so splatnosťou 30 dní po doručení.</p></div>'+table([{k:'r',h:'Trasa'},{k:'t',h:'Náklad'},{k:'p',h:'Cena'},{k:'a',h:'Akcia',act:true}],p.offers.filter(o=>o.from===city&&o.exp>s.t).map(o=>({r:'<b>'+esc(cn(o.from)+' → '+cn(o.to))+'</b><span class="sub">do '+E.fmtT(o.exp)+'</span>',t:o.tonnes+' t · '+esc(D.RAIL_WAGONS[o.model].cargo),p:eur(o.pay),a:'<button class="btn sm pri" data-a="rail-sign" data-id="'+o.id+'">Zostaviť vlak</button>'})),{empty:p.licensed?'Žiadna voľná ponuka v tomto termináli.':'Najprv získajte licenciu.'}));
-  const fleet=group('Rušne',table([{k:'m',h:'Rušeň'},{k:'s',h:'Stav / kilometre'},{k:'a',h:'Akcie',act:true}],p.locos.map(l=>({m:'<div class="row">'+ic3(railModel('loco',l.model),'md',railSpec(l))+'<b>'+esc(D.RAIL_LOCOS[l.model].n)+' #'+l.id+'</b></div>',s:esc(E.railStatus(l))+'<span class="sub">Servis '+kmf(l.serviceKm)+' / '+kmf(D.RAIL_LOCOS[l.model].serviceKm)+'</span>',a:'<button class="btn sm" data-a="rail-map" data-id="'+l.id+'">Mapa</button> <button class="btn sm" data-a="rail-detail" data-id="'+l.id+'">3D</button> <button class="btn sm" data-a="rail-move" data-id="'+l.id+'" '+(l.job||l.serviceUntil>s.t?'disabled':'')+'>Presun</button> <button class="btn sm" data-a="rail-service" data-id="'+l.id+'" '+(l.job||l.serviceUntil>s.t||!l.serviceKm?'disabled':'')+'>Servis</button> <button class="btn sm" data-a="rail-sell" data-k="loco" data-id="'+l.id+'" '+(l.job||l.serviceUntil>s.t?'disabled':'')+'>Predať</button>'})),{empty:'Nemáte zakúpený rušeň.'}));
-  const wagons=group('Vagóny',table([{k:'m',h:'Vagón'},{k:'s',h:'Terminál / stav'},{k:'a',h:'Akcia',act:true}],p.wagons.map(w=>({m:esc(D.RAIL_WAGONS[w.model].n)+' #'+w.id,s:esc(cn(w.city))+' · '+(w.job?'Vo vlaku':'Voľný'),a:'<button class="btn sm" data-a="rail-sell" data-k="wagon" data-id="'+w.id+'" '+(w.job?'disabled':'')+'>Predať</button>'})),{empty:'Nemáte vagóny.'}));
-  const crew=group('Rušňovodiči','<div class="bd row wrap sp"><span class="hint">'+eur(D.RAIL_WAGE)+' / mesiac</span><button class="btn sm pri" data-a="rail-hire" '+(!p.licensed?'disabled':'')+'>Prijať rušňovodiča</button></div>'+table([{k:'m',h:'Rušňovodič'},{k:'s',h:'Terminál / stav'},{k:'a',h:'Akcia',act:true}],p.crew.map(d=>({m:esc(d.name),s:esc(cn(d.city))+' · '+(d.job?'Na turnuse':d.ready>s.t?'Odpočinok do '+E.fmtT(d.ready):'Voľný'),a:'<button class="btn sm" data-a="rail-fire" data-id="'+d.id+'" '+(d.job?'disabled':'')+'>Prepustiť</button>'})),{empty:'Nemáte rušňovodiča.'}));
-  const hist=group('História prepráv',table([{k:'r',h:'Trasa'},{k:'t',h:'Náklad'},{k:'p',h:'Faktúra'},{k:'c',h:'Priame náklady'}],p.history.slice(0,20).map(j=>({r:esc(cn(j.from)+' → '+cn(j.to))+'<span class="sub">'+E.fmtT(j.done)+'</span>',t:j.tonnes+' t',p:eur(j.pay),c:eur(j.cost)})),{empty:'Zatiaľ bez dokončených prepráv.'}));
-  return top+active+market+fleet+wagons+crew+shops+hist;
+  const fleet=group('Rušne',table([{k:'m',h:'Rušeň'},{k:'s',h:'Stav / kilometre'},{k:'a',h:'Akcie',act:true}],p.locos.map(l=>({m:'<div class="row">'+ic3(railModel('loco',l.model),'md',railSpec(l))+'<b>'+esc(D.RAIL_LOCOS[l.model].n)+' #'+l.id+'</b></div>',s:esc(E.railStatus(l))+(E.railAssetLocked('loco',l.id)?'<span class="sub">Pravidelná osobná linka</span>':'')+'<span class="sub">Servis '+kmf(l.serviceKm)+' / '+kmf(D.RAIL_LOCOS[l.model].serviceKm)+'</span>',a:'<button class="btn sm" data-a="rail-map" data-id="'+l.id+'">Mapa</button> <button class="btn sm" data-a="rail-detail" data-id="'+l.id+'">3D</button> <button class="btn sm" data-a="rail-move" data-id="'+l.id+'" '+(l.job||l.serviceUntil>s.t||E.railAssetLocked('loco',l.id)?'disabled':'')+'>Presun</button> <button class="btn sm" data-a="rail-service" data-id="'+l.id+'" '+(l.job||l.serviceUntil>s.t||!l.serviceKm?'disabled':'')+'>Servis</button> <button class="btn sm" data-a="rail-sell" data-k="loco" data-id="'+l.id+'" '+(l.job||l.serviceUntil>s.t||E.railAssetLocked('loco',l.id)?'disabled':'')+'>Predať</button>'})),{empty:'Nemáte zakúpený rušeň.'}));
+  const groups=new Map();
+  for(const w of p.wagons){const state=w.job?'job':E.railAssetLocked('wagon',w.id)?'line':'idle';if(railFilterCity!=='all'&&w.city!==railFilterCity||railFilterModel!=='all'&&w.model!==railFilterModel||railFilterStatus!=='all'&&state!==railFilterStatus)continue;
+    const k=w.city+'|'+w.model+'|'+state;let g=groups.get(k);if(!g)groups.set(k,g={city:w.city,model:w.model,state,count:0,ids:[]});g.count++;g.ids.push(w.id);}
+  const wagonCities=[...new Set(p.wagons.map(w=>w.city))].sort((a,b)=>cn(a).localeCompare(cn(b),'sk'));
+  const opts=(arr,val)=>arr.map(([k,n])=>'<option value="'+esc(k)+'" '+(k===val?'selected':'')+'>'+esc(n)+'</option>').join('');
+  const wagons=group('Vagóny podľa typu, terminálu a stavu','<div class="bd rail-filter"><label>Terminál<select id="rail-filter-city">'+opts([['all','Všetky'],...wagonCities.map(c=>[c,cn(c)])],railFilterCity)+'</select></label><label>Typ<select id="rail-filter-model">'+opts([['all','Všetky'],...Object.entries(D.RAIL_WAGONS).map(([k,m])=>[k,m.n])],railFilterModel)+'</select></label><label>Stav<select id="rail-filter-status">'+opts([['all','Všetky'],['idle','Voľné'],['line','Pravidelná linka'],['job','Vo vlaku']],railFilterStatus)+'</select></label></div>'+table([{k:'m',h:'Typ'},{k:'s',h:'Terminál / stav'},{k:'n',h:'Počet'},{k:'a',h:'Akcia',act:true}],[...groups.values()].sort((a,b)=>cn(a.city).localeCompare(cn(b.city),'sk')||a.model.localeCompare(b.model)).map(g=>({m:esc(D.RAIL_WAGONS[g.model].n),s:esc(cn(g.city))+' · '+({job:'Vo vlaku',line:'Linka',idle:'Voľné'})[g.state],n:'<b>'+g.count+'</b>',a:'<button class="btn sm" data-a="rail-wagon-group" data-v="'+esc(g.city+'|'+g.model+'|'+g.state)+'">Detail</button>'})),{empty:'Žiadne vagóny podľa filtra.'}));
+  const crew=group('Rušňovodiči','<div class="bd row wrap sp"><span class="hint">'+eur(D.RAIL_WAGE)+' / mesiac</span><button class="btn sm pri" data-a="rail-hire" '+(!p.licensed?'disabled':'')+'>Prijať rušňovodiča</button></div>'+table([{k:'m',h:'Rušňovodič'},{k:'s',h:'Terminál / stav'},{k:'a',h:'Akcia',act:true}],p.crew.map(d=>({m:esc(d.name),s:esc(cn(d.city))+' · '+(d.job?'Na turnuse':d.ready>s.t?'Odpočinok do '+E.fmtT(d.ready):'Voľný'),a:'<button class="btn sm" data-a="rail-fire" data-id="'+d.id+'" '+(d.job||E.railAssetLocked('crew',d.id)?'disabled':'')+'>Prepustiť</button>'})),{empty:'Nemáte rušňovodiča.'}));
+  const hist=group('História prepráv',table([{k:'r',h:'Trasa'},{k:'t',h:'Náklad'},{k:'p',h:'Faktúra'},{k:'c',h:'Priame náklady'}],p.history.slice(0,20).map(j=>({r:esc(cn(j.from)+' → '+cn(j.to))+'<span class="sub">'+E.fmtT(j.done)+'</span>',t:j.passenger?j.passengers+' cestujúcich':j.tonnes+' t',p:eur(j.pay),c:eur(j.cost)})),{empty:'Zatiaľ bez dokončených prepráv.'}));
+  const tabs=[['dispatch','Dispečing'],['fleet','Vozový park'],['passenger','Osobná doprava'],['build','Výstavba'],['shop','Predajcovia'],['history','História']];
+  const nav='<div class="rail-nav">'+tabs.map(([k,n])=>'<button class="btn '+(railTab===k?'pri':'')+'" data-a="rail-tab" data-v="'+k+'">'+n+'</button>').join('')+'</div>';
+  return top+nav+({dispatch:active+market,fleet:fleet+wagons+crew,passenger:railPassengerView(group),build:railBuildView(group),shop:shops,history:hist}[railTab]||active+market);
 }
 
 /* ---------- multiplayer: separate server-authoritative business ---------- */
@@ -3607,6 +3646,11 @@ document.addEventListener('click', e => {
     return;
   }
   switch (a) {
+    case 'rail-tab': railTab=b.dataset.v;render();break;
+    case 'rail-build': railBuildModal(b.dataset.v);break;
+    case 'rail-wagon-group': railWagonGroup(b.dataset.v);break;
+    case 'rail-passenger': railPassengerModal();break;
+    case 'rail-line-close': confirmModal('Ukončiť osobnú linku','Rozjazdený vlak najprv dokončí jazdu.','Ukončiť',()=>E.railCloseLine(id));break;
     case 'rail-license': confirmModal('Herná železničná licencia','Jednorazový poplatok '+eur(D.RAIL_LICENSE)+'.','Získať licenciu',()=>E.railLicense());break;
     case 'rail-buy': railBuyModal(b.dataset.k,b.dataset.v);break;
     case 'rail-hire': railHireModal();break;
@@ -3614,7 +3658,7 @@ document.addEventListener('click', e => {
     case 'rail-move': railDispatchModal(null,id);break;
     case 'rail-detail': railDetail(id);break;
     case 'rail-map': railFocus(id);break;
-    case 'rail-terminal-market': railCity=b.dataset.v;location.hash='zeleznica';break;
+    case 'rail-terminal-market': railCity=b.dataset.v;railTab='dispatch';location.hash='zeleznica';break;
     case 'rail-network': {filters.mapF='trains';mapSel=null;const c=E.CITY[railDefaultCity()];openMapAt([c.lon,c.lat],5);break;}
     case 'rail-service': {const l=E.railwayState().locos.find(l=>l.id===id);if(l)confirmModal('Servis rušňa','Cena '+eur(D.RAIL_LOCOS[l.model].serviceCost)+' · 12 herných hodín.','Objednať',()=>E.railService(id));break;}
     case 'rail-fire': confirmModal('Prepustiť rušňovodiča','Rušňovodič nesmie byť na turnuse.','Prepustiť',()=>E.railFire(id));break;
@@ -3881,6 +3925,7 @@ document.addEventListener('change', e => {
   if(t.id==='bus-kind'){filters.busKind=t.value;render();return;}
   if (t.id === 'map-city') {filters.mapCity=t.value;const c=E.CITY[t.value];if(c)mapView?.focus([c.lon,c.lat],3.2);return;}
   if(t.id==='rail-market-city'){railCity=t.value;render();return;}
+  if(t.id.startsWith('rail-filter-')){if(t.id==='rail-filter-city')railFilterCity=t.value;if(t.id==='rail-filter-model')railFilterModel=t.value;if(t.id==='rail-filter-status')railFilterStatus=t.value;render();return;}
   if (t.id === 'mapF') { filters.mapF = t.value;mapSel=null; render(); }
   if(t.id==='fac-type'){filters.facType=t.value;render();}if(t.id==='fac-region'){filters.facRegion=t.value;render();}if(t.id==='fac-order'){filters.facOrder=t.value;render();}
   if (t.id === 'brc') { filters.brCity = t.value; render(); }

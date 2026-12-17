@@ -1010,3 +1010,8 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 @media(max-width:420px){.rail-shop{grid-template-columns:repeat(2,minmax(0,1fr))}.rail-product{padding:7px}.rail-product img,.rail-product svg{height:82px}.rail-product b{overflow-wrap:anywhere}}
 .m-site.railterminal rect{fill:#786b9c;stroke:#e1d7f0;stroke-width:1}.m-site.railterminal path{fill:#fff}
 .m-route.network-service{stroke:#d97706;stroke-dasharray:4 4;opacity:.85}
+.rail-nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.rail-filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+.rail-filter label{display:grid;gap:5px;min-width:0}.rail-filter select{width:100%;min-width:0}
+.m-route.rail-track.owned{stroke:#36b88b;stroke-width:2.5}
+.m-route.rail-track.building{stroke:#e5a545;stroke-dasharray:6 5;stroke-width:2.5}

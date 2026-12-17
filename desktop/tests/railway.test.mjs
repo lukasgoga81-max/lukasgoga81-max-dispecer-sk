@@ -91,3 +91,40 @@ test('0.71: locomotive servicing, crew cost, fleet value and daily renewal',()=>
   assert.equal(E.railwayValue(),value);const old=S.money,w=p.wagons[0];
   assert.equal(E.railSell('wagon',w.id),'');assert.equal(S.money,old+E.railAssetValue(w));assert.equal(E.railwayValue(),value-E.railAssetValue(w));
 });
+test('0.72: station and new track require completion, persist and connect new market, no duplicate payment',()=>{
+  let {E,S,p}=fixture();S.money=30000000;
+  assert.ok(E.railBuildQuote('track','KE','HE',true).error);
+  const a=E.railBuildQuote('station','HE');assert.ok(!a.error,a.error);
+  const cash=S.money;assert.notEqual(E.railBuild('station','HE',null,false,a.price+1),'');assert.equal(S.money,cash);
+  assert.equal(E.railBuild('station','HE',null,false,a.price),'');assert.equal(S.money,cash-a.price);
+  assert.ok(E.railBuildQuote('station','HE').error);assert.equal(E.railRoute('KE','HE'),null);
+  S.t=p.builds[0].end-1;E.step();assert.ok(p.builds[0].done);assert.ok(!E.railCities().includes('HE'));
+  const b=E.railBuildQuote('track','KE','HE',true);assert.ok(!b.error,b.error);assert.equal(E.railBuild('track','KE','HE',true,b.price),'');
+  assert.equal(E.railRoute('KE','HE'),null);assert.ok(E.railBuildQuote('track','KE','HE',true).error);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=S.railway;
+  S.t=p.builds[1].end-1;E.step();assert.ok(p.builds[1].done);
+  assert.equal(E.railRoute('KE','HE','electric').len,b.len);assert.ok(E.railCities().includes('HE'));assert.ok(p.offers.some(o=>o.from==='HE'));
+  assert.ok(E.railwayNetwork().some(x=>x.owned&&x.to==='HE'));assert.equal(E.railBuy('wagon','coach','HE',1),'');
+  assert.equal(E.railHire('HE'),'');assert.ok(E.railBuildQuote('track','HE','KE',true).error);
+});
+test('0.72: passenger trip carries seats, pays tickets exactly once, no invoice or freight statistics',()=>{
+  let {E,S,p}=fixture();S.money=2000000;assert.equal(E.railBuy('wagon','coach','PO',3),'');
+  const ids=p.wagons.filter(w=>w.model==='coach').map(w=>w.id),l=p.locos[0],d=p.crew[0];
+  assert.ok(E.railPassengerQuote(l.id,d.id,[p.wagons[0].id],'KE').error);
+  const q=E.railPassengerQuote(l.id,d.id,ids,'KE');assert.ok(!q.error,q.error);assert.equal(q.seats,240);assert.ok(q.passengers<=q.seats&&q.pay>0);
+  const old=S.money;assert.equal(E.railPassengerDispatch(l.id,d.id,ids,'KE',q.cost),'');assert.equal(S.money,old-q.cost);
+  assert.ok(E.railPassengerDispatch(l.id,d.id,ids,'KE',q.cost));assert.ok(p.jobs[0].passenger);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=S.railway;S.t=q.arrive-1;E.step();
+  assert.equal(p.passengers,q.passengers);assert.equal(p.history[0].passenger,true);assert.equal(p.done,0);assert.equal(p.tonnes,0);assert.equal(S.recv.length,0);
+  assert.equal(S.ledger.filter(x=>x.cat==='trzby-vlaky').length,1);E.step();assert.equal(S.ledger.filter(x=>x.cat==='trzby-vlaky').length,1);
+});
+test('0.72: daily passenger line locks assets, runs both directions and releases after closure',()=>{
+  const {E,S,p}=fixture();S.money=2000000;assert.equal(E.railBuy('wagon','coach','PO',2),'');
+  const ids=p.wagons.filter(w=>w.model==='coach').map(w=>w.id),l=p.locos[0],d=p.crew[0],q=E.railPassengerQuote(l.id,d.id,ids,'KE');
+  assert.equal(E.railOpenLine(l.id,d.id,ids,'KE',6,q.cost),'');const line=p.lines[0];
+  assert.ok(E.railQuote(null,l.id,d.id,[],'KE').error);assert.notEqual(E.railSell('wagon',ids[0]),'');assert.notEqual(E.railFire(d.id),'');
+  S.t=line.next-1;E.step();assert.equal(p.jobs.length,1);assert.equal(p.jobs[0].to,'KE');assert.equal(p.jobs[0].lineId,line.id);
+  S.t=p.jobs[0].arrive-1;E.step();assert.equal(line.runs,1);assert.equal(l.city,'KE');
+  S.t=line.next-1;E.step();assert.equal(p.jobs[0].to,'PO');assert.equal(E.railCloseLine(line.id),'');assert.ok(line.closing);
+  S.t=p.jobs[0].arrive-1;E.step();assert.equal(p.lines.length,0);assert.equal(l.city,'PO');assert.equal(E.railAssetLocked('loco',l.id),false);
+});
