@@ -353,8 +353,8 @@ function van(o) {
   G.add(bodyLoft([[0,.49,Hh-.14,w*.88,w*.83],[.16,.38,Hh,w*.99,w*.94],[L-2.25,.38,Hh,w,w*.94],[ft[0],.38,ft[1],w,w*.93],[fb[0],.38,fb[1],w,w*.89],[L-.12,.43,1.05,w*.92,w*.88],[L,.52,.9,w*.80,w*.76]],wh,[[bx,rv+.075,rv],[fx,rv+.075,rv]]));
   const cabX = small ? L - 2.25 : L - 2.05;
   G.add(bodyLoft([[cabX,.40,fb[1]+.06,w*.99,w*.89],[fx,.39,fb[1],w,w*.89],[L-.13,.45,1.05,w*.93,w*.84],[L,.53,.9,w*.82,w*.77]],c,[[fx,rv+.075,rv]]));
-  const body = livTex({ color: o.color, ini: o.ini, base: '#f4f5f7' }, cabX - .3, Hh - .65);
-  for (const s of [1, -1]) G.add(box(cabX - .3, Hh - .65 - .2, .01, body, cabX / 2, .45 + (Hh - .65) / 2, s * (W / 2 + .03)));
+  const body = livTex({ color: o.color, ini: o.ini, base: '#f4f5f7' }, cabX - .3, Hh - 1.05);
+  for (const s of [1, -1]) G.add(box(cabX - .3, Hh - 1.05, .01, body, cabX / 2, .88 + (Hh - 1.05) / 2, s * (W / 2 + .03)));
   glassSeg(G, fb, ft, W * .86);
   sideGlass(G, [[cabX + .05, fb[1] + .14], [cabX + .05, ft[1] - .15], [ft[0] - .02, ft[1] - .15], [fb[0] - .15, fb[1] + .14]], W);
   for (const s of [1, -1]) { G.add(box(.06, .22, .22, M.dark(), fb[0] + .12, fb[1] + .25, s * (W / 2 + .14))); G.add(box(.05, .32, .1, M.tail(), 0, 1.15, s * (W / 2 - .06))); G.add(box(.06, .11, .32, M.head(), L - .06, .98, s * (W / 2 - .3))); }
