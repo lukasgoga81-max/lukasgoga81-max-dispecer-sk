@@ -143,3 +143,62 @@ test('výroba: spoločná materiálová bilancia, personál, servis, interná do
   for(let i=0;i<60;i++)E.step();assert.equal(a.stock.readymix,old);
   assert.equal(E.industryAssign(mix.id,null),'');assert.equal(E.fire(people[0].id),'');
 });
+
+test('vlastné zásobovanie: rezervácia vozidla, kontraktu a skladu; jedna vykládka po obnove hry',()=>{
+  let {E,S}=fixture();assert.equal(E.buyMaterialFacility('concrete','PO'),'');
+  const id=S.materials.owned[0].id,f=E.materialSite(id);S.t=f.readyAt+59;
+  while(!E.siteInfo(E.materialSite(-105)).open)S.t+=60;
+  const v=S.vehicles[0],sid=-105,key='stone32',n=18;
+  const q=E.industryQuote('PO',sid,key,1000,90,null);assert.equal(E.industrySign('PO',sid,key,1000,90,q.min),'');
+  assert.equal(E.saveCalendar({kind:'block',resource:'v:'+v.id,start:S.t+5,end:S.t+300,note:'Servis'}),'');
+  assert.match(E.industryOrder(id,key,sid,n,'own',v.id,v.drv),/Rezervované/);
+  assert.equal(E.cancelCalendar(E.calendarPlans()[0].id),'');
+  const before=stock(E,E.materialSite(sid),key).stock,cash=S.money,recv=S.recv.length;
+  assert.equal(E.industryOrder(id,key,sid,n,'own',v.id,v.drv),'');
+  assert.equal(v.status,'job');assert.equal(S.jobs[0].kind,'industry');assert.equal(E.P(v.drv).busy,'job:'+S.jobs[0].id);
+  close(S.money,cash-n*q.min);close(stock(E,E.materialSite(sid),key).stock,before);close(stock(E,E.materialSite(sid),key).available,before-n);
+  assert.equal(E.industryContracts('PO')[0].remaining,1000-n);
+  assert.notEqual(E.industryOrder(id,key,sid,n,'own',v.id,v.drv),'');
+  assert.equal(E.industryInfo('PO').facilities[0].incoming.length,1);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;
+  for(let i=0;i<1000&&S.jobs.some(j=>j.kind==='industry');i++)E.step();
+  assert.equal(S.jobs.filter(j=>j.kind==='industry').length,0);
+  assert.equal(E.industryInfo('PO').facilities[0].incoming.length,0);
+  close(S.materials.sites[id].stock.stone32,n);close(stock(E,E.materialSite(sid),key).stock,before-n);
+  assert.equal(S.recv.length,recv);assert.equal(E.V(v.id).status,'idle');assert.equal(E.P(v.drv).busy,null);
+  assert.ok(E.V(v.id).odo>v.odo);
+});
+
+test('vlastná prevádzka mimo mesta: presun nie je okamžitý a predaj s dopravou zarába až po vykládke',()=>{
+  const {E,S}=fixture();assert.equal(E.buyMaterialFacility('concrete','PO'),'');assert.equal(E.buyMaterialFacility('quarry','KE'),'');
+  const [f,q]=S.materials.owned;S.t=f.readyAt+59;
+  while(!E.siteInfo(q).open)S.t+=60;
+  q.producing=false;S.materials.sites[q.id].stock.stone32=200;
+  assert.ok(E.industrySources(f.id,'stone32').some(x=>x.id===q.id));
+  const v=S.vehicles[0],cash=S.money;
+  assert.equal(E.industryOrder(f.id,'stone32',q.id,18,'own',v.id,v.drv),'');
+  assert.equal(S.money,cash);assert.equal(S.materials.sites[f.id].stock.stone32||0,0);
+  for(let i=0;i<1000&&S.jobs.length;i++)E.step();
+  assert.equal(S.materials.sites[f.id].stock.stone32,18);
+  const old=S.materials.sites[q.id].income,quote=E.industrySaleQuote(q.id,'stone32','PO',15,v.id,v.drv);
+  assert.equal(quote.error,'');assert.equal(E.industrySale(q.id,'stone32','PO',15,v.id,v.drv),'');
+  assert.equal(S.materials.sites[q.id].income,old);
+  for(let i=0;i<1000&&S.jobs.length;i++)E.step();
+  close(S.materials.sites[q.id].income,old+quote.revenue);close(S.materials.sites[q.id].stock.stone32,167);
+  assert.equal(S.ledger.filter(x=>x.txt.includes('Predaj s vlastnou dopravou')).length,1);
+});
+
+test('automatické zásobovanie vyžaduje dispečera, nezdvojuje zásobu na ceste ani nepoužije nesprávny typ',()=>{
+  const {E,S}=fixture();assert.equal(E.buyMaterialFacility('concrete','PO'),'');
+  const f=S.materials.owned[0];S.t=f.readyAt+59;while(!E.siteInfo(E.materialSite(-105)).open)S.t+=60;f.producing=true;
+  assert.equal(E.industryRule(f.id,'stone32',-105,10,19,'own'),'');
+  assert.equal(E.industryRule(f.id,'cement',-131,10,10,'own'),'');
+  for(let i=0;i<30;i++)E.step();assert.equal(S.jobs.length,0);
+  assert.equal(E.advertise('zasobovac'),'');const p=S.market.cand.find(x=>x.job==='zasobovac');assert.ok(p);assert.equal(E.hire(p.id),'');
+  for(let i=0;i<30;i++)E.step();assert.equal(S.jobs.filter(j=>j.kind==='industry').length,1);
+  assert.equal(E.industryTransportOptions(f.id,'cement',-131,10).length,0);
+  for(let i=0;i<800&&S.jobs.length;i++)E.step();
+  assert.equal(S.materials.sites[f.id].stock.stone32,19);assert.equal(S.materials.sites[f.id].stock.cement||0,0);
+  assert.equal(E.industryRule(f.id,'stone32',-105,10,19,'off'),'');
+  assert.equal(E.industryRules(f.id).length,1);
+});

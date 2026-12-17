@@ -779,7 +779,7 @@ function buildCampus(st) {
     R.plants.push(r);
   }
   (st.inbound||[]).forEach(o=>{
-    const truck=window.M3D.build({cat:'tipper',id:'supplier-tipper',color:'#e4e6e8'});
+    const truck=window.M3D.build(o.spec||{cat:'tipper',id:'supplier-tipper',color:'#e4e6e8'});
     if(truck){R.inbound.push({id:o.id,truck,type:o.type});S.add(truck);}
   });
   // zaparkované vozidlá a stroje firmy
@@ -795,6 +795,10 @@ function updateCampus(R, st, dt, time) {
     if(!o||!loc){item.truck.visible=false;continue;}
     const points=[[-90,47],[4,47],[4,36],[21,36],[21,-47],[loc[0],-47],[loc[0],-54]],t=clamp(o.progress),p=t*(points.length-1),i=Math.min(points.length-2,Math.floor(p)),a=points[i],b=points[i+1],f=p-i;
     item.truck.position.set(lerp(a[0],b[0],f),0,lerp(a[1],b[1],f));item.truck.rotation.y=-Math.atan2(b[1]-a[1],b[0]-a[0]);
+    const rig=item.truck.userData.rig||{};
+    if(rig.drum)rig.drum.rotateX(dt*(o.unloading?1.5:.6));
+    if(rig.bed){const p=clamp(o.unloadProgress||0);rig.bed.rotation.z=o.unloading?Math.sin(Math.PI*p)*.58:0;if(rig.setLoad)rig.setLoad(o.loading?clamp(o.loadProgress):o.unloading?1-p:1);}
+
   }
   for (const c of R.cons) { const b = (st.build || []).find(x => x.k === c.b.k); const pr = b ? clamp(b.prog) : 1; c.g.scale.y = Math.max(.04, pr); c.sc.visible = pr < 1; }
   for (const c of R.cranes) { c.t += dt; const r = c.rig; if (!r || !r.upper) continue; r.upper.rotation.y = Math.sin(c.t * .25) * 1.2; r.boom.rotation.z = .7; r.hook.rotation.z = -.7; r.setCable(3 + Math.sin(c.t * .5) * 2); }

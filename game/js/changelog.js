@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.49.0',d:'2026-12-17',items:[
+    'Vlastná logistika výroby: nákup surovín vlastným vozidlom a vodičom, rezervácie materiálu a skladovej kapacity, reálne jazdy, váženie a vykládka. Zásobovanie medzi pobočkami; kontrola rezervácií a servisných termínov.',
+    'Automatické zásobovanie podľa minima a množstva objednávky, samostatný dispečer zásobovania a výber dodávateľa; bez nútenej externej dopravy.',
+    'Predaj výrobkov s vlastnou dopravou, tržba po dodaní. Nové autodomiešavače, vodná cisterna, cementové silo a bitúmenové návesy vrátane 3D modelov a animácií vykládky.'
+  ]},
   {v:'0.48.0',d:'2026-12-17',items:[
     'Areál firmy: prepínanie centrály, dep a pobočiek. Vlastné materiálové areály v meste sa zobrazujú v 3D, s nezávislou výstavbou, zásobami, predajom a prevádzkovými nákladmi.',
     'Betonáreň, obaľovňa asfaltu a výrobňa prefabrikátov: receptúry, zásoby, hodinová kapacita, obsluha, pracovné zmeny, opotrebenie a servis linky. Vlastný asfalt a prefabrikáty možno využiť ako zdroj stavebných zákaziek.',

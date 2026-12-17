@@ -44,7 +44,8 @@ const EQUIP = {
   curtain: 'Plachta (bočná nakládka)',
   reefer: 'Chladený tovar',
   tipper: 'Sypké materiály (sklápač)',
-  lowbed: 'Stroje (podvalník)'
+  lowbed: 'Stroje (podvalník)',
+  mixer:'Autodomiešavač', cement:'Cement (silo)', bitumen:'Bitúmen (izolovaná cisterna)', water:'Technologická voda (cisterna)'
 };
 
 /* Katalóg. pay = užitočná hmotnosť (t), f = spotreba l/100 km (pri elektrine kWh/100 km),
@@ -102,7 +103,14 @@ const MODELS = [
   { id: 'volvo-fmx-460', cat: 'tipper', brand: 'Volvo', model: 'FMX 460 8x4', spec: '338 kW, sklápač', pay: 19.5, f: 37, price: 175000 },
   { id: 'scania-g410', cat: 'tipper', brand: 'Scania', model: 'G 410 B8x4HZ', spec: '302 kW, sklápač', pay: 20, f: 36, price: 172000 },
   { id: 'mb-arocs-4145', cat: 'tipper', brand: 'Mercedes-Benz', model: 'Arocs 4145 K 8x4', spec: '330 kW, sklápač', pay: 19.5, f: 37, price: 170000 },
+  // Špecializované vozidlá výrobnej logistiky – herné modelové prestavby.
+  { id:'man-tgs-mixer',cat:'tipper',brand:'MAN',model:'TGS 8×4 – autodomiešavač 9 m³',spec:'Betónová zmes, 9 m³',pay:20,eq:['mixer'],f:38,price:205000 },
+  { id:'mb-arocs-mixer',cat:'tipper',brand:'Mercedes-Benz',model:'Arocs 8×4 – autodomiešavač 8 m³',spec:'Betónová zmes, 8 m³',pay:18,eq:['mixer'],f:37,price:198000 },
+  { id:'tatra-water-tank',cat:'tipper',brand:'Tatra',model:'Phoenix 8×8 – cisterna na vodu',spec:'Technologická voda 16 m³',pay:16,eq:['water'],f:38,price:179000 },
   // Návesy
+  { id:'feldbinder-cement',cat:'trailer',brand:'Feldbinder',model:'Silo náves – cement',spec:'Pneumatická vykládka, 27 t',pay:27,eq:['cement'],price:82000 },
+  { id:'kassbohrer-bitumen',cat:'trailer',brand:'Kässbohrer',model:'Izolovaná cisterna na bitúmen',spec:'Izolácia a vyhrievanie, 25 t',pay:25,eq:['bitumen'],price:96000 },
+  { id:'schwarzmuller-water',cat:'trailer',brand:'Schwarzmüller',model:'Cisterna na technologickú vodu',spec:'28 m³',pay:26,eq:['water'],price:69000 },
   { id: 'krone-profiliner', cat: 'trailer', brand: 'Krone', model: 'Profi Liner SD', spec: 'plachtový, 13,6 m, 33 paliet', pay: 24, eq: ['dry', 'curtain'], price: 34000 },
   { id: 'koegel-mega', cat: 'trailer', brand: 'Kögel', model: 'Mega Rail', spec: 'plachtový mega, 100 m³', pay: 24, eq: ['dry', 'curtain'], price: 36500 },
   { id: 'schmitz-sko', cat: 'trailer', brand: 'Schmitz Cargobull', model: 'S.KO COOL Smart', spec: 'chladiarenský, −25 °C', pay: 22, eq: ['reefer', 'dry'], price: 68000 },

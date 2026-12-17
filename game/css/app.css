@@ -920,3 +920,5 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 @media(max-width:600px){.campus-switch{align-items:stretch;flex-direction:column}.campus-switch select{max-width:none}.industry-contract{grid-template-columns:1fr 1fr}.industry-contract button{grid-column:1/-1;justify-self:start}.industry-card .hd{flex-wrap:wrap}.industry-actions button{min-height:40px}}
 
 .campus-fallback{height:100%;display:grid;place-items:center;color:#334155;text-align:center;padding:20px}.c3d:has(canvas) .campus-fallback{display:none}
+
+.industry-item{flex-wrap:wrap}.industry-item>span{flex:1;min-width:120px}.industry-item>.btn{flex-shrink:0}

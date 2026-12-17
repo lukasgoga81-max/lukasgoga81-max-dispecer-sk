@@ -18,6 +18,8 @@ const specs=[
   {cat:'car',id:'skoda-octavia'},{cat:'car',id:'toyota-hilux'},{cat:'van',id:'mercedes-sprinter'},
   {cat:'van',id:'vw-caddy'},{cat:'c75',body:'skrina'},{cat:'c12',body:'sklapac'},
   {cat:'c12',body:'chladiak'},{cat:'tractor',id:'scania-r500'},{cat:'tractor',id:'volvo-fh',trl:{id:'krone',eq:['curtain']}},
+  {cat:'tipper',id:'man-tgs-mixer',eq:['mixer']},{cat:'tipper',id:'tatra-water-tank',eq:['water']},
+  ...['cement','bitumen','water'].map(k=>({cat:'trailer',eq:[k]})),{cat:'tractor',trl:{eq:['cement']}},
   {cat:'tipper'},{cat:'trailer',eq:['tipper']},{cat:'trailer',eq:['lowbed']},{cat:'trailer',eq:['reefer']},
   ...['hammer','grapple','compactor','wide'].map(attachment=>({cat:'machine',id:'cat-example',cls:'excavator',attachment})),
   ...['excavator','wheeled','mini','backhoe','loader','dozer','roller','crane','telehandler','grader','paver','milling','crusher','screen','mixer','pump','sweeper','water'].map(cls=>({cat:'machine',id:'cat-example',cls}))
@@ -64,6 +66,7 @@ test('animované skupiny rýpadla, nakladača, žeriava a sklápača sú zachova
   r.setLoad(.4);assert.equal(load.scale.y,.4);
   r.setLoad(1);assert.equal(load.visible,true);assert.equal(load.scale.y,1);
   M.h().dispose(o);
+  const mix=M.build({cat:'tipper',eq:['mixer']}),rig=mix.userData.rig;assert.ok(rig.drum);const initial=rig.drum.quaternion.clone();rig.drum.rotateX(1);assert.ok(initial.angleTo(rig.drum.quaternion)>.5);M.h().dispose(mix);
 });
 
 test('priemyselná zóna: geometria všetkých šiestich prevádzok, dynamické zásoby a zastavenie animácie',()=>{

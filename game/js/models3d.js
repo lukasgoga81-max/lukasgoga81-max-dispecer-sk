@@ -387,7 +387,35 @@ function tipBox(G, o, len, h, w, x, y, col, canopy) {
   load.add(mesh(geo,MATS.get(key)));G.add(load);
   return {load,set(f){f=Math.max(0,Math.min(1,f));load.visible=f>.02;load.scale.y=Math.max(.02,f);}};
 }
+function logisticsBody(G,o,eq,x,y,len,w){
+  const silver=mat('#d4d9dd',{r:.38,m:.62}),paint=mat(o.color||'#e4e6e8',{r:.42,m:.15}),steel=M.steel();
+  if(eq==='mixer'){
+    const drum=new T.Group();drum.position.set(x+len*.49,y+1.18,0);G.add(drum);
+    const shell=rot(cyl(.99,.74,len*.62,paint,0,0,0,28),'z',Math.PI/2);drum.add(shell);
+    drum.add(rot(cyl(.58,.98,len*.22,silver,-len*.39,0,0,28),'z',Math.PI/2));
+    drum.add(rot(cyl(.75,.40,len*.18,silver,len*.40,0,0,28),'z',Math.PI/2));
+    for(let i=0;i<8;i++){const fin=box(len*.55,.08,.08,silver,0,0,0);const a=i*Math.PI/4;fin.position.y=Math.cos(a)*.90;fin.position.z=Math.sin(a)*.90;fin.rotation.x=a;drum.add(fin);}
+    for(const xx of [x+.4,x+len-.6])G.add(box(.25,.55,w*.87,steel,xx,y+.28,0));
+    const chute=new T.Group();chute.position.set(x+.15,y+1.08,0);G.add(chute);chute.add(rot(box(1.7,.16,.37,silver,-.75,-.38,0),'z',.38));chute.add(box(.35,.52,.62,silver,-.04,.2,0));
+    G.userData.rig={kind:'mixer',drum,chute};
+  }else{
+    const tank=eq==='cement'?paint:silver,r=w*.42,cx=x+len/2,cy=y+r+.14;
+    G.add(rot(cyl(r,r,len-.7,tank,cx,cy,0,28),'z',Math.PI/2));
+    for(const sign of [-1,1]){G.add(rot(cyl(r,.55,.42,tank,cx+sign*(len-.7)/2,cy,0,28),'z',sign*Math.PI/2));}
+    for(let i=0;i<3;i++){const px=x+.85+i*(len-1.7)/2;G.add(rot(cyl(r+.035,r+.035,.12,steel,px,cy,0,28),'z',Math.PI/2));G.add(box(.24,.26,w*.85,steel,px,y+.1,0));G.add(cyl(.19,.19,.12,steel,px,cy+r+.04,0,16));if(eq==='cement')G.add(cyl(.19,.58,.64,tank,px,y+.15,0,20));}
+    G.add(box(len*.87,.10,.10,steel,cx,cy-r*.4,w*.44));
+    for(let i=0;i<5;i++)G.add(box(.07,.08,.43,steel,x+.2,y+.18+i*.27,w*.49));
+    G.add(box(.26,.26,.45,paint,x+.38,y+.58,w*.38));
+  }
+}
+function logisticsTipper(o){
+  const G=new T.Group(),r=.55,W=2.5,L=9.6;
+  chassis(G,.4,L-.3,r*2+.1);truckCab(G,o,L-2.2,r*2+.22,2.05,2,W,'site');
+  for(const x of [L-1.3,L-2.95,1,2.4])axle(G,x,r,W,.38,x<3);
+  logisticsBody(G,o,o.eq[0],.35,r*2+.25,6.6,W);return G;
+}
 function tipper(o) {
+  if(o.eq?.some(x=>['mixer','water'].includes(x)))return logisticsTipper(o);
   const G = new T.Group(), r = .55, W = 2.5, L = 9.6;
   chassis(G, .4, L - .3, r * 2 + .1);
   truckCab(G, o, L - 2.2, r * 2 + .22, 2.05, 2.0, W, 'site');
@@ -410,10 +438,12 @@ function trailer(o) {
     G.userData.kingpin = 13.8; G.userData.len = L;
     return G;
   }
+  const tank=eq.find(x=>['cement','bitumen','water'].includes(x));
+  if(tank){const L=11.8;chassis(G,.5,L-.3,1.08,1);logisticsBody(G,o,tank,.3,1.23,L-.6,W);for(let i=0;i<3;i++)axle(G,1.4+i*1.32,r,W,.36);plate(G,.02,.78,-1);G.userData.kingpin=L-1.25;G.userData.len=L;return G;}
   const L = tip ? 10.3 : 13.6, by = 1.18;
   chassis(G, .5, L - .3, by - .1, 1.0);
   if (tip) {
-    tipBox(G, o, 9.2, 1.55, W - .05, .4, by + .08, '#a3aab3', false);
+    const bed=new T.Group();bed.position.set(.4,by+.08,0);G.add(bed);const tb=tipBox(bed,o,9.2,1.55,W-.05,0,0,'#a3aab3',false);G.userData.rig={kind:'tipper',bed,setLoad:tb.set};
   } else {
     const H = eq.includes('curtain') && (o.id || '').includes('mega') ? 3.0 : 2.75;
     G.add(cargoBox(o, L - .1, H, W, L / 2, by + .12 + H / 2, reefer ? '#fbfbfc' : eq.includes('curtain') ? '#e7e9ec' : '#f2f3f5', eq.includes('curtain')));
@@ -735,7 +765,7 @@ function build(spec) {
     case 'van': G = van(o); break;
     case 'c75': case 'c12': G = rigid(o, o.cat); break;
     case 'tractor': G = tractor(o);
-      if (o.trl) { const t = trailer(Object.assign({}, o, o.trl)); t.position.x = 1.45 - t.userData.kingpin; G.add(t); }
+      if (o.trl) { const t = trailer(Object.assign({}, o, o.trl)); t.position.x = 1.45 - t.userData.kingpin; G.add(t); if(t.userData.rig)G.userData.rig=t.userData.rig; }
       break;
     case 'tipper': G = tipper(o); break;
     case 'trailer': G = trailer(o); break;
