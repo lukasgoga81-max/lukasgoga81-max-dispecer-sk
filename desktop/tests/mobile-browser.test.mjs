@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve, extname, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -66,7 +66,14 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   t.after(()=>server.closeAllConnections());
   t.after(()=>server.close());
-  const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking','--enable-automation','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+  const probe=createServer();
+  await new Promise((ok,no)=>{probe.once('error',no);probe.listen(0,'127.0.0.1',ok);});
+  const port=probe.address().port;
+  await new Promise((ok,no)=>probe.close(e=>e?no(e):ok()));
+  const proc=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking','--enable-automation','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','about:blank'],{stdio:['ignore','ignore','pipe']});
+  let chromeStderr='',launchError=null;
+  proc.stderr.on('data',d=>{chromeStderr=(chromeStderr+d.toString()).slice(-8000);});
+  proc.once('error',e=>{launchError=e;});
   t.after(async()=>{
     // Chromium can still flush its profile from child processes after SIGTERM.
     // Wait for the process to exit before removing its temporary directory.
@@ -77,11 +84,19 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
     await sleep(500);
     rmSync(profile,{recursive:true,force:true,maxRetries:15,retryDelay:200});
   });
-  const portfile=join(profile,'DevToolsActivePort');
-  await until(()=>existsSync(portfile),10000);
-  const port=readFileSync(portfile,'utf8').split('\n')[0];
-  const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
-  const ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);
+  let page;
+  try {
+    page=await until(async()=>{
+      if(launchError||proc.exitCode!==null||proc.signalCode!==null)throw new Error('Chromium predčasne skončil.');
+      try {
+        const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)})).json();
+        return pages.find(p=>p.type==='page'&&p.webSocketDebuggerUrl);
+      } catch { return false; }
+    },30000);
+  } catch(e) {
+    throw new Error('Chromium nespustil DevTools: '+String(launchError||e)+'; exit='+proc.exitCode+'; stderr='+chromeStderr);
+  }
+  const ws=new WebSocket(page.webSocketDebuggerUrl);
   const pending=new Map(), errors=[]; let seq=0;
   ws.addEventListener('message', e=>{
     const m=JSON.parse(e.data);
