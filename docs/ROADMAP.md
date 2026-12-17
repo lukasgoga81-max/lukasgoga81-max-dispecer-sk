@@ -144,3 +144,9 @@ Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvi
 - Pripravenosť závisí od skutočne vykonanej práce predchádzajúcich fáz (výkop, odvoz, dodávka materiálu). Materiál na ceste sa nepočíta ako dodaný.
 - Vlastná čata a subdodávatelia nesmú prekročiť uvoľnený podiel stavebných prác. Pri dosiahnutí limitu čakajú a automaticky pokračujú po uvoľnení ďalšieho úseku.
 - Ide o modelový podiel celkovej stavebnej práce, nie o geodetické členenie stavby; technologické poradie existujúcich etáp zostáva nezmenené. Staré uloženia sa nepreceňujú ani neresetujú.
+
+## v0.77 – Stavebníctvo a výrobná logistika 2.0
+- Na vlastnej čate v etape betonáže je voliteľný režim dodávok v m³. Staré kariéry a zjednodušený režim zostávajú použiteľné.
+- Regionálne modelové betonárne a vlastné linky, zásobovanie podľa pripravených úsekov, objednávka dávky, čas výroby podľa priepustnosti linky, rezervácia surovín a školeného vodiča, zmluvná cena tam, kde existuje dostupný kontrakt. Automatika používa iba existujúcu vhodnú flotilu a aktívneho dispečera.
+- Modelová hustota 2,35 t/m³, limit čerstvosti 150 herných minút; nejde o technickú normu. Prebytočný alebo oneskorený betón je odpad. Termíny sú odhady, nie garantované sloty.
+- Viac strojov: až štyri na etapu; individuálna rezervácia, náklady, uvoľnenie, servis a zobrazenie v 3D. V 3D ide o schematické rozmiestnenie reálnych herných aktív, nie fyzikálnu simuláciu čerpania.

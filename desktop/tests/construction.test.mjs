@@ -190,3 +190,42 @@ test('cestný autodomiešavač má reálny presun a pri odvolaní nepríde do zr
   for(let i=0;i<2000&&v.status==='job';i++)E.step();
   assert.equal(v.status,'idle');assert.equal(v.city,p.city);assert.equal(d.busy,null);
 });
+
+test('0.77 – betonáž má skutočné dodávky, rezervácie a opakované jazdy',()=>{
+  let {E,S,p,ph,ids}=fixture('mur',[['man-tgs-mixer']],[['driver',['C']]],3);
+  const v=S.vehicles[0],d=S.staff.find(x=>x.role==='driver');
+  assert.equal(E.saveConstructionCrew('Betonári','basic',ids),'');
+  for(const x of p.phases)if(x!==ph)x.done=x.qty;
+  ph.qty=1;assert.equal(E.assignConstruction(p.id,ph.i,E.constructionCrews()[0].id),'');
+  S.t=60;
+  assert.equal(E.setConcretePlan(p.id,ph.i,-141,16,false),'');
+  for(let i=0;i<5;i++)E.step();assert.equal(ph.done,0);
+  assert.equal(E.concreteDispatch(p.id,ph.i,v.id,d.id),'');
+  assert.ok(E.concreteInfo(p,ph).pending>0);
+  assert.notEqual(E.concreteDispatch(p.id,ph.i,v.id,d.id),'');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=E.P_(p.id);ph=p.phases[ph.i];
+  for(let i=0;i<180&&E.V(v.id).status!=='idle';i++)E.step();
+  assert.ok(ph.concrete.placed>0);assert.ok(ph.concrete.placed<16);
+  assert.equal(E.concreteDispatch(p.id,ph.i,v.id,d.id),'');
+  for(let i=0;i<180&&E.V(v.id).status!=='idle';i++)E.step();
+  assert.ok(Math.abs(ph.concrete.placed-16)<1e-6);
+  assert.equal(ph.concrete.trips,2);assert.equal(ph.concrete.waste,0);
+  assert.notEqual(E.concreteDispatch(p.id,ph.i,v.id,d.id),'');
+  assert.ok(Number.isFinite(E.projectEconomy(p).forecast));
+});
+
+test('0.77 – dva stroje na etape, individuálne uvoľnenie a migrácia',()=>{
+  let {E,S,p,ph,ids}=fixture('mur',[['putzmeister-m36'],['putzmeister-m36']],[['operator',['STROJ']],['operator',['STROJ']]],3);
+  assert.equal(E.saveConstructionCrew('Betonári','basic',ids),'');
+  for(const x of p.phases)if(x!==ph)x.done=x.qty;
+  assert.equal(E.assignConstruction(p.id,ph.i,E.constructionCrews()[0].id),'');
+  const ops=S.staff.filter(x=>x.role==='operator'),ms=S.machines;
+  for(let i=0;i<2;i++)assert.equal(E.assignConstructionMachine(p.id,ph.i,ms[i].id,ops[i].id),'');
+  assert.equal(E.projectMachines(ph).length,2);
+  assert.notEqual(E.assignConstructionMachine(p.id,ph.i,ms[0].id,ops[0].id),'');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=E.P_(p.id);ph=p.phases[ph.i];
+  assert.equal(E.projectMachines(ph).length,2);
+  assert.equal(E.stopConstructionMachine(p.id,ph.i,ms[0].id),'');
+  assert.equal(E.MA(ms[0].id).status,'idle');assert.equal(E.MA(ms[1].id).status,'site');
+  assert.equal(E.projectMachines(ph).length,1);
+});
