@@ -131,3 +131,10 @@ Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvi
 - Prenájmy, údržba vozňov, šablóny súprav a posun, presuny rušňovodičov.
 - Železničné stavebné zákazky a špecializované 3D stroje.
 - [Prevádzkové pravidlá a hranice simulácie](INTEGRATED_074.md).
+
+## v0.75 – Kontinuita kontraktov a turnusy
+- Servis a pneuservis zazmluvnených vozidiel, dočasné náhradné kapacity vo všetkých zmenových režimoch aj MKD.
+- Reálny návrat na plánovaný servis a dostupnosť zmluvnej servisnej siete aj pre MKD.
+- Železničné turnusy s viacerými rušňovodičmi, nastaviteľný interval, automatické presuny a údržba.
+- Presun železničnej mechanizácie medzi terminálmi a prevádzkové náklady liniek.
+- [Prevádzkové pravidlá a hranice simulácie](OPERATIONS_075.md).

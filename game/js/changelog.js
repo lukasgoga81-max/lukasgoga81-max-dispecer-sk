@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.75.0',d:'2026-12-17',items:[
+    'Servis a prezúvanie zmluvných vozidiel aj počas pracovnej zmeny; dispečer hľadá kompatibilné náhradné vozidlo bez automatického nákupu.',
+    'MKD: dočasná náhradná súprava a vodič, servis v zazmluvnenej sieti a návrat na objednaný servis bez rušenia linky.',
+    'Železničné turnusy: až šesť rušňovodičov, intervaly odchodov 6/8/12/24 h, automatický presun posádky, preventívny servis a pozastavenie linky.',
+    'Časované platené presuny železničných stavebných strojov medzi terminálmi; priame náklady pravidelných vlakov. Offline, bez platených služieb.'
+  ]},
   {v:'0.74.0',d:'2026-12-17',items:[
     'Vlastné intermodálne terminály so skladom, rezerváciou kapacity, rozšírením, žeriavmi a reachstackermi.',
     'Prepojené materiálové reťazce kamión – železnica – kamión; vlastný dispečing alebo externý zvoz a rozvoz, pravidelný odber materiálu.',
