@@ -80,6 +80,9 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 ## Plán
 
+- [x] 0.47.0 – technologické etapy stavieb, špecializované čaty, nasadenie skutočnej techniky a voliteľná úsporná automatika
+- [x] 0.46.1 – presné konflikty rezervácií pri nasadení sklápačov
+
 - [x] 0.46.0 – špeciálna mechanizácia, externé požičovne, modelový výkon, pracovné príslušenstvo a investičné porovnanie
 - [x] 0.45.0 – pracovné zmeny, zastupovanie, ekonóm, delegovanie subdodávok a vlastných čiat s finančnými limitmi
 - [x] 0.44.0 – ekonomika stavieb, plán realizácie, marža, rezerva, kontrola subdodávok

@@ -2,17 +2,17 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-function fixture(type='plocha'){
+function fixture(type='plocha',items=[],staff=[],workers=3){
   let seed=123456789;
   const math=Object.create(Math); math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const ctx={window:{},console,Intl,Math:math,Date,JSON,Float64Array,Int32Array,Uint8Array,Infinity};
   vm.createContext(ctx);
   for(const f of ['geo.js','data.js','engine.js']) vm.runInContext(readFileSync(new URL('../app/game/js/'+f,import.meta.url),'utf8'),ctx);
-  const E=ctx.window.ENGINE,S=E.newState({id:'test'},{name:'Stavby',hq:'PO',ico:'12345678'},{money:300000,items:[],staff:[]},'normalna','free');
+  const E=ctx.window.ENGINE,S=E.newState({id:'test'},{name:'Stavby',hq:'PO',ico:'12345678'},{money:300000,items,staff},'normalna','free');
   const p=E.buildProject(type,'PO',{legacy:true});p.status='active';p.price=350000;p.client='Test';S.projects.push(p);
   const ph=p.phases.find(x=>x.k==='build');
   const ids=[];
-  for(const [role,count] of [['stavbyveduci',1],['stavmajster',1],['stavprac',3]]){
+  for(const [role,count] of [['stavbyveduci',1],['stavmajster',1],['stavprac',workers]]){
     assert.equal(E.advertise(role),'');
     for(const c of S.market.cand.filter(x=>x.job===role).slice(0,count)){assert.equal(E.hire(c.id),'');ids.push(c.id);}
   }
@@ -73,4 +73,56 @@ test('porovnanie: náklady na každú fázu, rezerva na výbavu a žiadny zásah
   assert.equal(q.sub,p.phases.reduce((n,x)=>n+x.subPrice,0));
   assert.ok(q.own<q.mixed&&q.mixed<q.sub);assert.equal(q.investment,14000);assert.equal(q.crewReady,false);
   assert.ok(q.details.find(x=>x.name===ph.n).mixed>0);
+});
+
+test('technologické etapy: rozpracovaný projekt a špecializácia bez zmeny rozpočtu',()=>{
+  const {E,p,ph,ids}=fixture();
+  const original=ph.qty;const stages=E.constructionStages(p,ph);
+  assert.equal(stages.map(x=>x.key).join(','),'grading,compact,finishing');
+  assert.equal(stages.reduce((n,x)=>n+x.qty,0),original);
+  ph.done=original*.4;
+  assert.equal(E.constructionStage(p,ph).key,'compact');
+  assert.ok(Math.abs(E.constructionStage(p,ph).done-original*.15)<1e-8);
+  assert.equal(E.saveConstructionCrew('Cestári','basic',ids,null,{speciality:'roads',autoEquipment:false}),'');
+  const c=E.constructionCrews()[0],q=E.constructionQuote(p,ph,c);
+  assert.ok(q.minutes<E.constructionQuote(p,ph,{...c,speciality:'general'}).minutes);
+  assert.equal(ph.qty,original);assert.equal(p.price,350000);assert.equal(ph.done,original*.4);
+});
+test('stroj na etape: kompatibilita, rezervácia, prevádzka, migrácia a uvoľnenie',()=>{
+  const {E,S,p,ph,ids}=fixture('plocha',[['cat-140'],['hamm-h13i'],['wirtgen-w120']],[['operator',['B','STROJ']]]);
+  E.saveConstructionCrew('A','basic',ids);ph.qty=1;
+  for(const x of p.phases)if(x!==ph)x.done=x.qty;
+  assert.equal(E.assignConstruction(p.id,ph.i,E.constructionCrews()[0].id),'');
+  const [grader,roller,mill]=S.machines,op=S.staff.find(x=>x.role==='operator');
+  S.t=59;
+  assert.notEqual(E.assignConstructionMachine(p.id,ph.i,mill.id,op.id),'');
+  assert.equal(E.saveCalendar({kind:'block',resource:'p:'+op.id,start:60,end:120,note:'Rezerva'}),'');
+  assert.match(E.assignConstructionMachine(p.id,ph.i,grader.id,op.id),/Rezerv|kalendár/);
+  assert.equal(E.cancelCalendar(E.calendarPlans()[0].id),'');
+  assert.equal(E.assignConstructionMachine(p.id,ph.i,grader.id,op.id),'');
+  assert.equal(grader.status,'site');assert.equal(op.busy,'proj:'+p.id);
+  assert.ok(E.calendarActual().some(x=>x.keys.includes('m:'+grader.id)));
+  const hours=grader.mth,before=E.projectEconomy(p).forecast;
+  E.step();assert.ok(grader.mth>hours);assert.ok(Math.abs(E.projectEconomy(p).forecast-before)<.02);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));
+  const saved=E.P_(p.id),phase=saved.phases[ph.i];
+  assert.equal(E.MA(grader.id).proj,p.id);
+  for(let i=0;i<500&&E.constructionStage(saved,phase)?.key==='grading';i++)E.step();
+  assert.equal(E.constructionStage(saved,phase).key,'compact');
+  assert.equal(E.MA(grader.id).status,'idle');assert.equal(E.P(op.id).busy,null);
+  assert.equal(E.assignConstructionMachine(p.id,ph.i,roller.id,op.id),'');
+  assert.equal(E.cancelProject(p.id),'');assert.equal(E.MA(roller.id).status,'idle');assert.equal(E.P(op.id).busy,null);
+});
+test('automatika čaty používa iba úsporný voľný vlastný stroj a rešpektuje ručné uvoľnenie',()=>{
+  const {E,S,p,ph,ids}=fixture('plocha',[['cat-140'],['cat-140']],[['operator',['B','STROJ']]],8);
+  // Izolované testovacie rozšírenie personálu bez čakania na ďalšiu kampaň náboru.
+  while(ids.length<10){const a={...S.staff.find(x=>x.job==='stavprac'),id:S.nid++};S.staff.push(a);ids.push(a.id);}
+  assert.equal(E.saveConstructionCrew('A','heavy',ids,null,{speciality:'roads',autoEquipment:true}),'');
+  for(const x of p.phases)if(x!==ph)x.done=x.qty;
+  assert.equal(E.assignConstruction(p.id,ph.i,E.constructionCrews()[0].id),'');
+  const [remote,local]=S.machines;remote.city='KE';S.t=59;E.step();
+  assert.equal(local.proj,p.id);assert.equal(remote.proj??null,null);
+  assert.equal(E.stopConstructionMachine(p.id,ph.i),'');
+  for(let i=0;i<20;i++)E.step();
+  assert.equal(local.proj,null);assert.equal(remote.city,'KE');assert.ok(ph.done>0);
 });

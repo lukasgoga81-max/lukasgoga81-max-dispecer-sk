@@ -102,6 +102,9 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
     assert.ok(await ev("document.querySelector('.project-card').getBoundingClientRect().right <= innerWidth+1"));
     assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('Bilancia zeminy')"));
     if(w===390) {
+      await ev("document.querySelector('[data-a=crew-stages]').click()");
+      assert.ok(await ev("document.querySelector('#modal').innerText.includes('Technologický plán') && document.querySelector('#modal').innerText.includes('Vhodná technika') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+      await ev("document.querySelector('#modal [data-a=mclose]').click()");
       await ev("document.querySelector('[data-a=eco-detail]').click()");
       assert.ok(await ev("document.querySelector('#modal').innerText.includes('Rozdiel oproti pôvodnému rozpočtu') && document.documentElement.scrollWidth<=innerWidth+1"));
       await ev("document.querySelector('#modal [data-a=mclose]').click()");

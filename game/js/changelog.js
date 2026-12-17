@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.47.0',d:'2026-12-17',items:[
+    'Stavebná divízia 2.0: 17 typov stavieb má technologické etapy s vlastným postupom, napríklad profilovanie, hutnenie, asfaltovanie, betonáž, montáž a inžinierske siete. Rozpracované projekty si zachovávajú rozsah aj cenu.',
+    'Šesť zameraní čiat, špecializácia zvyšuje výkon príslušnej etapy o 18 %. Pridanie kompatibilnej vlastnej alebo prenajatej techniky so strojníkom, presun na stavbu, servisné a kalendárové kontroly, spotreba, motohodiny a kalkulácia nákladov.',
+    'Voliteľná automatika čaty vybiera úsporný vlastný stroj a voľného strojníka v meste stavby; bez nákupov, nájmov či platených presunov. Po etape sa stroj uvoľní. Čata môže pokračovať s modelovým balíkom výbavy.'
+  ]},
   {v:'0.46.1',d:'2026-12-17',items:[
     'Stavebné projekty: pri sklápačoch sa zobrazí presné vozidlo, prípadne vodič, ktorý má konflikt s kalendárom, pôvodný interval a dôvod čakania. Nezablokované vozidlá možno nasadiť samostatne.',
     'Čakajúcu rezerváciu môžete otvoriť, preplánovať alebo po potvrdení zrušiť priamo v dialógu odvozu zeminy. Zmeškaný servis sa nezruší sám; skutočné servisné a bezpečnostné obmedzenia zostávajú v platnosti.',
