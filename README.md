@@ -131,3 +131,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 - [x] 0.3 – spustenie ako hra: úvodná obrazovka s načítavaním, celá obrazovka (Windows F11 / Alt+Enter, Android bez líšt)
 - [ ] Ďalšie krajiny (stredná Európa, celá EÚ)
 - [ ] Multiplayer: účty, spoločná burza zákaziek, chat
+
+### Záloha na Androide (od 0.49.3)
+
+V nastaveniach hry vyber **Stiahnuť zálohu**. Systémový výber dokumentu umožní zvoliť priečinok (napr. Stiahnuté súbory) a uložiť súbor JSON. Hra potvrdí uloženie až po úspešnom zápise. Ak sa simulácia pozastavila pre chybu, nový export obsahuje aj diagnostiku poslednej zachytenej chyby pre danú hru. Na prechod zo staršej Android aplikácie treba nainštalovať nové APK cez pôvodnú aplikáciu, nie ju odinštalovať.

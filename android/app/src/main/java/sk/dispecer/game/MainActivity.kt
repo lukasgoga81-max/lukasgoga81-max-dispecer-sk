@@ -20,6 +20,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,6 +38,31 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private lateinit var files: GameFiles
+
+    private data class BackupExport(val callback: String, val data: String)
+    private var pendingBackup: BackupExport? = null
+    private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val backup = pendingBackup ?: return@registerForActivityResult
+        if (uri == null) {
+            pendingBackup = null
+            reply(backup.callback, JSONObject().put("cancelled", true))
+        } else {
+            thread {
+                val result = try {
+                    val stream = contentResolver.openOutputStream(uri, "wt")
+                        ?: throw java.io.IOException("Dokument sa nedá otvoriť")
+                    stream.use { it.write(backup.data.toByteArray(Charsets.UTF_8)) }
+                    JSONObject().put("saved", true)
+                } catch (_: Exception) {
+                    JSONObject().put("error", "Zálohu sa nepodarilo zapísať. Skontrolujte voľné miesto a skúste znova.")
+                }
+                runOnUiThread {
+                    pendingBackup = null
+                    if (!isDestroyed) reply(backup.callback, result)
+                }
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,6 +123,22 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun storeGet(k: String): String? = files.storeGet(k)
         @JavascriptInterface fun storeSet(k: String, v: String): Boolean = files.storeSet(k, v)
         @JavascriptInterface fun storeDel(k: String): Boolean = files.storeDel(k)
+        @JavascriptInterface fun exportSave(cb: String, filename: String, data: String) {
+            runOnUiThread {
+                if (pendingBackup != null) {
+                    reply(cb, JSONObject().put("error", "Ukladanie zálohy už prebieha."))
+                    return@runOnUiThread
+                }
+                val name = filename.replace(Regex("[^A-Za-z0-9._-]"), "-").take(150)
+                pendingBackup = BackupExport(cb, data)
+                try {
+                    createBackup.launch(name.ifBlank { "Dispecer-SK-zaloha.json" })
+                } catch (_: Exception) {
+                    pendingBackup = null
+                    reply(cb, JSONObject().put("error", "Výber miesta uloženia sa nepodarilo otvoriť."))
+                }
+            }
+        }
         @JavascriptInterface fun updateCheck(cb: String) {
             thread {
                 val res = try {

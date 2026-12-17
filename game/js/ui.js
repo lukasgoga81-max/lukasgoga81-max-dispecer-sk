@@ -30,6 +30,7 @@ const ND = (() => {
     return { kind: 'android', info: JSON.parse(A.info()),
       store: { get: k => A.storeGet(k), set: (k, v) => A.storeSet(k, v), del: k => A.storeDel(k) },
       update: { check: () => call('updateCheck'), install: (m, onP) => { prog = onP; return call('updateInstall', m.version, m.file); } },
+      exportSave: typeof A.exportSave === 'function' ? (name, data) => call('exportSave', name, data) : null,
       reload: () => A.reload(), openUrl: u => A.openUrl(u), achievement: () => {} };
   }
   return null;
@@ -3447,14 +3448,35 @@ document.addEventListener('pointerdown', () => { ptr = true; });
 document.addEventListener('pointerup', () => setTimeout(() => { ptr = false; }, 120));
 document.addEventListener('pointercancel', () => { ptr = false; });
 
-function exportSave() {
-  const data = JSON.stringify({ app: 'dispecer-sk', v: 2, exported: Date.now(), state: S() });
-  const blob = new Blob([data], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'Dispecer-SK-'+(isSandbox()?'TEST-':'')+'zaloha-' + E.fmtDate(S().t).replace(/\. /g, '-').replace('.', '') + '.json';
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast('Záloha sa stiahla.', 'ok');
+const simulationErrors = new WeakMap();
+async function exportSave() {
+  const state = S();
+  try {
+    const diagnostic = simulationErrors.get(state);
+    const data = JSON.stringify({ app: 'dispecer-sk', v: 2, exported: Date.now(), state,
+      ...(diagnostic ? { diagnostics: { simulation: diagnostic } } : {}) });
+    const name = 'Dispecer-SK-'+(isSandbox()?'TEST-':'')+'zaloha-' + E.fmtDate(state.t).replace(/\. /g, '-').replace('.', '') + '.json';
+    if (ND?.kind === 'android') {
+      if (!ND.exportSave) {
+        toast('Na export zálohy potrebujete novšiu Android aplikáciu (APK).', 'warn');
+        return;
+      }
+      const result = await ND.exportSave(name, data);
+      if (result?.saved) toast('Záloha bola uložená do vybraného priečinka.', 'ok');
+      else if (result?.cancelled) toast('Ukladanie zálohy bolo zrušené.', 'warn');
+      else toast(result?.error || 'Zálohu sa nepodarilo uložiť.', 'bad');
+      return;
+    }
+    const blob = new Blob([data], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Sťahovanie zálohy bolo spustené.', 'ok');
+  } catch (e) {
+    console.error('Export zálohy', e);
+    toast('Zálohu sa nepodarilo uložiť.', 'bad');
+  }
 }
 function importSave(file) {
   if (!file) return;
@@ -3502,7 +3524,10 @@ function startLoop() {
     catch(err){
       // Neopakovať chybnú minútu nekontrolovane; hráč vidí, že nejde o zamrznutie.
       console.error('Chyba simulácie',err);s.speed=0;simClock.reset();
-      toast('Simulácia bola pozastavená pre chybu. Skúste pokračovať alebo zálohujte postup.','bad');
+      const previous=simulationErrors.get(s);
+      const message=String(err?.message||err).slice(0,1000);
+      simulationErrors.set(s,{version:VER,t:s.t,message,stack:String(err?.stack||'').slice(0,5000),recorded:Date.now()});
+      if(!previous||previous.message!==message||Date.now()-previous.recorded>10000) toast('Simulácia bola pozastavená pre chybu. Skúste pokračovať alebo zálohujte postup.','bad');
     }
     if(now-lastHeader>=200){lastHeader=now;header(false);}
     if (mapView && $('#mapHost') && now - lastMap > 250) { lastMap = now; mapView.update(mapData()); }
