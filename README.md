@@ -11,6 +11,7 @@ Pôvodne Dispečer SK. Ekonomická simulácia riadenia dopravných, stavebných 
 - **Železnica – nákladná aj osobná:** samostatná sieť, rušne, vagóny, rušňovodiči, terminály, zákazky a prázdne presuny, faktúry a živá mapa; [podrobnosti](docs/RAILWAY_071.md); vlastná výstavba, zoskupené vagóny a denné osobné linky [0.72](docs/RAILWAY_072.md); grafikon, nákladné kontrakty a rozšírená infraštruktúra [0.73](docs/RAILWAY_073.md)
 - **Integrovaná logistika:** vlastné prekladiská, skutočné zásoby, kamiónové a železničné etapy, pravidelné odbery, prenájom a servis vozňov a železničná mechanizácia; [0.74](docs/INTEGRATED_074.md).
 - **Zmluvná servisná sieť:** tri modelové siete v SR a Európe, preventívne objednávanie dispečerom, zvoz, oprava, návrat na stavbu a oprava kolízií pri chýbajúcich skladových dieloch.
+- **Kontinuita kontraktov a železničné turnusy:** údržba zazmluvnených vozidiel aj počas zmeny, dočasná náhradná kapacita, turnusy rušňovodičov a presuny mechanizácie; [0.75](docs/OPERATIONS_075.md).
 - **Financie:** pohyby na účte, palivo, mýto, mzdy, poistenie, leasing, vývoj zostatku, záloha a obnova postupu
 
 Hra je pre jedného hráča a funguje bez internetu. Účty a postup sa ukladajú v zariadení.

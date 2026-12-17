@@ -223,3 +223,46 @@ test('0.74: own road truck performs multiple loads through the real dispatcher a
   const first=chain.roadJob;let seen=new Set([first]);for(let i=0;i<6000&&chain.stage!=='done';i++){E.step();if(chain.roadJob)seen.add(chain.roadJob);}
   assert.equal(chain.stage,'done',chain.reason);assert.ok(seen.size>=2);assert.equal(S.materials.sites[b.id].stock.stone32,40);assert.ok(truck.odo>0);assert.equal(S.materials.sites[src.id].stock.stone32,40);
 });
+test('0.75: roster reserves each driver and actually alternates at both endpoints, with migration and pause',()=>{
+  let {E,S,p}=fixture();S.money=30000000;assert.equal(E.railHire('KE'),'');
+  const l=p.locos[0],d=p.crew[0],other=p.crew[1],ids=p.wagons.map(w=>w.id);
+  const q=E.railFreightQuote(l.id,d.id,ids,'KE','bulk',168);assert.ok(!q.error,q.error);
+  assert.equal(E.railOpenFreightLine(l.id,d.id,ids,'KE','bulk',168,6,4,q.cost),'');let line=p.lines[0];
+  assert.ok(E.railLineSettings(line.id,[d.id],8));assert.ok(E.railLineSettings(line.id,[d.id,d.id],8));
+  assert.equal(E.railLineSettings(line.id,[d.id,other.id],8,false,false,false),'');assert.ok(E.railAssetLocked('crew',other.id));assert.ok(E.railFire(other.id));
+  const lineId=line.id;S.t=line.next-1;E.step();assert.equal(p.jobs[0].driver,d.id);
+  assert.ok(E.railLineSettings(lineId,[other.id],24));S.t=p.jobs[0].arrive-1;E.step();assert.equal(l.city,'KE');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=S.railway;line=p.lines[0];assert.equal(line.crewIds.length,2);
+  S.t=line.next-1;E.step();assert.equal(p.jobs[0].driver,other.id);assert.equal(p.jobs[0].to,'PO');
+  S.t=p.jobs[0].arrive-1;E.step();assert.equal(line.runs,2);assert.ok(line.cost>0&&line.earned>0);
+  assert.equal(E.railLineSettings(lineId,[d.id,other.id],8,false,false,true),'');const missed=line.missed;S.t=line.next+100;E.step();assert.equal(p.jobs.length,0);assert.equal(line.missed,missed);assert.ok(E.railAssetLocked('crew',other.id));
+  assert.equal(E.railLineSettings(lineId,[d.id,other.id],8,false,false,false),'');assert.ok(line.next>S.t);
+  assert.equal(E.railCloseLine(lineId),'');assert.ok(!E.railAssetLocked('crew',other.id));
+});
+test('0.75: auto transfer repositions an assigned driver once and respects travel and rest',()=>{
+  const {E,S,p}=fixture();S.money=30000000;assert.equal(E.railHire('KE'),'');const l=p.locos[0],d=p.crew[0],e=p.crew[1],ids=p.wagons.map(w=>w.id);
+  const q=E.railFreightQuote(l.id,d.id,ids,'KE','bulk',168);assert.ok(!q.error,q.error);
+  assert.equal(E.railOpenFreightLine(l.id,d.id,ids,'KE','bulk',168,6,4,q.cost),'');const line=p.lines[0];
+  assert.equal(E.railLineSettings(line.id,[d.id,e.id],24,true,false,false),'');
+  d.ready=S.t+4*1440;line.next=S.t+1440;
+  S.t+=14-S.t%15;E.step();assert.ok(e.transfer);assert.equal(e.transfer.to,'PO');const end=e.transfer.end,ready=e.ready;assert.ok(ready>=end+660);
+  const cash=S.money;for(let i=0;i<30;i++)E.step();assert.equal(e.transfer.end,end);assert.ok(cash-S.money<2000);assert.ok(E.railFire(e.id));
+  S.t=end-1;E.step();assert.equal(e.city,'PO');assert.equal(e.transfer,null);assert.ok(e.ready>S.t);
+  S.t=line.next-1;E.step();assert.equal(p.jobs[0].driver,e.id);
+});
+test('0.75: scheduled maintenance stops dispatch, restores both intervals and avoids double booking',()=>{
+  const {E,D,S,p}=fixture();S.money=30000000;const l=p.locos[0],d=p.crew[0],ids=p.wagons.map(w=>w.id),q=E.railFreightQuote(l.id,d.id,ids,'KE','bulk',168);
+  assert.equal(E.railOpenFreightLine(l.id,d.id,ids,'KE','bulk',168,6,4,q.cost),'');const line=p.lines[0];
+  assert.equal(E.railLineSettings(line.id,[d.id],24,false,true,false),'');line.next=S.t+1440;l.serviceKm=D.RAIL_LOCOS[l.model].serviceKm-1;p.wagons[0].serviceKm=59999;
+  S.t+=14-S.t%15;E.step();assert.ok(l.serviceUntil>S.t&&p.wagons[0].serviceUntil>S.t);assert.ok(E.railService(l.id));assert.ok(E.railWagonService(p.wagons[0].id));
+  const end=l.serviceUntil;S.t=end-1;E.step();assert.equal(l.serviceKm,0);assert.equal(p.wagons[0].serviceKm,0);
+  S.t=line.next-1;E.step();assert.equal(p.jobs.length,1);
+});
+test('0.75: railway machine transfer charges once, cannot be tendered or transferred in transit, survives reload',()=>{
+  let {E,S,p}=fixture();S.money=3000000;assert.equal(E.railHireWorks(),'');assert.equal(E.railWorkBuy('tamper','PO'),'');const m=p.workMachines[0];
+  assert.equal(E.buyMaterialFacility('quarry','PO','stone32'),'');const f=S.materials.owned[0];S.materials.sites[f.id].stock.stone32=200;
+  const q=E.railWorkTransferQuote(m.id,'KE');assert.ok(!q.error,q.error);assert.ok(E.railWorkTransfer(m.id,'KE',q.price+1));
+  assert.equal(E.railWorkTransfer(m.id,'KE',q.price),'');assert.ok(E.railWorkTransferQuote(m.id,'MI').error);assert.ok(E.railTenderQuote('PO','track',p.works[0].id,m.id,f.id).error);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=S.railway;const mm=p.workMachines[0];assert.equal(mm.city,'PO');assert.equal(mm.transfer.to,'KE');
+  S.t=mm.transfer.end-1;E.step();assert.equal(mm.city,'KE');assert.equal(mm.transfer,null);assert.ok(!E.railWorkTransferQuote(m.id,'PO').error);
+});

@@ -757,6 +757,20 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=rail-tab][data-v=freight]').click();document.querySelector('[data-a=rail-freight]').click()");
   assert.ok(await ev("!!document.querySelector('#rail-f-weeks')"));
   await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  // 0.75 recurring line settings and paid work-machine transfer.
+  await ev("ENGINE.S.t=ENGINE.S.railway.jobs.find(j=>j.passenger).arrive-1;ENGINE.step();ENGINE.S.railway.crew[0].ready=0;document.querySelector('[data-a=rail-tab][data-v=passenger]').click();document.querySelector('[data-a=rail-passenger]').click()");
+  await ev("document.querySelector('#rail-p-to').value=ENGINE.S.railway.locos[0].city==='PO'?'KE':'PO';document.querySelector('#rail-p-to').dispatchEvent(new Event('change',{bubbles:true}))");
+  assert.ok(await ev("!document.querySelector('#modal [data-a=rail-p-line]').disabled"));
+  await ev("document.querySelector('#modal [data-a=rail-p-line]').click()");
+  await ev("document.querySelector('[data-a=rail-line-settings]').click()");
+  assert.ok(await ev("!!document.querySelector('#rl-interval') && !!document.querySelector('.rl-crew:checked') && !!document.querySelector('#rl-service')"));
+  await ev("document.querySelector('#rl-pause').checked=true;document.querySelector('#modal [data-a=rl-save]').click()");
+  assert.ok(await ev("ENGINE.S.railway.lines.some(l=>l.paused)"));
+  await ev("ENGINE.railWorkBuy('tamper','PO');document.querySelector('[data-a=rail-tab][data-v=tenders]').click();document.querySelector('[data-a=rail-work-transfer]').click()");
+  await ev("document.querySelector('#rwt-city').value='KE';document.querySelector('#rwt-city').dispatchEvent(new Event('change',{bubbles:true}))");
+  assert.ok(await ev("document.querySelector('#rwt-quote').innerText.includes('Cena prevozu') && !document.querySelector('#modal [data-a=rwt-go]').disabled"));
+  await ev("document.querySelector('#modal [data-a=rwt-go]').click()");
+  assert.ok(await ev("ENGINE.S.railway.workMachines.some(m=>m.transfer?.to==='KE')"));
   // 0.74 integrated logistics and railway asset management screens.
   await ev("document.querySelector('[data-a=rail-tab][data-v=integrated]').click()");
   assert.ok(await ev("document.body.innerText.includes('Intermodálne terminály')"));

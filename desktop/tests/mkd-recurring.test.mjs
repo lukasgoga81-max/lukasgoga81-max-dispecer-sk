@@ -95,3 +95,33 @@ test('foreign logistics centre generates local international distribution orders
   assert.ok(orders.length>=1&&orders.length<=4);
   for(const o of orders){assert.ok(o.intl);assert.equal(E.countryOf(o.from),'CZ');assert.equal(E.countryOf(o.to),'CZ');assert.ok(o.from==='PRG'||o.to==='PRG');}
 });
+test('0.75: planned tyre service overlaps MKD slot; spare tractor takes real order and primary returns after service',()=>{
+  let x=fixture();sign(x);let {E,S,v,p,line}=x;
+  const spare=JSON.parse(JSON.stringify(v));spare.id=S.nid++;spare.plate='BA-SPARE';spare.drv=null;spare.job=null;spare.status='idle';S.vehicles.push(spare);
+  const old=E.T(v.trl),tr=JSON.parse(JSON.stringify(old));tr.id=S.nid++;tr.plate='BA-TRL';tr.on=spare.id;S.trailers.push(tr);spare.trl=tr.id;
+  const start=line.anchor-1;S.t=start-1;
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'tyre:zimne',source:'local',serviceCity:v.city,start,end:start+180}),'');
+  E.step();assert.equal(v.status,'service');assert.equal(E.calendarPlans()[0].status,'running');
+  E.step();const j=S.jobs.find(j=>j.order?.contractId===line.id);assert.ok(j,'náhradná súprava musí vyraziť');assert.equal(j.vid,spare.id);
+  assert.equal(E.mkdVehicle(spare).id,line.id);assert.equal(E.mkdVehicle(v).id,line.id);assert.ok(E.sell('vehicle',spare.id));assert.equal(line.vid,v.id);
+  const cid=line.id,vid=v.id;E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;line=S.contracts.find(c=>c.id===cid);v=E.V(vid);assert.equal(line.serviceReplacement.vid,spare.id);
+  for(let i=0;i<2400&&line.runs===0;i++)E.step();assert.equal(line.runs,1);assert.equal(v.tyres.type,'zimne');assert.equal(S.recv.filter(i=>i.client===line.client).length,1);
+  stepN(E,15);assert.equal(line.serviceReplacement,undefined);assert.equal(E.mkdVehicle(E.V(spare.id)),undefined);assert.equal(line.vid,vid);
+});
+test('0.75: assigned MKD vehicle can use contracted service network while retaining contract',()=>{
+  const x=fixture();sign(x);const {E,S,v,line}=x;
+  assert.equal(E.networkContract('sk-road',true),'');v.svcAt=v.odo-15000;
+  const q=E.networkQuote('vehicle',v.id);assert.ok(!q.error,q.error);
+  assert.equal(E.networkBook('vehicle',v.id,E.networkSignature(q)),'');assert.equal(E.mkdVehicle(v).id,line.id);
+  const visit=E.networkState().visits[0];for(let i=0;i<4&&E.networkState().visits.length;i++){S.t=visit.stageEnd-1;E.step();}
+  assert.equal(v.status,'idle');assert.equal(E.mkdVehicle(v).id,line.id);assert.equal(E.wearOf(v),0);
+});
+test('0.75: MKD automatically returns to a booked workshop before the plan, retaining the line',()=>{
+  const x=fixture();sign(x);const {E,S,v,line}=x;
+  const start=2000;
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'tyre:zimne',source:'local',serviceCity:'BA',start,end:start+180}),'');
+  v.city='PRG';E.T(v.trl).city='PRG';
+  S.t=start-900;let moved=false;
+  for(let i=0;i<1250;i++){E.step();if(S.jobs.some(j=>j.vid===v.id&&j.maintenance))moved=true;if(E.calendarPlans()[0].status==='done')break;}
+  assert.ok(moved,'must move road vehicle to service');assert.equal(v.city,'BA');assert.equal(E.calendarPlans()[0].status,'done');assert.equal(E.mkdVehicle(v).id,line.id);
+});

@@ -226,15 +226,14 @@ test('24 h: náhradná kapacita pri servise, iba jeden okruh, uloženie, návrat
   assert.equal(E.calendarPlans()[0].status,'done');assert.equal(c.slots[0].vid,vid);assert.equal(c.slots[0].replacement,undefined);
   assert.equal(E.logisticsVehicle(E.V(sid)),null);assert.equal(E.logisticsVehicle(v),c);
 });
-test('24 h: bez rezervy dispečer čaká bez nákupu a po sprístupnení náhrady spustí servis',()=>{
+test('0.75: no backup does not prevent servicing, replacement request persists and no automatic purchase',()=>{
   const {E,S,c,v}=nonstopFixture();v.svcAt=v.odo-15000;
   const tasks=[{task:'service',source:'local'}],slot=E.suggestWorkshopSlot('vehicle',v.id,tasks,S.t+1),count=S.vehicles.length;
   assert.ok(slot);assert.equal(E.saveWorkshopBundle('vehicle',v.id,tasks,slot.start),'');
-  steps(E,slot.start+35);
-  const r=c.slots[0].replacement;assert.ok(r);assert.equal(r.vid,null);assert.equal(E.calendarPlans()[0].status,'waiting');
-  assert.match(E.calendarPlans()[0].reason,/náhradné vozidlo/);assert.equal(S.vehicles.length,count);assert.equal(v.status,'idle');
-  steps(E,20);assert.equal(c.slots[0].replacement.requested,r.requested);
-  const spare=addCopy(S,v);steps(E,20);
+  steps(E,slot.start-S.t+10);
+  const r=c.slots[0].replacement;assert.ok(r);assert.equal(r.vid,null);assert.equal(E.calendarPlans()[0].status,'running');
+  assert.equal(S.vehicles.length,count);assert.equal(v.status,'service');
+  const spare=addCopy(S,v);spare.status='idle';steps(E,20);
   assert.equal(c.slots[0].replacement.vid,spare.id);assert.equal(E.calendarPlans()[0].status,'running');
 });
 test('24 h: mobilná oprava vyžiada náhradu aj bez plánovaného zákazkového listu',()=>{
@@ -251,4 +250,19 @@ test('24 h: mobilná oprava vyžiada náhradu aj bez plánovaného zákazkového
     if(v.status!=='field-service'&&!c.slots[0].replacement)break;
   }
   assert.ok(carried);assert.equal(c.slots[0].replacement,undefined);assert.equal(E.logisticsVehicle(spare),null);assert.equal(E.logisticsVehicle(v),c);
+});
+test('0.75: one-shift vehicle can change tyres during a contract shift, spare serves the lane',()=>{
+  const {E,S}=fixture(),c=plant(S),v=vehicle(S,'c12');
+  v.city=c.from;c.days=[0,1,2,3,4,5,6];assert.equal(E.acceptContract(c.id,allocate(S,v)),'');
+  const spare=addCopy(S,v);S.t=c.start;const start=S.t+1;
+  assert.equal(E.contractServiceFree(v,start,start+120),false);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'tyre:zimne',source:'local',serviceCity:c.from,start,end:start+120}),'');
+  steps(E,10);assert.equal(v.status,'service');assert.equal(c.slots[0].replacement.vid,spare.id);
+  let carried=false;
+  for(let i=0;i<800;i++){
+    E.step();const jobs=S.jobs.filter(j=>j.order?.contractId===c.id);assert.ok(jobs.length<=1);
+    if(jobs.some(j=>j.vid===spare.id))carried=true;
+    if(v.tyres.type==='zimne'&&!c.slots[0].replacement)break;
+  }
+  assert.ok(carried);assert.equal(v.tyres.type,'zimne');assert.equal(E.logisticsVehicle(v),c);assert.equal(c.slots[0].replacement,undefined);
 });
