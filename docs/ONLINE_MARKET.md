@@ -2,6 +2,7 @@
 
 ## Stav a rozsah
 Toto je pilot samostatnej online ekonomiky. Nie je nasadený na produkčnom serveri.
+**Rozpočtové rozhodnutie: vývoj pokračuje bez multiplayera.** Nezriaďovať platený hosting, neaktivovať predplatné ani spoplatnený upgrade. Bezplatný limitovaný pilot je možný v budúcnosti, ale len po samostatnom schválení a overení kvót; pri nedostupnosti online trhu hra ostáva offline.
 Hráč s overeným Supabase účtom môže založiť jednu online firmu (100 000 € a
 100 t z každého zo 4 materiálov), vystaviť ponuku a rezervovať tovar, predať
 celý balík inému hráčovi alebo nepredaný balík stiahnuť. Online názvy firiem

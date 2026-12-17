@@ -211,9 +211,9 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.equal(await ev("document.querySelectorAll('.m-site.facility').length"),33);
       assert.ok(await ev("document.querySelectorAll('.m-open-road').length>=1"));
       await ev("document.querySelector('#mapHost [data-z=eu]').click()");
-      assert.ok(await ev("document.querySelector('#mapHost svg.eu-overview') && document.querySelector('#mapHost .rferry').getAttribute('d').length>0 && document.querySelector('#map-city option[value=MT-MLA]') && document.querySelector('#map-city option[value=CY-NIC]')"));
+      await until(()=>ev("!!document.querySelector('#mapHost svg.eu-overview') && document.querySelector('#mapHost .rferry')?.getAttribute('d').length>0 && !!document.querySelector('#map-city option[value=MT-MLA]') && !!document.querySelector('#map-city option[value=CY-NIC]')"));
       await ev("(()=>{const s=document.querySelector('#map-city');s.value='FI-HEL';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
-      assert.ok(await ev("document.querySelector('#mapHost .m-labels').textContent.includes('Helsinki') && document.documentElement.scrollWidth<=innerWidth+1"));
+      await until(()=>ev("document.querySelector('#mapHost .m-labels')?.textContent.includes('Helsinki') && document.documentElement.scrollWidth<=innerWidth+1"));
       await ev("document.querySelector('#mapHost [data-z=reset]').click()");
       await ev("document.querySelector('[data-a=mapclear]').click()");
       await ev("(()=>{const s=document.querySelector('#mapF');s.value='all';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
@@ -603,9 +603,21 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("!document.querySelector('#spd [data-v=\"100\"]')"));
   assert.equal(await ev("ENGINE.setSimulationSpeed(100)"),false);
   await go('prehlad');
-  await go('online');
-  assert.ok(await ev("document.querySelector('#view').innerText.includes('Online server ešte nie je nakonfigurovaný')"));
+  assert.ok(await ev("!document.querySelector('#nav a[href=\"#online\"]')"));
+  await ev("location.hash='online'");
+  await until(()=>ev("document.querySelector('#view').innerText.includes('Online server ešte nie je nakonfigurovaný')"));
   assert.equal(await ev("document.querySelector('#view [data-a=online-register]')"),null);
+  await ev("ENGINE.S.money=500000");
+  await go('autobusy');
+  await ev("document.querySelector('[data-a=bus-license]').click();document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.ok(await ev("ENGINE.S.passenger.licensed"));
+  await ev("document.querySelector('[data-a=bus-buy][data-v=city12]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  assert.equal(await ev("ENGINE.S.passenger.fleet.length"),1);
+  await ev("document.querySelector('[data-a=bus-hire]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  await ev("document.querySelector('[data-a=bus-sign]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  assert.equal(await ev("ENGINE.S.passenger.lines.length"),1);
+  await resize(390,844);
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Moje aktívne linky') && document.documentElement.scrollWidth<=innerWidth+1"));
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?onboard=1'});
@@ -615,8 +627,8 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev("document.title"),"European Industry Simulator");
   for(const [w,h] of [[320,680],[390,844],[1280,800]]){
     await resize(w,h);await sleep(100);
-    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===5"));
-    assert.ok(await ev("document.querySelector('.upcoming-sectors').textContent.includes('Autobusová doprava') && !document.querySelector('.upcoming-sectors input')"));
+    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===6"));
+    assert.ok(await ev("document.querySelector('.upcoming-sectors').textContent.includes('Prímestská a diaľková autobusová doprava') && !document.querySelector('.upcoming-sectors input')"));
   }
   await resize(390,844);
   await ev("document.querySelector('input[name=pack][value=materialy]').click();document.querySelector('input[name=diff][value=tazka]').click()");

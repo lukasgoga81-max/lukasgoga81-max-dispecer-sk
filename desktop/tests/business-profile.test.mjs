@@ -14,7 +14,7 @@ function fixture(){
 }
 test('podnikateľské štarty – stabilné pôvodné ID, zdroje, kapitál a režim',()=>{
   const {E,D,start}=fixture();
-  assert.deepEqual(Array.from(D.START_PACKS,p=>p.id),['kurier','naklad','stavby','prazdna','materialy']);
+  assert.deepEqual(Array.from(D.START_PACKS,p=>p.id),['kurier','naklad','stavby','prazdna','materialy','autobusy']);
   for(const pack of D.START_PACKS)for(const d of Object.keys(E.DIFF)){
     const S=start(pack,d);
     assert.equal(S.company.sector,pack.sector);
@@ -65,7 +65,7 @@ test('staré uloženie – univerzálny profil, bez nových darov a s pôvodným
   assert.deepEqual(E.S.vehicles.map(x=>x.id),assets);
   assert.deepEqual(E.S.staff.map(x=>x.id),staff);
   assert.equal(JSON.stringify(E.S.ledger),ledger);
-  assert.equal(D.businessSector('passenger'),'general');
+  assert.equal(D.businessSector('passenger'),'passenger');
   assert.equal(D.businessSector('constructor'),'general');
 });
 test('neplatný priemyselný kapitál alebo sídlo neprepíše aktívnu hru',()=>{
@@ -77,7 +77,7 @@ test('neplatný priemyselný kapitál alebo sídlo neprepíše aktívnu hru',()=
   assert.throws(()=>E.newState({id:'bad'},{name:'Bad',hq:'invalid'},pack,'normalna'),/slovenské mesto/);
   assert.equal(E.S,S);
 });
-test('formulár založenia – päť funkčných volieb, prepočet a založenie materiálovej firmy',()=>{
+test('formulár založenia – šesť funkčných volieb, prepočet a založenie materiálovej firmy',()=>{
   const {E,D}=fixture();
   const ui=readFileSync(new URL('ui.js',root),'utf8');
   const handlers={},rootEl={innerHTML:''},error={textContent:''},capital={};
@@ -92,8 +92,8 @@ test('formulár založenia – päť funkčných volieb, prepočet a založenie 
     focusOf:s=>D.BUSINESS_SECTORS[s.company.sector]});
   vm.runInContext(ui.slice(ui.indexOf('function renderOnboard('),ui.indexOf('/* ---------- aplikácia ---------- */')),c);
   c.renderOnboard();
-  assert.equal((rootEl.innerHTML.match(/name="pack"/g)||[]).length,5);
-  assert.match(rootEl.innerHTML,/Autobusová doprava/);
+  assert.equal((rootEl.innerHTML.match(/name="pack"/g)||[]).length,6);
+  assert.match(rootEl.innerHTML,/Mestská autobusová doprava/);
   assert.match(rootEl.innerHTML,/320000 € na účte/);
   handlers.change({target:{name:'diff',value:'tazka'}});
   assert.equal(capital['#onbf [data-capital="materialy"]'].textContent,'80000 € na účte');
