@@ -1,5 +1,7 @@
 # EIS 0.54 – mestská autobusová doprava (offline)
 
+> Táto stránka opisuje pôvodnú verziu. Aktuálne rozšírenie 0.60 je zdokumentované v [EXPANSION_060.md](EXPANSION_060.md).
+
 Hra nevyžaduje internet, server ani platenú službu. Multiplayer je odložený a
 bez konfigurácie servera skrytý v navigácii.
 

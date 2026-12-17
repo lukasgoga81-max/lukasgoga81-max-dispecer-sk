@@ -16,10 +16,10 @@ function fixture(seed=42){
 }
 const stepN=(E,n)=>{for(let i=0;i<n;i++)E.step();};
 function sign(x){x.S.company.euLicense=true;assert.equal(x.E.acceptContract(x.line.id,{vid:x.v.id,did:x.p.id}),'');}
-test('MKD: 16 platných obojsmerných liniek s vlastným nákladom a pevným harmonogramom',()=>{
-  const {E,offers}=fixture();assert.equal(offers.length,16);
-  assert.equal(new Set(offers.map(c=>c.key)).size,16);
-  for(const c of offers){const [a,b]=c.legs;assert.equal(a.from,b.to);assert.equal(a.to,b.from);assert.notEqual(a.cc[0],a.cc[1]);assert.equal(a.km,Math.round(E.route(a.from,a.to).len));assert.equal(c.pay,a.pay+b.pay);assert.ok(a.dh*60+720<=4*1440);assert.ok(b.dh*60+720<=3*1440);assert.equal(a.eq,b.eq);}
+test('MKD: rozšírené obojsmerné linky, 2 alebo 4 jazdy týždenne s vlastným nákladom a pevným harmonogramom',()=>{
+  const {E,offers,D}=fixture();assert.equal(offers.length,43);assert.deepEqual([...new Set(offers.flatMap(c=>c.legs.flatMap(l=>l.cc)))].sort(),Object.keys(D.COUNTRIES).sort());assert.ok(offers.some(c=>c.legs.length===4));
+  assert.equal(new Set(offers.map(c=>c.key)).size,offers.length);
+  for(const c of offers){const [a,b]=c.legs;assert.equal(a.from,b.to);assert.equal(a.to,b.from);assert.notEqual(a.cc[0],a.cc[1]);assert.equal(a.km,Math.round(E.route(a.from,a.to).len));assert.equal(c.pay,c.legs.reduce((s,l)=>s+l.pay,0));for(const [i,l] of c.legs.entries()){assert.ok(l.dh*60+720<=(c.legs[i+1]?.offset??WEEK)-l.offset);assert.equal(l.eq,a.eq);}}
 });
 test('podpis vyžaduje licenciu, ťahač s kompatibilným návesom a CE vodiča; kapacitu nemožno vyhradiť dvakrát',()=>{
   const x=fixture(),{E,S,v,p,line,offers}=x;const count=S.contracts.length;
@@ -65,8 +65,8 @@ test('zmeškaná jazda má jednu pokutu, výpoveď neúčtuje odstránenú budú
 test('zahraničná základňa vyžaduje licenciu; cena, nájom, migrácia a servisné funkcie',()=>{
   const {E,S}=fixture();assert.notEqual(E.openBranch('PRG','parkovisko'),'');
   S.company.euLicense=true;const m=S.money,price=E.branchSetup('parkovisko','PRG');assert.equal(E.openBranch('PRG','parkovisko'),'');assert.equal(S.money,m-price);assert.ok(E.isBase('PRG'));
-  assert.notEqual(E.openBranch('PRG','centrum'),'');assert.equal(E.openBranch('PRG','pobocka'),'');
-  E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.ok(E.isBase('PRG'));assert.equal(E.S.company.branches.find(b=>b.city==='PRG').type,'pobocka');
+  assert.equal(E.openBranch('PRG','pobocka'),'');assert.equal(E.openBranch('PRG','centrum'),'');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.ok(E.isBase('PRG'));assert.equal(E.S.company.branches.find(b=>b.city==='PRG').type,'centrum');
 });
 test('MKD blokuje kolízie plánov pred podpisom aj po podpise, medzi turnusmi ponechá servisný čas',()=>{
   const x=fixture();const {E,S,v,p,line}=x;S.company.euLicense=true;
@@ -76,4 +76,22 @@ test('MKD blokuje kolízie plánov pred podpisom aj po podpise, medzi turnusmi p
   const x2=fixture();sign(x2);
   assert.match(x2.E.saveCalendar({kind:'block',resource:'v:'+x2.v.id,start:WEEK+20,end:WEEK+40,note:'Rezerva'}),/MKD/);
   assert.equal(x2.E.saveCalendar({kind:'block',resource:'v:'+x2.v.id,start:WEEK+3*1440,end:WEEK+3*1440+60,note:'Rezerva'}),'');
+});
+
+test('four-departure MKD turnus: fixed offsets, complete count, premium and calendar',()=>{
+  const {E,S,v,p,offers}=fixture();S.company.euLicense=true;S.rep=100;
+  const c=offers.find(c=>c.key==='mkd:BA:VIE');assert.equal(c.legs.length,4);const original=c.pay;
+  assert.notEqual(E.acceptContract(c.id,{vid:v.id,did:p.id,premium:9}),'');assert.equal(c.pay,original);
+  assert.equal(E.acceptContract(c.id,{vid:v.id,did:p.id,premium:4}),'');assert.ok(c.pay>original);
+  assert.equal(E.mkdContractView(c).planned,48);
+  for(let i=0;i<48;i++){const slot=E.mkdSlot(c,i);assert.equal(slot.legIndex,i%4);assert.ok(slot.dueAt<=(E.mkdSlot(c,i+1)?.open??c.until));}
+  assert.equal(E.mkdSlot(c,48),null);assert.equal(E.logisticsCalendar(c.anchor,c.anchor+WEEK).filter(x=>x.id.startsWith('mkd:'+c.id+':')).length,4);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));const saved=E.S.contracts.find(x=>x.id===c.id);assert.equal(saved.legs.length,4);assert.equal(saved.pay,c.pay);
+});
+test('foreign logistics centre generates local international distribution orders in its own country',()=>{
+  const {E,S}=fixture();S.company.euLicense=true;assert.equal(E.openBranch('PRG','centrum'),'');
+  const b=S.company.branches.find(b=>b.city==='PRG');
+  S.t=9;E.step();const orders=S.market.orders.filter(o=>o.hubBranch===b.id);
+  assert.ok(orders.length>=1&&orders.length<=4);
+  for(const o of orders){assert.ok(o.intl);assert.equal(E.countryOf(o.from),'CZ');assert.equal(E.countryOf(o.to),'CZ');assert.ok(o.from==='PRG'||o.to==='PRG');}
 });

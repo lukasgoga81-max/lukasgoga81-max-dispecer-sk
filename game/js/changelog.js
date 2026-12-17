@@ -1,5 +1,13 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.60.0',d:'2026-12-17',items:[
+    'Jedna spoločná offline expanzia 0.55–0.60: 95 modelových autobusových liniek a zájazdov, šesť typov autobusov, 90-dňové regionálne a školské tendre, vlastné komerčné cestovné poriadky, prenájom a medzinárodná licencia.',
+    'Diaľkové turnusy s modelovanými prestávkami a odpočinkom, odhadom rezervácií, jednorazovými zájazdmi, poplatkami, palivom a výnosmi. Autobusová stanica a depo v každej vhodnej základni.',
+    'EÚ: 377 miest, 1 035 uzlov, 1 434 hrán, 15 trajektov. 53 nových obchodovateľných miest a 103 modelových regionálnych spojení; pôvodné mestá, uzly a uložené trasy zachované.',
+    'MKD: 43 relácií pokrýva 27 členských štátov, 2 alebo 4 jazdy týždenne, 8/12-týždňové kontrakty, príplatky podľa reputácie, zahraničné logistické centrá a lokálne zásielky.',
+    'Nových šesť pôvodných 3D modelov autobusov, rozšírený areál s autobusovou stanicou, depom, stojiskami, osvetlením a pohybom autobusov podľa fázy odchodu/príchodu. Autobusy na hernej mape; poloha orientačná.',
+    'Multiplayer ostáva vypnutý a všetky nové funkcie fungujú bez externého servera.'
+  ]},
   {v:'0.54.0',d:'2026-12-17',items:[
     'Prvá plne offline osobná doprava: nový štart Mestská autobusová doprava, licencia MHD, tri modelové autobusy 8/12/18 m, vodiči D, dve zmeny.',
     '16 modelových mestských okruhov v 8 krajských mestách SR. Hodinové odchody, odhad obsadenosti, lístky a objednávka MHD, história, kilometre, palivo, servis a pokuty za nevypravenie.',

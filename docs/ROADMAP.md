@@ -93,9 +93,16 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 - Tri modelové autobusy (8/12/18 m), herná licencia, vodiči skupiny D, 16 mestských okruhov, ranná a popoludňajšia zmena, obsadenosť, tržby z lístkov a verejnej objednávky, palivo, servis, účtovníctvo a história.
 - Samostatný autobusový štart, možnosť pridať MHD do existujúcej firmy, žiadny povinný cloud. [Model a limity](PASSENGER.md).
 
+## v0.60 – spoločná integrácia 0.55 až 0.60 (offline)
+- 0.55/0.56: 95 autobusových okruhov, 6 modelov, tender, individuálny cestovný poriadok, 30-dňový prenájom, medzinárodné turnusy a jednorazové zájazdy.
+- 0.57: vlastné autobusové depá a stanice s výstavbou, údržbou a ekonomickými účinkami.
+- 0.58: 53 nových miest a 103 modelových cestných spojení, 377 miest a všetky 27 členské štáty.
+- 0.59: 43 pravidelných MKD relácií; 2/4 jazdy týždenne, 8/12 týždňov, príplatok podľa reputácie, zahraničné logistické centrá.
+- 0.60: pôvodná geometria šiestich autobusov, znázornenie autobusov a nové 3D objekty v areáloch, orientačné polohy v mape.
+- Podrobnosti a hranice simulácie: [EXPANSION_060.md](EXPANSION_060.md).
+
 ## Navrhovaná ďalšia expanzia
 - **0.53 – Multiplayer (odložené, nulový rozpočet; bez aktívneho servera):** serverové vlastníctvo peňazí, objednávok, zásob a kontraktov; transakcie s rezerváciou, idempotenciou a auditom. Oddelené offline, testovacie a online uloženia. Prístupová kontrola a serverový čas, nie dôvera v klientsky stav. Spoločná burza, protinávrhy cien, subdodávky, prevod tovaru a platba po splnení.
-- **0.55 – Prímestské a medzimestské autobusy:** regionálne linky, zastávky a obraty medzi mestami. **0.56 – Diaľkové a zájazdové autobusy:** medzinárodné trasy, rezervácie, prestávky a diaľkové vozidlá. Všetko offline; bez povinného hostingu alebo predplatného.
 - **Neskôr – železnica a letectvo:** samostatná infraštruktúra, flotila, rezervácie a ekonomika, prepojené obchodné reťazce.
 
 Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvie sa neoznačí ako dostupné, kým sa nedá reálne hrať.

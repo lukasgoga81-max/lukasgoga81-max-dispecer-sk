@@ -84,6 +84,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 - [x] 0.51.0 – mapa všetkých 27 štátov EÚ, nové logistické mestá a trajekty
 - [x] 0.52 – pravidelné medzinárodné kontrakty, spiatočné náklady a zahraničné základne ([model](docs/MKD_LINES.md))
 - [ ] 0.53 – multiplayerový trh: implementácia odložená bez nasadenia; len dobrovoľný bezplatný pilot v budúcnosti ([online trh](docs/ONLINE_MARKET.md))
+- [x] 0.60 – spoločná offline expanzia: regionálne, školské, diaľkové a zájazdové autobusy, stanice a depá, hustejšia mapa EÚ, pravidelné MKD a 3D areály ([pravidlá 0.60](docs/EXPANSION_060.md))
 - [x] 0.54 – offline mestská autobusová doprava, samostatný podnikateľský štart, linky a vodiči D ([MHD](docs/PASSENGER.md))
 - [ ] 0.55–0.56 – prímestská, medzimestská, diaľková a zájazdová autobusová doprava
 - [ ] Neskôr – plnohodnotná železničná a letecká doprava

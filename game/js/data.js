@@ -483,7 +483,10 @@ const PLATE = { ST: 'NZ' };
 const BUS_MODELS = Object.freeze({
   mini:{n:'City Mini 8',length:8,capacity:34,seats:18,price:58000,litres:22,serviceKm:12000,servicePrice:950,insurance:160},
   city12:{n:'CityLine 12',length:12,capacity:85,seats:32,price:125000,litres:33,serviceKm:18000,servicePrice:1600,insurance:260},
-  artic18:{n:'CityLine 18',length:18,capacity:135,seats:48,price:225000,litres:45,serviceKm:18000,servicePrice:2400,insurance:390}
+  artic18:{n:'CityLine 18',length:18,capacity:135,seats:48,price:225000,litres:45,serviceKm:18000,servicePrice:2400,insurance:390},
+  regional:{n:'Regional 12',length:12,capacity:57,seats:49,price:148000,litres:26,serviceKm:30000,servicePrice:1700,insurance:280,kind:'regional'},
+  intercity:{n:'InterCity 13',length:13,capacity:53,seats:53,price:192000,litres:25,serviceKm:40000,servicePrice:1850,insurance:320,kind:'coach'},
+  coach:{n:'Touring 14',length:14,capacity:59,seats:59,price:265000,litres:28,serviceKm:50000,servicePrice:2300,insurance:420,kind:'coach'}
 });
 const BUS_LICENSE=8000, BUS_HIRE=1000, BUS_WAGE=1900;
 const BUS_CITIES=['BA','TT','NR','TN','ZA','BB','PO','KE'];
@@ -491,6 +494,39 @@ const BUS_ROUTES=Object.freeze(BUS_CITIES.flatMap((city,i)=>[
   {id:city+'-1',city,n:'Centrum – sídlisko',stops:['Stanica','Centrum','Nemocnica','Sídlisko','Stanica'],km:12+i%3*2,duration:40,headway:60,fare:1.0,subsidy:1.30,demand:68+i%3*9},
   {id:city+'-2',city,n:'Stanica – priemyselný park',stops:['Stanica','Námestie','Obchodná zóna','Priemyselný park','Stanica'],km:18+i%3*2,duration:50,headway:60,fare:1.20,subsidy:1.45,demand:82+i%3*9}
 ]));
+
+/* Scheduled interurban services: the engine calculates road lengths and travel time from the offline network. */
+const BUS_CORRIDORS = [
+  ['regional','BA','MA'],['regional','BA','PK'],['regional','TT','HC'],['regional','TT','PN'],
+  ['regional','NR','SA'],['regional','NR','ZM'],['regional','TN','NM'],['regional','TN','DB'],
+  ['regional','ZA','KM'],['regional','ZA','CA'],['regional','BB','ZV'],['regional','BB','BR'],
+  ['regional','PO','SB'],['regional','PO','BJ'],['regional','KE','MB'],['regional','KE','TV'],
+  ['school','BA','SC'],['school','TT','GA'],['school','NR','TO'],['school','TN','BN'],
+  ['school','ZA','BY'],['school','BB','DT'],['school','PO','VT'],['school','KE','GL'],
+  ['intercity','BA','NR'],['intercity','BA','TN'],['intercity','TT','ZA'],['intercity','NR','BB'],
+  ['intercity','ZA','PP'],['intercity','BB','LC'],['intercity','PO','KE'],['intercity','KE','MI'],
+  ['intercity','PO','ZA'],['intercity','BA','KE'],
+  ['international','BA','VIE'],['international','BA','PRG'],['international','BA','BUD'],['international','BA','MUC'],
+  ['international','TT','BRN'],['international','ZA','OVA'],['international','ZA','KRK'],['international','PO','KRK'],
+  ['international','KE','BUD'],['international','KE','RO-CLU'],['international','BA','IT-VEN'],
+  ['international','PRG','BER'],['international','VIE','MUC'],['international','BER','NL-AMS'],
+  ['international','FR-PAR','BE-BRU'],['international','ES-BCN','FR-TLS'],['international','DK-CPH','SE-MAL'],
+  ['international','EE-TAL','LV-RIX'],['international','LV-RIX','LT-VIL'],['intercity','IT-MIL','IT-ROM'],
+  ['intercity','IE-DUB','IE-GAL'],['intercity','PT-LIS','PT-POR'],['intercity','ES-MAD','ES-VAL'],
+  ['intercity','FR-PAR','FR-ORL'],['intercity','FI-HEL','FI-TAM'],['intercity','SE-STO','SE-ORE'],
+  ['intercity','RO-BUC','RO-BRA'],['intercity','BG-SOF','BG-PLO'],['intercity','GR-ATH','GR-LAR'],
+  ['regional','CY-NIC','CY-LAR'],['regional','MT-MLA','MT-MST'],['regional','LU-LUX','LU-ES'],
+  ['international','PT-POR','ES-VIG'],['international','ZAG','SI-CEL'],['international','GR-ATH','BG-SOF'],
+  ['international','IT-CAT','MT-MLA'],['international','FI-TAM','EE-TAL'],
+  ['charter','BA','VIE'],['charter','TT','BB'],['charter','NR','BA'],['charter','TN','PRG'],
+  ['charter','ZA','PP'],['charter','BB','PP'],['charter','PO','ZAK'],['charter','KE','BUD']
+];
+const BUS_TYPES={urban:'MHD',regional:'Prímestská',school:'Školská',intercity:'Medzimestská',international:'Medzinárodná',charter:'Zájazdová'};
+const BUS_INFRA={
+ depot:{n:'Autobusové depo',price:65000,days:2,upkeep:900,bays:8},
+ terminal:{n:'Autobusová stanica',price:145000,days:5,upkeep:2400,bays:6}
+};
+
 /* The founding sector controls the starting resources and guidance, never access to other sectors. */
 const BUSINESS_SECTORS = Object.freeze({
   transport: { n: 'Nákladná doprava', route: 'zakazky', action: 'Otvoriť burzu prepráv', intro: 'Vyberte prvú prepravu podľa typu vozidla.' },
@@ -652,5 +688,5 @@ const LOGISTICS_TYPES = {
   parcel:{n:'Rozvoz menších prevádzok a dep',billing:'cycle',handling:15,returnLoad:true}
 };
 
-window.DATA = { BUS_MODELS, BUS_LICENSE, BUS_HIRE, BUS_WAGE, BUS_CITIES, BUS_ROUTES, MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, TRANSIT_TOLLS, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
+window.DATA = { BUS_MODELS, BUS_LICENSE, BUS_HIRE, BUS_WAGE, BUS_CITIES, BUS_ROUTES, BUS_CORRIDORS, BUS_TYPES, BUS_INFRA, MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, TRANSIT_TOLLS, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
 })();

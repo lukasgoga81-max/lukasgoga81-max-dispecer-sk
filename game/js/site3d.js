@@ -718,6 +718,61 @@ function plantModel(f,st){
   const person=worker('#f3a322');person.position.set(11,0,9);person.visible=false;g.add(person);
   return {g,moving,heaps,person,id:f.id};
 }
+/* Dedicated passenger annex. It is rendered only when this base owns buses or passenger infrastructure. */
+function busAnnex(R,st){
+  if(!(st.buses||[]).length&&!(st.busFacilities||[]).length)return;
+  const S=R.S,asph=terrainMat('#404955'),concrete=terrainMat('#aeb5bd'),paint=H.mat('#eef2f5'),blue=H.mat(st.color||'#1f6feb'),dark=H.mat('#25313f'),metal=H.mat('#aab7c4',{m:.42});
+  const base=groundBox(115,.06,52,asph,0,.03,79);base.castShadow=false;S.add(base);
+  S.add(groundBox(12,.05,12,asph,4,.02,57));
+  S.add(groundBox(112,.12,2,concrete,0,.08,103));
+  for(let i=0;i<10;i++){
+    const x=-45+i*9.5;
+    S.add(H.box(.15,.024,19,paint,x,.078,84));
+    S.add(H.box(6.7,.024,.15,paint,x+3.5,.078,95));
+  }
+  for(const x of [-51,-17,17,51]){
+    S.add(H.cyl(.10,.14,7,metal,x,3.5,102,8));S.add(H.box(1.3,.24,.8,lampMat(),x,7,101.4));
+  }
+  const fList=R.busFacilities=[];
+  for(const f of st.busFacilities||[]){
+    const g=new T.Group(),depot=f.type==='depot'; const x=depot?-34:30;
+    g.position.set(x,0,66);S.add(g);
+    if(depot){
+      g.add(H.box(34,5.6,12,H.mat('#dee3e7'),0,2.8,0));g.add(H.box(34.4,.4,12.4,dark,0,5.8,0));g.add(H.box(34.1,.55,12.1,blue,0,4.7,0));
+      rollDoors(g,4,34,12,5.8,4.5);g.add(H.box(15,1.3,.16,roofSign('AUTOBUSOVÉ DEPO',st.color||'#1f6feb',15,1.3),0,6.65,6.1));
+    }else{
+      g.add(H.box(28,4.8,9,H.mat('#e8edf0'),0,2.4,-1));g.add(H.box(28.3,.38,9.3,dark,0,5,-1));
+      for(let n=0;n<6;n++)g.add(H.box(3.5,2.5,.10,H.M.glass(),-11.2+n*4.5,2.2,3.55));
+      g.add(H.box(18,1.35,.20,roofSign('AUTOBUSOVÁ STANICA',st.color||'#1f6feb',18,1.35),0,5.8,3.6));
+      for(let n=0;n<3;n++){
+        const bx=-10+n*10;
+        g.add(H.box(8.7,.22,3.7,concrete,bx,.11,7));
+        g.add(H.box(8.5,.24,3.2,blue,bx,3.1,7));
+        for(const z of [5.65,8.35])for(const dx of [-3.9,3.9])g.add(H.box(.15,3,.15,metal,bx+dx,1.5,z));
+        g.add(H.box(5.2,.20,.45,dark,bx,.55,8));g.add(H.box(1.3,.75,.12,roofSign('BUS '+(n+1),st.color||'#1f6feb',1.3,.75),bx,2.25,8.6));
+      }
+    }
+    g.scale.y=Math.max(.04,clamp(f.progress));fList.push({id:f.id,g});
+  }
+  R.busActors=[];
+  for(const [i,b] of (st.buses||[]).entries()){
+    const obj=window.M3D.build(b.spec);if(!obj)continue;
+    const x=-41.5+i*9.5,z=86;obj.position.set(x,0,z);obj.rotation.y=Math.PI/2;S.add(obj);R.busActors.push({id:b.id,obj,x,z});
+  }
+  const gate=new T.Group();gate.position.set(9,0,57);gate.add(H.box(.4,1.35,.4,dark,0,.675,0));const arm=new T.Group();arm.position.set(0,1.18,0);arm.add(H.box(6,.12,.16,H.mat('#e5e7eb'),-3,0,0));for(let i=0;i<3;i++)arm.add(H.box(.7,.13,.17,H.mat('#d22130'),-1-2*i,0,0));gate.add(arm);S.add(gate);R.busGate=arm;
+}
+function updateBusAnnex(R,st,dt){
+  for(const f of R.busFacilities||[]){const current=(st.busFacilities||[]).find(x=>x.id===f.id);if(current)f.g.scale.y=Math.max(.04,clamp(current.progress));}
+  let traffic=false;
+  for(const a of R.busActors||[]){
+    const b=(st.buses||[]).find(x=>x.id===a.id);if(!b){a.obj.visible=false;continue;}
+    a.obj.visible=b.mode!=='away';if(!a.obj.visible)continue;
+    if(b.mode==='parked'){a.obj.position.set(a.x,0,a.z);a.obj.rotation.y=Math.PI/2;continue;}
+    traffic=true;const path=[[a.x,a.z],[a.x,72],[4,72],[4,57],[4,48]],u=clamp(b.mode==='arriving'?1-b.progress:b.progress)*(path.length-1),i=Math.min(path.length-2,Math.floor(u)),from=path[i],to=path[i+1],f=u-i;
+    a.obj.position.set(lerp(from[0],to[0],f),0,lerp(from[1],to[1],f));a.obj.rotation.y=-Math.atan2(to[1]-from[1],to[0]-from[0])+(b.mode==='arriving'?Math.PI:0);
+  }
+  if(R.busGate&&dt>0)R.busGate.rotation.z=lerp(R.busGate.rotation.z,traffic?-Math.PI/2:0,Math.min(1,dt*4));
+}
 function buildCampus(st) {
   const S = new T.Scene(); const R = { S, b: {}, workers: [], cranes: [], brushes: [], cons: [], plants: [], inbound: [] };
   S.fog = new T.Fog(0xcfdbe6, 170, 420);
@@ -785,10 +840,11 @@ function buildCampus(st) {
   // zaparkované vozidlá a stroje firmy
   const slots = []; for (const z of [12, 30]) for (let i = 0; i < 16; i++) if(Math.abs(-6+i*4.4-21)>5)slots.push([-6 + i * 4.4, z]);
   (st.parked || []).slice(0, slots.length).forEach((sp, i) => { const o = window.M3D.build(sp); if (!o) return; const [x, z] = slots[i]; o.rotation.y = z === 12 ? -Math.PI / 2 : Math.PI / 2; o.position.set(x, 0, z); S.add(o); });
+  busAnnex(R,st);
   return R;
 }
 function updateCampus(R, st, dt, time) {
-  R.fogBase = [170, 420]; atmosphere(R, st, dt, time);
+  R.fogBase = [170, 420]; atmosphere(R, st, dt, time);updateBusAnnex(R,st,dt);
   for(const p of R.plants||[]){const f=(st.plants||[]).find(x=>x.id===p.id);if(!f)continue;p.g.scale.y=Math.max(.04,clamp(f.progress));p.person.visible=!!(f.working&&f.progress>=1);if(p.person.visible){p.person.position.x=10.6+Math.sin(time*.6)*1.6;p.person.position.y=Math.abs(Math.sin(time*8))*.045;p.person.rotation.y=Math.cos(time*.6)>0?Math.PI/2:-Math.PI/2;}if(p.sc)p.sc.visible=f.progress<1;for(const h of p.heaps){const v=f.stock?.[h.key]||0;setHeap(h.mesh,clamp(v/180),h.x,h.z,h.max);}for(const m of p.moving){if(!f.working||f.progress<1)continue;if(m.slide)m.o.position.x=Math.sin(time*m.speed)*7;else if(m.vibrate)m.o.position.y=m.base+Math.sin(time*m.speed)*.06;else m.o.rotateY(dt*m.speed);}}
   for(const item of R.inbound||[]){
     const o=(st.inbound||[]).find(x=>x.id===item.id),loc=PLANT_POS[item.type];
@@ -813,7 +869,7 @@ function updateCampus(R, st, dt, time) {
     w.obj.position.x = w.p[0]; w.obj.position.z = w.p[1];
   }
 }
-const campusKey = st => JSON.stringify([st.city,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere]);
+const campusKey = st => JSON.stringify([st.city,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
 const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, amb: (R,st) => (R.cons.length ? .8 : (st.plants||[]).some(x=>x.working)?.60:.25), ambName: 'yard', dist: 205, pitch: .72, yaw: .95, target: [0, 0, -22], dmin: 30, dmax: 360 });
 window.SITE3D = { mount, campus: mountCampus };
 })();

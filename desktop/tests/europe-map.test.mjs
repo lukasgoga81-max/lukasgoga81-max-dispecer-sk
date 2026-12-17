@@ -19,8 +19,9 @@ test('EÚ 27: všetky hlavné mestá, hranice, mestské uzly a pôvodné ID cies
   assert.equal(G.euCapitals.length,27);
   assert.deepEqual([...new Set(G.euCapitals.map(id=>E.countryOf(id)))].sort(),EU);
   assert.equal(new Set(G.cities.map(c=>c[0])).size,G.cities.length);
-  assert.equal(G.cities.length,324);
+  assert.equal(G.cities.length,377);
   assert.equal(G.graph.e.filter(e=>e[7]?.mode==='ferry').length,15);
+  assert.equal(G.graph.n.length,1035);assert.equal(G.graph.e.length,1434);
   assert.equal(hash(G.graph.n.slice(0,765)),'b1dc86335fdc124453ee78ff7ecba615f4a55e29ff7d20ee55ef1be2c7a77011');
   assert.equal(hash(G.graph.e.slice(0,1029)),'b20bae52f41c4bd769bb2a8dfcf27f8d891c6ca451352a0487c7899a125fd93d');
   assert.equal(hash(G.cities.slice(0,151)),'e6d6b720ea2b9d86180210755cea33b625155823120b365463d930a1686f0642');

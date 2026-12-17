@@ -757,11 +757,71 @@ function batchStatic(root,protectedNodes){
     const m=mesh(geo,list[0].material);m.castShadow=list[0].castShadow;m.receiveShadow=list[0].receiveShadow;root.add(m);
   }
 }
+/* Original low-poly passenger coach bodies: distinct city / regional / touring proportions. */
+function passengerBus(o){
+  const G=new T.Group(),kind=o.id||o.cls||'city12',L={mini:8,city12:12,artic18:18,regional:12,intercity:13,coach:14}[kind]||12;
+  const urban=['mini','city12','artic18'].includes(kind),W=2.52,H=urban?3.15:3.72,base=urban?.58:.83;
+  const col=mat(o.color,{r:.48}),light=mat('#ebeff1',{r:.45}),black=M.dark(),glass=M.glass(),rubber=M.tire();
+  const part=(len,center,front,rear)=>{
+    G.add(box(len-.10,H-base,W-.08,col,center,(H+base)/2,0));
+    G.add(box(len-.10,.26,W-.02,light,center,H-.15,0));
+    const winY=H-.98,winH=urban?1.11:.93;
+    for(const z of [-1,1]){
+      G.add(box(len-.6,winH+.13,.045,black,center,winY,z*W/2));
+      const count=Math.ceil(len/1.53),step=(len-.65)/count;
+      for(let j=0;j<count;j++){
+        const x=center-len/2+.33+(j+.5)*step;
+        G.add(box(step-.10,winH,.055,glass,x,winY,z*(W/2+.03)));
+        if(!urban)G.add(box(step-.10,.14,.035,black,x,base+.55,z*(W/2+.018)));
+      }
+      G.add(box(len-.22,.13,.06,light,center,base+.25,z*(W/2+.03)));
+    }
+    // full windscreen, destination display/registration, double headlamps and rear lights
+    if(front){
+      const x=center+len/2;
+      G.add(box(.08,urban?1.58:1.43,W-.18,black,x-.025,H-1.11,0));
+      G.add(box(.09,urban?1.20:1.14,W-.33,glass,x+.015,H-1.15,0));
+      G.add(box(.10,.24,1.55,black,x+.055,H-.30,0));
+      G.add(box(.11,.08,1.14,mat('#e6bb55',{e:'#d6a53f'}),x+.11,H-.29,0));
+      for(const z of [-.89,.89]){
+        G.add(box(.14,.20,.43,light,x+.01,base+.35,z));
+        G.add(box(.34,.12,.27,black,x-.32,H-1.58,z>0?W/2+.19:-W/2-.19));
+        G.add(box(.19,.62,.22,black,x-.25,H-1.50,z>0?W/2+.37:-W/2-.37));
+      }
+      G.add(box(.12,.20,W+.01,black,x-.035,base-.17,0));
+    }
+    if(rear){
+      const x=center-len/2;
+      G.add(box(.075,.86,W-.27,glass,x,H-.83,0));
+      for(const z of [-.99,.99])G.add(box(.10,.37,.22,mat('#b91c1c'),x-.03,base+.50,z));
+      G.add(box(.095,.28,W,black,x,base-.1,0));
+    }
+    const doors=urban?2:1;
+    for(let i=0;i<doors;i++){
+      const x=center+len/2-1.18-i*Math.min(4,len/2);
+      G.add(box(urban?.98:.78,H-base-.53,.11,black,x,(H+base)/2-.18,W/2+.03));
+      G.add(box(urban?.84:.68,urban?1.25:1.00,.12,glass,x,H-1.07,W/2+.082));
+      if(urban)G.add(box(.045,1.87,.13,col,x,base+1.02,W/2+.09));
+    }
+    G.add(box(Math.min(3.2,len*.5),.18,1.65,light,center-.45,H+.06,0));
+    for(let i=0;i<7;i++)G.add(box(.045,.07,1.42,black,center-1.45+i*.27,H+.16,0));
+  };
+  if(kind==='artic18'){
+    part(10,4, true,false);part(7,-5.5,false,true);
+    for(let x=-1.85;x<-.95;x+=.13)G.add(box(.10,H-base-.13,W-.17,rubber,x,(H+base)/2,0));
+    axle(G,6.2,.46,W,.30,false);axle(G,.8,.46,W,.30,true);axle(G,-6.8,.46,W,.30,true);
+  }else{
+    part(L,0,true,true);axle(G,L/2-1.9,.45,W,.30,false);axle(G,-L/2+2.35,.46,W,.30,true);
+    if(L>=13)axle(G,-L/2+1.05,.44,W,.30,false);
+  }
+  return G;
+}
 function build(spec) {
   const o = Object.assign({ color: '#1f6feb', ini: '' }, spec);
   let G;
   switch (o.cat) {
     case 'car': G = car(o); break;
+    case 'bus': G = passengerBus(o); break;
     case 'van': G = van(o); break;
     case 'c75': case 'c12': G = rigid(o, o.cat); break;
     case 'tractor': G = tractor(o);
