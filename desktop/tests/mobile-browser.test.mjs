@@ -530,7 +530,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=sb-enter]').click()");
   assert.equal(await ev("ENGINE.S.sandbox"),true);
   assert.equal(await ev("JSON.parse(localStorage.getItem('dsk2.save.sandbox-active.mobile-test'))"),true);
-  await ev("document.querySelector('[data-a=sb-money][data-v=10000000]').click()");
+  await ev("document.querySelector('[data-a=sb-money][data-v=\"10000000\"]').click()");
   assert.equal(await ev("ENGINE.S.money"),normalBalance+10000000);
   assert.equal(await ev("JSON.parse(localStorage.getItem('dsk2.save.mobile-test')).money"),normalBalance);
   assert.ok(await ev("document.querySelector('#ttl').textContent.startsWith('TEST') && document.documentElement.scrollWidth<=innerWidth+1"));
