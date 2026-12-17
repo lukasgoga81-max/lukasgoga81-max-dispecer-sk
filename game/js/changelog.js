@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.77.0',d:'2026-12-17',items:[
+    'Detailná betonáž: objem m³, 12 regionálnych betonární, vlastná alebo zmluvná výroba, sériové dodávky domiešavačmi a rezervácia surovín.',
+    'Automatické vypravovanie dispečerom podľa pripravených úsekov, dostupnosti techniky, smeny, kalendára a hotovosti; rozpočet, čas miešania a herný limit čerstvosti.',
+    'Až štyri stroje na technologickej etape, jednotlivé uvoľnenie, náklady podľa nasadenej techniky a zobrazenie vlastných strojov a domiešavačov v 3D.',
+    'Detailný režim je voliteľný a zachováva existujúce kariéry; všetko offline, bez platených služieb.'
+  ]},
   {v:'0.76.1',d:'2026-12-17',items:[
     'Oprava betonáže: vlastné aj jazdené cestné autodomiešavače MAN a Mercedes-Benz možno nasadiť z vozového parku s vodičom, bez strojníckeho preukazu.',
     'Presun na stavbu, rezervácie, prevádzkové náklady a opotrebenie, uvoľnenie po dokončení etapy a zachovanie nasadenia po uložení.'

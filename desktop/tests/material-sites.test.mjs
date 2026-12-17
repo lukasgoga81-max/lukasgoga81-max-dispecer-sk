@@ -15,7 +15,7 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 const stock=(E,f,k)=>E.siteInfo(f).products.find(x=>x.key===k);
 test('katalóg, napojenie na cestnú sieť a rezervácie dvoch sklápačov pri spoločnej váhe',()=>{
   let {E,S,p,ph}=fixture();
-  const sites=E.materialSites();assert.equal(sites.length,33);assert.equal(new Set(sites.map(f=>f.id)).size,33);
+  const sites=E.materialSites();assert.equal(sites.length,45);assert.equal(new Set(sites.map(f=>f.id)).size,45);assert.equal(sites.filter(f=>f.type==="concrete").length,12);
   for(const f of sites){assert.ok(E.CITY[f.city]);close(E.km(f.node,f.city),f.local);close(E.km(f.city,f.node),f.local);}
   assert.ok(ph.sourceId);ph.qty=2;ph.w=10;assert.equal(E.setProjectSupplier(p.id,2,-105,'stone32'),'');
   const f=E.materialSite(-105),before=stock(E,f,'stone32').stock,price=stock(E,f,'stone32').price;

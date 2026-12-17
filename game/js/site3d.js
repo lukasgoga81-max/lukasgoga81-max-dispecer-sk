@@ -347,6 +347,15 @@ function syncActors(R, st) {
   }
   for (const a of R.digs || []) a.on = !!dw[a.index]?.on;
   A.dig = (R.digs || [])[0] || null;
+  for(const name of ['construction','concrete']){
+    const ws=(want[name]||[]).slice(0,4),sig=ws.map(key).join('|');
+    if(R[name+'Key']!==sig){
+      for(const a of R[name]||[]){S.remove(a.obj);window.M3D.h?.().dispose(a.obj);}
+      R[name]=ws.map((w,index)=>{const obj=window.M3D.build(w.spec);if(!obj)return null;S.add(obj);return {obj,rig:obj.userData.rig||{},index};}).filter(Boolean);
+      R[name+'Key']=sig;
+    }
+    for(const a of R[name]||[])a.on=!!ws[a.index]?.on;
+  }
   // sklápače
   const tw = want.tippers || [];
   const tk = tw.map(t => JSON.stringify(t.spec)).join('|');
@@ -453,6 +462,8 @@ function update(R, st, dt, time) {
 function animateActors(R, st, dt, time) {
   const A = R.actors, P = R.parts, arch = R.arch;
   const lay = R.A;
+  for(const a of R.construction||[]){place(a.obj,-23+a.index*13,12,Math.PI/2);if(a.on&&a.rig.drum)a.rig.drum.rotateX(dt*.6);}
+  for(const a of R.concrete||[]){place(a.obj,-23+a.index*13,22,Math.PI/2);if(a.on&&a.rig.drum)a.rig.drum.rotateX(dt*1.5);}
   // bager / rýpadlo-nakladač
   for (const a of R.digs || []) {
     const o = a.obj, rig = a.rig;

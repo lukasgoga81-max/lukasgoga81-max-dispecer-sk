@@ -755,7 +755,19 @@ const MATERIAL_SITES = [
   [-130,'Obaľovňa Šemša','asphalt','KE',18,1.0],
   [-131,'Priemyselné suroviny – východ','industrial','KE',5,1.02],
   [-132,'Priemyselné suroviny – stred','industrial','BB',5,1.00],
-  [-133,'Priemyselné suroviny – západ','industrial','TT',5,.98]
+  [-133,'Priemyselné suroviny – západ','industrial','TT',5,.98],
+  [-134,'Betonáreň – Bratislava','concrete','BA',5,1.08],
+  [-135,'Betonáreň – Trnava','concrete','TT',4,1.02],
+  [-136,'Betonáreň – Nitra','concrete','NR',4,.99],
+  [-137,'Betonáreň – Trenčín','concrete','TN',5,1.01],
+  [-138,'Betonáreň – Žilina','concrete','ZA',5,1.02],
+  [-139,'Betonáreň – Banská Bystrica','concrete','BB',5,.98],
+  [-140,'Betonáreň – Poprad','concrete','PP',4,1.03],
+  [-141,'Betonáreň – Prešov','concrete','PO',4,.97],
+  [-142,'Betonáreň – Košice','concrete','KE',5,1.03],
+  [-143,'Betonáreň – Humenné','concrete','HE',3,.97],
+  [-144,'Betonáreň – Komárno','concrete','KN',4,1.01],
+  [-145,'Betonáreň – Lučenec','concrete','LC',4,.97]
 ].map(([id,name,type,city,local,m])=>({id,name,type,city,local,m,node:'mat'+id,own:false}));
 const FACILITY_TYPES={
   terminal:{n:'Intermodálny terminál',price:280000,capacity:800,rate:0,cost:0,days:7,upkeep:1600},
