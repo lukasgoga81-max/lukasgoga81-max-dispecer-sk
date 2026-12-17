@@ -114,7 +114,7 @@ function loadGame() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1366, height: 860, minWidth: 380, minHeight: 560,
-    title: 'Dispečer SK', backgroundColor: '#0b1020',
+    title: 'European Industry Simulator', backgroundColor: '#0b1020',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     autoHideMenuBar: true, fullscreen: true, show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') }
@@ -133,7 +133,7 @@ async function installFromFile(file) {
   try {
     const buf = fs.readFileSync(file);
     const { header } = parsePackage(buf);
-    const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Nainštalovať', 'Zrušiť'], defaultId: 0, cancelId: 1, title: 'Aktualizácia Dispečer SK', message: `Nainštalovať aktualizáciu na verziu ${header.version}?`, detail: `Teraz máte verziu ${activeGame().version}. Postup sa zachová.` });
+    const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Nainštalovať', 'Zrušiť'], defaultId: 0, cancelId: 1, title: 'Aktualizácia European Industry Simulator', message: `Nainštalovať aktualizáciu na verziu ${header.version}?`, detail: `Teraz máte verziu ${activeGame().version}. Postup sa zachová.` });
     if (r.response !== 0) return { cancelled: true };
     if (win) win.webContents.send('dsk:before-reload');
     await new Promise(res => setTimeout(res, 400));
@@ -157,7 +157,7 @@ ipcMain.on('dsk:quit', () => { if (win) win.close(); });
 ipcMain.handle('dsk:update-check', async () => { try { return await checkUpdate(); } catch (e) { return { error: e.message }; } });
 ipcMain.handle('dsk:update-install', async (e, m) => { try { return await downloadUpdate(m, e.sender); } catch (err) { return { error: err.message, needsInstaller: !!err.needsInstaller }; } });
 ipcMain.handle('dsk:update-file', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Otvoriť aktualizáciu', filters: [{ name: 'Aktualizácia Dispečer SK', extensions: ['dsk'] }], properties: ['openFile'] });
+  const r = await dialog.showOpenDialog(win, { title: 'Otvoriť aktualizáciu', filters: [{ name: 'Aktualizácia European Industry Simulator', extensions: ['dsk'] }], properties: ['openFile'] });
   if (r.canceled || !r.filePaths[0]) return { cancelled: true };
   return installFromFile(r.filePaths[0]);
 });

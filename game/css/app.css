@@ -73,8 +73,11 @@ label.f{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-
 .auth-art .mapbg svg{width:100%;height:100%}
 .auth-art > *:not(.mapbg){position:relative}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em}
-.brand .logo{width:30px;height:30px;border-radius:7px;background:#1d4ed8;display:grid;place-items:center}
+.brand .logo{flex:none;width:30px;height:30px;border-radius:7px;background:#1d4ed8;display:grid;place-items:center}
 .brand .logo svg{width:20px;height:20px}
+.brand-wordmark{display:block;min-width:0;line-height:1.13}
+.brand-wordmark>span{display:block;font-weight:600;font-size:.86em;letter-spacing:.025em}
+.side .brand-wordmark{font-size:15px}
 .auth-art h2{font-size:30px;line-height:1.15;font-weight:700;max-width:16em;color:#fff}
 .auth-art p{color:#b5bfd0;max-width:34em;font-size:15px}
 .auth-art ul{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px;color:#cdd5e3;font-size:14px}
@@ -99,6 +102,14 @@ label.f{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-
 .pack:has(input:checked){border-color:var(--pri);background:var(--pri-soft)}
 .pack input{margin-right:8px}
 .pack .money{font-weight:700;margin-top:6px}
+.business-pack{min-height:120px;display:flex;flex-direction:column;justify-content:flex-start;gap:6px}
+.pack-title{display:flex;align-items:center;gap:6px}
+.pack-title input{flex:none;accent-color:var(--pri);width:18px;height:18px}
+.business-pack .money{margin-top:auto}
+.business-pack:focus-within{outline:2px solid var(--pri);outline-offset:3px}
+.upcoming-sectors{margin-top:12px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--mute);font-size:14px}
+.upcoming-sectors span:not(:first-child){border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+@media(max-width:640px){.business-pack{min-height:unset}}
 
 /* rozloženie aplikácie */
 .app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100%}
@@ -930,3 +941,5 @@ ul.plain{margin:12px 0 0;padding-left:18px}
  html:has(.app.sandbox){--mobile-header-height:calc(154px + env(safe-area-inset-top,0px))}
  .app.sandbox .top #spd button{min-width:0;min-height:44px}
 }
+
+@media(max-width:640px){.ld-brand{max-width:100%;font-size:22px}}

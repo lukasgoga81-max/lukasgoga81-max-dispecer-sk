@@ -152,7 +152,17 @@ function setSimulationSpeed(value){
   if(!S||!simulationSpeeds(S).includes(n))return false;
   S.speed=n;return true;
 }
+function starterCapital(pack, difficulty) {
+  const deposit = Math.round(pack.money * (DIFF[difficulty] || DIFF.normalna).money);
+  const investment = pack.facility ? D.FACILITY_TYPES[pack.facility]?.price : 0;
+  if (!Number.isFinite(deposit) || !Number.isFinite(investment) || deposit < investment) throw new RangeError('Neplatný štartovací kapitál.');
+  return { deposit, investment, available: deposit - investment };
+}
 function newState(user, company, pack, difficulty, career) {
+  const funds = starterCapital(pack, difficulty);
+  if (pack.facility && (!CITY_IDS.includes(company.hq) || isForeign(company.hq))) throw new RangeError('Výrobný štart vyžaduje slovenské mesto.');
+  company.sector = D.businessSector(pack.sector);
+  if (D.START_PACKS.some(p => p.id===pack.id)) company.startProfile = pack.id;
   S = {
     v: 2, user: user.id, t: 0, speed: 5, nid: 1, rep: 80, diesel: 1.55,
     company, money: 0,
@@ -162,7 +172,7 @@ function newState(user, company, pack, difficulty, career) {
     ledger: [], acc: {}, hist: [], stats: { done: 0, late: 0, km: 0, siteHours: 0 }, log: [],
     settings: { theme: 'system' }, last: Date.now()
   };
-  const startMoney = Math.round(pack.money * (DIFF[difficulty] || DIFF.normalna).money);
+  const startMoney = funds.deposit;
   post('vklad', 'Vklad spoločníka – základné imanie a kapitál', startMoney);
   for (const it of pack.items) {
     const m = D.MI[it[0]];
@@ -194,6 +204,10 @@ function newState(user, company, pack, difficulty, career) {
   installLogistics();
   genCandidates(); genUsed();
   installFreightPack();
+  if (pack.facility) {
+    const error = buyMaterialFacility(pack.facility, company.hq);
+    if (error) throw new Error(error);
+  }
   S.hist.push({ t: 0, bal: S.money });
   emit('ok', `Firma ${company.name} bola založená so sídlom v meste ${cn(company.hq)}.`);
   return S;
@@ -2322,6 +2336,7 @@ function migrate(st) {
   }
   st.contracts = st.contracts || []; st.market.contracts = st.market.contracts || [];
   st.traffic = st.traffic || []; st.monthly = st.monthly || {};
+  st.company.sector = D.businessSector(st.company.sector);
   st.company.branches = st.company.branches || []; st.insurance = st.insurance || { plan: 'standard', claims: [] };
   st.market.rfq = st.market.rfq || []; st.rfqResults = st.rfqResults || [];
   st.career = st.career || { level: 1, free: true };
@@ -6511,7 +6526,7 @@ window.ENGINE = {
   sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },
   CITY, CITY_IDS, cn, km, route, along, fmtT, fmtDate, date, minOfDay, isWorkday,
-  newState, step, catchUp, on, emit, post, publicProjectFinance,projectVehicleAvailable,billPublicProject,publicAmendmentQuote,requestPublicAmendment,infrastructureList,planInfrastructure,
+  starterCapital, newState, step, catchUp, on, emit, post, publicProjectFinance,projectVehicleAvailable,billPublicProject,publicAmendmentQuote,requestPublicAmendment,infrastructureList,planInfrastructure,
   V, T, MA, P, J, SITE, model, assetName, equipOf, wearOf, stkOk, statusText, vehicleIssue, orderFit, driverFit, estimate, hasLic,
   jobLabel, jobEta, jobProgress, jobPos, posOf, economyRows, economyProfit, projectEconomy,
   serviceFleet,workshopJourney,serviceContract,contractServiceCity,contractServiceFree,supportQuote, dispatchSupport, acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,

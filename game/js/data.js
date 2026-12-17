@@ -457,14 +457,24 @@ const LAST_F = ['Nováková', 'Horváthová', 'Kováčová', 'Vargová', 'Tótho
 /* EČV podľa okresu mesta */
 const PLATE = { ST: 'NZ' };
 
+/* The founding sector controls the starting resources and guidance, never access to other sectors. */
+const BUSINESS_SECTORS = Object.freeze({
+  transport: { n: 'Nákladná doprava', route: 'zakazky', action: 'Otvoriť burzu prepráv', intro: 'Vyberte prvú prepravu podľa typu vozidla.' },
+  construction: { n: 'Stavebníctvo', route: 'stavby', action: 'Otvoriť stavebné zákazky', intro: 'Vyberte hodinovú zákazku pre sklápač alebo rýpadlo. Neskôr môžete realizovať aj celé projekty.' },
+  industry: { n: 'Výroba materiálov', route: 'materialy', action: 'Otvoriť materiálové prevádzky', intro: 'Vlastný kameňolom vyrába kamenivo počas prevádzky. Sledujte zásoby a náklady, predávajte materiál alebo ho použite na vlastných stavbách.' },
+  general: { n: 'Univerzálna firma', route: 'predajcovia', action: 'Otvoriť predajcov', intro: 'Vyberte si techniku a rozbehnite ľubovoľné podporované odvetvie.' }
+});
+const businessSector = key => Object.hasOwn(BUSINESS_SECTORS, key) ? key : 'general';
 const START_PACKS = [
-  { id: 'kurier', n: 'Kuriér a dodávky', txt: '2 dodávky, 1 osobné auto, 3 vodiči', money: 140000,
+  { id: 'kurier', sector: 'transport', n: 'Kuriér a dodávky', txt: '2 dodávky, 1 osobné auto, 3 vodiči', money: 140000,
     items: [['renault-trafic', 'furgon'], ['vw-crafter', 'furgon'], ['skoda-octavia']], staff: [['driver', ['B']], ['driver', ['B']], ['driver', ['B', 'C1']]] },
-  { id: 'naklad', n: 'Nákladná doprava', txt: 'Ťahač s plachtovým návesom, 12 t nákladné, 3 vodiči', money: 160000,
+  { id: 'naklad', sector: 'transport', n: 'Nákladná doprava', txt: 'Ťahač s plachtovým návesom, 12 t nákladné, 3 vodiči', money: 160000,
     items: [['daf-xg480'], ['krone-profiliner'], ['iveco-eurocargo-120', 'plachta']], staff: [['driver', ['B', 'C1', 'C', 'CE']], ['driver', ['B', 'C1', 'C']], ['driver', ['B', 'C1', 'C', 'CE']]] },
-  { id: 'stavby', n: 'Stavebná technika', txt: 'Rýpadlo-nakladač JCB, sklápač 8x4, strojník a vodič', money: 140000,
+  { id: 'stavby', sector: 'construction', n: 'Stavebná spoločnosť', txt: 'Rýpadlo-nakladač JCB, sklápač 8x4, strojník a vodič', money: 140000,
     items: [['jcb-3cx'], ['man-tgs-41']], staff: [['operator', ['B', 'STROJ']], ['driver', ['B', 'C1', 'C']]] },
-  { id: 'prazdna', n: 'Prázdna firma', txt: 'Len kapitál, všetko si nakúpiš sám', money: 420000, items: [], staff: [] }
+  { id: 'prazdna', sector: 'general', n: 'Univerzálna firma', txt: 'Len kapitál, všetko si nakúpiš sám', money: 420000, items: [], staff: [] },
+  { id: 'materialy', sector: 'industry', n: 'Výroba materiálov', txt: 'Vlastný kameňolom, sklápač 8×4 a vodič; frakcia 0/32', money: 800000, facility: 'quarry',
+    items: [['man-tgs-41']], staff: [['driver', ['B', 'C1', 'C']]] }
 ];
 
 
@@ -606,5 +616,5 @@ const LOGISTICS_TYPES = {
   parcel:{n:'Rozvoz menších prevádzok a dep',billing:'cycle',handling:15,returnLoad:true}
 };
 
-window.DATA = { MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS };
+window.DATA = { MACHINE_ATTACHMENTS, LOGISTICS_HUBS, LOGISTICS_TYPES,  MATERIAL_PRODUCTS, SITE_TYPES, MATERIAL_SITES, FACILITY_TYPES, PEAKS, WAREHOUSE, RAIL, INTL_RATES, COUNTRIES, EU_LICENSE, DIET_ABROAD, NEED_N, MCLS_N, WINTER_KIT, TRAINING, ADR_KIT, PHASE, MATERIALS, MAT_SOURCES, PROJECTS, OPS, TYRES, CATS, BODIES, EQUIP, MODELS, MI, DEALERS, CARGO, CARGO_GROUPS, CI, RATES, SITE_KINDS, MACHINE_FIT, CLIENT_PREFIX, CLIENT_SUFFIX, BUILDERS, FIRST_M, LAST_M, FIRST_F, LAST_F, PLATE, START_PACKS, BUSINESS_SECTORS, businessSector };
 })();

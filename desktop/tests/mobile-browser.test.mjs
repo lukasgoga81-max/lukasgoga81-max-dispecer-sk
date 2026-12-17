@@ -12,6 +12,13 @@ const candidates = [process.env.CHROME_BIN, 'google-chrome', 'google-chrome-stab
 const chrome = candidates.find(bin => spawnSync(bin, ['--version'], {encoding:'utf8',timeout:3000}).status === 0);
 const root = fileURLToPath(new URL('../app/game/', import.meta.url));
 const seed = `
+if(location.search==='?onboard=1'){
+  const user={id:'new-sector-test',name:'Nový hráč',email:'new@example.invalid'};
+  localStorage.setItem('dsk2.accounts',JSON.stringify([user]));
+  localStorage.setItem('dsk2.session',user.id);
+  sessionStorage.setItem('dsk2.session',user.id);
+  localStorage.removeItem('dsk2.save.'+user.id);
+}else{
 const user = {id:'mobile-test', name:'Test Dispečer', email:'test@example.invalid'};
 const E = window.ENGINE, D = window.DATA;
 const s = E.newState(user, {name:'Stavebná doprava – test', hq:'ZA', ico:'12345678'}, {...D.START_PACKS[1],items:[...D.START_PACKS[1].items,['jcb-3cx'],['man-tgs-41']],staff:[...D.START_PACKS[1].staff,['operator',['B','STROJ']],['driver',['B','C1','C']]]}, 'normalna', 'free');
@@ -34,6 +41,7 @@ opened.phases.forEach(ph=>ph.done=ph.qty);s.projects.push(opened);
 localStorage.setItem('dsk2.accounts', JSON.stringify([user]));
 localStorage.setItem('dsk2.session', user.id);
 localStorage.setItem('dsk2.save.' + user.id, JSON.stringify(s));
+}
 `;
 const types = {'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
 async function until(fn, timeout=25000) {
@@ -563,5 +571,26 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("!document.querySelector('#spd [data-v=\"100\"]')"));
   assert.equal(await ev("ENGINE.setSimulationSpeed(100)"),false);
   await go('prehlad');
+  // New account: title, visible but unavailable future sectors, responsive founding form,
+  // difficulty-dependent net capital, actual industry investment and save.
+  await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?onboard=1'});
+  await until(()=>ev("!!document.querySelector('#ld-win')"));
+  await ev("document.querySelector('#ld-win').click()");
+  await until(()=>ev("!!document.querySelector('#onbf') && !document.querySelector('#loader')"));
+  assert.equal(await ev("document.title"),"European Industry Simulator");
+  for(const [w,h] of [[320,680],[390,844],[1280,800]]){
+    await resize(w,h);await sleep(100);
+    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===5"));
+    assert.ok(await ev("document.querySelector('.upcoming-sectors').textContent.includes('Autobusová doprava') && !document.querySelector('.upcoming-sectors input')"));
+  }
+  await resize(390,844);
+  await ev("document.querySelector('input[name=pack][value=materialy]').click();document.querySelector('input[name=diff][value=tazka]').click()");
+  assert.ok(await ev("document.querySelector('[data-capital=materialy]').textContent.replace(/[^0-9]/g,'')==='80000'"));
+  await ev("document.querySelector('#o-name').value='Industry test';document.querySelector('#o-hq').value='PO';document.querySelector('#onbf button[type=submit]').click()");
+  await until(()=>ev("!!document.querySelector('#app') && ENGINE.S?.company?.sector==='industry'"));
+  await ev("ENGINE.setSimulationSpeed(0)");
+  assert.ok(await ev("ENGINE.S.materials.owned.length===1 && ENGINE.S.materials.owned[0].city==='PO' && ENGINE.S.materials.owned[0].type==='quarry' && ENGINE.S.vehicles.length===1"));
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Výroba materiálov') && !!document.querySelector('#view a[href=\"#materialy\"]')"));
+  assert.equal(await ev("JSON.parse(localStorage.getItem('dsk2.save.new-sector-test')).company.sector"),'industry');
   assert.deepEqual(errors,[]);
 });
