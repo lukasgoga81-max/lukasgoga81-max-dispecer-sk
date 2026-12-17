@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.73.0',d:'2026-12-17',items:[
+    'Grafikon s rezerváciami úsekov, čakaním v staniciach, časmi príchodu a odchodu a rozšírením na dve koľaje.',
+    'Regionálne vlaky, rýchliky a medzinárodné linky až so šiestimi medzistanicami; motorové a elektrické jednotky, nové rušne, lôžkové a jedálenské vozne.',
+    'Pravidelné nákladné kontrakty na 4/13/26/52 týždňov, cisterny, zásobníky a kombinovaná kontajnerová doprava so zmluvným cestným zvozom a rozvozom.',
+    'Vlastné stavebné čaty, modernizácia staníc, servisné depá a druhá koľaj; bez platených služieb a multiplayera.'
+  ]},
   {v:'0.72.0',d:'2026-12-17',items:[
     'Železničný dispečing v šiestich sekciách, zoskupenie vagónov podľa typu, terminálu a stavu, filtre a stránkovaný detail.',
     'Výstavba vlastných staníc a elektrifikovaných alebo neelektrifikovaných úsekov. Dokončené úseky sa skutočne zapoja do siete; nové mestá získajú železničné prepravy.',

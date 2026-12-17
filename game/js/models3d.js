@@ -982,8 +982,8 @@ function railWagon(kind){
       G.add(box(3.2,.09,.13,metal,0,3.61,z*W/2));
       G.add(box(.16,.42,.13,M.dark(),.9,2.38,z*(W/2+.06)));
     }
-  }else if(kind==='coach'){
-    const paint=mat('#d9e3eb',{m:.22}),blue=mat('#235b94',{m:.27}),glass=mat('#17354e',{m:.25});
+  }else if(['coach','dining','sleeper'].includes(kind)){
+    const paint=mat(kind==='sleeper'?'#d1d6e0':kind==='dining'?'#eee0cc':'#d9e3eb',{m:.22}),blue=mat(kind==='sleeper'?'#49385b':kind==='dining'?'#9c4339':'#235b94',{m:.27}),glass=mat('#17354e',{m:.25});
     G.add(prof([[-6.3,1.18],[6.3,1.18],[6.3,3.55],[5.98,3.78],[-5.98,3.78],[-6.3,3.55]],W-.09,paint,.09));
     G.add(box(L-.5,.14,W-.08,metal,0,3.74,0));
     for(const z of [-1,1]){
@@ -992,6 +992,15 @@ function railWagon(kind){
       for(const x of [-5.62,5.62]){G.add(box(.7,1.9,.07,blue,x,2.2,z*W/2));G.add(box(.46,.64,.08,glass,x,2.82,z*(W/2+.025)));}
     }
     for(const x of [-6.4,6.4])G.add(box(.2,1.8,1.05,M.dark(),x,2.15,0));
+  }else if(kind==='tank'){
+    const tank=cyl(1.16,1.16,L-1.6,mat('#c5c6c1',{m:.55}),0,2.46,0,36);tank.rotation.z=Math.PI/2;G.add(tank);
+    for(const x of [-4.6,4.6]){G.add(box(.8,.58,W-.4,frame,x,1.45,0));const band=cyl(1.19,1.19,.13,metal,x,2.46,0,36);band.rotation.z=Math.PI/2;G.add(band);}
+    G.add(box(2.4,.08,.56,frame,0,3.68,0));G.add(cyl(.34,.34,.16,metal,0,3.81,0,16));
+  }else if(kind==='hopper'){
+    const paint=mat('#8b957b',{m:.32});
+    for(const z of [-1,1]){G.add(box(L-.5,1.55,.13,paint,0,2.62,z*(W/2-.13)));for(const x of [-5.7,-3.8,-1.9,0,1.9,3.8,5.7])G.add(box(.12,1.65,.16,metal,x,2.62,z*(W/2-.1)));}
+    for(const x of [-4,0,4]){const bay=prof([[-1.85,2.1],[-.65,1.25],[.65,1.25],[1.85,2.1]],W-.45,paint,.07);bay.position.x=x;G.add(bay);}
+    G.add(box(L-.5,.12,W-.3,paint,0,3.43,0));
   }else{
     for(const [x,color] of [[-3.05,'#55747b'],[3.05,'#ad693e']]){
       const p=mat(color,{m:.28}),rib=mat(shade(color,.75),{m:.3});
@@ -1004,7 +1013,7 @@ function railWagon(kind){
   return G;
 }
 function railLocomotive(o){
-  const G=new T.Group(),electric=o.cls==='electric',L=electric?18.4:17.2,W=3.0,H=4.05,
+  const G=new T.Group(),unit=['dmu','emu'].includes(o.cls),electric=['electric','express','emu'].includes(o.cls),L=unit?23.6:o.cls==='heavy'?20.5:o.cls==='express'?19.5:electric?18.4:17.2,W=3.0,H=4.05,
     paint=mat(o.color,{m:.32}),dark=M.frame(),roof=mat('#535a60',{m:.3}),trim=M.steel(),glass=M.glass();
   railRunning(G,L,W);
   const x=L/2;
@@ -1018,7 +1027,7 @@ function railLocomotive(o){
       G.add(box(.13,.25,.07,trim,end*(x-2.4),2.12,z*(W/2+.03)));
       G.add(box(.8,.09,.24,trim,end*(x-2.52),1.2,z*(W/2+.1)));
     }
-    for(let i=-4.5;i<4.6;i+=.17)G.add(box(.07,.77,.06,dark,i,2.95,z*W/2));
+    if(unit){for(let i=-7;i<=7;i+=1.38)G.add(box(1.02,.86,.075,glass,i,2.95,z*W/2));}else for(let i=-4.5;i<4.6;i+=.17)G.add(box(.07,.77,.06,dark,i,2.95,z*W/2));
     G.add(box(8.7,.12,.06,trim,0,2.05,z*W/2));
     for(const at of [-3.6,0,3.6])G.add(box(.06,1.4,.07,dark,at,2.42,z*W/2));
   }

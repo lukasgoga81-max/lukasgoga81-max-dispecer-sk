@@ -749,9 +749,14 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('#rail-buy-city').value=ENGINE.S.railway.locos[0].city;document.querySelector('#rail-count').value='2';document.querySelector('#modal [data-a=rail-buy-ok]').click()");
   await ev("ENGINE.S.railway.crew[0].ready=0;document.querySelector('[data-a=rail-tab][data-v=passenger]').click();document.querySelector('[data-a=rail-passenger]').click()");
   await ev("document.querySelector('#rail-p-to').value=ENGINE.S.railway.locos[0].city==='PO'?'KE':'PO';document.querySelector('#rail-p-to').dispatchEvent(new Event('change',{bubbles:true}))");
-  assert.ok(await ev("!document.querySelector('#modal [data-a=rail-p-go]').disabled"));
+  assert.ok(await ev("!!document.querySelector('#rail-p-type') && document.querySelectorAll('.rail-via').length===6 && !document.querySelector('#modal [data-a=rail-p-go]').disabled"));
   await ev("document.querySelector('#modal [data-a=rail-p-go]').click()");
   assert.ok(await ev("ENGINE.S.railway.jobs.some(j=>j.passenger)"));
+  await ev("document.querySelector('[data-a=rail-tab][data-v=schedule]').click()");
+  assert.ok(await ev("document.body.innerText.includes('Rezervované traťové úseky')"));
+  await ev("document.querySelector('[data-a=rail-tab][data-v=freight]').click();document.querySelector('[data-a=rail-freight]').click()");
+  assert.ok(await ev("!!document.querySelector('#rail-f-weeks')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
   // Contracted workshop network: real UI, nearest pickup quote, service route and responsive layout.
   await ev("ENGINE.S.vehicles[0].city='SV';location.hash='dielna'");
   await until(()=>ev("!!document.querySelector('[data-a=work-tab][data-v=siet]')"));

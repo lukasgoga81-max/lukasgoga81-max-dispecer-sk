@@ -128,3 +128,44 @@ test('0.72: daily passenger line locks assets, runs both directions and releases
   S.t=line.next-1;E.step();assert.equal(p.jobs[0].to,'PO');assert.equal(E.railCloseLine(line.id),'');assert.ok(line.closing);
   S.t=p.jobs[0].arrive-1;E.step();assert.equal(p.lines.length,0);assert.equal(l.city,'PO');assert.equal(E.railAssetLocked('loco',l.id),false);
 });
+test('0.73: opposite trains reserve separate time windows; doubled track allows parallel trains',()=>{
+  for(const doubled of [false,true]){
+    const {E,S,p}=fixture();S.money=30000000;
+    if(doubled){const b=E.railBuildQuote('double','PO','KE');assert.ok(!b.error,b.error);assert.equal(E.railBuild(b.kind,b.from,b.to,b.wire,b.price),'');S.t=p.builds[0].end-1;E.step();assert.equal(E.railEdgeCapacity('PO','KE'),2);}
+    assert.equal(E.railBuy('loco','diesel','KE'),'');assert.equal(E.railHire('KE'),'');
+    const [a,b]=p.locos,[d,e]=p.crew,q=E.railQuote(null,a.id,d.id,[],'KE');assert.ok(!q.error,q.error);
+    assert.equal(E.railDispatch(null,a.id,d.id,[],'KE',q.cost),'');const r=E.railQuote(null,b.id,e.id,[],'PO');assert.ok(!r.error,r.error);
+    if(doubled){assert.equal(r.depart,q.depart);assert.notEqual(r.sections[0].track,q.sections[0].track);}
+    else{assert.ok(r.depart>=q.sections[0].end+5);assert.ok(r.wait>0);}
+    assert.equal(E.railDispatch(null,b.id,e.id,[],'PO',r.cost),'');E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(E.S.railway.jobs[1].sections[0].track,r.sections[0].track);
+  }
+});
+test('0.73: multi-stop timetable, sleeper and dining revenue, independent passenger unit',()=>{
+  const {E,S,p}=fixture();S.money=30000000;for(const m of ['coach','sleeper','dining'])assert.equal(E.railBuy('wagon',m,'PO'),'');
+  const l=p.locos[0],d=p.crew[0],ids=p.wagons.filter(w=>['coach','sleeper','dining'].includes(w.model)).map(w=>w.id);
+  const q=E.railPassengerQuote(l.id,d.id,ids,'MI',null,{type:'express',via:['KE']});assert.ok(!q.error,q.error);
+  assert.equal(q.seats,116);assert.equal(q.segments.length,2);assert.ok(q.segments.every(x=>x.passengers<=q.seats&&x.extra>0));
+  const times=E.railTimetable(q);assert.equal(times.length,3);assert.ok(times[1].depart-times[1].arrive>=8);
+  assert.ok(E.railPassengerQuote(l.id,d.id,ids,'MI',null,{via:['KE','KE']}).error);assert.ok(E.railPassengerQuote(l.id,d.id,ids,'KE',null,{type:'international'}).error);
+  assert.equal(E.railBuy('loco','dmu','PO'),'');const u=p.locos.at(-1),r=E.railPassengerQuote(u.id,d.id,[],'KE');assert.ok(!r.error,r.error);assert.equal(r.seats,100);assert.ok(E.railPassengerQuote(u.id,d.id,ids,'KE').error);
+});
+test('0.73: regular freight reserves assets and invoices each completed run',()=>{
+  const {E,S,p}=fixture();S.money=30000000;const l=p.locos[0],d=p.crew[0],ids=p.wagons.map(w=>w.id);
+  const q=E.railFreightQuote(l.id,d.id,ids,'KE','bulk',168);assert.ok(!q.error,q.error);
+  assert.equal(E.railOpenFreightLine(l.id,d.id,ids,'KE','bulk',168,6,4,q.cost),'');const line=p.lines[0];
+  assert.ok(E.railAssetLocked('loco',l.id));S.t=line.next-1;E.step();assert.equal(p.jobs.length,1);assert.equal(p.jobs[0].lineId,line.id);
+  S.t=p.jobs[0].arrive-1;E.step();assert.equal(line.runs,1);assert.equal(line.tonnes,168);assert.equal(line.earned,q.pay);assert.ok(S.recv.some(x=>x.amt===q.pay));
+  S.t=line.next-1;E.step();assert.equal(p.jobs[0].to,'PO');assert.equal(E.railCloseLine(line.id),'');S.t=p.jobs[0].arrive-1;E.step();assert.equal(p.lines.length,0);
+});
+test('0.73: intermodal contracted road feeder changes schedule and invoices only after delivery',()=>{
+  const {E,S,p}=fixture();S.money=30000000;assert.equal(E.railBuy('wagon','container','PO',3),'');
+  const o=p.offers.find(x=>x.from==='PO'&&x.model==='container'),l=p.locos[0],d=p.crew[0],ids=p.wagons.filter(w=>w.model==='container').map(w=>w.id);
+  const base=E.railQuote(o.id,l.id,d.id,ids),q=E.railIntermodalQuote(o.id,l.id,d.id,ids,'HE',o.to);assert.ok(!q.error,q.error);assert.ok(q.depart>base.depart);assert.ok(q.cost>base.cost);
+  assert.equal(E.railIntermodalDispatch(o.id,l.id,d.id,ids,'HE',o.to,q.cost),'');assert.equal(p.jobs[0].feeder.pickup,'HE');assert.equal(S.recv.length,0);
+  S.t=q.arrive-1;E.step();assert.ok(S.recv.some(i=>i.amt===q.pay));
+});
+test('0.73: own construction crew is reserved and depot lowers servicing price',()=>{
+  const {E,D,S,p}=fixture();S.money=30000000;assert.equal(E.railHireWorks(),'');const c=p.works[0],l=p.locos[0],a=E.railBuildQuote('depot','PO'),b=E.railBuildQuote('depot','PO',null,false,c.id);
+  assert.ok(b.price<a.price&&b.days>a.days);assert.equal(E.railBuild(b.kind,b.from,b.to,b.wire,b.price,c.id),'');assert.ok(E.railBuildQuote('station','KE',null,false,c.id).error);assert.ok(E.railFireWorks(c.id));
+  S.t=p.builds[0].end-1;E.step();assert.equal(E.railServiceCost(l),Math.round(D.RAIL_LOCOS[l.model].serviceCost*.7));assert.equal(E.railFireWorks(c.id),'');
+});

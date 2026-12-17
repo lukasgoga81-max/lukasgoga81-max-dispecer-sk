@@ -117,3 +117,10 @@ Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvi
 - [x] Sekcie železničného dispečingu, zoskupené vagóny, filtre a stránkovanie.
 - [x] Vlastné stanice a nové modelové trate s časovanou výstavbou a napojením do grafu.
 - [x] Osobné vozne, jednorazové spoje a denná linka striedavo z oboch konečných staníc.
+
+## v0.73 – Pokročilá železničná prevádzka
+- Grafikon, rezervácie traťových úsekov a zdvojkoľajnenie.
+- Viaczastávkové osobné linky, motorové/elektrické jednotky, lôžkové a jedálenské vozne.
+- Dlhodobé nákladné kontrakty a intermodálne cestné subdodávky.
+- Vlastné stavebné čaty, depá, modernizácia staníc.
+- [Pravidlá a zjednodušenia simulácie](RAILWAY_073.md).
