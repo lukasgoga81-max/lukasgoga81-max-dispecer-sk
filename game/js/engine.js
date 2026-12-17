@@ -4980,6 +4980,14 @@ function ownDig(pid, i, plan) {
   ph.mode = 'own'; ph.res = { ...(ph.res||{}), machines: [...projectMachines(ph), { mid: m.id, op: op.id }] };delete ph.res.mid;delete ph.res.op;
   return '';
 }
+function projectHaulEnd(p,ph){
+  return calendarPhaseEnd(p,ph,p.earthwork?earthworkRate(p,ph)/2:1,240);
+}
+function projectHaulConflicts(p,ph,v,d=null){
+  if(!v)return [];
+  const keys=calVehicleKeys(v.id,d?.id);
+  return calendarBlockingPlans(keys,projectHaulEnd(p,ph)).map(plan=>({id:plan.id,keys:keys.filter(k=>plan.keys.includes(k)),text:calendarBlockText(plan,keys),editable:calPending(plan)}));
+}
 function ownHaul(pid, i, units) {
   const p = P_(pid), ph = p && p.phases[i];
   if (!ph || ph.k !== 'haul' || !phaseAvailable(p, ph) || (ph.mode && ph.mode !== 'own')) return 'Fázu teraz nemožno zadať.';
@@ -4989,7 +4997,7 @@ function ownHaul(pid, i, units) {
     const v = V(u.vid), d = P(u.did); if (!v || v.cat !== 'tipper') return 'Vyberte sklápač 8x4.';
     if (vids.has(v.id)) return 'Každý sklápač možno zadať len raz.';
     vids.add(v.id);
-    const cGuard=calendarGuard(calVehicleKeys(v.id,u.did),p.earthwork?calendarPhaseEnd(p,ph,earthworkRate(p,ph)/2,240):calendarPhaseEnd(p,ph,1,240));if(cGuard)return cGuard;
+    const cGuard=projectHaulConflicts(p,ph,v,d||P(v.drv))[0];if(cGuard)return v.plate+': '+cGuard.text;
     if (v.proj || v.siteId || (ph.res && ph.res.tippers || []).includes(v.id) || pendOf(v.id)) return `${v.plate} už je na túto stavbu zadaný.`;
     if(logisticsVehicle(v)||logisticsDriver(d))return 'Zdroj je vyhradený zmluvnej flotile.';
     if (busyForQueue(v)) { later.push(u); continue; }
@@ -5068,7 +5076,11 @@ function tickPend() {
         continue;
       }
     }
-    if (vehicleIssue(v)||q.kind==='haul'&&calendarGuard(calVehicleKeys(v.id,d.id),calendarPhaseEnd(p,ph,p.earthwork?earthworkRate(p,ph)/2:1,240))) continue;
+    if (vehicleIssue(v)) continue;
+    if(q.kind==='haul'){
+      const conflict=projectHaulConflicts(p,ph,v,d)[0];
+      if(conflict){cancelPend(q.id);emit('warn',v.plate+': čakajúci odvoz zrušený – '+conflict.text);continue;}
+    }
     S.pend = S.pend.filter(x => x !== q);
     if (q.kind === 'haul') { haulGo(p, ph, v.id, d.id); emit('info', `${v.plate}: ide pracovať na stavbu ${p.n}.`); }
     else { ph.queued = Math.max(0, (ph.queued || 0) - 1); const r = materialRun(p.id, q.i, v.id, d.id); if (r) emit('warn', `${v.plate}: dovoz materiálu pre ${p.n} sa nepodarilo vypraviť (${r}).`); }
@@ -5476,13 +5488,24 @@ function calOverlap(a,b,c,d){return a<d&&c<b;}
 function calendarConflict(keys,start,end,exclude=null){
   return calList().find(x=>x.id!==exclude&&calLive(x)&&calIntersect(keys,x.keys||[])&&calOverlap(start,end,x.status==='running'?Math.min(x.start,x.actualStart):x.start,x.status==='running'?Math.max(x.end,x.actualEnd||S.t+1):x.end))||null;
 }
+// Jediný zdroj pravdy pre kontrolu aj zobrazenie kolízií v dialógoch.
+function calendarBlockingPlans(keys,end=S.t+1,exclude=null){
+  if(calExecuting!=null)return [];
+  return calList().filter(x=>x.id!==exclude&&!(exclude instanceof Set&&exclude.has(x.id))&&calLive(x)&&calIntersect(keys,x.keys||[])&&
+    (calPending(x)&&x.start<=S.t||x.status==='running'&&x.kind==='block'&&S.t<(x.actualEnd||x.end)||
+     x.status==='planned'&&calOverlap(S.t,end,x.start,x.end)))
+    .sort((a,b)=>a.start-b.start||a.id-b.id);
+}
+function calendarBlockText(x,keys){
+  const names=keys.filter(k=>(x.keys||[]).includes(k)).map(calResourceName).join(', ');
+  const overdue=calPending(x)&&x.end<=S.t;
+  return 'Rezervované v kalendári: '+names+' – '+x.title+' ('+fmtT(x.start)+' – '+fmtT(x.end)+', '+(overdue?'po termíne, čaká':x.status==='waiting'?'čaká':x.status==='running'?'prebieha':'naplánované')+').'+(x.reason?' '+x.reason:'');
+}
 function calendarGuard(keys,end=S.t+1,exclude=null){
   if(calExecuting!=null)return '';
   const expired=keys.find(k=>k.startsWith('m:')&&MA(+k.slice(2))?.hire?.until<=S.t);if(expired)return 'Nájom vypršal. Predĺžte ho pred ďalším nasadením.';
-  const c=calList().find(x=>x.id!==exclude&&!(exclude instanceof Set&&exclude.has(x.id))&&calLive(x)&&calIntersect(keys,x.keys||[])&&
-    (x.status==='waiting'&&x.start<=S.t&&(x.kind!=='block'||x.end>S.t)||x.status==='running'&&x.kind==='block'&&S.t<(x.actualEnd||x.end)||
-     x.status==='planned'&&calOverlap(S.t,end,x.start,x.end)));
-  return c?'Rezervované v kalendári: '+c.title+' ('+fmtT(c.start)+').':'';
+  const c=calendarBlockingPlans(keys,end,exclude)[0];
+  return c?calendarBlockText(c,keys):'';
 }
 // Výnimka je len pre presun majetku do miesta jeho vlastného servisu.
 function serviceMoveGuard(keys,assets,to,end){
@@ -6041,7 +6064,7 @@ window.ENGINE = {
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, managementInfo, setManagement, runManagement, managementResolve,
   CONSTRUCTION_KITS, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
-  CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
+  CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

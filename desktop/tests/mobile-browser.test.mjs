@@ -138,6 +138,17 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
         await ev("document.querySelector('[data-a=m-ok]').click()");
         assert.ok(await ev(`!(ENGINE.MA(${id})||ENGINE.V(${id})).proj && !document.querySelector('[data-a=p-remove-resource][data-id="${id}"]')`));
       }
+      // Konflikt v dialógu odvozu musí označiť EČV a umožniť opravu bez hádania.
+      const blocked=await ev(`(()=>{const E=ENGINE,v=E.V(${units.v}),p=E.P_(${units.p}),ph=p.phases.find(x=>x.k==='haul');const r=E.saveCalendar({kind:'block',resource:'v:'+v.id,start:E.S.t+1,end:E.S.t+240,note:'Test rezervácie sklápača'});return {r,plate:v.plate,id:E.calendarPlans().at(-1).id,phase:ph.i};})()`);
+      assert.equal(blocked.r,'');
+      await ev(`[...document.querySelectorAll('[data-a=p-own]')].find(x=>+x.dataset.p===${units.p}&&+x.dataset.i===${blocked.phase}).click()`);
+      assert.ok(await ev(`(()=>{const input=document.querySelector('input[name=ptip][value="${units.v}"]');return input.disabled&&!input.checked&&input.closest('.opts > div').innerText.includes(${JSON.stringify(blocked.plate)})&&input.closest('.opts > div').innerText.includes('Test rezervácie sklápača')&&!!document.querySelector('[data-a=ph-cal-edit]');})()`));
+      await ev(`document.querySelector('[data-a=ph-cal-cancel][data-id="${blocked.id}"]').click()`);
+      assert.equal(await ev(`ENGINE.calendarPlans().find(x=>x.id===${blocked.id}).status`),'planned');
+      await ev(`document.querySelector('[data-a=ph-cal-cancel-confirm][data-id="${blocked.id}"]').click()`);
+      assert.equal(await ev(`ENGINE.calendarPlans().find(x=>x.id===${blocked.id}).status`),'cancelled');
+      assert.ok(await ev(`!document.querySelector('input[name=ptip][value="${units.v}"]').disabled`));
+      await ev("document.querySelector('#modal [data-a=mclose]').click()");
       await ev("(()=>{const p=ENGINE.S.projects.find(x=>x.status==='active'),i=p.phases.find(x=>x.k==='build').i;[...document.querySelectorAll('[data-a=p-sub]')].find(x=>+x.dataset.i===i).click();})()");
       assert.ok(await ev("!!document.querySelector('.sub-negotiation') && document.querySelectorAll('.sub-offer').length>=5 && document.querySelector('#modal').innerText.includes('vopred') && document.documentElement.scrollWidth<=innerWidth+1"));
       const sb=await ev("(()=>{const p=ENGINE.S.projects.find(x=>x.status==='active'),i=p.phases.find(x=>x.k==='build').i,id=document.querySelector('input[name=sub-partner]:checked').value,q=ENGINE.subOffers(p.id,i).find(x=>x.id===id);return {p:p.id,i,id,price:q.price,cash:ENGINE.S.money,due:ENGINE.projectSubDue(p)};})()");

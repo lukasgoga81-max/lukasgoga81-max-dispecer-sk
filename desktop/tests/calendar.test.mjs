@@ -156,3 +156,28 @@ test('pojazdný pneuservis nepreberá nákladné zákazky a obnoví sadu až po 
   assert.equal(E.dispatchSupport('vehicle',v.id,van.id,d.id,'tyre:zimne'),'');
   assert.equal(v.tyres.km,100000);steps(E,500);assert.equal(v.tyres.type,'zimne');assert.equal(v.tyres.km,0);
 });
+test('zmeškaný servis pri hromadnom odvoze označí presné vozidlo a neblokuje nasadenie druhého',()=>{
+  let {E,S,v,w}=fixture();const p=E.buildProject('plocha','PO',{legacy:true});p.status='active';S.projects.push(p);
+  const ph=p.phases.find(x=>x.k==='haul');
+  v.city='KE';v.svcAt-=1000;
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,serviceCity:'PO',task:'bundle',tasks:[{task:'service',source:'local'}],start:60,end:600}),'');
+  steps(E,601);let plan=E.calendarPlans()[0];assert.equal(plan.status,'waiting');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;v=E.V(v.id);w=E.V(w.id);const proj=E.P_(p.id),phase=proj.phases[ph.i];plan=E.calendarPlans()[0];
+  const conflicts=E.projectHaulConflicts(proj,phase,v,E.P(v.drv));
+  assert.equal(conflicts.length,1);assert.equal(conflicts[0].id,plan.id);assert.ok(conflicts[0].keys.includes('v:'+v.id));assert.ok(conflicts[0].text.includes(v.plate));assert.match(conflicts[0].text,/po termíne.*návrat/);
+  assert.equal(E.projectHaulConflicts(proj,phase,w,E.P(w.drv)).length,0);
+  assert.ok(E.ownHaul(proj.id,phase.i,[{vid:w.id,did:w.drv},{vid:v.id,did:v.drv}]).includes(v.plate));assert.ok(!w.proj);
+  assert.equal(E.ownHaul(proj.id,phase.i,[{vid:w.id,did:w.drv}]),'');
+  assert.equal(E.cancelCalendar(plan.id),'');assert.equal(E.projectHaulConflicts(proj,phase,v,E.P(v.drv)).length,0);
+  assert.equal(E.ownHaul(proj.id,phase.i,[{vid:v.id,did:v.drv}]),'');
+});
+test('konflikt vodiča je samostatný; budúca rezervácia mimo odhadu práce neblokuje vozidlo',()=>{
+  const {E,S,v}=fixture(),p=E.buildProject('plocha','PO',{legacy:true});p.status='active';S.projects.push(p);
+  const ph=p.phases.find(x=>x.k==='haul');ph.qty=1;
+  assert.equal(E.saveCalendar(block('p:'+v.drv,60,120,'Rezervovaný vodič')),'');
+  assert.equal(E.projectHaulConflicts(p,ph,v).length,0);
+  const result=E.projectHaulConflicts(p,ph,v,E.P(v.drv));assert.equal(result.length,1);assert.equal(result[0].keys[0],'p:'+v.drv);assert.ok(result[0].text.includes(E.P(v.drv).n));
+  assert.equal(E.cancelCalendar(result[0].id),'');
+  assert.equal(E.saveCalendar(block('v:'+v.id,28*1440,28*1440+120)),'');
+  assert.equal(E.projectHaulConflicts(p,ph,v,E.P(v.drv)).length,0);
+});

@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.46.1',d:'2026-12-17',items:[
+    'Stavebné projekty: pri sklápačoch sa zobrazí presné vozidlo, prípadne vodič, ktorý má konflikt s kalendárom, pôvodný interval a dôvod čakania. Nezablokované vozidlá možno nasadiť samostatne.',
+    'Čakajúcu rezerváciu môžete otvoriť, preplánovať alebo po potvrdení zrušiť priamo v dialógu odvozu zeminy. Zmeškaný servis sa nezruší sám; skutočné servisné a bezpečnostné obmedzenia zostávajú v platnosti.',
+    'Spoločná kontrola kalendára pomenúva blokované zdroje aj v ostatných moduloch. Odvoz čakajúci po jazde sa pri novom konflikte uvoľní s upozornením namiesto nekonečného čakania.'
+  ]},
   {v:'0.46.0',d:'2026-12-17',items:[
     'Rozšírený katalóg: 19 modelov strojov a dva ťažké návesy. Grejdre, finišery, frézy, teleskopické manipulátory, drviče, triediče, domiešavače, čerpadlá, zametače a cisterny majú vlastné hodinové zákazky a modelové 3D siluety.',
     'Zákazky → Prenájom techniky: tri externé požičovne, nájom od 4 hodín do 30 dní s dopravou na miesto a vyzdvihnutím, voliteľný viazaný strojník. Predĺženie, vrátenie, nadčas a ochrana pred predajom, ďalším prenájmom a konfliktom rezervácie.',
