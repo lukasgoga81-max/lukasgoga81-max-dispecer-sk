@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.49.2',d:'2026-12-17',items:[
+    'Plynulejší čas pri 20× a 60×: časová slučka spracúva minúty v krátkych dávkach, priebežne obnovuje hodiny a necháva priestor na ovládanie aj na mobile.',
+    '100× výhradne v testovacom režime, vrátane rozloženia ovládania na úzkych displejoch. Bežná kariéra naďalej najviac 60×.',
+    'Pri 20× a vyššie automatické udalosti nepozastavujú hru; rozhodnutie je dostupné v Prehľade. Ručné otvorenie udalosti stále pozastaví čas.'
+  ]},
   {v:'0.49.1',d:'2026-12-17',items:[
     'Testovací režim v Nastaveniach: samostatná lokálna kópia firmy, vklady 100-tisíc, milión, 10 miliónov alebo vlastná suma. Návrat do nezmenenej kariéry.',
     'Testovacie nástroje: odomknutie kariérnych funkcií, okamžité dodanie objednanej techniky a dokončenie areálu, doplnenie surovín, nábor, generovanie ponúk a simulovaná porucha voľnej techniky.',

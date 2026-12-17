@@ -673,13 +673,13 @@ function startApp() {
   userMenu = false;
   if (artMap) { artMap.destroy(); artMap = null; }
   applyTheme(S().settings.theme || LS.get(K_THEME, 'system'));
-  $('#root').innerHTML = `<div class="app" id="app">
+  $('#root').innerHTML = `<div class="app ${isSandbox()?'sandbox':''}" id="app">
    <button type="button" class="nav-scrim" id="nav-scrim" data-a="nav-close" aria-label="Zavrieť menu" hidden></button><aside class="side" id="side" aria-label="Všetky moduly"><div class="brand"><span class="logo">${LOGO}</span>Dispečer SK<button type="button" class="nav-close" id="nav-close" data-a="nav-close" aria-label="Zavrieť menu">✕</button></div>
     <div class="co"><span class="co-logo" id="co-logo"></span><div><b id="co-name"></b><span id="co-sub"></span></div></div>
     <nav id="nav"></nav><div class="foot">Verzia ${VER.startsWith('__') ? 'vývojová' : esc(VER)}<br>Mapa: Natural Earth</div></aside>
    <div class="mainw"><header class="top"><span class="ttl" id="ttl"></span>
      <div class="clock"><b id="clk"></b><span id="clk2"></span></div>
-     <div class="seg" id="spd" aria-label="Rýchlosť simulácie">${[[0, 'II'], [1, '1×'], [5, '5×'], [20, '20×'], [60, '60×']].map(([v, l]) => `<button type="button" data-a="speed" data-v="${v}" title="${v ? v + ' min za sekundu' : 'Pozastaviť'}" aria-label="${v ? v + ' min za sekundu' : 'Pozastaviť simuláciu'}" aria-pressed="false">${l}</button>`).join('')}</div>
+     <div class="seg" id="spd" aria-label="Rýchlosť simulácie">${E.simulationSpeeds(S()).map(v => `<button type="button" data-a="speed" data-v="${v}" title="${v ? v + ' min za sekundu' : 'Pozastaviť'}" aria-label="${v ? v + ' min za sekundu' : 'Pozastaviť simuláciu'}" aria-pressed="false">${v?v+'×':'II'}</button>`).join('')}</div>
      <span class="bal" id="bal"></span>
      <button class="btn sm ghost fsbtn" type="button" data-a="snd-mute" id="sndbtn" title="Zvuk zapnúť / vypnúť" aria-label="Zvuk"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path class="w1" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></button>
      <button class="btn sm ghost fsbtn" type="button" data-a="fs" title="Celá obrazovka" aria-label="Celá obrazovka"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
@@ -707,23 +707,24 @@ function navHtml() {
   const cnt = { dielna: E.garageInfo().pending, projekty: (s.projects || []).filter(p => p.status === 'active').length || '', zakazky: s.market.orders.filter(o => !o.projectId).length + s.market.sites.length, dispecing: s.jobs.filter(j=>!E.workshopJourney(j)).length || '', stavby: s.sites.filter(x => x.status === 'accepted' || x.status === 'running').length || '' };
   return ROUTES.map(g => `<p>${g[0]}</p>` + g[1].map(([k, n]) => `<a href="#${k}" class="${view === k ? 'on' : ''}" ${view === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k]}</svg>${n}${cnt[k] ? `<span class="n">${navCount(cnt[k])}</span>` : ''}</a>`).join('')).join('');
 }
-function header() {
+function header(full=true) {
   const s = S();
+  const paused=!!(MOD?.pause);
+  $('#clk').textContent=E.fmtT(s.t);
+  $('#clk2').textContent=paused?'Čaká na rozhodnutie':'Nafta '+nf2.format(s.diesel)+' €/l';
+  const b=$('#bal');b.textContent=eur(s.money);b.classList.toggle('neg',s.money<0);
+  document.querySelectorAll('#spd button').forEach(x=>{const on=+x.dataset.v===s.speed;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));});
+  if(!full)return;
   document.documentElement.style.setProperty('--livery', s.company.color || '#1d4ed8');
   $('#co-name').textContent = s.company.name;
   { const ini = s.company.ini || s.company.name.replace(/[^A-Za-zÁ-ž ]/g, '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); const lg = $('#co-logo'); if (lg && lg.textContent !== ini) lg.textContent = ini; } $('#co-sub').textContent = `Úroveň ${E.level()} · ${E.LEVELS[E.level() - 1].n}`;
   $('#ttl').textContent = (isSandbox()?'TEST · ':'')+(TITLES[view] || '');
   $('#ttl').classList.toggle('sandbox-title',isSandbox());
-  const d = E.date(s.t);
-  $('#clk').textContent = E.fmtT(s.t); $('#clk2').textContent = 'Nafta ' + nf2.format(s.diesel) + ' €/l';
-  const b = $('#bal'); b.textContent = eur(s.money); b.classList.toggle('neg', s.money < 0);
-  document.querySelectorAll('#spd button').forEach(x => { const on = +x.dataset.v === s.speed; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
   const nh = navHtml(); const nav = $('#nav'); if (nav.__h !== nh) { morph(nav, nh); nav.__h = nh; }
   document.querySelectorAll('#bnav [data-bn]').forEach(a => { const on = a.dataset.bn === view; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   $('#more-nav').classList.toggle('on', !MOBILE_NAV.some(([k]) => k === view));
   const bc = { zakazky: '', projekty: (s.projects || []).filter(p => p.status === 'active').length, dispecing: s.jobs.filter(j=>!E.workshopJourney(j)).length || '', prehlad: (alerts().filter(a => a[0] === 'bad').length + (s.events || []).length) || '' };
   document.querySelectorAll('#bnav [data-bnb]').forEach(i => { const v = navCount(bc[i.dataset.bnb]); if (i.textContent !== String(v)) i.textContent = v; });
-  void d;
 }
 function route() {
   const h = location.hash.slice(1);
@@ -751,7 +752,7 @@ function alerts() {
   for (const t of s.trailers) { if (t.stk - s.t < 0) out.push(['bad', `Náves ${t.plate}: STK je neplatná.`]); if (E.isWinter(s.t) && !E.winterOk(t)) out.push(['warn', `Náves ${t.plate}: letné pneumatiky v zimnom období.`]); if (E.tyreWear(t) >= 100) out.push(['bad', `Náves ${t.plate}: zodraté pneumatiky.`]); }
   for (const m of s.machines) { const w = E.wearOf(m); if (w >= 90) out.push(['warn', `${E.assetName(m)}: servis po ${nf0.format(D.CATS.machine.svc)} mth (${Math.round(w)} %).`]); }
   for(const a of [...s.vehicles,...s.trailers,...s.machines]){const c=E.componentRows(a).filter(x=>x.wear>=95).sort((a,b)=>b.wear-a.wear)[0];if(c)out.push([c.wear>=110?'bad':'warn',`${a.plate||E.assetName(a)}: ${c.n} (${Math.round(c.wear)} % životnosti).`]);}
-  for (const j of s.jobs) if (j.due && E.jobEta(j) > j.due) out.push(['warn', `${E.V(j.vid).plate}: hrozí meškanie (${E.fmtT(E.jobEta(j))}, termín ${E.fmtT(j.due)}).`]);
+  for (const j of s.jobs) if (j.due && E.jobEta(j) > j.due) out.push(['warn', `${E.V(j.vid)?.plate||E.MA(j.mid)?.serial||'Jazda #'+j.id}: hrozí meškanie (${E.fmtT(E.jobEta(j))}, termín ${E.fmtT(j.due)}).`]);
   for (const st of s.sites) if (st.status === 'accepted' && !E.siteReady(st)) out.push([st.startBy - s.t < 720 ? 'warn' : 'info', `Stavba ${st.kind} (${cn(st.city)}): technika ešte nie je na mieste, začiatok do ${E.fmtT(st.startBy)}.`]);
   for (const pr of s.projects || []) if (pr.status === 'active' && pr.deadline) { const left = (pr.deadline - s.t) / 1440; if (left < 0) out.push(['bad', `Projekt ${pr.n} (${cn(pr.city)}) mešká ${Math.ceil(-left)} dní – platí sa pokuta.`]); else if (left < 3 && projProgress(pr) < 0.85) out.push(['warn', `Projekt ${pr.n} (${cn(pr.city)}): termín ${E.fmtT(pr.deadline)}, hotové ${Math.round(projProgress(pr) * 100)} %.`]); }
   if (s.money < 0) { const b = E.bankInfo(); if (-s.money > b.overdraft) out.push(['bad', `Prekročený kontokorent (${eur(b.overdraft)}). Vezmite si úver v module Banka.`]); }
@@ -836,7 +837,7 @@ function checkEvents() {
   const fresh = (s.events || []).find(e => !evSeen.has(e.id));
   if (!fresh) return;
   evSeen.add(fresh.id);
-  if ((s.settings || {}).evPopup !== false) eventModal(fresh.id);
+  if ((s.settings || {}).evPopup !== false && s.speed<20) eventModal(fresh.id);
 }
 function eventsCard() {
   const s = S(), ev = s.events || [], log = (s.evLog || []).slice(0, 4);
@@ -1683,7 +1684,7 @@ function cloudCard() {
 }
 function validSandbox(st,id){return st?.v===2&&st.sandbox===true&&st.user===id;}
 function sandboxSwitch(next){
-  stopLoop();closeModal();acc=0;mapSel=null;
+  stopLoop();closeModal();mapSel=null;
   E.S=E.migrate(next);E.S.speed=0;
   if(mapView){mapView.destroy();mapView=null;}
   startApp();saveGame();
@@ -1736,7 +1737,7 @@ function vNastavenia() {
   ${liveryCard()}
   <section class="card"><div class="hd"><h2>Udalosti</h2></div><div class="bd"><p class="hint" style="margin-bottom:10px">Náhodné situácie, pri ktorých sa rozhodujete – expresné zákazky, kontroly, žiadosti zamestnancov, zmeny cien nafty a podobne.</p>
    <div class="row" style="align-items:center;flex-wrap:wrap;gap:10px"><span>Frekvencia</span><div class="seg">${[[0, 'Vypnuté'], [0.5, 'Zriedka'], [1, 'Normálne'], [1.7, 'Často']].map(([v, n]) => `<button type="button" class="${(s.evRate == null ? 1 : s.evRate) === v ? 'on' : ''}" data-a="evrate" data-id="${v}">${n}</button>`).join('')}</div></div>
-   <label class="chk" style="margin-top:12px;display:flex;gap:8px;align-items:center"><input type="checkbox" data-a="evpop" ${(s.settings || {}).evPopup !== false ? 'checked' : ''}> Zobraziť udalosť hneď a pozastaviť hru, kým sa nerozhodnem</label></div></section>
+   <label class="chk" style="margin-top:12px;display:flex;gap:8px;align-items:center"><input type="checkbox" data-a="evpop" ${(s.settings || {}).evPopup !== false ? 'checked' : ''}> Zobraziť udalosť hneď a pozastaviť hru pri rýchlosti do 5×. Pri 20× a vyššie čaká udalosť v Prehľade.</label></div></section>
   <section class="card"><div class="hd"><h2>Zobrazenie</h2></div><div class="bd"><div class="row"><button class="btn" data-a="fs">${fsEl() ? 'Ukončiť celú obrazovku' : 'Celá obrazovka'}</button><span class="hint">${IS_DESKTOP ? 'Kláves F11 prepína celú obrazovku.' : IS_ANDROID ? 'Lišty systému sa skryjú, potiahnutím od okraja sa ukážu.' : 'V prehliadači aj kláves F11.'}</span></div></div></section>
   <section class="card"><div class="hd"><h2>Vzhľad</h2></div><div class="bd"><div class="seg" role="radiogroup">${[['system', 'Podľa systému'], ['light', 'Svetlý'], ['dark', 'Tmavý']].map(([k, n]) => `<button type="button" class="${th === k ? 'on' : ''}" data-a="theme" data-v="${k}">${n}</button>`).join('')}</div></div></section>
   </div><div class="stackv">
@@ -3202,7 +3203,7 @@ document.addEventListener('click', e => {
     case 'map-jump': mapJump(b.dataset.v); break;
     case 'umenu': setUserMenu(!userMenu); break;
     case 'go': setUserMenu(false); location.hash = b.dataset.v; break;
-    case 'speed': S().speed = +b.dataset.v; header(); break;
+    case 'speed': if(E.setSimulationSpeed(b.dataset.v)){simClock?.reset();header(false);saveGame();} break;
     case 'tab': if(b.dataset.g==='zakazky'&&tabs.zakazky!==b.dataset.v){filters.cargoPage=0;filters.cargoGroup='';filters.eq='';filters.cargoDir='';filters.cc='';filters.kraj='';filters.cargoReady=false;filters.q='';} tabs[b.dataset.g] = b.dataset.v; if (b.tagName === 'A') { e.preventDefault(); location.hash = b.dataset.g; } render(); { const on = document.querySelector(`.tabs button.on[data-v="${b.dataset.v}"]`); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); } break;
     case 'cal-new': calendarModal();break;
     case 'cal-add-day': calendarModal({day:id});break;
@@ -3470,21 +3471,47 @@ function importSave(file) {
 }
 
 /* ---------- slučka simulácie ---------- */
-let timer = null, acc = 0, lastT = 0, lastR = 0, lastSave = 0, lastMap = 0;
+// Krátke dávky ponechávajú WebView čas na dotyky, vykreslenie a uloženie.
+function createSimulationClock(now, step){
+  let last=now(), debt=0, rate=null;
+  return {
+    reset(){last=now();debt=0;rate=null;},
+    advance(speed,paused=false){
+      const t=now(),elapsed=Math.max(0,Math.min(t-last,2000));last=t;
+      if(paused||!speed){debt=0;rate=null;return 0;}
+      if(rate!==null&&rate!==speed)debt=0;
+      rate=speed;
+      // Krátke zaseknutia si dobehneme, dlhé uspatie nevytvorí nekonečný rad.
+      debt=Math.min(speed*3,debt+elapsed*speed/1000);
+      let n=0;
+      while(debt+1e-9>=1&&n<24&&(n===0||now()-t<18)){
+        step();debt=Math.max(0,debt-1);n++;
+      }
+      return n;
+    }
+  };
+}
+let timer=null,simClock=null,lastR=0,lastSave=0,lastMap=0,lastHeader=0;
 function startLoop() {
-  stopLoop(); lastT = performance.now();
+  stopLoop();
+  simClock=createSimulationClock(()=>performance.now(),()=>E.step());
   timer = setInterval(() => {
-    const s = S(); if (!s) return;
-    const now = performance.now(), dt = Math.min(now - lastT, 2000); lastT = now;
-    if (s.speed > 0 && !(MOD && MOD.pause)) { acc += dt / 1000 * s.speed; let n = Math.floor(acc); acc -= n; n = Math.min(n, 300); while (n-- > 0) E.step(); }
-    header();
+    const s=S();if(!s)return;
+    const now=performance.now();
+    try {simClock.advance(E.normalizeSpeed(s),!!MOD?.pause);}
+    catch(err){
+      // Neopakovať chybnú minútu nekontrolovane; hráč vidí, že nejde o zamrznutie.
+      console.error('Chyba simulácie',err);s.speed=0;simClock.reset();
+      toast('Simulácia bola pozastavená pre chybu. Skúste pokračovať alebo zálohujte postup.','bad');
+    }
+    if(now-lastHeader>=200){lastHeader=now;header(false);}
     if (mapView && $('#mapHost') && now - lastMap > 250) { lastMap = now; mapView.update(mapData()); }
     const ae = document.activeElement, typing = ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.closest('#modal');
     if (now - lastR > 1000 && !ptr && !MOD && !typing) { lastR = now; render(); checkEvents(); }
     if (now - lastSave > 5000) { lastSave = now; checkAch(); saveGame(); if (s.money < 0 && (s._negDay || -1) !== Math.floor(s.t / 1440)) { s._negDay = Math.floor(s.t / 1440); sysNotify('bad', `Záporný zostatok na účte: ${Math.round(s.money).toLocaleString('sk-SK')} €.`); } }
-  }, 100);
+  }, 40);
 }
-function stopLoop() { if (timer) clearInterval(timer); timer = null; }
+function stopLoop() { if (timer!==null) clearInterval(timer); timer=null;simClock=null; }
 let quiet = false;
 E.on((type, msg) => { if (!quiet && (type === 'ok' || type === 'warn' || type === 'bad')) toast(msg, type); if (!quiet) { sysNotify(type, msg); soundFor(type, msg); } });
 /* ---------- systémové upozornenia ---------- */

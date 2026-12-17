@@ -923,3 +923,10 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 
 .industry-item{flex-wrap:wrap}.industry-item>span{flex:1;min-width:120px}.industry-item>.btn{flex-shrink:0}
 .top .sandbox-title{color:var(--warn)}
+/* Šesť plnohodnotných ovládacích prvkov v testovacom režime. */
+@media(max-width:760px) and (orientation:portrait){
+ .app.sandbox .top{grid-template-areas:"ttl bal user" "clk clk clk" "spd spd spd"}
+ .app.sandbox .top .clock{flex-direction:row;align-items:center;justify-content:space-between}
+ html:has(.app.sandbox){--mobile-header-height:calc(154px + env(safe-area-inset-top,0px))}
+ .app.sandbox .top #spd button{min-width:0;min-height:44px}
+}

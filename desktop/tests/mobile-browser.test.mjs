@@ -542,7 +542,26 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev("ENGINE.S.money"),normalBalance);
   await ev("document.querySelector('[data-a=sb-enter]').click()");
   assert.equal(await ev("ENGINE.S.money"),normalBalance+10000000);
+  // Reálny čas v sandboxe: 20×, 60×, 100×, bez automatického zastavenia.
+  await go('prehlad');
+  await resize(320,800);await sleep(150);
+  assert.ok(await ev("document.querySelector('#spd [data-v=\"100\"]') && document.documentElement.scrollWidth<=innerWidth+1"));
+  assert.ok(await ev("[...document.querySelectorAll('#spd button')].every(b=>b.getBoundingClientRect().width>=40)"));
+  await ev("ENGINE.S.evRate=0;ENGINE.S.settings.evPopup=true");
+  for(const speed of [20,60,100]){
+    const before=await ev("ENGINE.S.t");
+    await ev(`document.querySelector('#spd [data-v="${speed}"]').click()`);
+    await until(()=>ev(`ENGINE.S.t>=${before+speed}`),10000);
+    assert.equal(await ev("ENGINE.S.speed"),speed);
+    assert.ok(await ev("document.querySelector('#modal').hidden"));
+  }
+  await ev("document.querySelector('#spd [data-v=\"0\"]').click()");
+  const frozen=await ev("ENGINE.S.t");await sleep(300);
+  assert.equal(await ev("ENGINE.S.t"),frozen);
+  await resize(390,844);await go('nastavenia');
   await ev("document.querySelector('[data-a=sb-exit]').click()");
+  assert.ok(await ev("!document.querySelector('#spd [data-v=\"100\"]')"));
+  assert.equal(await ev("ENGINE.setSimulationSpeed(100)"),false);
   await go('prehlad');
   assert.deepEqual(errors,[]);
 });

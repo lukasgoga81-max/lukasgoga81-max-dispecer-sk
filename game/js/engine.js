@@ -141,6 +141,17 @@ const on = fn => listeners.push(fn);
 function emit(type, msg, extra) { (S.log = S.log || []).unshift({ t: S.t, type, msg }); if (S.log.length > 200) S.log.length = 200; listeners.forEach(f => f(type, msg, extra)); }
 const nid = () => S.nid++;
 
+/* ---------- rýchlosť simulácie ---------- */
+const simulationSpeeds = st => st?.sandbox===true ? [0,1,5,20,60,100] : [0,1,5,20,60];
+function normalizeSpeed(st){
+  const n=Number(st?.speed);
+  return simulationSpeeds(st).includes(n)?n:n===100?60:0;
+}
+function setSimulationSpeed(value){
+  const n=Number(value);
+  if(!S||!simulationSpeeds(S).includes(n))return false;
+  S.speed=n;return true;
+}
 function newState(user, company, pack, difficulty, career) {
   S = {
     v: 2, user: user.id, t: 0, speed: 5, nid: 1, rep: 80, diesel: 1.55,
@@ -2289,6 +2300,7 @@ function refuelNow(vid) {
 }
 function migrate(st) {
   const prev = S; S = st;
+  st.speed=normalizeSpeed(st);
   st.costLog = st.costLog || [];
   workshopState();warehouseClerkState();garageState();ecoState();
   for(const j of st.jobs||[])if(!j.economy){j.economy=ecoNew(true);j.economy.other=j.cost||0;j.ecoRef=ecoJobRef(j,V(j.vid),MA(j.mid));}
@@ -6495,6 +6507,7 @@ function sandboxOffers(){
 }
 
 window.ENGINE = {
+  simulationSpeeds,normalizeSpeed,setSimulationSpeed,
   sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },
   CITY, CITY_IDS, cn, km, route, along, fmtT, fmtDate, date, minOfDay, isWorkday,
