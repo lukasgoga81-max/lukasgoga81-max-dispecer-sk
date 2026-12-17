@@ -578,14 +578,15 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("ENGINE.S.company.euLicense=true");
   await go('zakazky');
   await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=mkdzmluvy]').click()");
-  assert.ok(await ev("document.querySelectorAll('button[data-a=mkd-sign]').length===16 && document.documentElement.scrollWidth<=innerWidth+1"));
+  await until(()=>ev("document.querySelectorAll('button[data-a=mkd-sign]').length===43"));
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('button[data-a=mkd-sign]').click()");
   assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#mkd-vid') && !!document.querySelector('#mkd-did') && document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('[data-a=mclose]').click()");
   await go('pobocky');
   assert.ok(await ev("!!document.querySelector('#brc option[value=PRG]')"));
   await ev("(()=>{const e=document.querySelector('#brc');e.value='PRG';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-  assert.ok(await ev("!!document.querySelector('[data-a=br-open][data-id=parkovisko]') && !!document.querySelector('[data-a=br-open][data-id=pobocka]') && !document.querySelector('[data-a=br-open][data-id=centrum]') && document.documentElement.scrollWidth<=innerWidth+1"));
+  assert.ok(await ev("!!document.querySelector('[data-a=br-open][data-id=parkovisko]') && !!document.querySelector('[data-a=br-open][data-id=pobocka]') && !!document.querySelector('[data-a=br-open][data-id=centrum]') && document.documentElement.scrollWidth<=innerWidth+1"));
   await go('prehlad');
   await ev("ENGINE.S.evRate=0;ENGINE.S.settings.evPopup=true");
   for(const speed of [20,60,100]){
