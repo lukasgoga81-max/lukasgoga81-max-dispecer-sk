@@ -178,14 +178,14 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.ok(await ev("!!document.querySelector('[data-a=road-focus]')"));
       await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");
       await go('materialy');
-      assert.equal(await ev("document.querySelectorAll('.fac-card').length"),30);
+      assert.equal(await ev("document.querySelectorAll('.fac-card').length"),33);
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
       await ev("(()=>{const s=document.querySelector('#fac-type');s.value='quarry';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
       assert.equal(await ev("document.querySelectorAll('.fac-card').length"),13);
       await ev("document.querySelector('.fac-card [data-a=fac-focus]').click()");
       await until(()=>ev("location.hash==='#mapa' && document.querySelector('#mapF')?.value==='facilities'"));
-      assert.equal(await ev("document.querySelectorAll('.unitrow[data-k=facility]').length"),30);
-      assert.equal(await ev("document.querySelectorAll('.m-site.facility').length"),30);
+      assert.equal(await ev("document.querySelectorAll('.unitrow[data-k=facility]').length"),33);
+      assert.equal(await ev("document.querySelectorAll('.m-site.facility').length"),33);
       assert.ok(await ev("document.querySelectorAll('.m-open-road').length>=1"));
       await ev("document.querySelector('[data-a=mapclear]').click()");
       await ev("(()=>{const s=document.querySelector('#mapF');s.value='all';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
