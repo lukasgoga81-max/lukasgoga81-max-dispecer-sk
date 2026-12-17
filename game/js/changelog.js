@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.76.1',d:'2026-12-17',items:[
+    'Oprava betonáže: vlastné aj jazdené cestné autodomiešavače MAN a Mercedes-Benz možno nasadiť z vozového parku s vodičom, bez strojníckeho preukazu.',
+    'Presun na stavbu, rezervácie, prevádzkové náklady a opotrebenie, uvoľnenie po dokončení etapy a zachovanie nasadenia po uložení.'
+  ]},
   {v:'0.76.0',d:'2026-12-17',items:[
     'Stavebné práce môžu začať už počas výkopu, odvozu zeminy a dovozu materiálu podľa desiatich modelových pracovných úsekov.',
     'Vlastná čata aj subdodávateľ pracujú po pripravených úsekoch, automaticky sa pozastavia pri chýbajúcej kapacite a pokračujú po jej uvoľnení.',
