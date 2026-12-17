@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.51.0',d:'2026-12-17',items:[
+    'European Map Expansion: mapa všetkých 27 členských štátov EÚ a 324 dostupných miest, vrátane všetkých hlavných miest. Nové modelové cestné koridory a 15 trajektových spojení.',
+    'Tlačidlo EU ukáže celý kontinent, výber mesta priblíži konkrétne logistické centrum; nové medzinárodné ponuky uprednostňujú aj menej zastúpené štáty.',
+    'Trajekt sa zohľadňuje v kalkulácii, termíne aj priebehu jazdy: poplatok len raz, bez kilometrov na tachometri, spotreby paliva či jazdného času vodiča počas plavby. Herné ceny a doby sú modelové.',
+    'Existujúce mestské a cestné identifikátory, rozpracované zákazky a uložený postup ostávajú zachované.'
+  ]},
   {v:'0.50.0',d:'2026-12-17',items:[
     'Nový názov European Industry Simulator, značka a rozšírené zameranie na dopravu, stavebníctvo a výrobu materiálov.',
     'Výber podnikateľského profilu pri založení: kuriér, nákladná doprava, stavebná spoločnosť, univerzálna firma alebo materiálová prevádzka s vlastným kameňolomom.',

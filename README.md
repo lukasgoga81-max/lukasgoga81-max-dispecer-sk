@@ -3,7 +3,7 @@
 Pôvodne Dispečer SK. Ekonomická simulácia riadenia dopravných, stavebných a priemyselných spoločností. Vzhľadom pripomína firemný softvér (TMS / fleet manager), so svetlou aj tmavou témou.
 
 - **Účet a firma:** registrácia a prihlásenie (lokálne, heslo PBKDF2), založenie firmy so sídlom v jednom zo 47 miest a štartovacím balíkom
-- **Mapa Slovenska:** skutočné hranice, kraje, diaľnice a cesty, rieky (Natural Earth); vozidlá jazdia po cestnej sieti, trasy sa hľadajú po cestách
+- **Mapa Európy:** 324 miest vrátane všetkých 27 hlavných miest EÚ, hranice Natural Earth, modelové cestné koridory a 15 trajektových spojení. Detailná pôvodná sieť SR, offline mapa, reálna a satelitná vrstva; [pravidlá mapy](docs/EUROPE_MAP.md)
 - **Zákazky:** burza prepráv (expres, suchý, plachta, chladený, sypký tovar), prevoz techniky na podvalníku, hodinové stavebné zákazky s rýpadlami a sklápačmi 8x4
 - **Vozový park:** osobné autá, dodávky (aj elektrické), nákladné 7,5 t a 12 t s nadstavbami, ťahače, návesy, osemkolky, rýpadlá; servisné intervaly, STK, poruchy
 - **Predajcovia a bazár:** nákup v hotovosti alebo leasingom, dodanie do sídla
@@ -81,7 +81,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 ## Plán
 
 - [x] 0.50.0 – nová herná identita, výber podnikateľského profilu, štart s vlastnou materiálovou prevádzkou
-- [ ] 0.51 – mapa všetkých štátov EÚ
+- [x] 0.51.0 – mapa všetkých 27 štátov EÚ, nové logistické mestá a trajekty
 - [ ] 0.52 – pravidelné medzinárodné kontrakty a spiatočné vyťaženie
 - [ ] 0.53 – oddelená serverová multiplayer ekonomika a obchod medzi hráčmi
 - [ ] 0.54–0.55 – mestská, prímestská, diaľková a zájazdová autobusová doprava
@@ -138,7 +138,7 @@ Interné ID, úložisko, aktualizačný repozitár a formát zálohy ostávajú 
 - [x] 0.4.1 – oprava klikania, tankovanie, mýto po úsekoch, dielňa a pneuservis, náklady
 - [x] 0.4 – aktualizácie bez reinštalácie, uloženie do súborov, úspechy, príprava na Steam
 - [x] 0.3 – spustenie ako hra: úvodná obrazovka s načítavaním, celá obrazovka (Windows F11 / Alt+Enter, Android bez líšt)
-- [ ] Ďalšie krajiny (stredná Európa, celá EÚ)
+- [x] Mapa všetkých členských štátov EÚ (európske kontinentálne a hlavné ostrovné oblasti)
 - [ ] Multiplayer: účty, spoločná burza zákaziek, chat
 
 ### Záloha na Androide (od 0.49.3)

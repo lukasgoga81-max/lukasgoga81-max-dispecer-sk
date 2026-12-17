@@ -1,4 +1,4 @@
-/* Dispečer SK – vektorová mapa Slovenska (SVG) s posunom a priblížením. */
+/* European Industry Simulator – vektorová mapa Európy (SVG) s posunom a priblížením. */
 (function () {
 'use strict';
 const G = window.GEO;
@@ -8,6 +8,8 @@ const MY = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)) * R2D, MY1
 const px = p => [(p[0] - LON0) * KX, (MY1 - MY(p[1])) * KX];
 const unpx = (x, y) => [x / KX + LON0, (2 * Math.atan(Math.exp((MY1 - y / KX) / R2D)) - Math.PI / 2) * R2D];
 const W = Math.round((BB[2] - LON0) * KX), H = Math.round((MY1 - MY(BB[1])) * KX);
+const EU=G.euView||BB,EU0=px([EU[0],EU[3]]),EU1=px([EU[2],EU[1]]),EUVB=[EU0[0],EU0[1],EU1[0]-EU0[0],EU1[1]-EU0[1]];
+const CAPITALS=new Set(G.euCapitals||[]);
 const SK0 = px([16.55, 49.75]), SKW = (22.85 - 16.55) * KX, SKH = px([16.55, 47.55])[1] - SK0[1];
 const SKVB = [SK0[0] - SKW * 0.02, SK0[1] - SKH * 0.04, SKW * 1.04, SKH * 1.08];
 const SKK = ['BA', 'TT', 'NR', 'TN', 'ZA', 'BB', 'PO', 'KE'];
@@ -28,8 +30,8 @@ function staticSvg() {
   s += `<clipPath id="bbclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath><g clip-path="url(#bbclip)">`;
   s += `<g class="m-water">${G.lakes.map(l => `<path class="lake" d="${path(l, true)}"/>`).join('')}${G.rivers.map(r => `<path class="${r.big ? 'big' : ''}" d="${path(r.p)}"/>`).join('')}</g>`;
   const byCls = [[], [], []];
-  G.graph.e.forEach(e => byCls[e[3]].push(e));
-  s += `<g class="m-roads">${[0, 1, 2].map(c => `<path class="r${c}" d="${byCls[c].filter(e => e[4] !== '·').map(e => path(e[5])).join('')}"/>`).join('')}<path class="rl" d="${G.graph.e.filter(e => e[4] === '·').map(e => path(e[5])).join('')}"/></g>`;
+  G.graph.e.forEach(e => {if(e[7]?.mode!=='ferry')byCls[e[3]].push(e)});
+  s += `<g class="m-roads">${[0, 1, 2].map(c => `<path class="r${c}" d="${byCls[c].filter(e => e[4] !== '·').map(e => path(e[5])).join('')}"/>`).join('')}<path class="rl" d="${G.graph.e.filter(e => e[4] === '·').map(e => path(e[5])).join('')}"/><path class="rferry" d="${G.graph.e.filter(e=>e[7]?.mode==='ferry').map(e=>path(e[5])).join('')}"><title>Modelové trajektové spojenia</title></path></g>`;
   s += `</g>`;
   s += `<path class="m-border" d="${sk.r.map(r => path(r, true)).join('')}"/>`;
   // označenia diaľnic
@@ -46,6 +48,7 @@ const WXDEFS = `<pattern id="wx-dazd" patternUnits="userSpaceOnUse" width="14" h
 const KRAJ_PATH = {};
 const COUNTRY_LABELS = [['Česko', 17.35, 49.55, 1], ['Poľsko', 20.0, 49.62, 1], ['Maďarsko', 19.4, 47.75, 1], ['Rakúsko', 16.75, 47.9, 1], ['Ukrajina', 22.62, 48.55, 1],
   ['ČESKO', 15.2, 49.85, 0], ['POĽSKO', 19.3, 51.7, 0], ['MAĎARSKO', 19.8, 46.95, 0], ['RAKÚSKO', 14.0, 47.45, 0], ['NEMECKO', 10.8, 50.9, 0], ['SLOVINSKO', 14.6, 46.3, 0], ['CHORVÁTSKO', 16.6, 45.9, 0], ['RUMUNSKO', 22.6, 46.6, 0], ['UKRAJINA', 22.9, 49.2, 0], ['SLOVENSKO', 19.6, 48.75, 0]];
+if(G.countryLabels){COUNTRY_LABELS.splice(5,Infinity,...G.countryLabels.map(([n,x,y])=>[n,x,y,0]));}
 
 // Reálna (OpenFreeMap / OpenStreetMap) a satelitná (EOX Sentinel-2 cloudless 2016) mapa cez MapLibre.
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -87,8 +90,8 @@ function styleFor(ml, kind) {
 
 function MapView(el, opts = {}) {
   el.classList.add('mapview');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Slovenska a strednej Európy">${staticSvg()}<defs>${WXDEFS}</defs><g class="m-wx"></g><rect class="m-night" x="${-W}" y="${-H}" width="${W * 3}" height="${H * 3}" opacity="0"/><g class="m-labels"></g><g class="m-infrastructure"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
-  <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Stredná Európa" title="Stredná Európa">EU</button></div>${opts.layers ? `<div class="map-layers" role="group" aria-label="Typ mapy">${LAYERS.filter(([k]) => !(opts.noSat && k === 'sat')).map(([k, n]) => `<button type="button" data-ly="${k}">${n}</button>`).join('')}</div><div class="map-note" hidden></div>` : ''}`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Európy – všetkých 27 štátov EÚ">${staticSvg()}<defs>${WXDEFS}</defs><g class="m-wx"></g><rect class="m-night" x="${-W}" y="${-H}" width="${W * 3}" height="${H * 3}" opacity="0"/><g class="m-labels"></g><g class="m-infrastructure"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g></svg>
+  <div class="map-tools"><button type="button" data-z="in" aria-label="Priblížiť">+</button><button type="button" data-z="out" aria-label="Oddialiť">−</button><button type="button" data-z="reset" aria-label="Celé Slovensko" title="Slovensko">SK</button><button type="button" data-z="eu" aria-label="Celá Európska únia" title="Celá Európska únia">EU</button></div>${opts.layers ? `<div class="map-layers" role="group" aria-label="Typ mapy">${LAYERS.filter(([k]) => !(opts.noSat && k === 'sat')).map(([k, n]) => `<button type="button" data-ly="${k}">${n}</button>`).join('')}</div><div class="map-note" hidden></div>` : ''}`;
   const svg = el.querySelector('svg');
   const gW = svg.querySelector('.m-wx'), night = svg.querySelector('.m-night');
   const gL = svg.querySelector('.m-labels'), gR = svg.querySelector('.m-routes'), gS = svg.querySelector('.m-sites'), gU = svg.querySelector('.m-units');
@@ -103,9 +106,9 @@ function MapView(el, opts = {}) {
   }
   function clampVb() {
     const minW = SKW / 14;
-    vb[2] = Math.max(minW, Math.min(W * 1.05, vb[2])); vb[3] = vb[2] * asp();
-    vb[0] = Math.max(-W * 0.1, Math.min(W * 1.1 - vb[2], vb[0]));
-    vb[1] = Math.max(-H * 0.1, Math.min(H * 1.1 - vb[3], vb[1]));
+    vb[2] = Math.max(minW,Math.min(Math.max(W*1.05,H*1.05/asp()),vb[2]));vb[3]=vb[2]*asp();
+    const clamp=(n,span,extent)=>span>extent*1.2?(extent-span)/2:Math.max(-extent*.1,Math.min(extent*1.1-span,n));
+    vb[0]=clamp(vb[0],vb[2],W);vb[1]=clamp(vb[1],vb[3],H);
   }
   function zoomAt(f, cx, cy) {
     const nw = vb[2] / f;
@@ -122,20 +125,33 @@ function MapView(el, opts = {}) {
   function drawLabels() {
     const s = scale(), z = SKW / vb[2];
     const fs = 11.5 * s, small = 10.5 * s;
+    const overview=z<.28;
+    svg.classList.toggle('eu-overview',overview);
     let h = '';
-    for (const c of G.cities) {
+    const occupied=[];
+    const labelFit=(x,y,n,font)=>{const box=[x,y-font*.95,x+n.length*font*.55,y+font*.3];if(occupied.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1]))return false;occupied.push(box);return true;};
+    const sorted=overview?G.cities.slice().sort((a,b)=>Number(CAPITALS.has(b[0]))-Number(CAPITALS.has(a[0]))||b[5]-a[5]):G.cities;
+    for (const c of sorted) {
       if (ml && !(opts.hq && opts.hq() === c[0])) continue;
       const [x, y] = px([c[2], c[3]]);
       const ext = !SKK.includes(c[4]);
       if (x < vb[0] - 40 * s || x > vb[0] + vb[2] + 40 * s || y < vb[1] - 40 * s || y > vb[1] + vb[3] + 40 * s) continue;
-      if (!ext && z < 0.45 && c[5] < 70) continue;
-      const show = ext ? (c[5] >= 900 || (c[5] >= 250 && z > 0.6) || (c[5] >= 90 && z > 1.4) || z > 2.6) : (c[5] >= 50 && z > 0.45) || (c[5] >= 25 && z > 1.5) || z > 2.4;
+      const hq = opts.hq && opts.hq() === c[0],capital=CAPITALS.has(c[0]);
+      if(overview&&!capital&&!hq&&c[5]<1000)continue;
+      if (!ext && z < 0.45 && c[5] < 70&&!hq) continue;
+      const show = capital||hq||(ext ? (c[5] >= 900 || (c[5] >= 250 && z > 0.6) || (c[5] >= 90 && z > 1.4) || z > 2.6) : (c[5] >= 50 && z > 0.45) || (c[5] >= 25 && z > 1.5) || z > 2.4);
       if (ext && !show && z < 1.2) continue;
-      const hq = opts.hq && opts.hq() === c[0];
       h += `<circle class="m-city${hq ? ' hq' : ''}${ext ? ' ext' : ''}" cx="${f1(x)}" cy="${f1(y)}" r="${f1((hq ? 4.2 : c[5] >= 50 ? 3 : 2.2) * s)}"/>`;
-      if (show || hq) h += `<text class="m-city-l${c[5] >= 50 ? ' big' : ''}" x="${f1(x + 5 * s)}" y="${f1(y - 4 * s)}" font-size="${f1(c[5] >= 50 ? fs : small)}">${esc(c[1])}${hq ? ' · sídlo' : ''}</text>`;
+      if ((show||hq)&&(!overview||hq||labelFit(x+5*s,y-4*s,c[1],fs))) h += `<text class="m-city-l${c[5] >= 50 ? ' big' : ''}" x="${f1(x + 5 * s)}" y="${f1(y - 4 * s)}" font-size="${f1(c[5] >= 50 ? fs : small)}">${esc(c[1])}${hq ? ' · sídlo' : ''}</text>`;
     }
-    if (!ml) for (const [n, lo, la, near] of COUNTRY_LABELS) { if ((near === 1) !== (z >= 0.75)) continue; const [x, y] = px([lo, la]); h += `<text class="m-country${near ? '' : ' far'}" x="${f1(x)}" y="${f1(y)}" font-size="${f1((near ? 12 : 13) * s)}">${n}</text>`; }
+    if (!ml) for (const [n, lo, la, near] of COUNTRY_LABELS) {
+      if ((near===1)!==(z>=.75))continue;
+      if(overview&&['BELGICKO','HOLANDSKO','LUXEMBURSKO','SLOVINSKO','MALTA'].includes(n))continue;
+      const [x,y]=px([lo,la]);if(x<vb[0]||x>vb[0]+vb[2]||y<vb[1]||y>vb[1]+vb[3])continue;
+      const font=(near?12:overview?9.5:13)*s;
+      if(overview&&!labelFit(x-n.length*font*.28,y,n,font))continue;
+      h+=`<text class="m-country${near?'':' far'}" x="${f1(x)}" y="${f1(y)}" font-size="${f1(font)}">${esc(n)}</text>`;
+    }
     gL.innerHTML = h;
     svg.querySelectorAll('.m-shields g').forEach(g => {
       const t = g.getAttribute('transform').replace(/ scale\(.*\)/, '');
@@ -173,9 +189,9 @@ function MapView(el, opts = {}) {
   // ovládanie
   el.querySelector('.map-tools').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (ml) { const z = b.dataset.z; if (z === 'in') ml.zoomIn(); else if (z === 'out') ml.zoomOut(); else if (z === 'eu') ml.fitBounds([[BB[0], BB[1]], [BB[2], BB[3]]]); else ml.fitBounds([[16.55, 47.55], [22.85, 49.75]], { padding: 10 }); return; }
+    if (ml) { const z = b.dataset.z; if (z === 'in') ml.zoomIn(); else if (z === 'out') ml.zoomOut(); else if (z === 'eu') ml.fitBounds([[EU[0],EU[1]],[EU[2],EU[3]]],{padding:10}); else ml.fitBounds([[16.55, 47.55], [22.85, 49.75]], { padding: 10 }); return; }
     const cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2;
-    if (b.dataset.z === 'in') zoomAt(1.6, cx, cy); else if (b.dataset.z === 'out') zoomAt(1 / 1.6, cx, cy); else if (b.dataset.z === 'eu') { fit([0, 0, W, H]); apply(); } else { fit(SKVB); apply(); }
+    if (b.dataset.z === 'in') zoomAt(1.6, cx, cy); else if (b.dataset.z === 'out') zoomAt(1 / 1.6, cx, cy); else if (b.dataset.z === 'eu') { fit(EUVB); apply(); } else { fit(SKVB); apply(); }
   });
   svg.addEventListener('wheel', e => { if (ml) return; e.preventDefault(); const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y); }, { passive: false });
   const ptrs = new Map(); let pinch = null, moved = false, downAt = null;
@@ -240,7 +256,7 @@ function MapView(el, opts = {}) {
       let loaded = false;
       const to = setTimeout(() => { if (!loaded) fallback('Mapu sa nepodarilo načítať – zobrazujem hernú mapu.'); }, 15000);
       try {
-        ml = new lib.Map({ container: d, style: STYLE_URL, bounds: [a, b], maxBounds: [[BB[0] - 3, BB[1] - 2], [BB[2] + 3, BB[3] + 2]], minZoom: 4.5, maxZoom: kind === 'sat' ? 15 : 17,
+        ml = new lib.Map({ container: d, style: STYLE_URL, bounds: [a, b], maxBounds: [[BB[0] - 3, BB[1] - 2], [BB[2] + 3, BB[3] + 2]], minZoom: 2.4, maxZoom: kind === 'sat' ? 15 : 17,
           dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: false, attributionControl: { compact: true }, fadeDuration: 0 });
       } catch (e) { clearTimeout(to); fallback('Toto zariadenie nevie zobraziť reálnu mapu (chýba WebGL).'); return; }
       if (ml.touchZoomRotate) ml.touchZoomRotate.disableRotation();

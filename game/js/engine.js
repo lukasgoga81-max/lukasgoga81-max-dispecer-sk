@@ -48,7 +48,14 @@ function hv(a, b) {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 let ADJ = [], ROAD_EDGES = [], roadOwner = null, roadCount = -1;
-const RCACHE = {}, SPT = {};
+const RCACHE = {}, SPT = {};let cachedRoutes=0;
+function cacheRoute(key,value){
+  if(!Object.hasOwn(RCACHE,key)){
+    if(cachedRoutes>=4096){delete RCACHE[Object.keys(RCACHE)[0]];cachedRoutes--;}
+    cachedRoutes++;
+  }
+  return RCACHE[key]=value;
+}
 function infrastructureList(){return S?.infrastructure||[];}
 function syncRoadNetwork(){
   const roads=infrastructureList();
@@ -64,8 +71,8 @@ function syncRoadNetwork(){
     }
   }
   ADJ=G.graph.n.map(()=>[]);
-  ROAD_EDGES.forEach((e,i)=>{const weight=e[2]/(upgraded.get(i)||1);ADJ[e[0]].push([e[1],weight,i]);ADJ[e[1]].push([e[0],weight,i]);});
-  for(const k in RCACHE)delete RCACHE[k];for(const k in SPT)delete SPT[k];
+  ROAD_EDGES.forEach((e,i)=>{const weight=e[7]?.mode==='ferry'?Math.max(e[2],e[7].minutes*1.1):e[2]/(upgraded.get(i)||1);ADJ[e[0]].push([e[1],weight,i]);ADJ[e[1]].push([e[0],weight,i]);});
+  for(const k in RCACHE)delete RCACHE[k];cachedRoutes=0;for(const k in SPT)delete SPT[k];
 }
 
 function spt(s) { // najkratšie cesty z jedného uzla (Dijkstra s haldou), výsledok sa pamätá
@@ -85,7 +92,7 @@ function route(a, b) {
   syncRoadNetwork();
   const key = a + '>' + b;
   if (RCACHE[key]) return RCACHE[key];
-  if (a === b) { const p = [CITY[a].lon, CITY[a].lat]; return (RCACHE[key] = { pts: [p, p], cum: [0, 0], len: 0, byCls: [0, 0, 0], byC: {} }); }
+  if (a === b) { const p = [CITY[a].lon, CITY[a].lat]; return cacheRoute(key,{ pts: [p, p], cum: [0, 0], len: 0, byCls: [0, 0, 0], byC: {} }); }
   const aa=CITY[a], bb=CITY[b];
   if(aa.base || bb.base) {
     const core=route(aa.base||a,bb.base||b), start=aa.local||0,end=bb.local||0;
@@ -94,23 +101,28 @@ function route(a, b) {
     if(end){pts.push([bb.lon,bb.lat]);cum.push(core.len+start+end);}
     const byCls=core.byCls.slice();byCls[2]+=start+end;
     const byC={...core.byC,SK:(core.byC.SK||[0,0,0]).slice()};byC.SK[2]+=start+end;
-    const len=core.len+start+end;return RCACHE[key]={pts,cum,len,byCls,byC,boost:len/Math.max(.001,core.len/(core.boost||1)+start+end)||1};
+    const len=core.len+start+end;
+    const ferries=(core.ferries||[]).map(f=>({...f,start:f.start+start,end:f.end+start}));
+    return cacheRoute(key,{pts,cum,len,byCls,byC,ferries,boost:core.boost||1});
   }
   const s = G.cityNode[a], t = G.cityNode[b];
   const { dist, prev, pe } = spt(s);
   if (!isFinite(dist[t])) { // núdzovo priamka
     const A = [CITY[a].lon, CITY[a].lat], B = [CITY[b].lon, CITY[b].lat], L = hv(A, B) * 1.3;
-    return (RCACHE[key] = { pts: [A, B], cum: [0, L], len: L, byCls: [0, L, 0], byC: {} });
+    return cacheRoute(key,{ pts: [A, B], cum: [0, L], len: L, byCls: [0, L, 0], byC: {} });
   }
   const chain = [];
   for (let v = t; v !== s; v = prev[v]) chain.push([prev[v], v, pe[v]]);
   chain.reverse();
-  const pts = [], cum = [], byCls = [0, 0, 0], byC = {};
+  const pts = [], cum = [], byCls = [0, 0, 0], byC = {}, ferries=[];
   let acc = 0;
   for (const [u, v, ei] of chain) {
     const e = ROAD_EDGES[ei], c = e[6] || 'SK';
-    if (c === 'SK') byCls[e[3]] += e[2];
-    (byC[c] = byC[c] || [0, 0, 0])[e[3]] += e[2];
+    const sea=e[7]?.mode==='ferry',start=acc;
+    if(!sea){
+      if (c === 'SK') byCls[e[3]] += e[2];
+      (byC[c] = byC[c] || [0, 0, 0])[e[3]] += e[2];
+    }
     let seg = e[5];
     if (e[0] !== u) seg = seg.slice().reverse();
     let geo = 0; for (let i = 1; i < seg.length; i++) geo += hv(seg[i - 1], seg[i]);
@@ -120,10 +132,31 @@ function route(a, b) {
       if (i > 0) acc += hv(seg[i - 1], seg[i]) * k;
       pts.push(seg[i]); cum.push(acc);
     }
+    if(sea)ferries.push({start,end:acc,minutes:e[7].minutes,fee:e[7].fee,name:e[7].name});
   }
-  return (RCACHE[key] = { pts, cum, len: acc, byCls, byC, boost: acc>0?Math.max(1,Math.min(1.2,acc/Math.max(.001,dist[t]))):1, improved:chain.filter(x=>x[2]>=G.graph.e.length||ADJ[x[0]].some(a=>a[2]===x[2]&&a[1]<ROAD_EDGES[x[2]][2]-.001)).map(x=>x[2]) });
+  return cacheRoute(key,{ pts, cum, len: acc, byCls, byC, ferries, boost: acc>0?Math.max(1,Math.min(1.2,acc/Math.max(.001,dist[t]))):1, improved:chain.filter(x=>x[2]>=G.graph.e.length||ADJ[x[0]].some(a=>a[2]===x[2]&&a[1]<ROAD_EDGES[x[2]][2]-.001)).map(x=>x[2]) });
 }
 const km = (a, b) => route(a, b).len;
+// Route distance includes water for map position; odometers, diesel and driving time do not.
+function ferryPart(r,done=0){
+  let km=0,minutes=0;
+  for(const f of r?.ferries||[]){
+    const left=Math.max(0,f.end-Math.max(done,f.start));
+    km+=left;minutes+=f.minutes*left/Math.max(.0001,f.end-f.start);
+  }
+  return {km,minutes};
+}
+function roadKm(r,done=0){return Math.max(0,(r?.len||0)-done-ferryPart(r,done).km);}
+function ferryFare(v,f){
+  const cat=typeof v==='string'?v:v?.cat;
+  return Math.round(f.fee*(cat==='car'?.45:cat==='van'?.60:cat==='c75'?.75:cat==='c12'?.9:cat==='lowbed'?1.25:1));
+}
+function ferryCost(v,r){return (r?.ferries||[]).reduce((sum,f)=>sum+ferryFare(v,f),0);}
+function travelTime(r,spd,done=0){
+  return roadKm(r,done)/(Math.max(1,spd)*(r?.boost||1))*60+ferryPart(r,done).minutes;
+}
+function currentFerry(step){return (step.r?.ferries||[]).find(f=>step.done>=f.start-1e-6&&step.done<f.end-1e-6);}
+
 function along(r, d) {
   const { pts, cum } = r;
   if (d <= 0) return pts[0];
@@ -1095,7 +1128,7 @@ function tollRates(v) {
 function tollFor(v, r) {
   const t = tollRates(v);
   let sum = r.byCls[2] * t[0] + r.byCls[1] * t[1];
-  for (const c in r.byC || {}) { if (c === 'SK') continue; const f = (D.COUNTRIES[c] || { toll: [1, 0.5] }).toll; sum += (r.byC[c][2] * f[0] + r.byC[c][1] * f[1]) * t[0]; }
+  for (const c in r.byC || {}) { if (c === 'SK') continue; const f = D.COUNTRIES[c]?.toll || D.TRANSIT_TOLLS[c] || [1,.5]; sum += (r.byC[c][2] * f[0] + r.byC[c][1] * f[1]) * t[0]; }
   return sum;
 }
 const tollKmOf = r => Object.values(r.byC || {}).reduce((a, x) => a + x[1] + x[2], 0) || r.byCls[1] + r.byCls[2];
@@ -1137,12 +1170,24 @@ const countryOf = id => { const k = CITY[id] && CITY[id].kraj; return SK_KRAJE.i
 // Trh MKD zahŕňa vývoz, dovoz a prepravu medzi rôznymi zahraničnými štátmi.
 function genIntlOrder(){
   const {cargo,vehicle}=pickFreightCargo(true);if(!cargo)return false;
-  const max=cargo.intlMax||Math.min(cargo.eq==='express'?750:1300,cargo.maxKm?cargo.maxKm*1.8:1300);
+  const max=cargo.intlMax||Math.min(cargo.eq==='express'?750:2200,cargo.maxKm?cargo.maxKm*1.8:2200);
   const min=40;let pair=null;
-  const fleetCity=vehicle?.city;
+  const fleetCity=vehicle?.city,ports={CY:['CY-LIM','GR-PIR'],IE:['IE-ROS','FR-CER'],MT:['MT-MLA','IT-POZ']};
+  const counts={};
+  for(const o of S.market.orders)if(o.intl)for(const cc of o.cc||[])counts[cc]=(counts[cc]||0)+1;
+  const countries=Object.keys(D.COUNTRIES).filter(c=>c!=='SK'&&(!ports[c]||!cargo.adr&&km(...ports[c])<=max)).sort((a,b)=>(counts[a]||0)-(counts[b]||0)||a.localeCompare(b));
+  const missing=countries.filter(c=>!counts[c]);
   for(let n=0;n<8&&!pair;n++){
     let from,to,mode=rnd();
-    if(fleetCity&&CITY[fleetCity]&&(n===0||rnd()<.55)){
+    if(n<3&&countries.length&&(mode<.24||n===0&&missing.length&&mode<.67)){
+      // Countries without offers receive priority, with valid ferry gateways for island states.
+      const floor=counts[countries[0]]||0,least=missing.length?missing:countries.filter(c=>(counts[c]||0)<=floor+1);
+      const target=pick(least),pool=FOREIGN_CITIES.filter(c=>c[4]===target);
+      from=pick(pool)?.[0];
+      if(from)to=freightCity(from,FOREIGN_CITIES.concat(SK_CITIES).filter(c=>c[4]!==target),min,max);
+      if(!to&&ports[target])[from,to]=ports[target];
+      if(to&&rnd()<.5)[from,to]=[to,from];
+    }else if(fleetCity&&CITY[fleetCity]&&(n===0||rnd()<.55)){
       from=CITY[fleetCity].base||fleetCity;
       if(isForeign(from)){
         const home=S.company.hq;
@@ -1152,7 +1197,7 @@ function genIntlOrder(){
     }else if(mode<.45){from=domesticOrigin(cargo);to=freightCity(from,FOREIGN_CITIES,min,max);}
     else if(mode<.90){to=rnd()<.42?pick(baseCities().filter(x=>CITY[x]&&!isForeign(x))):wCity();from=freightCity(to,FOREIGN_CITIES,min,max);}
     else {from=pick(FOREIGN_CITIES)[0];to=freightCity(from,FOREIGN_CITIES.filter(c=>c[4]!==countryOf(from)),min,max);}
-    if(from&&to&&countryOf(from)!==countryOf(to)&&!freightDuplicate(cargo,from,to))pair={from,to};
+    if(from&&to&&countryOf(from)!==countryOf(to)&&!freightDuplicate(cargo,from,to)&&(!cargo.adr||!(route(from,to).ferries||[]).length))pair={from,to};
   }
   if(!pair)return false;
   return publishFreight(cargo,vehicle,pair.from,pair.to,true,null);
@@ -1263,11 +1308,15 @@ function publishFreight(cargo,vehicle,from,to,intl,material){
   if(cargo.adr)pay*=intl?1.3:1.35;
   if(cargo.eq==='lowbed'&&w>38)pay*=1.35;
   if(peakOf(cargo))pay*=peakOf(cargo)[2];
-  const spd=cls==='lowbed'?55:(D.CATS[cls]||D.CATS.tractor).spd,h=distance/spd;
-  const dh=Math.ceil(h*1.35+(intl?6:3)+Math.floor(h/8)*11);
-  const flex=intl&&['dry','curtain'].includes(cargo.eq)&&!cargo.adr&&distance>=450&&w>=10&&rnd()<.3;
+  const rpath=route(from,to),ferries=rpath.ferries||[],sea=ferryPart(rpath);
+  // Model ferry freight surcharge and transit time; ADR ferry services are not modelled.
+  if(ferries.length&&cargo.adr)return false;
+  const spd=cls==='lowbed'?55:(D.CATS[cls]||D.CATS.tractor).spd,h=roadKm(rpath)/spd;
+  const dh=Math.ceil(h*1.35+(intl?6:3)+Math.floor(h/8)*11+sea.minutes/60);
+  pay+=ferryCost(cls,rpath)*1.12;
+  const flex=intl&&!ferries.length&&['dry','curtain'].includes(cargo.eq)&&!cargo.adr&&distance>=450&&w>=10&&rnd()<.3;
   const {from:_,...mat}=material||{};
-  S.market.orders.push({id:nid(),cargo:cargo.id,title,group:cargo.group,eq:cargo.eq,w,from,to,km:Math.max(1,Math.round(distance)),pay:Math.max(5,round(pay*(flex?.95:1),5)),cls,dh:flex?Math.ceil(distance/D.RAIL.kmh+D.RAIL.wait+24):dh,exp:S.t+(intl?rint(360,1440):rint(240,960)),peak:!!peakOf(cargo),client:clientName(intl&&isForeign(to)?to:from),adr:!!cargo.adr,...mat,...(intl?{intl:true,cc:[countryOf(from),countryOf(to)],flex}:{} )});
+  S.market.orders.push({id:nid(),cargo:cargo.id,title,group:cargo.group,eq:cargo.eq,w,from,to,km:Math.max(1,Math.round(distance)),pay:Math.max(5,round(pay*(flex?.95:1),5)),cls,dh:flex?Math.ceil(distance/D.RAIL.kmh+D.RAIL.wait+24):dh,exp:S.t+(intl?rint(360,1440):rint(240,960)),peak:!!peakOf(cargo),client:clientName(intl&&isForeign(to)?to:from),adr:!!cargo.adr,...mat,...(intl?{intl:true,cc:[countryOf(from),countryOf(to)],flex,...(ferries.length?{ferry:true}:{})}:{} )});
   return true;
 }
 function genOrder(){
@@ -1399,6 +1448,7 @@ function statusText(a) {
 
 /* Vhodnosť vozidla pre zákazku */
 function orderFit(v, o) {
+  if(o.adr&&CITY[o.from]&&CITY[o.to]&&(route(o.from,o.to).ferries||[]).length)return 'Pre ADR nie je modelovaná trajektová preprava.';
   if(serviceFleet(v))return 'Vozidlo je vyhradené servisnej službe.';
   const iss = vehicleIssue(v);
   if (iss) return iss;
@@ -1571,20 +1621,22 @@ function economyProfit(r){return (r.revenue||0)-(r.invoice?.status==='bad'?r.rev
 function estimate(v, p, o, p2) {
   if(o.dedicated&&o.legs)return logisticsEstimate(v,p,o,p2);
   const r1 = v.city ? route(v.city,o.from) : null,r2=route(o.from,o.to),empty=r1?.len||0,loaded=r2.len,tot=empty+loaded,spd=speedOf(v);
-  const drive=(empty/(r1?.boost||1)+loaded/(r2.boost||1))/spd*60;
+  const emptyRoad=roadKm(r1),loadedRoad=roadKm(r2),road=emptyRoad+loadedRoad;
+  const seaMinutes=ferryPart(r1).minutes+ferryPart(r2).minutes,ferry=ferryCost(v,r1)+ferryCost(v,r2);
+  const drive=(emptyRoad/(r1?.boost||1)+loadedRoad/(r2.boost||1))/spd*60;
   let rest = 0, dd = p ? p.day : 0;
   if (p2) { if (dd + drive > 1040) rest = Math.ceil((dd + drive - 1040) / 1040) * 660; }
   else if (dd + drive > 540) rest = Math.ceil((dd + drive - 540) / 540) * 660;
   const breaks = p2 ? 0 : Math.floor(drive / 270) * 45;
-  const time = drive + rest + breaks + loadMin(v) * 2;
-  const fuel = model(v).ev ? tot * model(v).f / 100 * 0.30 : (empty * fuelPerKm(v, false) + loaded * fuelPerKm(v, true)) * S.diesel;
+  const time = drive + rest + breaks + seaMinutes + loadMin(v) * 2;
+  const fuel = model(v).ev ? road * model(v).f / 100 * 0.30 : (emptyRoad * fuelPerKm(v, false) + loadedRoad * fuelPerKm(v, true)) * S.diesel;
   const toll = (r1 ? tollFor(v, r1) : 0) + tollFor(v, r2);
   const diets = o.intl ? Math.max(1, Math.ceil(time / 1440)) * D.DIET_ABROAD * (p2 ? 2 : 1) : 0;
   const wage=ecoWage(p,time-rest-breaks)+ecoWage(p2,time-rest-breaks),tr=v.trl&&T(v.trl);
-  const wear=ecoWear(v,tot)+ecoWear(tr,tot),capital=ecoCapital(v,time)+ecoCapital(tr,time);
+  const wear=ecoWear(v,road)+ecoWear(tr,road),capital=ecoCapital(v,time)+ecoCapital(tr,time);
   const material=o.materialSiteId&&!o.transportOnly&&!materialSite(o.materialSiteId)?.own?o.w*(o.materialPrice||0):0;
-  const c=fuel+toll+diets+wage+wear+capital+material;
-  return { empty, tot, time, cost:c, fuel,toll,diets,wage,wear,capital,material,profit:o.pay-c,late:time>o.dh*60 };
+  const c=fuel+toll+ferry+diets+wage+wear+capital+material;
+  return { empty, tot, time, cost:c, fuel,toll,ferry,seaMinutes,diets,wage,wear,capital,material,profit:o.pay-c,late:time>o.dh*60 };
 }
 function runCostPerKm(v, loaded) {
   const m = model(v);
@@ -1613,7 +1665,7 @@ function enterStep(job) {
     s.r = route(s.from, s.to); s.len = s.r.len; s.toll = 0;
     const v = job.vid && V(job.vid);
     s.tollKm = v ? tollKmOf(s.r) : 0;
-    s.tollPerKm = v && s.len > 0 ? tollFor(v, s.r) / s.len : 0;
+    s.tollPerKm = v && roadKm(s.r) > 0 ? tollFor(v, s.r) / roadKm(s.r) : 0;
     if (s.len < 0.01) { job.si++; return enterStep(job); }
   }
   if (s.k === 'evt') { handleEvent(job, s); job.si++; return enterStep(job); }
@@ -1630,7 +1682,7 @@ function jobLabel(job) {
   const s = job.steps[job.si];
   if (!s) return 'Hotovo';
   if (job.pause) return job.pause.label;
-  if (s.k === 'drive') return s.label || (s.loaded ? 'Jazda s nákladom' : 'Jazda naprázdno');
+  if (s.k === 'drive') return currentFerry(s)?'Trajekt · '+currentFerry(s).name:s.label || (s.loaded ? 'Jazda s nákladom' : 'Jazda naprázdno');
   return s.label;
 }
 function jobEta(job) {
@@ -1639,7 +1691,7 @@ function jobEta(job) {
   const spd = job.selfDrive ? model(MA(job.mid)).drive : v ? speedOf(v) : 60;
   for (let i = job.si; i < job.steps.length; i++) {
     const s = job.steps[i];
-    if (s.k === 'drive') m += ((s.len != null ? s.len : km(s.from, s.to)) - (i === job.si ? s.done : 0)) / (spd*((s.r||route(s.from,s.to)).boost||1)) * 60;
+    if (s.k === 'drive') m += travelTime(s.r||route(s.from,s.to),spd,i===job.si?s.done:0);
     else if (s.k === 'wait') m += s.left;
   }
   return S.t + Math.round(m);
@@ -1698,6 +1750,22 @@ function tickJob(job) {
     return;
   }
   if (s.k !== 'drive') return;
+  const sailing=currentFerry(s);
+  if(sailing){
+    // Charge once per crossing (stored on the active step, including after reload).
+    const paid=s.ferryPaid||(s.ferryPaid=[]);
+    if(!paid.includes(sailing.start)){
+      paid.push(sailing.start);
+      const fee=ferryFare(v,sailing);
+      post('ostatne','Trajekt – '+sailing.name,-fee);
+      job.cost+=fee;eq.other+=fee;if(v)logCost(v,'ostatne','Trajekt – '+sailing.name,fee);
+    }
+    s.done=Math.min(sailing.end,s.done+(sailing.end-sailing.start)/sailing.minutes);
+    if(sailing.end-s.done<1e-6)s.done=sailing.end;
+    if(s.done>=s.len-1e-6)completeDrive(job,s,v,mach);
+    else if(v){v.city=null;if(v.trl)T(v.trl).city=null;}
+    return;
+  }
   if (p && !job.selfDrive) {
     const p2 = job.did2 && P(job.did2);
     if ((p.day >= 540 || p.cont >= 270) && p2 && p2.day < 500 && p2.cont < 240) { job.did = p2.id; job.did2 = p.id; p.cont = 0; job.swaps = (job.swaps || 0) + 1; return; }
@@ -1711,7 +1779,8 @@ function tickJob(job) {
   if (v && !model(v).ev && v.fuel < D.OPS[v.cat].tank * 0.12) { job.pause = { left: 20, label: 'Tankovanie', refuel: true }; return; }
   const rf = roadFactor(krajOfJob(job));
   const spd = (job.selfDrive ? model(mach).drive : speedOf(v)) * rf.spd * (p ? trF(p, 'spd') : 1) * (s.r?.boost||1);
-  const k = Math.min(spd / 60, s.len - s.done);
+  const nextSea=(s.r?.ferries||[]).find(f=>f.start>s.done+1e-6);
+  const k = Math.min(spd / 60, s.len - s.done,nextSea?nextSea.start-s.done:Infinity);
   s.done += k;
   if(job.order?.dedicated&&!s.approach)job.billKm+=k;
   if (p) { p.day++; p.cont++; p.wd = (p.wd || 0) + 1; }
@@ -1758,14 +1827,16 @@ function tickJob(job) {
     }
   }
   if (mach && job.selfDrive) { mach.mth += k / spd; const amount=machineFuel(mach)*k/spd*S.diesel;cost('palivo',amount);eq.fuel+=amount;eq.wear+=ecoWear(mach,k/spd);job.cost+=amount; if(!job.pause&&fieldRepair(mach,null,job))return; }
-  if (s.done >= s.len - 1e-6) {
-    const city = s.to;
-    if (v && s.toll > 0.05) logCost(v, 'myto', `${cn(s.from)} → ${cn(s.to)}`, s.toll, { km: Math.round(s.tollKm) });
-    if (v) v.city = city;
-    if (v && v.trl) T(v.trl).city = city;
-    if (mach && (job.selfDrive || job.carryMachine)) mach.city = city;
-    job.si++; enterStep(job);
-  } else if (v) { v.city = null; if (v.trl) T(v.trl).city = null; }
+  if (s.done >= s.len - 1e-6) completeDrive(job,s,v,mach);
+  else if (v) { v.city = null; if (v.trl) T(v.trl).city = null; }
+}
+function completeDrive(job,s,v,mach){
+  const city=s.to;
+  if(v&&s.toll>.05)logCost(v,'myto',`${cn(s.from)} → ${cn(s.to)}`,s.toll,{km:Math.round(s.tollKm)});
+  if(v)v.city=city;
+  if(v&&v.trl)T(v.trl).city=city;
+  if(mach&&(job.selfDrive||job.carryMachine))mach.city=city;
+  job.si++;enterStep(job);
 }
 function handleEvent(job, s) {
   const o = job.order, v = job.vid && V(job.vid), m = job.mid && MA(job.mid);
@@ -1867,7 +1938,7 @@ function relocate(vid, did, to, maintenance=false) {
   const iss = vehicleIssue(v); if (iss) return iss;
   const df = driverFit(p, v); if (df) return df;
   if (v.city === to) return 'Vozidlo už je v cieli.';
-  const end=S.t+Math.ceil(km(v.city,to)/speedOf(v)*90)+60;
+  const end=S.t+Math.ceil(travelTime(route(v.city,to),speedOf(v))*1.5)+60;
   const calendar=serviceMoveGuard(calVehicleKeys(vid,did),calVehicleKeys(vid),to,end);if(calendar)return calendar;
   startJob({ kind: 'move', vid, did, origin: v.city, maintenance:maintenance||calList().some(x=>calPending(x)&&x.kind==='service'&&x.serviceCity===to&&x.keys.includes('v:'+vid)), steps: [makeDrive(v.city, to, false, 'Presun')] });
   emit('info', `${v.plate}: presun do mesta ${cn(to)}.`);
@@ -1885,7 +1956,7 @@ function machineTransportOptions(m) {
   out.push({ method: 'external', n: 'Externý prepravca' });
   return out;
 }
-function externalPrice(from, to, w) { return round(260 + km(from, to) * 3.4 + (w > 38 ? 400 : 0), 10); }
+function externalPrice(from, to, w) { const r=route(from,to);return round(260 + roadKm(r) * 3.4 + ferryCost("lowbed",r)+(w > 38 ? 400 : 0), 10); }
 function moveMachine(mid, to, opt) {
   const m = MA(mid);
   if (!m || m.status !== 'idle'||m.fieldUntil>S.t) return 'Stroj nie je voľný.';
@@ -1895,15 +1966,16 @@ function moveMachine(mid, to, opt) {
   if(from===to){if(m.siteId)machineArrived(m,to);return '';}
   if(!opt||!['external','self','own'].includes(opt.method))return 'Vyberte spôsob prepravy.';
   const carrier=opt.method==='own'?V(opt.vid):null;
-  const travel=opt.method==='self'?km(from,to)/Math.max(1,model(m).drive)*90:opt.method==='own'?((carrier?.city?km(carrier.city,from):0)+km(from,to))/Math.max(1,carrier?speedOf(carrier):55)*90+180:km(from,to)/55*60+240;
+  const r=route(from,to);
+  const travel=opt.method==='self'?travelTime(r,model(m).drive)*1.5:opt.method==='own'?((carrier?.city?travelTime(route(carrier.city,from),speedOf(carrier)):0)+travelTime(r,carrier?speedOf(carrier):55))*1.5+180:travelTime(r,55)+240;
   const calendar=serviceMoveGuard(calMachineKeys(mid,null,opt),['m:'+mid],to,S.t+Math.ceil(travel));if(calendar)return calendar;
-  if(opt.method==='self'&&(!model(m).drive||wearOf(m)>=110||componentIssue(m)))return 'Stroj nemôže ísť po vlastnej osi. Použite podvalník alebo externú prepravu.';
+  if(opt.method==='self'&&(!model(m).drive||wearOf(m)>=110||componentIssue(m)||(r.ferries||[]).length))return 'Stroj nemôže ísť po vlastnej osi. Použite podvalník alebo externú prepravu.';
   if (opt.method === 'external') {
     const price = externalPrice(from, to, model(m).w);
     if(S.money<price)return 'Nedostatok financií na externú prepravu.';
     post('ostatne', `Externá preprava stroja ${assetName(m)} ${cn(from)} → ${cn(to)}`, -price);
     const target=m.proj?P_(m.proj):m.siteId?SITE(m.siteId):null;if(target)ecoData(target).other+=price;
-    const dur = Math.round(km(from, to) / 55 * 60 + 240);
+    const dur = Math.round(travelTime(r,55)+240);
     m.status = 'transport'; m.city = null;
     S.deliveries.push({ id: nid(), kind: 'machine', aid: m.id, from, to, start: S.t, eta: S.t + dur, txt: 'Externá preprava' });
     emit('info', `${assetName(m)}: objednaná externá preprava do mesta ${cn(to)}, cena ${price} €, príchod ${fmtT(S.t + dur)}.`);
@@ -3981,14 +4053,16 @@ function logisticsOrder(c){
   return {id:null,contractId:c.id,dedicated:true,client:c.client,title:c.title,from:c.from,to:c.from,eq:c.eq,cls:c.cls,w:c.w,km:c.km,pay:c.pay,adr:false,legs:c.legs,stops:c.stops,payer:'A',terms:30,dh:12,exp:S.t+60,big:c.big};
 }
 function logisticsEstimate(v,p,o,p2){
-  const first=v.city?km(v.city,o.from):0,legs=o.legs,tot=first+legs.reduce((s,x)=>s+x.km,0),empty=first+legs.filter(x=>!x.loaded).reduce((s,x)=>s+x.km,0);
-  const drive=tot/speedOf(v)*60,handling=o.stops.reduce((s,x)=>s+x.minutes,0);
-  const rest=Math.max(0,Math.ceil(((p?.day||0)+drive-540)/540))*660,breaks=Math.max(0,Math.floor(((p?.cont||0)+drive)/270))*45,time=drive+handling+rest+breaks;
-  const r1=v.city?route(v.city,o.from):null;
-  const fuel=model(v).ev?tot*model(v).f/100*.30:(tot*fuelPerKm(v,false)+legs.reduce((s,x)=>s+x.km*(fuelPerKm(v,true)-fuelPerKm(v,false))*Math.min(1,x.w/Math.max(.1,equipOf(v).pay)),0))*S.diesel;
-  const toll=(r1?tollFor(v,r1):0)+legs.reduce((s,x)=>s+tollFor(v,route(x.from,x.to)),0);
-  const tr=v.trl&&T(v.trl),wage=ecoWage(p,time-rest-breaks),wear=ecoWear(v,tot)+ecoWear(tr,tot),capital=ecoCapital(v,time)+ecoCapital(tr,time),cost=fuel+toll+wage+wear+capital;
-  return {empty,tot,time,cost,fuel,toll,wage,wear,capital,material:0,diets:0,profit:o.pay-cost,late:time>o.dh*60};
+  const r1=v.city?route(v.city,o.from):null,first=r1?.len||0,legs=o.legs;
+  const routes=legs.map(x=>route(x.from,x.to)),all=[r1,...routes].filter(Boolean);
+  const tot=first+legs.reduce((s,x)=>s+x.km,0),empty=first+legs.filter(x=>!x.loaded).reduce((s,x)=>s+x.km,0);
+  const road=all.reduce((s,r)=>s+roadKm(r),0),seaMinutes=all.reduce((s,r)=>s+ferryPart(r).minutes,0),ferry=all.reduce((s,r)=>s+ferryCost(v,r),0);
+  const drive=road/speedOf(v)*60,handling=o.stops.reduce((s,x)=>s+x.minutes,0);
+  const rest=Math.max(0,Math.ceil(((p?.day||0)+drive-540)/540))*660,breaks=Math.max(0,Math.floor(((p?.cont||0)+drive)/270))*45,time=drive+seaMinutes+handling+rest+breaks;
+  const fuel=model(v).ev?road*model(v).f/100*.30:(road*fuelPerKm(v,false)+legs.reduce((s,x,i)=>s+roadKm(routes[i])*(fuelPerKm(v,true)-fuelPerKm(v,false))*Math.min(1,x.w/Math.max(.1,equipOf(v).pay)),0))*S.diesel;
+  const toll=all.reduce((s,r)=>s+tollFor(v,r),0);
+  const tr=v.trl&&T(v.trl),wage=ecoWage(p,time-rest-breaks),wear=ecoWear(v,road)+ecoWear(tr,road),capital=ecoCapital(v,time)+ecoCapital(tr,time),cost=fuel+toll+ferry+wage+wear+capital;
+  return {empty,tot,time,cost,fuel,toll,ferry,seaMinutes,wage,wear,capital,material:0,diets:0,profit:o.pay-cost,late:time>o.dh*60};
 }
 function startLogisticsCycle(c,slot,index,v,p,end){
   const o=logisticsOrder(c),est=estimate(v,p,o),pred=S.t+Math.ceil(est.time*1.25)+15;
@@ -5929,9 +6003,9 @@ function homeService(v){
 }
 function homeTravel(v,from,p,afterDrive=0,city=S.company.hq){
   if(from===city)return 0;
-  const drive=km(from,city)/speedOf(v)*60;
+  const r=route(from,city),drive=roadKm(r)/speedOf(v)*60;
   const day=Math.min(540,(p?.day||0)+afterDrive),cont=Math.min(270,(p?.cont||0)+afterDrive);
-  return Math.ceil(drive*1.35+Math.max(0,Math.ceil((day+drive-540)/540))*660+Math.max(0,Math.ceil((cont+drive-270)/270))*45+60);
+  return Math.ceil(drive*1.35+ferryPart(r).minutes+Math.max(0,Math.ceil((day+drive-540)/540))*660+Math.max(0,Math.ceil((cont+drive-270)/270))*45+60);
 }
 function homeOrderFit(v,p,o,est,auto=false){
   const plan=homeService(v);if(!plan)return '';
@@ -6525,7 +6599,7 @@ window.ENGINE = {
   simulationSpeeds,normalizeSpeed,setSimulationSpeed,
   sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },
-  CITY, CITY_IDS, cn, km, route, along, fmtT, fmtDate, date, minOfDay, isWorkday,
+  CITY, CITY_IDS, cn, km, route, along, roadKm, ferryPart, ferryCost, travelTime, fmtT, fmtDate, date, minOfDay, isWorkday,
   starterCapital, newState, step, catchUp, on, emit, post, publicProjectFinance,projectVehicleAvailable,billPublicProject,publicAmendmentQuote,requestPublicAmendment,infrastructureList,planInfrastructure,
   V, T, MA, P, J, SITE, model, assetName, equipOf, wearOf, stkOk, statusText, vehicleIssue, orderFit, driverFit, estimate, hasLic,
   jobLabel, jobEta, jobProgress, jobPos, posOf, economyRows, economyProfit, projectEconomy,
