@@ -990,3 +990,8 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .shop-pagination .btn{min-height:38px}
 @media(max-width:600px){.shop-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.shop-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.shop-art{height:110px}.shop-art .m3d{max-height:110px}.shop-vehicle-body{padding:9px;gap:5px}.shop-vehicle h3{font-size:13.5px}.shop-price strong{font-size:17px}.shop-actions .btn{font-size:12px;padding:5px}.shop-art .badge{font-size:10px;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis}.shop-facts{font-size:10.5px}.shop-vehicle .mute{font-size:11px}}
 @media(max-width:350px){.shop-grid{grid-template-columns:1fr}}
+/* Passenger tracking is independent of freight layers. */
+.map-quick{display:flex;flex-wrap:wrap;gap:7px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.map-quick .btn{min-height:36px}.map-quick .ico{width:28px;height:18px}
+.m-route.bus{stroke:#0891b2;stroke-dasharray:3 4;opacity:.8}.m-route.bus.sel{stroke:#0891b2;stroke-dasharray:none;opacity:1}
+.m-unit.bus.job circle,.m-unit.bus.m3.job .ring{fill:#0891b2}

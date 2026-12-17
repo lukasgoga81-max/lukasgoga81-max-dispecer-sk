@@ -4,6 +4,7 @@ window.CHANGELOG = [
     'Značkové showroomy Scania, Volvo, MAN, IVECO, DAF, TATRA a ďalšie; samostatné autobusové centrá.',
     'Nový katalóg s kategóriami, filtrom značky, radením, vyhľadávaním a 3D náhľadmi; veľký bazár s 90 ponukami týždenne.',
     '18 autobusových modelov vrátane mestských, prímestských a diaľkových typov; nový nákup jazdených autobusov so servisným intervalom a kilometrami.',
+    'Autobusy na hlavnej mape: filter, 3D značka vozidla, symbolické mestské okruhy aj medzinárodné trasy, údaj o vodičovi a príchode; prechod na mapu z flotily.',
     'Všetky zmeny fungujú offline; pôvodné kariéry a vozidlá zostávajú zachované.'
   ]},
   {v:'0.60.0',d:'2026-12-17',items:[

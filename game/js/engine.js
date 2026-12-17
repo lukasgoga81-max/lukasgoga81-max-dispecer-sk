@@ -6674,13 +6674,32 @@ function busService(id){
 }
 // Slots in local game time. Long round trips use one driver and depart on Monday;
 // the remaining week is reserved for rest and maintenance. Charters are one-off.
-function busPosition(b){
-  const c=CITY[b.city],l=busAssigned(b.id),r=l&&busLineRoute(l);
-  if(!c)return null;
-  if(!l?.trip||!r?.path)return [c.lon,c.lat];
-  const f=Math.max(0,Math.min(1,(S.t-l.trip.depart)/Math.max(1,l.trip.arrive-l.trip.depart)));
-  return along(r.path,r.path.len*(1-Math.abs(2*f-1)));
+// City loops have symbolic, geographically anchored closed paths: not real street navigation.
+const BUS_VISUAL_CACHE=new Map();
+function busMapPath(r){
+  if(!r)return null;
+  if(r.path)return r.path;
+  const c=CITY[r.city];if(!c||busKind(r)!=='urban')return null;
+  if(BUS_VISUAL_CACHE.has(r.id))return BUS_VISUAL_CACHE.get(r.id);
+  const local=r.id.endsWith('-2')?[[0,0],[.7,.35],[1.45,.1],[1.6,-.65],[.65,-1.05],[-.3,-.55],[0,0]]:[[0,0],[-.8,.4],[-1.2,1.3],[-.15,1.65],[.75,.65],[.5,-.35],[0,0]];
+  const units=local.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-local[i][0],p[1]-local[i][1]),0);
+  const scale=r.km/units,cos=Math.cos(c.lat*Math.PI/180);
+  const pts=local.map(([x,y])=>[c.lon+x*scale/(111*Math.max(.2,cos)),c.lat+y*scale/111]);
+  const cum=[0];for(let i=1;i<local.length;i++)cum.push(cum.at(-1)+Math.hypot(local[i][0]-local[i-1][0],local[i][1]-local[i-1][1])*scale);
+  const path={pts,cum,len:cum.at(-1),loop:true};BUS_VISUAL_CACHE.set(r.id,path);return path;
 }
+function busMapState(b){
+  const c=CITY[b.city],l=busAssigned(b.id),r=l&&busLineRoute(l),path=busMapPath(r);
+  if(!c)return null;
+  const cls=b.serviceUntil!=null?'service':b.serviceKm>=D.BUS_MODELS[b.model].serviceKm?'issue':l?.trip?'job':'idle';
+  if(!l?.trip||!path)return {p:[c.lon,c.lat],dir:null,path,cls,progress:0,active:false};
+  const f=Math.max(0,Math.min(1,(S.t-l.trip.depart)/Math.max(1,l.trip.arrive-l.trip.depart)));
+  const at=t=>path.len*(path.loop?t:1-Math.abs(2*t-1));
+  const p=along(path,at(f)),a=along(path,at(Math.max(0,f-.003))),z=along(path,at(Math.min(1,f+.003)));
+  const dx=(z[0]-a[0])*Math.cos(p[1]*Math.PI/180),dy=z[1]-a[1];
+  return {p,dir:dx||dy?Math.atan2(dy,dx):null,path,cls,progress:f,active:true};
+}
+function busPosition(b){return busMapState(b)?.p||null;}
 function busSlots(r,pm=false){
   if(busLong(r))return [{minute:360,shift:'am'}];
   const out=[];
@@ -7064,7 +7083,7 @@ function sandboxOffers(){
 }
 
 window.ENGINE = {
-  busState,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busServiceQuote,busReservations,
+  busState,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,
   simulationSpeeds,normalizeSpeed,setSimulationSpeed,
   sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },

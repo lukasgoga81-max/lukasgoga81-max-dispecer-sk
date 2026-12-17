@@ -182,3 +182,17 @@ test('custom timetable rejects unsafe interval, no subsidy and can be signed/rem
   E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(E.busState().custom.length,1);assert.equal(E.busState().facilities.length,2);
   assert.ok(E.busInfraValue()>=210000);assert.equal(E.busCancel(E.busState().lines[0].id),'');assert.equal(E.busDeleteCustom(route.id),'');
 });
+
+test('0.61: urban buses move along a complete closed model loop, refresh position on reload, and show service status',()=>{
+  const x=fixture(),{E,S}=x,l=sign(x),b=S.passenger.fleet[0];
+  const initial=E.busPosition(b),path=E.busMapPath(E.busLineRoute(l));
+  assert.ok(path.loop);assert.ok(path.pts.length>4);assert.deepEqual(path.pts[0],path.pts.at(-1));
+  assert.ok(Math.abs(path.len-E.busLineRoute(l).km)<.001);
+  nstep(E,60);assert.ok(l.trip);assert.equal(E.busMapState(b).cls,'job');
+  nstep(E,15);const q=E.busMapState(b);assert.ok(q.progress>0);assert.ok(Number.isFinite(q.dir));
+  assert.notDeepEqual(q.p,initial);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));const bb=E.S.passenger.fleet[0];
+  assert.deepEqual(E.busPosition(bb),q.p);
+  nstep(E,25);assert.deepEqual(E.busPosition(bb),initial);assert.equal(E.busMapState(bb).cls,'idle');
+  assert.equal(E.busService(bb.id),'');assert.equal(E.busMapState(bb).cls,'service');
+});

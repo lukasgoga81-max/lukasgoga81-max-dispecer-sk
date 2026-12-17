@@ -26,3 +26,10 @@
   Značky a názvy sú katalógové označenia; predajne, parametre, ceny
   a dostupnosť sú herné, nie reálny cenník alebo oficiálny predajca.
 * Offline hranie bez predplatného, plateného servera či externých assetov.
+
+* Hlavná mapa: tlačidlo Autobusy s počtom vozidiel, samostatné autobusové
+  trasy a stav servisu, priama navigácia z autobusovej flotily. Mestské
+  okruhy majú symbolickú uzavretú trasu s priebežnou polohou podľa
+  odchodu a príchodu. Medzimestské a medzinárodné používajú pôvodný
+  cestný graf oboma smermi. Nie je to GPS, reálna uličná sieť ani
+  sledovanie presných zastávok či prestávok; herné výnosy nezmenené.

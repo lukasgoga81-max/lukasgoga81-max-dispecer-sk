@@ -803,16 +803,17 @@ function mapData() {
     units.push({ kind: 'machine', id: m.id, p, sp: m3ok() ? spec3(m) : null, cls: m.status, label: 'B', title: `${E.assetName(m)} – ${E.statusText(m)}`, sel: sel.k === 'machine' && sel.id === m.id });
   }
   for(const b of s.passenger?.fleet||[]){
-    const p=E.busPosition(b);if(!p)continue;
-    const l=s.passenger.lines.find(l=>l.bus===b.id),r=l&&E.busLineRoute(l);
-    units.push({kind:'bus',id:b.id,p,sp:m3ok()?busSpec(b):null,cls:l?.trip?'job':'idle',label:'BUS',title:D.BUS_MODELS[b.model].n+' · '+E.busStatus(b),sel:sel.k==='bus'&&sel.id===b.id});
-    if(l?.trip&&r?.path&&sel.k==='bus'&&sel.id===b.id)routes.push({pts:r.path.pts,cls:'sel'});
+    const q=E.busMapState(b);if(!q)continue;
+    const selected=sel.k==='bus'&&sel.id===b.id;
+    units.push({kind:'bus',id:b.id,p:q.p,dir:q.dir,sp:m3ok()?busSpec(b):null,cls:q.cls,label:'B',title:D.BUS_MODELS[b.model].n+' · '+E.busStatus(b),sel:selected});
+    if(q.path&&(selected||filters.mapF==='buses'&&q.active)&&(filters.mapF==='all'||filters.mapF==='buses'))routes.push({pts:q.path.pts,cls:'bus'+(selected?' sel':'')});
   }
+  const visibleUnits=filters.mapF==='facilities'?[]:filters.mapF==='machines'?units.filter(u=>u.kind==='machine'):filters.mapF==='vehicles'?units.filter(u=>u.kind==='vehicle'):filters.mapF==='buses'?units.filter(u=>u.kind==='bus'):units;
   // rozostúpenie jednotiek na rovnakom mieste
   const groups = {};
-  units.forEach(u => { const k = u.p[0].toFixed(3) + ',' + u.p[1].toFixed(3); (groups[k] = groups[k] || []).push(u); });
-  Object.values(groups).forEach(g => { if (g.length < 2) return; g.forEach((u, i) => { const a = i / g.length * Math.PI * 2 - Math.PI / 2, r = 0.035 + g.length * 0.004; u.p = [u.p[0] + Math.cos(a) * r / 0.66, u.p[1] + Math.sin(a) * r]; }); });
-  for (const j of s.jobs) {
+  visibleUnits.forEach(u => { const k = u.p[0].toFixed(3) + ',' + u.p[1].toFixed(3); (groups[k] = groups[k] || []).push(u); });
+  Object.values(groups).forEach(g => { if (g.length < 2) return; g.forEach((u, i) => { const a = i / g.length * Math.PI * 2 - Math.PI / 2, r = filters.mapF==='buses'?Math.min(.018,.004+g.length*.0015):0.035 + g.length * 0.004; u.p = [u.p[0] + Math.cos(a) * r / 0.66, u.p[1] + Math.sin(a) * r]; }); });
+  if(filters.mapF==='all'||filters.mapF==='vehicles')for (const j of s.jobs) {
     const st = j.steps[j.si]; if (!st || st.k !== 'drive') { continue; }
     const r = st.r || E.route(st.from, st.to);
     const pos = E.along(r, st.done);
@@ -830,7 +831,7 @@ function mapData() {
       sites.push({id:f.id,kind:'facility',p:[c.lon+r*Math.cos(a)/.66,c.lat+r*Math.sin(a)],cls:'facility '+(f.own?'owned':'external'),title:f.name+' · orientačne pri '+cn(f.city)});
     });
   }
-  return { infrastructure:E.infrastructureList(), weather: s.weather, hour: E.minOfDay(s.t) / 60, units: filters.mapF==='facilities'?[]: filters.mapF === 'machines' ? units.filter(u => u.kind === 'machine') : filters.mapF === 'vehicles' ? units.filter(u => u.kind === 'vehicle') : filters.mapF === 'buses' ? units.filter(u=>u.kind==='bus') : units, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
+  return { infrastructure:E.infrastructureList(), weather: s.weather, hour: E.minOfDay(s.t) / 60, units:visibleUnits, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
 }
 function sumLedger(days) {
   const s = S(); let {by,inc,exp}=E.ledgerWindow(days);
@@ -990,7 +991,7 @@ function vPrehlad() {
    <section class="card"><div class="hd"><h2>Udalosti</h2></div><div class="bd np"><ul class="log">${s.log.slice(0, 40).map(l => `<li><time>${E.fmtT(l.t, false)}</time><span class="${l.type === 'bad' ? 'bad' : l.type === 'warn' ? 'warn' : ''}">${esc(l.msg)}</span></li>`).join('')}</ul></div></section>
   </div></div>`;
 }
-const legend = () => `<div class="map-legend"><span><i style="background:#15803d"></i>Voľné</span><span><i style="background:var(--pri)"></i>Na trase</span><span><i style="background:#7c3aed"></i>Stavba / stroj</span><span><i style="background:#f59e0b;border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)"></i>Doprava</span><span><i style="background:#b45309"></i>Servis / dodávka</span><span><i style="background:#b91c1c"></i>Problém</span><span><i style="background:#f59e0b;border-radius:2px"></i>Stavenisko</span><span><i class="ferry-key"></i>Trajekt</span></div>`;
+const legend = () => `<div class="map-legend"><span><i style="background:#15803d"></i>Voľné</span><span><i style="background:var(--pri)"></i>Na trase</span><span><i style="background:#7c3aed"></i>Stavba / stroj</span><span><i style="background:#f59e0b;border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)"></i>Doprava</span><span><i style="background:#b45309"></i>Servis / dodávka</span><span><i style="background:#b91c1c"></i>Problém</span><span><i style="background:#f59e0b;border-radius:2px"></i>Stavenisko</span><span><i class="ferry-key"></i>Trajekt</span><span><i style="background:#0891b2"></i>Autobus na linke</span></div>`;
 const JOB_COLS = [{ h: 'Vozidlo', k: 'veh' }, { h: 'Vodič', k: 'drv' }, { h: 'Zákazka', k: 'what' }, { h: 'Stav', k: 'st' }, { h: 'Priebeh', k: 'prog' }, { h: 'Príchod', k: 'eta' }, { h: 'Termín', k: 'due' }];
 function jobRow(j) {
   const v = E.V(j.vid), p = E.P(j.did), eta = E.jobEta(j);
@@ -1005,10 +1006,10 @@ function vMapa() {
   if (f !== 'machines' && f !== 'facilities' && f!=='buses') s.vehicles.forEach(v => list.push({ k: 'vehicle', id: v.id, cat: v.cat, t: v.plate + ' · ' + E.assetName(v), sub: (v.job ? E.jobLabel(E.J(v.job)) : E.statusText(v)) + (v.city ? ' · ' + cn(v.city) : '') }));
   if (f !== 'vehicles' && f !== 'facilities' && f!=='buses') s.machines.forEach(m => list.push({ k: 'machine', id: m.id, cat: 'machine', t: E.assetName(m), sub: E.statusText(m) + (m.city ? ' · ' + cn(m.city) : '') }));
   if(f==='all'||f==='buses')for(const b of s.passenger?.fleet||[])list.push({k:'bus',id:b.id,t:D.BUS_MODELS[b.model].n+' #'+b.id,sub:E.busStatus(b)});
-  return `<div class="mapfull"><section class="card map-card" id="map-card"><div class="hd mobile-map-hd"><h2>Mapa prevádzky</h2><button class="btn sm" data-a="map-jump" data-v="units">Jednotky (${list.length}) ↓</button></div><div class="map-location"><label for="map-city">Presun mapy na mesto</label><select id="map-city" aria-label="Nájsť mesto v Európe"><option value="">Vyberte mesto · 27 štátov EÚ</option>${cityOptions(filters.mapCity,null,true)}</select></div><div id="mapHost" data-keep style="flex:1;min-height:0"></div>${legend()}${E.infrastructureList().length?'<div class="bd hint"><span class="road-open-key"></span> Nové a obnovené herné úseky: '+E.infrastructureList().length+'</div>':''}</section>
+  return `<div class="mapfull"><section class="card map-card" id="map-card"><div class="hd mobile-map-hd"><h2>Mapa prevádzky</h2><button class="btn sm" data-a="map-jump" data-v="units">Jednotky (${list.length}) ↓</button></div><div class="map-quick"><button class="btn sm ${f==='all'?'pri':''}" data-a="map-filter" data-v="all">Všetky jednotky</button><button class="btn sm ${f==='buses'?'pri':''}" data-a="map-filter" data-v="buses">${icon('bus')} Autobusy (${s.passenger?.fleet.length||0})</button></div><div class="map-location"><label for="map-city">Presun mapy na mesto</label><select id="map-city" aria-label="Nájsť mesto v Európe"><option value="">Vyberte mesto · 27 štátov EÚ</option>${cityOptions(filters.mapCity,null,true)}</select></div><div id="mapHost" data-keep style="flex:1;min-height:0"></div>${legend()}${E.infrastructureList().length?'<div class="bd hint"><span class="road-open-key"></span> Nové a obnovené herné úseky: '+E.infrastructureList().length+'</div>':''}</section>
   <section class="card panel" id="map-units"><div class="hd"><h2>Jednotky</h2><button class="btn sm mobile-map-jump" data-a="map-jump" data-v="map">↑ Mapa</button><select aria-label="Filtrovať jednotky" id="mapF" style="width:auto;min-height:32px"><option value="all" ${f === 'all' ? 'selected' : ''}>Všetko</option><option value="vehicles" ${f === 'vehicles' ? 'selected' : ''}>Vozidlá</option><option value="buses" ${f==='buses'?'selected':''}>Autobusy</option><option value="machines" ${f === 'machines' ? 'selected' : ''}>Stroje</option><option value="facilities" ${f === 'facilities' ? 'selected' : ''}>Materiálové prevádzky</option></select></div>
   ${mapSel ? `<div class="bd" style="border-bottom:1px solid var(--line)">${selDetail()}</div>` : ''}
-  <div class="list">${list.map(u => `<button type="button" class="unitrow ${mapSel && mapSel.k === u.k && mapSel.id === u.id ? 'sel' : ''}" aria-pressed="${!!(mapSel && mapSel.k === u.k && mapSel.id === u.id)}" data-a="mapsel" data-k="${u.k}" data-id="${u.id}">${u.k==='facility' ? '<span class="fac-dot"></span>' : u.k==='bus'?'<span class="badge pri">BUS</span>':ic3(u.k === 'vehicle' ? E.V(u.id) : E.MA(u.id))}<div class="grow"><b>${esc(u.t)}</b><span>${esc(u.sub)}</span></div></button>`).join('') || '<div class="empty">Žiadne jednotky.</div>'}</div></section></div>`;
+  <div class="list">${list.map(u => `<button type="button" class="unitrow ${mapSel && mapSel.k === u.k && mapSel.id === u.id ? 'sel' : ''}" aria-pressed="${!!(mapSel && mapSel.k === u.k && mapSel.id === u.id)}" data-a="mapsel" data-k="${u.k}" data-id="${u.id}">${u.k==='facility' ? '<span class="fac-dot"></span>' : u.k==='bus'?ic3(shopBusModel(s.passenger.fleet.find(b=>b.id===u.id).model),'',busSpec(s.passenger.fleet.find(b=>b.id===u.id))):ic3(u.k === 'vehicle' ? E.V(u.id) : E.MA(u.id))}<div class="grow"><b>${esc(u.t)}</b><span>${esc(u.sub)}</span></div></button>`).join('') || '<div class="empty">Žiadne jednotky.</div>'}</div></section></div>`;
 }
 function selDetail() {
   const s = S(), k = mapSel.k;
@@ -1020,7 +1021,11 @@ function selDetail() {
   if(k==='bus'){
     const b=s.passenger?.fleet.find(b=>b.id===mapSel.id);if(!b)return '';
     const l=s.passenger.lines.find(l=>l.bus===b.id),r=l&&E.busLineRoute(l);
-    return '<b>'+esc(D.BUS_MODELS[b.model].n)+' #'+b.id+'</b><p>'+esc(E.busStatus(b))+' · '+esc(cn(b.city))+'</p>'+ (r?'<p>'+esc(r.n)+'</p>':'')+'<p class="hint">Poloha na modelovej trase je orientačná.</p><a class="btn sm" href="#autobusy">Autobusová doprava</a> <button class="btn sm ghost" data-a="mapclear">Zavrieť</button>';
+    const trip=l?.trip,driver=trip&&s.passenger.drivers.find(d=>d.id===trip.driver),q=E.busMapState(b);
+    return '<div class="row">'+ic3(shopBusModel(b.model),'md',busSpec(b))+'<div><b>'+esc(D.BUS_MODELS[b.model].n)+' #'+b.id+'</b><span class="sub">'+esc(E.busStatus(b))+' · '+esc(cn(b.city))+'</span></div></div>'+
+      (r?'<p><b>'+esc(r.n)+'</b> · '+esc(D.BUS_TYPES[E.busKind(r)])+'</p>':'')+(trip?'<p>'+esc(driver?.name||'Vodič')+' · '+trip.passengers+' cestujúcich · príchod '+E.fmtT(trip.arrive)+'</p>'+bar(q.progress*100):l&&E.busNext(l)!=null?'<p>Najbližší odchod: '+E.fmtT(E.busNext(l))+'</p>':'')+
+      '<p class="hint">Poloha na modelovej trase je orientačná.</p><div class="row wrap"><button class="btn sm" data-a="bus-detail" data-id="'+b.id+'">3D detail</button><a class="btn sm" href="#autobusy">Autobusová doprava</a><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>';
+
   }
   if (k === 'vehicle') {
     const v = E.V(mapSel.id); if (!v) return '';
@@ -3008,9 +3013,15 @@ function usedBusModal(u){
     foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-used-ok" '+(!p?.licensed||!bases.length||S().money<u.price?'disabled':'')+'>Kúpiť za '+eur(u.price)+'</button>',
     act(a){if(a==='bus-used-ok')modalAct(()=>E.buyUsedBus(u.id,$('#bus-city').value));}});
 }
+function focusBusMap(id){
+  const bus=S().passenger?.fleet.find(x=>x.id===id);if(!bus)return;
+  filters.mapF='buses';mapSel={k:'bus',id};const q=E.busMapState(bus);
+  if(view!=='mapa')location.hash='mapa';else render();
+  if(q)setTimeout(()=>mapView?.focus(q.p,q.path?.loop||!q.active?14:6),50);
+}
 function busFleetModal(id){
   const b=S().passenger?.fleet.find(x=>x.id===id);if(!b)return;const m=shopBusModel(b.model);
-  openModal({title:esc(m.n)+' #'+b.id,body:()=>view3(m,busSpec(b))+'<dl class="dl"><dt>Základňa</dt><dd>'+esc(cn(b.city))+'</dd><dt>Najazdené</dt><dd>'+kmf(b.km)+'</dd><dt>Servisný interval</dt><dd>'+kmf(b.serviceKm)+' / '+kmf(m.serviceKm)+'</dd><dt>Stav</dt><dd>'+esc(E.busStatus(b))+'</dd><dt>Účtovná hodnota</dt><dd>'+eur(E.busValue(b))+'</dd></dl>',foot:()=>'<button class="btn pri" data-a="mclose">Hotovo</button>'});
+  openModal({title:esc(m.n)+' #'+b.id,body:()=>view3(m,busSpec(b))+'<dl class="dl"><dt>Základňa</dt><dd>'+esc(cn(b.city))+'</dd><dt>Najazdené</dt><dd>'+kmf(b.km)+'</dd><dt>Servisný interval</dt><dd>'+kmf(b.serviceKm)+' / '+kmf(m.serviceKm)+'</dd><dt>Stav</dt><dd>'+esc(E.busStatus(b))+'</dd><dt>Účtovná hodnota</dt><dd>'+eur(E.busValue(b))+'</dd></dl>',foot:()=>'<button class="btn" data-a="bus-map">Zobraziť na mape</button><button class="btn pri" data-a="mclose">Hotovo</button>',act(a){if(a==='bus-map'){closeModal();focusBusMap(id);}}});
 }
 function busHireModal(){
   openModal({title:'Prijať vodiča autobusu',body:()=>'<p>Herný vodič s oprávnením D. Nábor '+eur(D.BUS_HIRE)+' · mesačná mzda '+eur(D.BUS_WAGE)+'.</p><label class="f" for="bus-city">Domovské depo</label><select id="bus-city">'+busCityOptions()+'</select>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-ok">Prijať</button>',act(a){if(a==='bus-ok'){const city=$('#bus-city').value;modalAct(()=>E.busHire(city));}}});
@@ -3054,7 +3065,7 @@ function vBus(){
   const available=E.busRoutes().filter(r=>bases.includes(r.city)&&!p.lines.some(l=>l.route===r.id)&&(kind==='all'||E.busKind(r)===kind||kind==='custom'&&r.custom));
   const filter='<div class="bd row wrap sp"><select id="bus-kind" aria-label="Typ autobusovej dopravy" style="width:auto"><option value="all">Všetky typy</option>'+Object.entries(D.BUS_TYPES).concat([['custom','Vlastné linky']]).map(([k,n])=>'<option value="'+k+'" '+(kind===k?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button class="btn sm" data-a="bus-custom" '+(!p.licensed?'disabled':'')+'>Vlastná linka</button></div>';
   const offers=group('Ponuky liniek a zájazdov',filter+table([{k:'r',h:'Linka / okruh'},{k:'h',h:'Cestovný poriadok'},{k:'f',h:'Sadzba'},{k:'a',h:'Akcia',act:true}],available.map(r=>({r:'<b>'+esc(cn(r.city)+' · '+r.n)+'</b><span class="sub">'+esc(D.BUS_TYPES[E.busKind(r)])+' · '+kmf(r.length||r.km)+' · '+dur(r.duration)+'</span>',h:esc(busTimetable(r,true)),f:r.charterPay?eur(r.charterPay):eur2(r.fare)+(r.subsidy?'<span class="sub">'+eur2(r.subsidy)+'/km</span>':''),a:'<button class="btn sm pri" data-a="bus-sign" data-v="'+esc(r.id)+'" '+(!p.licensed||E.busIntl(r)&&!p.intlLicensed?'disabled':'')+'>'+(E.busTender(r)?'Tender':r.charterPay?'Zájazd':'Prideliť')+'</button>'+(r.custom?' <button class="btn sm" data-a="bus-custom-del" data-v="'+esc(r.id)+'">Zmazať</button>':'')})),{empty:'Žiadne voľné linky tohto typu vo vašich depách.'}));
-  const assets=group('Autobusový park',table([{k:'m',h:'Autobus'},{k:'c',h:'Depo'},{k:'o',h:'Kilometre / servis'},{k:'s',h:'Stav'},{k:'a',h:'Akcie',act:true}],p.fleet.map(b=>{const m=D.BUS_MODELS[b.model],l=p.lines.find(l=>l.bus===b.id);return {m:'<div class="row" style="flex-wrap:nowrap">'+ic3(shopBusModel(b.model),'md',busSpec(b))+'<div><b>'+esc(m.n)+' #'+b.id+'</b><span class="sub">'+m.capacity+' cestujúcich · '+m.seats+' miest'+(b.leaseUntil?' · nájom do '+E.fmtDate(b.leaseUntil):'')+'</span></div></div>',c:esc(cn(b.city)),o:kmf(b.km)+'<span class="sub">Servis '+kmf(b.serviceKm)+' / '+kmf(m.serviceKm)+'</span>',s:esc(E.busStatus(b)),a:'<button class="btn sm" data-a="bus-detail" data-id="'+b.id+'">3D detail</button> <button class="btn sm" data-a="bus-service" data-id="'+b.id+'" '+(b.serviceUntil!=null||b.serviceKm===0||l?.trip?'disabled':'')+'>Servis</button> <button class="btn sm" data-a="bus-sell" data-id="'+b.id+'" '+(l||b.serviceUntil!=null?'disabled':'')+'>'+(b.leaseUntil?'Vrátiť':'Predať')+'</button>'+(b.leaseUntil?' <button class="btn sm" data-a="bus-renew" data-id="'+b.id+'" '+(b.leaseUntil-S().t>7*1440?'disabled':'')+'>Predĺžiť</button>':'')};}),{empty:'Zatiaľ nemáte autobus.'}));
+  const assets=group('Autobusový park',table([{k:'m',h:'Autobus'},{k:'c',h:'Depo'},{k:'o',h:'Kilometre / servis'},{k:'s',h:'Stav'},{k:'a',h:'Akcie',act:true}],p.fleet.map(b=>{const m=D.BUS_MODELS[b.model],l=p.lines.find(l=>l.bus===b.id);return {m:'<div class="row" style="flex-wrap:nowrap">'+ic3(shopBusModel(b.model),'md',busSpec(b))+'<div><b>'+esc(m.n)+' #'+b.id+'</b><span class="sub">'+m.capacity+' cestujúcich · '+m.seats+' miest'+(b.leaseUntil?' · nájom do '+E.fmtDate(b.leaseUntil):'')+'</span></div></div>',c:esc(cn(b.city)),o:kmf(b.km)+'<span class="sub">Servis '+kmf(b.serviceKm)+' / '+kmf(m.serviceKm)+'</span>',s:esc(E.busStatus(b)),a:'<button class="btn sm" data-a="bus-map" data-id="'+b.id+'">Mapa</button> <button class="btn sm" data-a="bus-detail" data-id="'+b.id+'">3D detail</button> <button class="btn sm" data-a="bus-service" data-id="'+b.id+'" '+(b.serviceUntil!=null||b.serviceKm===0||l?.trip?'disabled':'')+'>Servis</button> <button class="btn sm" data-a="bus-sell" data-id="'+b.id+'" '+(l||b.serviceUntil!=null?'disabled':'')+'>'+(b.leaseUntil?'Vrátiť':'Predať')+'</button>'+(b.leaseUntil?' <button class="btn sm" data-a="bus-renew" data-id="'+b.id+'" '+(b.leaseUntil-S().t>7*1440?'disabled':'')+'>Predĺžiť</button>':'')};}),{empty:'Zatiaľ nemáte autobus.'}));
   const dealers=group('Obstaranie autobusov','<div class="bd row wrap"><button class="btn pri" data-a="shop-bus">Nové autobusy / prenájom</button><button class="btn" data-a="shop-used-bus">Jazdené autobusy</button></div>');
   const staff=group('Vodiči autobusov D','<div class="bd row wrap sp"><span class="hint">'+eur(D.BUS_WAGE)+' mesačne/vodič</span><button class="btn sm pri" data-a="bus-hire" '+(!p.licensed||!bases.length||S().money<D.BUS_HIRE?'disabled':'')+'>Prijať vodiča</button></div>'+table([{k:'n',h:'Vodič'},{k:'c',h:'Depo'},{k:'s',h:'Zmena'},{k:'a',h:'Akcia',act:true}],p.drivers.map(d=>{const l=p.lines.find(l=>l.am===d.id||l.pm===d.id);return {n:'<b>'+esc(d.name)+'</b><span class="sub">D · '+d.runs+' obratov</span>',c:esc(cn(d.city)),s:l?(l.am===d.id?'Prvá':'Druhá'):(d.restUntil>S().t?'Odpočíva':'Voľný'),a:'<button class="btn sm" data-a="bus-fire" data-id="'+d.id+'" '+(l?'disabled':'')+'>Prepustiť</button>'};}),{empty:'Nemáte autobusových vodičov.'}));
   const hist=group('Posledné dokončené okruhy',table([{k:'t',h:'Príchod'},{k:'l',h:'Linka'},{k:'p',h:'Cestujúci',num:true},{k:'r',h:'Tržby',num:true},{k:'f',h:'Priame náklady',num:true}],p.history.slice(0,20).map(t=>{const r=t.plan||E.busRoute(t.route);return {t:E.fmtT(t.arrive),l:esc(r?cn(r.city)+' · '+r.n:t.route),p:nf0.format(t.passengers),r:eur2(t.tickets+t.subsidy),f:eur2(t.fuel+(t.fees||0))};}),{empty:'Prvý okruh sa zobrazí po jeho dokončení.'}));
@@ -3457,6 +3468,8 @@ document.addEventListener('click', e => {
     case 'bus-buy': busBuyModal(b.dataset.v,false,b.dataset.dealer||null); break;
     case 'bus-rent': busBuyModal(b.dataset.v,true,b.dataset.dealer||null); break;
     case 'bus-detail': busFleetModal(id); break;
+    case 'bus-map': focusBusMap(id); break;
+    case 'map-filter': filters.mapF=b.dataset.v;mapSel=null;render();break;
     case 'shop-bus': dealerSel=null;filters.dealerCat='bus';filters.dealerRegion='all';location.hash='predajcovia';break;
     case 'shop-used-bus': Object.assign(filters,{usedCat:'bus',usedBrand:'all',usedBusType:'all',usedQuery:'',usedRegion:'all',usedPage:0});location.hash='bazar';break;
     case 'bus-intl': confirmModal('Medzinárodná autobusová licencia','Herný jednorazový poplatok '+eur(E.BUS_INTL_LICENSE)+'.','Získať',()=>E.busIntlLicense());break;
@@ -3521,7 +3534,7 @@ document.addEventListener('click', e => {
     case 's3d': s3dModal(b.dataset.k, id); break;
     case 'sitefocus': { const st = E.SITE(id); mapSel = { k: 'site', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus([E.CITY[st.city].lon, E.CITY[st.city].lat], 4), 30); break; }
     case 'mapfocus': { const v = E.V(id); mapSel = { k: 'vehicle', id }; location.hash = 'mapa'; setTimeout(() => mapView.focus(E.posOf('vehicle', v), 3), 30); break; }
-    case 'mapsel': mapSel = { k: b.dataset.k, id }; { if(mapSel.k==='facility'){const f=E.materialSite(id);if(f)mapView.focus([E.CITY[f.city].lon,E.CITY[f.city].lat],4);}else if(mapSel.k==='bus'){const b=S().passenger?.fleet.find(x=>x.id===id);if(b)mapView.focus(E.busPosition(b),3);}else{const a2 = mapSel.k === 'vehicle' ? E.V(id) : E.MA(id); mapView.focus(E.posOf(mapSel.k, a2), 3);} } render(); break;
+    case 'mapsel': mapSel = { k: b.dataset.k, id }; { if(mapSel.k==='facility'){const f=E.materialSite(id);if(f)mapView.focus([E.CITY[f.city].lon,E.CITY[f.city].lat],4);}else if(mapSel.k==='bus'){const b=S().passenger?.fleet.find(x=>x.id===id);if(b){const q=E.busMapState(b);if(q)mapView.focus(q.p,q.path?.loop||!q.active?14:6);}}else{const a2 = mapSel.k === 'vehicle' ? E.V(id) : E.MA(id); mapView.focus(E.posOf(mapSel.k, a2), 3);} } render(); break;
     case 'mapclear': mapSel = null; render(); break;
     case 'guidehide': S().guideDone = true; saveGame(); render(); break;
     case 'guidebank': S().guideBank = true; break;
