@@ -108,3 +108,11 @@ test('daily accounting retains full 30-day revenue despite the detailed ledger c
   const old=E.migrate(JSON.parse(JSON.stringify(S)));E.S=old;
   assert.equal(E.playerRev30(),initial+6500);
 });
+test('cancel and reassign cannot give a driver both shifts on the same day',()=>{
+  const x=fixture(),{E,S}=x,l=sign(x,false);
+  nstep(E,100);
+  const a=l.am,b=l.bus,second=S.passenger.drivers[1].id;
+  assert.equal(E.busCancel(l.id),'');
+  assert.match(E.busSign('PO-1',b,second,a),/inej zmene/);
+  assert.equal(E.busSign('PO-1',b,a,second),'');
+});

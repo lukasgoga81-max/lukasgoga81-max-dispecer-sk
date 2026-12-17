@@ -85,8 +85,7 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 - [x] 0.52 – pravidelné medzinárodné kontrakty, spiatočné náklady a zahraničné základne ([model](docs/MKD_LINES.md))
 - [ ] 0.53 – multiplayerový trh: implementácia odložená bez nasadenia; len dobrovoľný bezplatný pilot v budúcnosti ([online trh](docs/ONLINE_MARKET.md))
 - [x] 0.54 – offline mestská autobusová doprava, samostatný podnikateľský štart, linky a vodiči D ([MHD](docs/PASSENGER.md))
-- [ ] 0.53 – oddelená serverová multiplayer ekonomika a obchod medzi hráčmi
-- [ ] 0.54–0.55 – mestská, prímestská, diaľková a zájazdová autobusová doprava
+- [ ] 0.55–0.56 – prímestská, medzimestská, diaľková a zájazdová autobusová doprava
 - [ ] Neskôr – plnohodnotná železničná a letecká doprava
 
 Interné ID, úložisko, aktualizačný repozitár a formát zálohy ostávajú kompatibilné s Dispečer SK. Samotné UI sa premenuje aj cez hernú aktualizáciu .dsk; natívny názov v Androide sa zmení až po inštalácii APK a názov existujúceho Windows inštalátora/skratiek ostáva kvôli kompatibilite.

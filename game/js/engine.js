@@ -6543,6 +6543,8 @@ function busLineQuote(routeId,bid,am,pm=null){
   if(!b||b.city!==r.city||busAssigned(bid)||b.serviceUntil!=null||b.serviceKm>=D.BUS_MODELS[b.model].serviceKm)return fail('Vyberte voľný autobus z príslušného depa.');
   if(!a||a.city!==r.city||driverAssigned(am))return fail('Vyberte voľného vodiča D na rannú zmenu.');
   if(pm!=null&&(!d||d.city!==r.city||d.id===a.id||driverAssigned(pm)))return fail('Popoludňajšia zmena vyžaduje druhého voľného vodiča D.');
+  const today=ledgerDay(S.t);
+  if(a.workDay===today&&a.workShift!=='am'||d&&d.workDay===today&&d.workShift!=='pm')return fail('Vodič už dnes pracoval v inej zmene. Zmenu preplánujte až nasledujúci deň.');
   const m=D.BUS_MODELS[b.model],runs=pm!=null?16:8,passengers=Math.min(m.capacity,Math.round(r.demand*0.7));
   const tickets=round(passengers*r.fare*runs,0.01),subsidy=round(r.km*r.subsidy*runs,0.01),fuel=round(r.km*m.litres/100*S.diesel*runs,0.01),wages=round((pm!=null?2:1)*D.BUS_WAGE/30,0.01);
   return {runs,passengers,tickets,subsidy,fuel,wages,insurance:round(m.insurance/30,0.01),maintenance:round(r.km*runs/m.serviceKm*m.servicePrice,0.01)};
@@ -6592,7 +6594,8 @@ function tickPassenger(){
     }
     const driver=h<14?l.am:l.pm;
     if(!depart||driver==null||l.started>=S.t)continue;
-    if(l.trip||b.serviceUntil!=null||b.serviceKm>=m.serviceKm||!busDriver(driver)||!busBaseCities().includes(r.city)){
+    const d=busDriver(driver),today=ledgerDay(S.t),shift=h<14?'am':'pm';
+    if(l.trip||b.serviceUntil!=null||b.serviceKm>=m.serviceKm||!d||(d.workDay===today&&d.workShift!==shift)||!busBaseCities().includes(r.city)){
       l.missed++;p.stats.missed++;S.rep=Math.max(0,S.rep-0.1);
       post('pokuty','Nevykonaný spoj MHD – '+r.n,-40);
       continue;
@@ -6600,6 +6603,7 @@ function tickPassenger(){
     // Predictable, bounded local demand: peak commuting and weekend reduction.
     const multiplier=(isWorkday(S.t)?1:0.65)*([6,7,8,15,16,17].includes(h)?1:0.68);
     const passengers=Math.min(m.capacity,Math.max(1,Math.round(r.demand*multiplier*(0.9+0.2*rnd()))));
+    d.workDay=today;d.workShift=shift;
     l.trip={depart:S.t,arrive:S.t+r.duration,driver,passengers,tickets:round(passengers*r.fare,0.01),subsidy:round(r.km*r.subsidy,0.01),fuel:round(r.km*m.litres/100*S.diesel,0.01)};
   }
 }

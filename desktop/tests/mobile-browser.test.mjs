@@ -603,11 +603,12 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("!document.querySelector('#spd [data-v=\"100\"]')"));
   assert.equal(await ev("ENGINE.setSimulationSpeed(100)"),false);
   await go('prehlad');
-  await go('online');
-  assert.ok(await ev("document.querySelector('#view').innerText.includes('Online server ešte nie je nakonfigurovaný')"));
+  assert.ok(await ev("!document.querySelector('#nav a[href=\"#online\"]')"));
+  await ev("location.hash='online'");
+  await until(()=>ev("document.querySelector('#view').innerText.includes('Online server ešte nie je nakonfigurovaný')"));
   assert.equal(await ev("document.querySelector('#view [data-a=online-register]')"),null);
-  await go('autobusy');
   await ev("ENGINE.S.money=500000");
+  await go('autobusy');
   await ev("document.querySelector('[data-a=bus-license]').click();document.querySelector('#modal [data-a=m-ok]').click()");
   assert.ok(await ev("ENGINE.S.passenger.licensed"));
   await ev("document.querySelector('[data-a=bus-buy][data-v=city12]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
