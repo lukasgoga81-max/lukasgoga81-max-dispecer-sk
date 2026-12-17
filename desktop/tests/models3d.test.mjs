@@ -15,6 +15,7 @@ assert.equal(await M.load(),true);
 
 const specs=[
   ...['mini','city12','artic18','regional','intercity','coach'].map(id=>({cat:'bus',id})),
+  ...[['sor-nb12','city12','compact'],['sor-lh12','regional','compact'],['man-lions-city','city12','wide'],['man-lions-city18','artic18','wide'],['man-lions-coach','coach','wide'],['iveco-crossway','regional','split'],['iveco-urbanway','city12','split'],['mb-citaro','city12','rounded'],['mb-tourismo','intercity','rounded'],['volvo-9700','coach','split'],['scania-interlink','intercity','wide'],['setra-s515','intercity','rounded']].map(([id,cls,face])=>({cat:'bus',id,cls,face})),
   {cat:'van',id:'service-sprinter'},{cat:'van',id:'service-crafter-tyre'},{cat:'c75',id:'recovery-daily'},{cat:'c12',id:'recovery-tgs'},
   {cat:'car',id:'skoda-octavia'},{cat:'car',id:'toyota-hilux'},{cat:'van',id:'mercedes-sprinter'},
   {cat:'van',id:'vw-caddy'},{cat:'c75',body:'skrina'},{cat:'c12',body:'sklapac'},

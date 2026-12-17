@@ -363,7 +363,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.ok(await ev("(()=>{const E=ENGINE,x=E.calendarPlans().find(x=>x.kind==='service'&&x.status==='planned'),vid=+(x.keys.find(k=>k.startsWith('v:')).slice(2));const r=E.dispatchAdvice(vid).rejected;return (r.reserved?.n||0)+(r.home?.n||0)>0;})()"));
 
       await go('predajcovia');
-      assert.equal(await ev("document.querySelectorAll('.dealer').length"),await ev("DATA.DEALERS.length"));
+      assert.equal(await ev("document.querySelectorAll('.dealer').length"),await ev("DATA.DEALERS.length+DATA.BUS_DEALERS.length"));
       assert.ok(await ev("!!document.querySelector('[data-a=dealer][data-id=d-service-po]')"));
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
       await ev("(()=>{const s=document.querySelector('#dealer-cat');s.value='machine';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
@@ -372,6 +372,24 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.ok(await ev("document.body.innerText.includes('Horný Zemplín StavTech') && !!document.querySelector('[data-a=buy]')"));
       await ev("document.querySelector('[data-a=buy]').click()");
       assert.ok(await ev("!document.querySelector('#modal').hidden && document.body.innerText.includes('Dodanie do sídla')"));
+      await ev("document.querySelector('[data-a=mclose]').click()");
+      await ev(`document.querySelector('[data-a=dealer][data-id=""]').click()`);
+      await ev("document.querySelector('[data-a=shop-cat][data-v=bus]').click()");
+      assert.equal(await ev("document.querySelectorAll('.shop-dealer').length"),7);
+      await ev("document.querySelector('[data-id=bus-sor]').click()");
+      assert.equal(await ev("document.querySelectorAll('.shop-vehicle').length"),2);
+      await ev("document.querySelector('[data-v=sor-lh12]').click()");
+      assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#bus-city') && document.querySelector('#modal').innerText.includes('SOR LH 12')"));
+      await ev("document.querySelector('[data-a=mclose]').click()");
+      await go('bazar');
+      assert.equal(await ev("document.querySelectorAll('.shop-vehicle').length"),12);
+      assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));
+      await ev("document.querySelector('[data-a=shop-cat][data-v=bus]').click()");
+      assert.equal(await ev("document.querySelectorAll('.shop-vehicle').length"),12);
+      await ev("document.querySelector('[data-a=shop-page][data-g=usedPage][data-v=1]').click()");
+      assert.equal(await ev("document.querySelectorAll('.shop-vehicle').length"),2);
+      await ev("document.querySelector('[data-a=buyused]').click()");
+      assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#bus-city')"));
       await ev("document.querySelector('[data-a=mclose]').click()");
       await go('ekonomika');
       assert.ok(await ev("document.body.innerText.includes('Ekonomika zákaziek') && !!document.querySelector('#eco-kind') && document.documentElement.scrollWidth <= innerWidth+1"));

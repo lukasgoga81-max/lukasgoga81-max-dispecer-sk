@@ -17,11 +17,11 @@ function sign(x,pm=true){
   assert.equal(x.E.busSign('PO-1',b.id,a.id,pm?d.id:null),'');
   return p.lines[0];
 }
-test('bus start: six profiles, six bus models, 16 original city routes; one initial purchase/licence and two drivers',()=>{
+test('bus start: six profiles, eighteen bus models, 16 original city routes; one initial purchase/licence and two drivers',()=>{
   const {D,E,S}=fixture();
   const p=E.busState();
   assert.equal(D.BUS_ROUTES.length,16);assert.equal(new Set(D.BUS_ROUTES.map(r=>r.id)).size,16);
-  assert.equal(Object.keys(D.BUS_MODELS).length,6);
+  assert.equal(Object.keys(D.BUS_MODELS).length,18);
   assert.equal(S.company.sector,'passenger');
   assert.equal(S.money,225000);assert.equal(p.licensed,true);
   assert.equal(p.fleet.length,1);assert.equal(p.drivers.length,2);

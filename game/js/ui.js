@@ -176,6 +176,7 @@ applyTheme(LS.get(K_THEME, 'system'));
 
 /* ---------- ikony ---------- */
 const ICON = {
+  bus:'<rect x="2" y="5" width="40" height="16" rx="3"/><path d="M5 8h33v7H5zM14 8v7M23 8v7M31 8v7"/><circle cx="10" cy="22" r="3"/><circle cx="34" cy="22" r="3"/>',
   car: '<path d="M4 22h4M40 22h2M8 16l5-6h16l7 6h6v6H4v-6z"/><circle cx="12" cy="22" r="3"/><circle cx="34" cy="22" r="3"/><path d="M15 10v6M24 10v6"/>',
   van: '<path d="M3 22V8h26l8 6h4v8H3z"/><path d="M29 8v6h12"/><circle cx="11" cy="22" r="3"/><circle cx="33" cy="22" r="3"/>',
   c75: '<path d="M3 21V6h24v15M27 21V11h8l5 5v5H3"/><circle cx="10" cy="22" r="3"/><circle cx="34" cy="22" r="3"/>',
@@ -198,6 +199,7 @@ function spec3(x, extra) {
   const m = x.brand ? x : D.MI[x.model]; if (!m) return null;
   const s = window.ENGINE && E.S && E.S.company ? E.S : null, co = s && s.company;
   const sp = { cat: m.cat, id: m.id, cls: m.cls, eq: m.eq, attachment:x.attachment||undefined, body: x.body || ((m.cat === 'c75' || m.cat === 'c12') ? 'skrina' : undefined), color: (co && co.color) || '#1d4ed8', ini: co ? coIni(s) : '' };
+  if(m.cat==='bus')Object.assign(sp,{cls:m.shape||m.id,face:m.face||'standard',length:m.length});
   if (!x.brand && x.trl && E.T(x.trl)) { const tm = D.MI[E.T(x.trl).model]; if (tm) sp.trl = { id: tm.id, eq: tm.eq }; }
   return Object.assign(sp, extra || {});
 }
@@ -1425,28 +1427,70 @@ function vZamestnanci() {
   ${dotmCard()}
   ${care}`;
 }
-function vPredajcovia() {
-  if (dealerSel) {
-    const d = D.DEALERS.find(x => x.id === dealerSel);
-    if(!d){dealerSel=null;return vPredajcovia();}
-    const models=E.dealerModels(d.id);
-    const rows = models.map(m => ({ _click: 'buy', _id: m.id, m: `<div class="row" style="flex-wrap:nowrap">${ic3(m, 'md')}<span><b>${esc(m.brand)} ${esc(m.model)}</b><span class="sub">${esc(D.CATS[m.cat].s)}</span></span></div>`, s: esc(m.spec), p: m.cat === 'machine' ? `${tf(m.w)}<span class="sub">${eur(m.rate)}/h na trhu</span>` : m.cat === 'tractor' ? (m.heavy ? 'Ťažká doprava' : 'Návesová súprava 40 t') : tf(m.pay), f: m.cat === 'machine' ? `${m.fh} l/mth` : m.ev ? `${m.f} kWh/100 km<span class="sub">dojazd ${m.ev} km</span>` : m.f ? `${nf1.format(m.f)} l/100 km` : '–', c: `<b>${eur(E.dealerQuote(d.id,m.id).price)}</b>${m.bodies && Object.keys(m.bodies).length > 1 ? '<span class="sub">podľa nadstavby</span>' : ''}`, a: `<button class="btn sm pri" data-a="buy" data-id="${m.id}">Kúpiť</button>${m.cat==='machine'?' <button class="btn sm" data-a="hire-machine" data-model="'+esc(m.id)+'">Prenajať</button>':''}` }));
-    return `<div class="vh"><div><button class="btn sm ghost" data-a="dealer" data-id="" style="margin-bottom:8px">← Všetci predajcovia</button><h1>${esc(d.n)}</h1><p>${esc(d.txt)} · ${cn(d.city)} · dodanie do sídla ${cn(S().company.hq)} približne za ${dur(E.km(d.city, S().company.hq) + (d.leadHours||18) * 60)}</p></div></div>
-    <section class="card"><div class="bd np">${table([{ h: 'Model', k: 'm' }, { h: 'Technické údaje', k: 's' }, { h: 'Užitočná hmotnosť', k: 'p' }, { h: 'Spotreba', k: 'f' }, { h: 'Cena bez DPH', k: 'c', num: true }, { h: '', k: 'a', act: true }], rows)}</div></section>
-    <p class="hint" style="margin-top:10px">Ceny sú orientačné. Značky a názvy modelov patria ich vlastníkom; predajne sú vymyslené.</p>`;
-  }
-  const cats=filters.dealerCat||'all',region=filters.dealerRegion||'all',sort=filters.dealerSort||'distance';
-  const rows=D.DEALERS.filter(d=>(cats==='all'||d.cats.includes(cats))&&(region==='all'||E.CITY[d.city].kraj===region)).sort((a,b)=>sort==='distance'?E.km(a.city,S().company.hq)-E.km(b.city,S().company.hq):a.n.localeCompare(b.n,'sk'));
-  return `<div class="vh"><div><h1>Predajcovia</h1><p>Nové vozidlá, návesy a stroje. Platba v hotovosti alebo leasingom (akontácia 20 %, 48 splátok).</p></div><a class="btn" href="#bazar">Bazár jazdených</a></div>
-  <div class="card bd"><div class="cal-filters"><label>Kategória<select id="dealer-cat">${calOptions([['all','Všetky kategórie'],...Object.entries(D.CATS).map(([k,v])=>[k,v.n])],cats,'')}</select></label><label>Kraj<select id="dealer-region">${calOptions([['all','Celé Slovensko'],...Object.entries(KRAJ_N)],region,'')}</select></label><label>Zoradiť<select id="dealer-sort">${calOptions([['distance','Od najbližšieho'],['name','Podľa názvu']],sort,'')}</select></label></div><p class="hint">${rows.length} z ${D.DEALERS.length} modelových predajní · rozdielne ceny a lehoty dodania.</p></div>
-  <div class="dealers">${rows.map(d => { const ms=E.dealerModels(d.id); const brands = Array.from(new Set(ms.map(m => m.brand))); const mn = Math.min(...ms.map(m => E.dealerQuote(d.id,m.id).price));
-    return `<div class="card dealer" data-a="dealer" data-id="${d.id}" tabindex="0" role="button"><div class="row sp"><h2>${esc(d.n)}</h2><span class="badge">${cn(d.city)}</span></div><p class="mute">${esc(d.txt)}</p><div class="ics">${d.cats.map(c => icon(c)).join('')}</div><p class="brands">${esc(brands.join(' · '))}</p><p class="sub">${kmf(E.km(d.city,S().company.hq))} od sídla · dodanie ${dur(E.km(d.city,S().company.hq)+(d.leadHours||18)*60)}</p><p style="margin-top:auto"><b>${ms.length} modelov</b> <span class="mute">od ${eur(mn)}</span></p></div>`; }).join('')||'<div class="empty">Žiadny predajca pre tento filter.</div>'}</div>`;
+const SHOP_CATS=[['all','Všetko'],['car','Osobné'],['van','Dodávky'],['c75','Nákladné 7,5 t'],['c12','Nákladné 12 t'],['tractor','Ťahače'],['tipper','Sklápače a špeciály'],['trailer','Návesy'],['bus','Autobusy'],['machine','Stavebné stroje']];
+const SHOP_BUS_TYPES=[['all','Všetky autobusy'],['urban','Mestské a kĺbové'],['regional','Prímestské'],['coach','Medzimestské a diaľkové']];
+const shopCatName=k=>SHOP_CATS.find(x=>x[0]===k)?.[1]||k;
+const shopBusType=m=>m.kind||'urban';
+const shopBusModel=id=>({...D.BUS_MODELS[id],id,cat:'bus',brand:D.BUS_MODELS[id].brand||'EIS',model:D.BUS_MODELS[id].n});
+function shopName(m){return m.cat==='bus'?m.model:m.brand+' '+m.model;}
+function shopMatch(m,q){return shopName(m).toLocaleLowerCase('sk').includes((q||'').trim().toLocaleLowerCase('sk'));}
+function shopTabs(group,cat){
+  return '<div class="shop-tabs" role="group" aria-label="Kategórie vozidiel">'+SHOP_CATS.map(([k,n])=>'<button class="btn '+(cat===k?'pri':'')+'" aria-pressed="'+(cat===k)+'" data-a="shop-cat" data-g="'+group+'" data-v="'+k+'">'+(k==='all'?'':icon(k))+'<span>'+esc(n)+'</span></button>').join('')+'</div>';
 }
-function vBazar() {
-  const s = S();
-  const rows = s.market.used.map(u => { const m = D.MI[u.model]; return { _click: 'buyused', _id: u.id, m: `<div class="row" style="flex-wrap:nowrap">${ic3(m, 'md', u.body ? { body: u.body } : null)}<span><b>${esc(m.brand)} ${esc(m.model)}</b><span class="sub">${esc(D.CATS[m.cat].s)}${u.body ? ' · ' + D.BODIES[u.body].n : ''}</span></span></div>`, y: u.year, o: m.cat === 'machine' ? nf0.format(u.odo) + ' mth' : kmf(u.odo), w: `${bar(u.wear, wearTone(u.wear))}<span class="sub">${u.wear} %</span>`, l: cn(u.city), p: `<b>${eur(u.price)}</b><span class="sub">nové ${eur(m.price)}</span>`, a: `<button class="btn sm pri" data-a="buyused" data-id="${u.id}">Kúpiť</button>` }; });
-  return `<div class="vh"><div><h1>Bazár</h1><p>Jazdené vozidlá a stroje od firiem z celého Slovenska. Ponuka sa obnovuje každý pondelok.</p></div></div>
-  <section class="card"><div class="bd np">${table([{ h: 'Model', k: 'm' }, { h: 'Rok', k: 'y' }, { h: 'Najazdené', k: 'o', num: true }, { h: 'Opotrebenie', k: 'w' }, { h: 'Lokalita', k: 'l' }, { h: 'Cena', k: 'p', num: true }, { h: '', k: 'a', act: true }], rows, { empty: 'Bazár je vypredaný, nové ponuky prídu v pondelok.' })}</div></section>`;
+function shopHeader(used=false){
+  return '<div class="vh"><div><h1>'+ (used?'Autobazár':'Predajcovia vozidiel')+'</h1><p>'+ (used?'Jazdené vozidlá, autobusy a technika · nová ponuka každý pondelok.':'Značkové showroomy, osobné a úžitkové vozidlá, autobusy a stavebná technika.')+'</p></div><div class="row wrap"><a class="btn '+(!used?'pri':'')+'" href="#predajcovia" data-a="shop-home">Nové vozidlá</a><a class="btn '+(used?'pri':'')+'" href="#bazar">Autobazár</a></div></div>';
+}
+function shopFilter(label,id,options,value){return '<label>'+esc(label)+'<select id="'+id+'">'+calOptions(options,value,'')+'</select></label>';}
+function shopSearch(id,value){return '<label>Hľadať model<input type="search" id="'+id+'" value="'+esc(value||'')+'" placeholder="Názov alebo značka"></label>';}
+function shopBrandList(models){return [['all','Všetky značky'],...Array.from(new Set(models.map(m=>m.brand))).sort((a,b)=>a.localeCompare(b,'sk')).map(b=>[b,b])];}
+function shopPage(rows,key,renderCard){
+  const size=12, pages=Math.max(1,Math.ceil(rows.length/size)),page=Math.min(pages-1,filters[key]||0);
+  filters[key]=page;
+  return (rows.length?'<div class="shop-grid">'+rows.slice(page*size,(page+1)*size).map(renderCard).join('')+'</div>':'<div class="empty card">Žiadne vozidlá podľa zvoleného filtra.</div>')+(pages>1?'<div class="shop-pagination"><button class="btn" data-a="shop-page" data-g="'+key+'" data-v="'+(page-1)+'" '+(!page?'disabled':'')+'>Predchádzajúca</button><span>Strana '+(page+1)+' z '+pages+'</span><button class="btn" data-a="shop-page" data-g="'+key+'" data-v="'+(page+1)+'" '+(page+1===pages?'disabled':'')+'>Ďalšia</button></div>':'');
+}
+function shopCard(m,q,u=null,isBus=false){
+  const newPrice=m.price,isUsed=!!u;
+  const title=shopName(m),type=isBus?SHOP_BUS_TYPES.find(x=>x[0]===shopBusType(m))[1]:shopCatName(m.cat);
+  const info=isBus?m.length+' m · '+m.seats+' sedadiel · '+m.capacity+' cestujúcich':m.spec;
+  const fuel=isBus?m.litres+' l/100 km':m.cat==='machine'?m.fh+' l/mth':m.f?nf1.format(m.f)+(m.ev?' kWh/100 km':' l/100 km'):'';
+  const btn=isUsed?'<button class="btn pri" data-a="buyused" data-id="'+u.id+'">Detail a kúpa</button>':isBus?'<button class="btn pri" data-a="bus-buy" data-v="'+esc(m.id)+'" data-dealer="'+esc(q.dealer)+'">Detail a kúpa</button><button class="btn" data-a="bus-rent" data-v="'+esc(m.id)+'" data-dealer="'+esc(q.dealer)+'">Prenájom</button>':'<button class="btn pri" data-a="buy" data-id="'+esc(m.id)+'">Konfigurovať a kúpiť</button>'+(m.cat==='machine'?'<button class="btn" data-a="hire-machine" data-model="'+esc(m.id)+'">Prenajať</button>':'');
+  return '<article class="card shop-vehicle"><div class="shop-art">'+ic3(m,'xl',Object.assign({ini:'',color:isBus?'#315d88':'#8c99a8'},u?.body?{body:u.body}:{}))+'<span class="badge">'+esc(isUsed?u.year:type)+'</span></div><div class="shop-vehicle-body"><span class="sub">'+esc(m.brand)+' · '+esc(type)+'</span><h3>'+esc(title)+'</h3><span class="mute">'+esc(info||'')+'</span>'+
+    (isUsed?'<div class="shop-facts"><span>'+esc(m.cat==='machine'?nf0.format(u.odo)+' mth':kmf(u.odo))+'</span><span>'+esc(cn(u.city))+'</span><span>Servis '+u.wear+' %</span></div>'+bar(u.wear,wearTone(u.wear)): '<div class="shop-facts">'+(fuel?'<span>'+esc(fuel)+'</span>':'')+(m.pay?'<span>'+tf(m.pay)+'</span>':'')+(m.w?'<span>'+tf(m.w)+'</span>':'')+(m.bodies?'<span>'+Object.keys(m.bodies).length+' nadstavby</span>':'')+'</div>')+
+    '<div class="shop-price"><strong>'+eur(q.price)+'</strong><span class="sub">'+(isUsed?'nové '+eur(newPrice):isBus?'nájom '+eur(E.busLeasePrice(m.id))+'/30 dní':m.bodies&&Object.keys(m.bodies).length>1?'od · podľa nadstavby':'bez DPH')+'</span></div><div class="shop-actions">'+btn+'</div></div></article>';
+}
+function vPredajcovia(){
+  const cat=filters.dealerCat||'all',region=filters.dealerRegion||'all',sort=filters.dealerSort||'distance';
+  const d=dealerSel&&(D.DEALERS.find(x=>x.id===dealerSel)||D.BUS_DEALERS.find(x=>x.id===dealerSel));
+  if(dealerSel&&!d)dealerSel=null;
+  if(d){
+    const isBus=D.BUS_DEALERS.includes(d),all=isBus?E.busDealerModels(d.id).map(shopBusModel):E.dealerModels(d.id);
+    const brand=filters.shopBrand||'all',q=filters.shopQuery||'',type=filters.shopBusType||'all',sub=filters.shopDetailCat||'all',order=filters.shopOrder||'name';
+    const rows=all.filter(m=>(brand==='all'||m.brand===brand)&&shopMatch(m,q)&&(isBus?(type==='all'||shopBusType(m)===type):(sub==='all'||m.cat===sub))).map(m=>({m,q:isBus?{...E.busDealerQuote(d.id,m.id),dealer:d.id}:E.dealerQuote(d.id,m.id)})).sort((a,b)=>order==='price'?a.q.price-b.q.price:order==='expensive'?b.q.price-a.q.price:shopName(a.m).localeCompare(shopName(b.m),'sk'));
+    return '<div class="vh"><div><button class="btn sm ghost" data-a="dealer" data-id="">← Predajcovia</button><h1>'+esc(d.n)+'</h1><p>'+esc(d.txt)+' · '+esc(cn(d.city))+'</p></div></div>'+
+      (isBus?'<div class="card bd"><p>Nové autobusy a 30-dňový prenájom. '+(S().passenger?.licensed?'Vyberte základňu pri nákupe.':'Na nákup potrebujete autobusovú licenciu. <a href="#autobusy">Získať licenciu</a>')+'</p></div>':'<p class="hint">Dodanie do sídla '+esc(cn(S().company.hq))+' približne za '+dur(E.km(d.city,S().company.hq)+(d.leadHours||18)*60)+' · platba alebo leasing.</p>')+
+      '<div class="card bd shop-filters">'+shopSearch('shop-query',q)+shopFilter('Značka','shop-brand',shopBrandList(all),brand)+(isBus?shopFilter('Typ','shop-bus-type',SHOP_BUS_TYPES,type):shopFilter('Kategória','shop-detail-cat',[['all','Všetky kategórie'],...SHOP_CATS.filter(([k])=>k!=='all'&&all.some(m=>m.cat===k))],sub))+shopFilter('Zoradenie','shop-order',[['name','Podľa modelu'],['price','Od najlacnejších'],['expensive','Od najdrahších']],order)+'<button class="btn" data-a="shop-clear" data-g="detail">Vyčistiť filtre</button></div><p class="shop-count">'+rows.length+' modelov</p>'+
+      shopPage(rows,'shopDetailPage',r=>shopCard(r.m,r.q,null,isBus));
+  }
+  const all=[...D.DEALERS,...D.BUS_DEALERS],rows=all.filter(d=>{
+    const bus=D.BUS_DEALERS.includes(d);
+    return (cat==='all'||(bus?cat==='bus':d.cats.includes(cat)))&&(region==='all'||E.CITY[d.city]?.kraj===region);
+  }).sort((a,b)=>sort==='distance'?E.km(a.city,S().company.hq)-E.km(b.city,S().company.hq):a.n.localeCompare(b.n,'sk'));
+  const showroom=(d)=>{
+    const bus=D.BUS_DEALERS.includes(d),ms=bus?E.busDealerModels(d.id).map(shopBusModel):E.dealerModels(d.id);
+    const mn=Math.min(...ms.map(m=>bus?m.price:E.dealerQuote(d.id,m.id).price));
+    return '<button class="card dealer shop-dealer" data-a="dealer" data-id="'+esc(d.id)+'" type="button"><div class="shop-dealer-top"><span class="shop-brandmark">'+(d.showroom||bus?esc(d.brands.join(' / ')):icon(d.cats[0],'lg'))+'</span><span class="badge">'+esc(cn(d.city))+'</span></div><h2>'+esc(d.n)+'</h2><p class="mute">'+esc(d.txt)+'</p><div class="shop-dealer-meta"><span>'+ms.length+' modelov</span><strong>od '+eur(mn)+'</strong></div><span class="sub">'+kmf(E.km(d.city,S().company.hq))+' od sídla</span><span class="shop-open">Otvoriť katalóg →</span></button>';
+  };
+  const group=(title,list)=>list.length?'<section class="shop-section"><h2>'+title+'</h2><div class="dealers">'+list.map(showroom).join('')+'</div></section>':'';
+  return shopHeader()+shopTabs('dealer',cat)+'<div class="card bd shop-filters">'+shopFilter('Kategória','dealer-cat',SHOP_CATS,cat)+shopFilter('Kraj','dealer-region',[['all','Celé Slovensko'],...Object.entries(KRAJ_N)],region)+shopFilter('Zoradenie','dealer-sort',[['distance','Od najbližšieho'],['name','Podľa názvu']],sort)+'</div><p class="shop-count">'+rows.length+' predajní</p>'+
+    group('Značkové predajne',rows.filter(d=>d.showroom))+group('Autobusové centrá',rows.filter(d=>D.BUS_DEALERS.includes(d)))+group('Ostatní predajcovia a technika',rows.filter(d=>!d.showroom&&!D.BUS_DEALERS.includes(d)))+
+    (!rows.length?'<div class="empty card">Žiadny predajca pre tento filter.</div>':'')+'<p class="hint">Modelové herné predajne, nie skutočná dealerská sieť. Ceny a parametre sú simulované.</p>';
+}
+function vBazar(){
+  const cat=filters.usedCat||'all',brand=filters.usedBrand||'all',q=filters.usedQuery||'',type=filters.usedBusType||'all',order=filters.usedOrder||'price',region=filters.usedRegion||'all';
+  const all=S().market.used.filter(u=>E.usedModel(u)).map(u=>({u,m:u.kind==='bus'?shopBusModel(u.model):D.MI[u.model]}));
+  const category=all.filter(r=>cat==='all'||r.m.cat===cat);
+  const rows=category.filter(({m,u})=>(brand==='all'||m.brand===brand)&&shopMatch(m,q)&&(region==='all'||E.CITY[u.city]?.kraj===region)&&(type==='all'||m.cat!=='bus'||shopBusType(m)===type)).sort((a,b)=>order==='newest'?b.u.year-a.u.year:order==='mileage'?a.u.odo-b.u.odo:order==='expensive'?b.u.price-a.u.price:a.u.price-b.u.price);
+  return shopHeader(true)+shopTabs('used',cat)+'<div class="card bd shop-filters">'+shopSearch('used-query',q)+shopFilter('Značka','used-brand',shopBrandList(category.map(r=>r.m)),brand)+shopFilter('Kraj','used-region',[['all','Celé Slovensko'],...Object.entries(KRAJ_N)],region)+shopFilter('Zoradenie','used-order',[['price','Od najlacnejších'],['expensive','Od najdrahších'],['newest','Najnovší ročník'],['mileage','Najmenej najazdené']],order)+(cat==='bus'?shopFilter('Typ autobusu','used-bus-type',SHOP_BUS_TYPES,type):'')+'<button class="btn" data-a="shop-clear" data-g="used">Vyčistiť filtre</button></div><p class="shop-count">'+rows.length+' z '+all.length+' vozidiel · dodanie v cene</p>'+shopPage(rows,'usedPage',r=>shopCard(r.m,{price:r.u.price},r.u,r.m.cat==='bus'));
 }
 function projectPayablesCard() {
   const rows = (S().projects || []).filter(p => p.status === 'active' && E.projectSubDue(p) > 0);
@@ -2949,12 +2993,24 @@ function calendarModal(seed={}){
 
 /* ---------- autobusová doprava, linky a infraštruktúra ---------- */
 function busCityOptions(){return E.busBaseCities().map(city=>'<option value="'+esc(city)+'">'+esc(cn(city))+'</option>').join('');}
-function busSpec(b){const m=D.BUS_MODELS[b.model];return {cat:'bus',id:b.model,cls:b.model,color:S().company.color||'#1976d2',ini:S().company.name.slice(0,3),length:m.length};}
+function busSpec(b){const m=D.BUS_MODELS[b.model];return {cat:'bus',id:b.model,cls:m.shape||b.model,face:m.face||'standard',color:S().company.color||'#1976d2',ini:S().company.name.slice(0,3),length:m.length};}
 function busTimetable(r,pm){const slots=E.busSlots(r,pm);return (E.busLong(r)?'Po · ':r.workdays?'Po–Pi · ':'Denne · ')+slots.map(s=>String(Math.floor(s.minute/60)).padStart(2,'0')+':'+String(s.minute%60).padStart(2,'0')).join(', ');}
-function busBuyModal(model,rent=false){
+function busBuyModal(model,rent=false,dealerId=null){
   const m=D.BUS_MODELS[model];if(!m)return;
-  const price=rent?E.busLeasePrice(model):m.price;
-  openModal({title:(rent?'Prenájom ':'Nákup ')+esc(m.n),body:()=>'<p>'+m.length+' m · '+m.capacity+' cestujúcich · '+m.seats+' miest na sedenie</p><p>'+ (rent?'Nájom na 30 herných dní':'Cena')+' <b>'+eur(price)+'</b> · Spotreba '+m.litres+' l/100 km</p>'+(rent?'<p class="hint">Platba vopred, bez odkúpenia. Predĺženie posledných 7 dní pred koncom; po skončení sa vozidlo vráti.</p>':'')+'<label class="f" for="bus-city">Depo</label><select id="bus-city">'+busCityOptions()+'</select>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-ok">'+(rent?'Prenajať':'Kúpiť')+'</button>',act(a){if(a==='bus-ok'){const city=$('#bus-city').value;modalAct(()=>E.busBuy(model,city,rent));}}});
+  const d=dealerId&&D.BUS_DEALERS.find(x=>x.id===dealerId),quote=d?E.busDealerQuote(d.id,model,rent):{price:rent?E.busLeasePrice(model):m.price};if(quote.error)return;
+  const price=quote.price,p=S().passenger,bases=E.busBaseCities();
+  openModal({title:(rent?'Prenájom ':'Nákup ')+esc(m.n),sub:d?esc(d.n)+' · '+esc(cn(d.city)):'Autobusová doprava',body:()=>view3(shopBusModel(model),{ini:'',color:'#315d88'})+'<dl class="dl"><dt>Kapacita</dt><dd>'+m.capacity+' cestujúcich · '+m.seats+' sedadiel</dd><dt>Dĺžka</dt><dd>'+m.length+' m</dd><dt>Spotreba</dt><dd>'+m.litres+' l/100 km</dd><dt>'+(rent?'Nájom na 30 dní':'Cena')+'</dt><dd><b>'+eur(price)+'</b></dd></dl>'+(rent?'<p class="hint">Platba vopred, bez odkúpenia. Predĺženie posledných 7 dní pred koncom; po skončení sa vozidlo vráti.</p>':'')+(!p?.licensed?'<p class="warn">Pred kúpou získajte autobusovú licenciu v časti Autobusy.</p>':'')+'<label class="f" for="bus-city">Cieľová základňa</label><select id="bus-city">'+busCityOptions()+'</select>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-ok" '+(!p?.licensed||!bases.length||S().money<price?'disabled':'')+'>'+(rent?'Prenajať':'Kúpiť')+'</button>',act(a){if(a==='bus-ok')modalAct(()=>E.busBuy(model,$('#bus-city').value,rent,dealerId));}});
+}
+function usedBusModal(u){
+  const m=shopBusModel(u.model),p=S().passenger,bases=E.busBaseCities();
+  openModal({title:esc(m.n)+' ('+u.year+')',sub:'Autobazár · '+esc(cn(u.city)),
+    body:()=>view3(m,{ini:'',color:'#64748b'})+'<dl class="dl"><dt>Rok</dt><dd>'+u.year+'</dd><dt>Najazdené</dt><dd>'+kmf(u.odo)+'</dd><dt>Servisný interval</dt><dd>'+u.wear+' %</dd><dt>Kapacita</dt><dd>'+m.capacity+' cestujúcich · '+m.seats+' sedadiel</dd><dt>Cena</dt><dd><b>'+eur(u.price)+'</b></dd></dl>'+(!p?.licensed?'<p class="warn">Najprv získajte licenciu v časti Autobusy.</p>':'')+'<p class="hint">Prevzatie v cieľovej základni je zahrnuté v cene.</p><label class="f" for="bus-city">Cieľová základňa</label><select id="bus-city">'+busCityOptions()+'</select>',
+    foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-used-ok" '+(!p?.licensed||!bases.length||S().money<u.price?'disabled':'')+'>Kúpiť za '+eur(u.price)+'</button>',
+    act(a){if(a==='bus-used-ok')modalAct(()=>E.buyUsedBus(u.id,$('#bus-city').value));}});
+}
+function busFleetModal(id){
+  const b=S().passenger?.fleet.find(x=>x.id===id);if(!b)return;const m=shopBusModel(b.model);
+  openModal({title:esc(m.n)+' #'+b.id,body:()=>view3(m,busSpec(b))+'<dl class="dl"><dt>Základňa</dt><dd>'+esc(cn(b.city))+'</dd><dt>Najazdené</dt><dd>'+kmf(b.km)+'</dd><dt>Servisný interval</dt><dd>'+kmf(b.serviceKm)+' / '+kmf(m.serviceKm)+'</dd><dt>Stav</dt><dd>'+esc(E.busStatus(b))+'</dd><dt>Účtovná hodnota</dt><dd>'+eur(E.busValue(b))+'</dd></dl>',foot:()=>'<button class="btn pri" data-a="mclose">Hotovo</button>'});
 }
 function busHireModal(){
   openModal({title:'Prijať vodiča autobusu',body:()=>'<p>Herný vodič s oprávnením D. Nábor '+eur(D.BUS_HIRE)+' · mesačná mzda '+eur(D.BUS_WAGE)+'.</p><label class="f" for="bus-city">Domovské depo</label><select id="bus-city">'+busCityOptions()+'</select>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-ok">Prijať</button>',act(a){if(a==='bus-ok'){const city=$('#bus-city').value;modalAct(()=>E.busHire(city));}}});
@@ -2998,8 +3054,8 @@ function vBus(){
   const available=E.busRoutes().filter(r=>bases.includes(r.city)&&!p.lines.some(l=>l.route===r.id)&&(kind==='all'||E.busKind(r)===kind||kind==='custom'&&r.custom));
   const filter='<div class="bd row wrap sp"><select id="bus-kind" aria-label="Typ autobusovej dopravy" style="width:auto"><option value="all">Všetky typy</option>'+Object.entries(D.BUS_TYPES).concat([['custom','Vlastné linky']]).map(([k,n])=>'<option value="'+k+'" '+(kind===k?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button class="btn sm" data-a="bus-custom" '+(!p.licensed?'disabled':'')+'>Vlastná linka</button></div>';
   const offers=group('Ponuky liniek a zájazdov',filter+table([{k:'r',h:'Linka / okruh'},{k:'h',h:'Cestovný poriadok'},{k:'f',h:'Sadzba'},{k:'a',h:'Akcia',act:true}],available.map(r=>({r:'<b>'+esc(cn(r.city)+' · '+r.n)+'</b><span class="sub">'+esc(D.BUS_TYPES[E.busKind(r)])+' · '+kmf(r.length||r.km)+' · '+dur(r.duration)+'</span>',h:esc(busTimetable(r,true)),f:r.charterPay?eur(r.charterPay):eur2(r.fare)+(r.subsidy?'<span class="sub">'+eur2(r.subsidy)+'/km</span>':''),a:'<button class="btn sm pri" data-a="bus-sign" data-v="'+esc(r.id)+'" '+(!p.licensed||E.busIntl(r)&&!p.intlLicensed?'disabled':'')+'>'+(E.busTender(r)?'Tender':r.charterPay?'Zájazd':'Prideliť')+'</button>'+(r.custom?' <button class="btn sm" data-a="bus-custom-del" data-v="'+esc(r.id)+'">Zmazať</button>':'')})),{empty:'Žiadne voľné linky tohto typu vo vašich depách.'}));
-  const assets=group('Autobusový park',table([{k:'m',h:'Autobus'},{k:'c',h:'Depo'},{k:'o',h:'Kilometre / servis'},{k:'s',h:'Stav'},{k:'a',h:'Akcie',act:true}],p.fleet.map(b=>{const m=D.BUS_MODELS[b.model],l=p.lines.find(l=>l.bus===b.id);return {m:'<b>'+esc(m.n)+' #'+b.id+'</b><span class="sub">'+m.capacity+' cestujúcich · '+m.seats+' miest'+(b.leaseUntil?' · nájom do '+E.fmtDate(b.leaseUntil):'')+'</span>',c:esc(cn(b.city)),o:kmf(b.km)+'<span class="sub">Servis '+kmf(b.serviceKm)+' / '+kmf(m.serviceKm)+'</span>',s:esc(E.busStatus(b)),a:'<button class="btn sm" data-a="bus-service" data-id="'+b.id+'" '+(b.serviceUntil!=null||b.serviceKm===0||l?.trip?'disabled':'')+'>Servis</button> <button class="btn sm" data-a="bus-sell" data-id="'+b.id+'" '+(l||b.serviceUntil!=null?'disabled':'')+'>'+(b.leaseUntil?'Vrátiť':'Predať')+'</button>'+(b.leaseUntil?' <button class="btn sm" data-a="bus-renew" data-id="'+b.id+'" '+(b.leaseUntil-S().t>7*1440?'disabled':'')+'>Predĺžiť</button>':'')};}),{empty:'Zatiaľ nemáte autobus.'}));
-  const dealers=group('Ponuka autobusov',table([{k:'m',h:'Model / kapacita'},{k:'f',h:'Spotreba'},{k:'p',h:'Cena',num:true},{k:'a',h:'Akcia',act:true}],Object.entries(D.BUS_MODELS).map(([k,m])=>({m:'<b>'+esc(m.n)+'</b><span class="sub">'+m.length+' m · '+m.capacity+' cestujúcich · '+m.seats+' sedadiel</span>',f:m.litres+' l/100 km',p:eur(m.price)+'<span class="sub">'+eur(E.busLeasePrice(k))+'/30 dní</span>',a:'<button class="btn sm pri" data-a="bus-buy" data-v="'+k+'" '+(!p.licensed||!bases.length||S().money<m.price?'disabled':'')+'>Kúpiť</button> <button class="btn sm" data-a="bus-rent" data-v="'+k+'" '+(!p.licensed||!bases.length||S().money<E.busLeasePrice(k)?'disabled':'')+'>Prenajať</button>'}))));
+  const assets=group('Autobusový park',table([{k:'m',h:'Autobus'},{k:'c',h:'Depo'},{k:'o',h:'Kilometre / servis'},{k:'s',h:'Stav'},{k:'a',h:'Akcie',act:true}],p.fleet.map(b=>{const m=D.BUS_MODELS[b.model],l=p.lines.find(l=>l.bus===b.id);return {m:'<div class="row" style="flex-wrap:nowrap">'+ic3(shopBusModel(b.model),'md',busSpec(b))+'<div><b>'+esc(m.n)+' #'+b.id+'</b><span class="sub">'+m.capacity+' cestujúcich · '+m.seats+' miest'+(b.leaseUntil?' · nájom do '+E.fmtDate(b.leaseUntil):'')+'</span></div></div>',c:esc(cn(b.city)),o:kmf(b.km)+'<span class="sub">Servis '+kmf(b.serviceKm)+' / '+kmf(m.serviceKm)+'</span>',s:esc(E.busStatus(b)),a:'<button class="btn sm" data-a="bus-detail" data-id="'+b.id+'">3D detail</button> <button class="btn sm" data-a="bus-service" data-id="'+b.id+'" '+(b.serviceUntil!=null||b.serviceKm===0||l?.trip?'disabled':'')+'>Servis</button> <button class="btn sm" data-a="bus-sell" data-id="'+b.id+'" '+(l||b.serviceUntil!=null?'disabled':'')+'>'+(b.leaseUntil?'Vrátiť':'Predať')+'</button>'+(b.leaseUntil?' <button class="btn sm" data-a="bus-renew" data-id="'+b.id+'" '+(b.leaseUntil-S().t>7*1440?'disabled':'')+'>Predĺžiť</button>':'')};}),{empty:'Zatiaľ nemáte autobus.'}));
+  const dealers=group('Obstaranie autobusov','<div class="bd row wrap"><button class="btn pri" data-a="shop-bus">Nové autobusy / prenájom</button><button class="btn" data-a="shop-used-bus">Jazdené autobusy</button></div>');
   const staff=group('Vodiči autobusov D','<div class="bd row wrap sp"><span class="hint">'+eur(D.BUS_WAGE)+' mesačne/vodič</span><button class="btn sm pri" data-a="bus-hire" '+(!p.licensed||!bases.length||S().money<D.BUS_HIRE?'disabled':'')+'>Prijať vodiča</button></div>'+table([{k:'n',h:'Vodič'},{k:'c',h:'Depo'},{k:'s',h:'Zmena'},{k:'a',h:'Akcia',act:true}],p.drivers.map(d=>{const l=p.lines.find(l=>l.am===d.id||l.pm===d.id);return {n:'<b>'+esc(d.name)+'</b><span class="sub">D · '+d.runs+' obratov</span>',c:esc(cn(d.city)),s:l?(l.am===d.id?'Prvá':'Druhá'):(d.restUntil>S().t?'Odpočíva':'Voľný'),a:'<button class="btn sm" data-a="bus-fire" data-id="'+d.id+'" '+(l?'disabled':'')+'>Prepustiť</button>'};}),{empty:'Nemáte autobusových vodičov.'}));
   const hist=group('Posledné dokončené okruhy',table([{k:'t',h:'Príchod'},{k:'l',h:'Linka'},{k:'p',h:'Cestujúci',num:true},{k:'r',h:'Tržby',num:true},{k:'f',h:'Priame náklady',num:true}],p.history.slice(0,20).map(t=>{const r=t.plan||E.busRoute(t.route);return {t:E.fmtT(t.arrive),l:esc(r?cn(r.city)+' · '+r.n:t.route),p:nf0.format(t.passengers),r:eur2(t.tickets+t.subsidy),f:eur2(t.fuel+(t.fees||0))};}),{empty:'Prvý okruh sa zobrazí po jeho dokončení.'}));
   const past=p.archived.length?group('Ukončené linky a zájazdy',table([{k:'l',h:'Linka'},{k:'s',h:'Stav'},{k:'r',h:'Tržby'}],p.archived.slice(0,15).map(l=>({l:esc(E.busLineRoute(l)?.n||l.route),s:esc({done:'Dokončená',cancelled:'Ukončená','lease-ended':'Koniec nájmu',missed:'Nevypravená'}[l.status]||l.status),r:eur(l.tickets+l.subsidy)})))):'';
@@ -3245,7 +3301,7 @@ function buyModal(mid) {
   openModal({ title: `${esc(m.brand)} ${esc(m.model)}`, sub: `${esc(d.n)} · ${esc(m.spec)}`,
     body: () => {
       const quote=E.dealerQuote(d.id,mid,st.body),price=quote.price;
-      return `${view3(m)}<div class="row" style="gap:16px;align-items:center"><dl class="dl"><dt>Kategória</dt><dd>${esc(D.CATS[m.cat].n)}</dd><dt>Vodičské oprávnenie</dt><dd>${m.cat === 'machine' ? 'strojnícky preukaz' : m.cat === 'trailer' ? 'ťahá ťahač (CE)' : D.CATS[m.cat].lic}</dd>${m.pay ? `<dt>Užitočná hmotnosť</dt><dd>${tf(m.pay)}</dd>` : ''}${m.w ? `<dt>Hmotnosť</dt><dd>${tf(m.w)}${m.drive ? ', vlastný pojazd' : ', na podvalníku'}</dd>` : ''}<dt>Poistenie</dt><dd>${eur(D.CATS[m.cat].ins)} mesačne</dd></dl></div>
+      return `${view3(m,{body:st.body||undefined})}<div class="row" style="gap:16px;align-items:center"><dl class="dl"><dt>Kategória</dt><dd>${esc(D.CATS[m.cat].n)}</dd><dt>Vodičské oprávnenie</dt><dd>${m.cat === 'machine' ? 'strojnícky preukaz' : m.cat === 'trailer' ? 'ťahá ťahač (CE)' : D.CATS[m.cat].lic}</dd>${m.pay ? `<dt>Užitočná hmotnosť</dt><dd>${tf(m.pay)}</dd>` : ''}${m.w ? `<dt>Hmotnosť</dt><dd>${tf(m.w)}${m.drive ? ', vlastný pojazd' : ', na podvalníku'}</dd>` : ''}<dt>Poistenie</dt><dd>${eur(D.CATS[m.cat].ins)} mesačne</dd></dl></div>
       ${m.bodies && Object.keys(m.bodies).length > 1 ? `<h3 style="margin:16px 0 8px">Nadstavba</h3><div class="opts">${Object.entries(m.bodies).map(([k, p]) => `<label class="opt"><input type="radio" name="body" value="${k}" ${st.body === k ? 'checked' : ''}><div class="grow"><div class="row sp"><b>${D.BODIES[k].n}</b><span>${p ? '+ ' + eur(p*(d.priceFactor||1)) : 'v cene'}</span></div><span class="hint">${D.BODIES[k].eq.map(e => D.EQUIP[e] ? D.EQUIP[e].split(' (')[0] : '').filter(Boolean).join(', ')}</span></div></label>`).join('')}</div>` : ''}
       <h3 style="margin:16px 0 8px">Financovanie</h3><div class="opts"><label class="opt"><input type="radio" name="fin" value="cash" ${st.fin === 'cash' ? 'checked' : ''}><div class="grow"><div class="row sp"><b>Platba prevodom</b><b>${eur(price)}</b></div></div></label><label class="opt"><input type="radio" name="fin" value="lease" ${st.fin === 'lease' ? 'checked' : ''}><div class="grow"><div class="row sp"><b>Leasing 48 mesiacov</b><b>${eur(price * 0.2)} teraz</b></div><span class="hint">a 48 splátok po ${eur2(price * 0.8 * 1.065 / 48)} (úrok 6,5 % z istiny)</span></div></label></div>
       <p class="hint" style="margin-top:12px">Dodanie do sídla ${cn(S().company.hq)} približne ${E.fmtT(S().t + quote.minutes)}. Na účte máte ${eur(S().money)}.</p>`;
@@ -3257,7 +3313,8 @@ function buyModal(mid) {
 }
 function usedModal(id) {
   const u = S().market.used.find(x => x.id === id); if (!u) return;
-  const m = D.MI[u.model];
+  if(u.kind==='bus')return usedBusModal(u);
+  const m = D.MI[u.model];if(!m)return;
   openModal({ title: `${esc(m.brand)} ${esc(m.model)} (${u.year})`, sub: `Bazár · ${cn(u.city)}`,
     body: () => `${view3(m, u.body ? { body: u.body } : null)}<div class="row" style="gap:16px"><dl class="dl"><dt>Rok výroby</dt><dd>${u.year}</dd><dt>Najazdené</dt><dd>${m.cat === 'machine' ? nf0.format(u.odo) + ' mth' : kmf(u.odo)}</dd><dt>Opotrebenie</dt><dd>${u.wear} % servisného intervalu</dd>${u.body ? `<dt>Nadstavba</dt><dd>${D.BODIES[u.body].n}</dd>` : ''}<dt>Cena</dt><dd><b>${eur(u.price)}</b> (nové ${eur(m.price)})</dd></dl></div><p class="hint" style="margin-top:12px">Jazdené vozidlá majú STK s rôznou platnosťou. Prevoz do sídla ${cn(S().company.hq)} je v cene.</p>`,
     foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="m-used">Kúpiť za ${eur(u.price)}</button>`,
@@ -3397,8 +3454,11 @@ document.addEventListener('click', e => {
   }
   switch (a) {
     case 'bus-license': confirmModal('Herná licencia MHD','Jednorazový poplatok '+eur(D.BUS_LICENSE)+'.','Získať licenciu',()=>E.busLicense()); break;
-    case 'bus-buy': busBuyModal(b.dataset.v); break;
-    case 'bus-rent': busBuyModal(b.dataset.v,true); break;
+    case 'bus-buy': busBuyModal(b.dataset.v,false,b.dataset.dealer||null); break;
+    case 'bus-rent': busBuyModal(b.dataset.v,true,b.dataset.dealer||null); break;
+    case 'bus-detail': busFleetModal(id); break;
+    case 'shop-bus': dealerSel=null;filters.dealerCat='bus';filters.dealerRegion='all';location.hash='predajcovia';break;
+    case 'shop-used-bus': Object.assign(filters,{usedCat:'bus',usedBrand:'all',usedBusType:'all',usedQuery:'',usedRegion:'all',usedPage:0});location.hash='bazar';break;
     case 'bus-intl': confirmModal('Medzinárodná autobusová licencia','Herný jednorazový poplatok '+eur(E.BUS_INTL_LICENSE)+'.','Získať',()=>E.busIntlLicense());break;
     case 'bus-renew': confirmModal('Predĺžiť nájom autobusu?','Ďalších 30 dní za dohodnutú cenu.','Predĺžiť',()=>E.busRenew(id));break;
     case 'bus-custom': busCustomModal();break;
@@ -3441,7 +3501,11 @@ document.addEventListener('click', e => {
     case 'dispatch-order':orderModal(id,{vid:+b.dataset.vid,did:+b.dataset.did});break;
     case 'site': siteModal(id); break;
     case 'eco-detail': ecoDetailModal(b.dataset.id);break;
-    case 'dealer': dealerSel = b.dataset.id || null; render(); window.scrollTo(0, 0); break;
+    case 'shop-home': dealerSel=null;filters.dealerCat='all';if(view==='predajcovia')render();break;
+    case 'shop-cat': if(b.dataset.g==='dealer'){dealerSel=null;filters.dealerCat=b.dataset.v;}else Object.assign(filters,{usedCat:b.dataset.v,usedBrand:'all',usedBusType:'all',usedPage:0});render();break;
+    case 'shop-clear': if(b.dataset.g==='used')Object.assign(filters,{usedQuery:'',usedBrand:'all',usedRegion:'all',usedBusType:'all',usedOrder:'price',usedPage:0});else Object.assign(filters,{shopQuery:'',shopBrand:'all',shopBusType:'all',shopDetailCat:'all',shopOrder:'name',shopDetailPage:0});render();break;
+    case 'shop-page': if(['shopDetailPage','usedPage'].includes(b.dataset.g)){filters[b.dataset.g]=Math.max(0,+b.dataset.v||0);render();window.scrollTo(0,0);}break;
+    case 'dealer': dealerSel = b.dataset.id || null; Object.assign(filters,{shopBrand:'all',shopQuery:'',shopBusType:'all',shopDetailCat:dealerSel&&D.DEALERS.some(d=>d.id===dealerSel&&d.cats.includes(filters.dealerCat))?filters.dealerCat:'all',shopOrder:'name',shopDetailPage:0});render();window.scrollTo(0, 0); break;
     case 'buy': buyModal(b.dataset.id); break;
     case 'buyused': usedModal(id); break;
     case 'vehdet': case 'selveh': vehModal(id); break;
@@ -3634,6 +3698,8 @@ document.addEventListener('change', e => {
   if (t.id === 'fkraj') { filters.kraj = t.value; filters.cargoPage=0;render(); }
   if (t.id === 'fsort') { filters.sort = t.value; filters.cargoPage=0;render(); }
   if(['eco-kind','eco-state'].includes(t.id)){filters[t.id==='eco-kind'?'ecoKind':'ecoState']=t.value;render();return;}
+  const shopSelects={'shop-brand':'shopBrand','shop-detail-cat':'shopDetailCat','shop-bus-type':'shopBusType','shop-order':'shopOrder','used-brand':'usedBrand','used-region':'usedRegion','used-order':'usedOrder','used-bus-type':'usedBusType'};
+  if(Object.hasOwn(shopSelects,t.id)){filters[shopSelects[t.id]]=t.value;filters[t.id.startsWith('used-')?'usedPage':'shopDetailPage']=0;render();return;}
   if(['dealer-cat','dealer-region','dealer-sort'].includes(t.id)){filters[{'dealer-cat':'dealerCat','dealer-region':'dealerRegion','dealer-sort':'dealerSort'}[t.id]]=t.value;render();return;}
   if (t.id === 'fled') { filters.ledger = t.value; render(); }
   if(t.id==='bus-kind'){filters.busKind=t.value;render();return;}
@@ -3660,7 +3726,7 @@ document.addEventListener('change', e => {
   if (t.id === 'loanM') { filters.loan.months = +t.value; render(); }
   if (t.id === 'imp') importSave(t.files[0]);
 });
-document.addEventListener('input', e => { if (/^snd-(master|music|sfx)$/.test(e.target.id) && window.AUDIO) { AUDIO.set({ [e.target.id.slice(4)]: +e.target.value / 100 }); const l = e.target.previousElementSibling && e.target.previousElementSibling.querySelector('.mute'); if (l) l.textContent = e.target.value + ' %'; return; } if (e.target.id === 'help-q') { filters.helpQ = e.target.value; clearTimeout(window.__hq); window.__hq = setTimeout(() => { render(); const f = $('#help-q'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); return; } if (e.target.id === 'fq') { filters.q = e.target.value; filters.cargoPage=0;clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const f = $('#fq'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); } });
+document.addEventListener('input', e => { if(['shop-query','used-query'].includes(e.target.id)){const id=e.target.id,isUsed=id==='used-query';filters[isUsed?'usedQuery':'shopQuery']=e.target.value;filters[isUsed?'usedPage':'shopDetailPage']=0;clearTimeout(window.__shopq);window.__shopq=setTimeout(()=>{render();const f=document.getElementById(id);if(f&&document.activeElement===f)f.setSelectionRange(f.value.length,f.value.length);},180);return;} if (/^snd-(master|music|sfx)$/.test(e.target.id) && window.AUDIO) { AUDIO.set({ [e.target.id.slice(4)]: +e.target.value / 100 }); const l = e.target.previousElementSibling && e.target.previousElementSibling.querySelector('.mute'); if (l) l.textContent = e.target.value + ' %'; return; } if (e.target.id === 'help-q') { filters.helpQ = e.target.value; clearTimeout(window.__hq); window.__hq = setTimeout(() => { render(); const f = $('#help-q'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); return; } if (e.target.id === 'fq') { filters.q = e.target.value; filters.cargoPage=0;clearTimeout(window.__fq); window.__fq = setTimeout(() => { render(); const f = $('#fq'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }, 250); } });
 document.addEventListener('submit', e => {
   if (e.target.id === 'cof') { e.preventDefault(); const n = $('#c-n').value.trim(); if (n.length > 1) { S().company.name = n; saveGame(); render(); toast('Údaje firmy sú uložené.', 'ok'); } }
 });
