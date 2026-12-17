@@ -4867,7 +4867,8 @@ function tickConstruction(p,ph){
     if(unit.op.absent||unit.op.busy!=='proj:'+p.id){ph.constructionPause='Strojník nie je dostupný.';return;}
     if(fieldRepair(unit.m,p)){ph.constructionPause='Stroj v oprave.';return;}
   }
-  const q=constructionStageQuote(p,ph,c,stage,unit),amount=Math.min(stage.end-ph.done,q.rate/PROJECT_SHIFT_MIN),fraction=amount/Math.max(EARTH_EPS,stage.end-ph.done);
+  const q=constructionStageQuote(p,ph,c,stage,unit),amount=Math.min(stage.end-ph.done,q.rate/PROJECT_SHIFT_MIN,constructionReadiness(p,ph).remaining),fraction=amount/Math.max(EARTH_EPS,stage.end-ph.done);
+  if(amount<=EARTH_EPS)return;
   const material=q.material*fraction,operating=q.operating*fraction,fuel=q.fuel*fraction;
   if(S.money<material+operating+fuel){ph.constructionPause='Nedostatok hotovosti na materiál a prevádzku.';return;}
   ph.constructionPause=null;cost('materialy',material);cost('servis',operating);if(fuel)cost('palivo',fuel);p.cost+=material+operating+fuel;
@@ -5454,9 +5455,23 @@ function projectPhaseProgress(ph){
   const delta=ph.k==='build'&&c&&c.workTotal>0?ph.subQty*Math.max(0,Math.min(1,1-c.workLeft/c.workTotal)):0;
   return Math.min(ph.qty,ph.done+delta);
 }
+// Modelové pracovné úseky: iba dokončený výkop, odvezená zemina a dodaný
+// materiál odomykajú prácu. Kapacita je odvodená zo stavu, nie zo samostatnej
+// rezervácie; funguje aj v existujúcich uloženiach a pri subdodávkach.
+function constructionReadiness(p,ph){
+  const sections=10,prior=p.phases.slice(0,ph.i);
+  const items=prior.map(x=>({kind:x.k,name:x.n,ratio:x.qty<=EARTH_EPS?1:Math.max(0,Math.min(1,x.done/x.qty))}));
+  const ratio=Math.min(1,...items.map(x=>x.ratio));
+  // Zaokrúhlenie iba na celé pripravené úseky, nie na najbližší úsek.
+  const ready=Math.min(sections,Math.floor(ratio*sections+EARTH_EPS));
+  const limit=ph.qty*ready/sections,progress=projectPhaseProgress(ph);
+  return {sections,ready,limit,progress,remaining:Math.max(0,limit-progress),
+    blockers:items.filter(x=>x.ratio<1-EARTH_EPS&&Math.floor(x.ratio*sections+EARTH_EPS)===ready)};
+}
 function phaseAvailable(p, ph) {
   if (p.status !== 'active' || ph.done >= ph.qty - EARTH_EPS) return false;
-  return ph.k !== 'build' || p.phases.slice(0, ph.i).every(x => x.done >= x.qty - EARTH_EPS);
+  if(ph.k!=='build')return true;
+  const r=constructionReadiness(p,ph);return r.ready===r.sections||r.remaining>EARTH_EPS;
 }
 const PROJECT_SHIFTS = [[420, 660], [690, 960]];
 const PROJECT_SHIFT_MIN = PROJECT_SHIFTS.reduce((total, [from, to]) => total + to - from, 0);
@@ -6207,7 +6222,7 @@ function tickProjects() {
       if (p.status !== 'active') break;
       tickProjectReleases(p,ph);
       if(ph.k==='build'&&ph.crewId){if(work&&phaseAvailable(p,ph))tickConstruction(p,ph);continue;}
-      const sc=ph.subContract,subReady=!sc?.partner||(S.t>=sc.ready&&phaseAvailable(p,ph));
+      const sc=ph.subContract,subReady=(!sc?.partner||S.t>=sc.ready&&phaseAvailable(p,ph))&&(ph.k!=='build'||phaseAvailable(p,ph));
       if(sc?.partner&&subReady&&work&&sc.started==null){sc.started=S.t;ph.subEnd=subWorkEnd(p,ph);}
       if (p.earthwork && ph.unit === 'm3') {
         if (ph.subQty && ph.subContract?.volumeTotal) tickVolumeSub(p,ph,work&&subReady);
@@ -6218,9 +6233,15 @@ function tickProjects() {
       if (ph.subQty) {
         const c = ph.subContract;
         const source=c?.materialSiteId&&materialSite(c.materialSiteId);
-        if (c && work && subReady && c.workLeft > 0 && (!source||facilityOpen(source))) c.workLeft--;
-        if(c&&source&&S.t%30===0)ph.subEnd=projectWorkEnd(p,c.workLeft);
-        if (c ? c.workLeft <= 0 : S.t >= ph.subEnd) finishSubcontract(p, ph);
+        if (c && work && subReady && c.workLeft > 0 && (!source||facilityOpen(source))) {
+          // Aj zmluvná partia odpracuje len minúty, ktoré má pripravené.
+          const prep=ph.k==='build'?constructionReadiness(p,ph):null;
+          const allowed=prep&&prep.ready<prep.sections?prep.remaining*c.workTotal/Math.max(EARTH_EPS,ph.subQty):Infinity;
+          c.workLeft=Math.max(0,c.workLeft-Math.min(1,allowed));
+        }
+        if(c&&(source||ph.k==='build')&&S.t%30===0)ph.subEnd=projectWorkEnd(p,c.workLeft,Math.max(S.t,c.ready||S.t));
+        // Staré predplatené subdodávky bez merania minút sa odovzdajú až po plnej príprave.
+        if (c ? c.workLeft <= EARTH_EPS : S.t >= ph.subEnd&&(ph.k!=='build'||constructionReadiness(p,ph).ready===10)) finishSubcontract(p, ph);
       }
       if (!work || ph.mode !== 'own' || !ph.res || ph.done >= ph.qty) continue;
       for (const unit of projectMachines(ph)) {
@@ -6652,8 +6673,8 @@ function calendarActual(){
     const p=P_(c.assignment.pid),ph=p?.phases[c.assignment.i];
     if(p?.status==='active'&&ph?.crewId===c.id){
       const ready=phaseAvailable(p,ph)&&!ph.constructionPause,unit=constructionMachine(p,ph),stage=constructionStage(p,ph);
-      rows.push({title:c.name+' – '+p.n,place:cn(p.city),keys:c.members.map(id=>'p:'+id),start:S.t,end:ready?projectWorkEnd(p,constructionQuote(p,ph,c).minutes):null,kind:'site',status:'running'});
-      if(unit&&stage)rows.push({title:stage.n+' – '+p.n,place:cn(p.city),keys:['m:'+unit.m.id,'p:'+unit.op.id],start:S.t,end:ready&&unit.m.status==='site'?projectWorkEnd(p,constructionStageQuote(p,ph,c,stage,unit).minutes):null,kind:'site',status:'running'});
+      rows.push({title:c.name+' – '+p.n,place:cn(p.city),keys:c.members.map(id=>'p:'+id),start:S.t,end:ready&&constructionReadiness(p,ph).ready===10?projectWorkEnd(p,constructionQuote(p,ph,c).minutes):null,kind:'site',status:'running'});
+      if(unit&&stage)rows.push({title:stage.n+' – '+p.n,place:cn(p.city),keys:['m:'+unit.m.id,'p:'+unit.op.id],start:S.t,end:ready&&constructionReadiness(p,ph).ready===10&&unit.m.status==='site'?projectWorkEnd(p,constructionStageQuote(p,ph,c,stage,unit).minutes):null,kind:'site',status:'running'});
     }
   }
   for(const p of S.staff)if(p.absent)rows.push({title:ABS[p.absent.k]||'Neprítomnosť',place:'',keys:['p:'+p.id],start:S.t,end:p.absent.until,kind:'block',status:'running'});
@@ -8175,7 +8196,7 @@ window.ENGINE = {
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, managementInfo, setManagement, runManagement, managementResolve,
-  CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, constructionStages, constructionStage, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
+  CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, constructionStages, constructionStage, constructionReadiness, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   materialSite, materialSites, siteInfo, isTipper, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };

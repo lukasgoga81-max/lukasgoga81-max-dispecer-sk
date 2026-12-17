@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.76.0',d:'2026-12-17',items:[
+    'Stavebné práce môžu začať už počas výkopu, odvozu zeminy a dovozu materiálu podľa desiatich modelových pracovných úsekov.',
+    'Vlastná čata aj subdodávateľ pracujú po pripravených úsekoch, automaticky sa pozastavia pri chýbajúcej kapacite a pokračujú po jej uvoľnení.',
+    'Prehľad pripravených úsekov a limitujúcej fázy v mobile aj na počítači, správny stav 3D animácií a zachovanie uložených projektov.'
+  ]},
   {v:'0.75.0',d:'2026-12-17',items:[
     'Servis a prezúvanie zmluvných vozidiel aj počas pracovnej zmeny; dispečer hľadá kompatibilné náhradné vozidlo bez automatického nákupu.',
     'MKD: dočasná náhradná súprava a vodič, servis v zazmluvnenej sieti a návrat na objednaný servis bez rušenia linky.',

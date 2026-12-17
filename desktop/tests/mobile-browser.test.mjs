@@ -124,6 +124,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
     assert.equal(await ev("!!document.querySelector('.project-card')"),true);
     assert.ok(await ev("document.querySelector('.project-card').getBoundingClientRect().right <= innerWidth+1"));
     assert.ok(await ev("document.querySelector('.earthwork').innerText.includes('Bilancia zeminy')"));
+    assert.ok(await ev("document.querySelector('.project-card').innerText.includes('Pripravené úseky: 0 / 10')"));
     if(w===390) {
       await ev("document.querySelector('[data-a=crew-stages]').click()");
       assert.ok(await ev("document.querySelector('#modal').innerText.includes('Technologický plán') && document.querySelector('#modal').innerText.includes('Vhodná technika') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
