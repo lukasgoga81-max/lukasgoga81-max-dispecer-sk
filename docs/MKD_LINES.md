@@ -1,5 +1,7 @@
 # Pravidelné MKD linky – 0.52.0
 
+> Táto stránka opisuje pôvodnú verziu. Aktuálne rozšírenie 0.60 je zdokumentované v [EXPANSION_060.md](EXPANSION_060.md).
+
 ## Herný postup
 1. V Zákazky → Medzinárodná získať licenciu Spoločenstva. Kariéra musí odomknúť MKD aj rámcové zmluvy.
 2. V Zákazky → MKD linky vybrať jednu zo 16 modelových obojsmerných relácií. Ponuka určuje dva rôzne kompatibilné náklady, cenu oboch smerov, kilometre a osem týždňov trvania.

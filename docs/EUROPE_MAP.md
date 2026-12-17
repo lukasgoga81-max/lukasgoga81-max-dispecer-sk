@@ -1,5 +1,7 @@
 # European Map Expansion – 0.51.0
 
+> Táto stránka opisuje pôvodnú verziu. Aktuálne rozšírenie 0.60 je zdokumentované v [EXPANSION_060.md](EXPANSION_060.md).
+
 ## Pokrytie
 
 Herná offline mapa má 324 obchodovateľných miest (151 pôvodných + 173 nových), všetkých 27 hlavných miest členských štátov EU, 982 uzlov a 1 331 obojsmerných hrán. Pribudlo 15 modelových trajektových spojení vrátane Írska, Malty a Cypru; Taliansko, Škandinávia a Pobaltie majú ďalšie spojenia. Použiteľná cestná sieť je model hlavných koridorov, nie kompletné navigačné dáta ani všetky obce. Mapové pokrytie je európsky kontinent a hlavné ostrovné oblasti; zámorské územia, Azory, Madeira a Kanárske ostrovy nie sú súčasťou tejto hernej mapy.

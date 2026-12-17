@@ -618,6 +618,23 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev("ENGINE.S.passenger.lines.length"),1);
   await resize(390,844);
   assert.ok(await ev("document.querySelector('#view').innerText.includes('Moje aktívne linky') && document.documentElement.scrollWidth<=innerWidth+1"));
+  // New passenger management: independent licence, rental modal, regional tender and asset map.
+  await ev("ENGINE.S.money=1000000;document.querySelector('[data-a=bus-intl]').click();document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.ok(await ev("ENGINE.S.passenger.intlLicensed"));
+  await ev("document.querySelector('[data-a=bus-rent][data-v=regional]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  assert.ok(await ev("ENGINE.S.passenger.fleet.some(b=>b.model==='regional'&&b.leaseUntil)"));
+  await ev("document.querySelector('[data-a=bus-hire]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  await ev("document.querySelector('#bus-kind').value='regional';document.querySelector('#bus-kind').dispatchEvent(new Event('change',{bubbles:true}))");
+  await ev("document.querySelector('[data-a=bus-sign]').click();document.querySelector('#modal [data-a=bus-ok]').click()");
+  assert.ok(await ev("ENGINE.S.passenger.lines.some(l=>l.plan?.kind==='regional')"));
+  await ev("document.querySelector('[data-a=bus-build][data-v=depot]').click();document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.ok(await ev("ENGINE.S.passenger.facilities.some(f=>f.type==='depot')"));
+  await go('mapa');
+  await ev("document.querySelector('#mapF').value='buses';document.querySelector('#mapF').dispatchEvent(new Event('change',{bubbles:true}))");
+  await until(()=>ev("!!document.querySelector('[data-a=mapsel][data-k=bus]')"));
+  await ev("document.querySelector('[data-a=mapsel][data-k=bus]').click()");
+  assert.ok(await ev("document.querySelector('#map-units').innerText.includes('Autobusová doprava') && document.documentElement.scrollWidth<=innerWidth+1"));
+
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?onboard=1'});
@@ -628,7 +645,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   for(const [w,h] of [[320,680],[390,844],[1280,800]]){
     await resize(w,h);await sleep(100);
     assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===6"));
-    assert.ok(await ev("document.querySelector('.upcoming-sectors').textContent.includes('Prímestská a diaľková autobusová doprava') && !document.querySelector('.upcoming-sectors input')"));
+    assert.ok(await ev("document.querySelector('.upcoming-sectors').textContent.includes('Železnica') && document.querySelector('.upcoming-sectors').textContent.includes('Letectvo') && !document.querySelector('.upcoming-sectors input')"));
   }
   await resize(390,844);
   await ev("document.querySelector('input[name=pack][value=materialy]').click();document.querySelector('input[name=diff][value=tazka]').click()");

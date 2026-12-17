@@ -17,11 +17,11 @@ function sign(x,pm=true){
   assert.equal(x.E.busSign('PO-1',b.id,a.id,pm?d.id:null),'');
   return p.lines[0];
 }
-test('bus start: six profiles, three bus models, 16 city routes; one initial purchase/licence and two drivers',()=>{
+test('bus start: six profiles, six bus models, 16 original city routes; one initial purchase/licence and two drivers',()=>{
   const {D,E,S}=fixture();
   const p=E.busState();
   assert.equal(D.BUS_ROUTES.length,16);assert.equal(new Set(D.BUS_ROUTES.map(r=>r.id)).size,16);
-  assert.equal(Object.keys(D.BUS_MODELS).length,3);
+  assert.equal(Object.keys(D.BUS_MODELS).length,6);
   assert.equal(S.company.sector,'passenger');
   assert.equal(S.money,225000);assert.equal(p.licensed,true);
   assert.equal(p.fleet.length,1);assert.equal(p.drivers.length,2);
@@ -115,4 +115,70 @@ test('cancel and reassign cannot give a driver both shifts on the same day',()=>
   assert.equal(E.busCancel(l.id),'');
   assert.match(E.busSign('PO-1',b,second,a),/inej zmene/);
   assert.equal(E.busSign('PO-1',b,a,second),'');
+});
+
+test('0.60: regional, school, intercity, international and charter corridors; city loops remain identical',()=>{
+  const {E,D}=fixture('autobusy','BA'),routes=E.busRoutes();
+  assert.equal(routes.length,95);
+  assert.equal(new Set(routes.map(r=>r.id)).size,routes.length);
+  assert.deepEqual([...new Set(routes.map(E.busKind))].sort(),['charter','intercity','international','regional','school','urban']);
+  for(const r of routes.filter(r=>r.kind)){
+    assert.ok(r.duration>0&&r.km>0&&r.length>=r.km-.1);
+    assert.ok(Math.abs(r.length-2*E.route(r.city,r.to).len)<.11);
+    for(const slot of E.busSlots(r,true))if(!E.busLong(r))assert.ok(slot.minute+r.duration<=(slot.shift==='am'?840:1320));
+    if(E.busLong(r)){assert.equal(E.busSlots(r,true).length,1);assert.ok(r.duration<=5*1440);}
+  }
+  assert.equal(D.BUS_ROUTES.length,16);
+});
+test('regional tender has validated model, bid, 90-day term and snapshot; one payment on completed run',()=>{
+  const {E,S}=fixture();const p=E.busState();
+  S.money=500000;
+  const r=E.busRoute('regional:PO:SB');
+  assert.ok(r);assert.match(E.busSign(r.id,p.fleet[0].id,p.drivers[0].id),/typ autobusu/);
+  assert.equal(E.busBuy('regional','PO'), '');const b=p.fleet.at(-1),d=p.drivers[0];
+  const before=S.money;assert.notEqual(E.busSign(r.id,b.id,d.id,null,1.1),'');assert.equal(S.money,before);
+  assert.equal(E.busSign(r.id,b.id,d.id,null,.88),'');let l=p.lines[0];assert.equal(l.until,S.t+90*1440);assert.equal(l.plan.id,r.id);
+  const next=E.busNext(l);S.t=next-1;E.step();assert.ok(l.trip);
+  const expected=l.trip.subsidy;assert.ok(Math.abs(expected-r.km*r.subsidy*.88)<.011);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));l=E.busState().lines[0];
+  E.S.t=l.trip.arrive-1;E.step();assert.equal(l.runs,1);assert.equal(l.subsidy,expected);
+  assert.equal(E.busState().history.length,1);E.step();assert.equal(l.runs,1);
+  assert.equal(E.busCancel(l.id),'');assert.equal(E.busState().archived[0].status,'cancelled');
+  assert.ok(E.S.ledger.some(x=>x.cat==='pokuty'&&x.txt.includes('výpoveď')));
+});
+test('international needs separate licence, multi-day trip reserves assets and driver, map follows model route',()=>{
+  const {E,S}=fixture('autobusy','BA'),p=E.busState();S.money=1000000;
+  assert.equal(E.busBuy('coach','BA'),'');const b=p.fleet.at(-1),driver=p.drivers[0],r=E.busRoute('international:BA:PRG');
+  assert.ok(E.busLong(r));assert.match(E.busSign(r.id,b.id,driver.id),/medzinárodnú/);
+  assert.equal(E.busIntlLicense(),'');assert.notEqual(E.busSign(r.id,b.id,driver.id,p.drivers[1].id),'');
+  assert.equal(E.busSign(r.id,b.id,driver.id),'');
+  const l=p.lines[0],next=E.busNext(l);S.t=next-1;E.step();assert.ok(l.trip);assert.notEqual(E.busSell(b.id),'');assert.notEqual(E.busFire(driver.id),'');
+  S.t=l.trip.depart+Math.floor(r.duration/2);
+  assert.ok(Math.abs(E.busPosition(b)[0]-E.CITY.PRG.lon)<.08);
+  S.t=l.trip.arrive-1;E.step();assert.equal(l.runs,1);assert.ok(driver.restUntil>S.t);assert.equal(b.km,r.km);
+  assert.equal(E.busCancel(l.id),'');assert.match(E.busSign(r.id,b.id,driver.id),/odpočíva/);
+  assert.equal(E.openBranch('VIE','parkovisko'),'');assert.ok(E.busBaseCities().includes('VIE'));
+});
+test('one-off charter, lease fees and lease renewal/return never produce vehicle sale proceeds',()=>{
+  const {E,S}=fixture('autobusy','BA'),p=E.busState();S.money=500000;
+  const price=E.busLeasePrice('coach'),before=S.money;assert.equal(E.busBuy('coach','BA',true),'');assert.equal(S.money,before-price);
+  const b=p.fleet.at(-1),driver=p.drivers[0];assert.equal(E.busValue(b),0);assert.notEqual(E.busRenew(b.id),'');
+  assert.equal(E.busIntlLicense(),'');assert.equal(E.busSign('charter:BA:VIE',b.id,driver.id),'');
+  const l=p.lines[0];S.t=E.busNext(l)-1;E.step();assert.ok(l.trip);assert.equal(l.trip.tickets,l.plan.charterPay);
+  S.t=l.trip.arrive-1;E.step();assert.equal(p.lines.length,0);assert.equal(p.archived[0].status,'done');
+  S.t=b.leaseUntil-7*1440;const renewal=S.money;assert.equal(E.busRenew(b.id),'');assert.equal(S.money,renewal-price);assert.notEqual(E.busRenew(b.id),'');
+  const balance=S.money;assert.equal(E.busSell(b.id),'');assert.equal(S.money,balance);
+});
+test('custom timetable rejects unsafe interval, no subsidy and can be signed/removed, station/depot persist and affect service',()=>{
+  const {E,S}=fixture('autobusy','PO'),p=E.busState();S.money=1000000;
+  const badStart=S.nid;assert.notEqual(E.busCustom('PO','KE',6,60,7,true),'');assert.equal(S.nid,badStart);
+  assert.equal(E.busCustom('PO','KE',6,240,7,true),'');const route=p.custom[0];assert.ok(route.custom);assert.equal(route.subsidy,0);assert.equal(route.fare,7);
+  assert.equal(E.busBuild('PO','depot'),'');assert.equal(E.busBuild('PO','terminal'),'');assert.notEqual(E.busBuild('PO','depot'),'');
+  assert.equal(E.busFacilityReady('PO','depot'),false);
+  S.t=5*1440;assert.equal(E.busFacilityReady('PO','depot'),true);assert.equal(E.busFacilityReady('PO','terminal'),true);
+  const b=p.fleet[0];b.serviceKm=100;const balance=S.money;assert.equal(E.busService(b.id),'');assert.equal(S.money,balance-1280);assert.equal(b.serviceUntil,S.t+120);
+  S.t+=119;E.step();assert.equal(b.serviceUntil,null);
+  assert.equal(E.busBuy('intercity','PO'),'');assert.equal(E.busSign(route.id,p.fleet.at(-1).id,p.drivers[0].id),'');assert.notEqual(E.busDeleteCustom(route.id),'');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(E.busState().custom.length,1);assert.equal(E.busState().facilities.length,2);
+  assert.ok(E.busInfraValue()>=210000);assert.equal(E.busCancel(E.busState().lines[0].id),'');assert.equal(E.busDeleteCustom(route.id),'');
 });

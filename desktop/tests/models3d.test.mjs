@@ -14,6 +14,7 @@ const M=context.window.M3D;
 assert.equal(await M.load(),true);
 
 const specs=[
+  ...['mini','city12','artic18','regional','intercity','coach'].map(id=>({cat:'bus',id})),
   {cat:'van',id:'service-sprinter'},{cat:'van',id:'service-crafter-tyre'},{cat:'c75',id:'recovery-daily'},{cat:'c12',id:'recovery-tgs'},
   {cat:'car',id:'skoda-octavia'},{cat:'car',id:'toyota-hilux'},{cat:'van',id:'mercedes-sprinter'},
   {cat:'van',id:'vw-caddy'},{cat:'c75',body:'skrina'},{cat:'c12',body:'sklapac'},
@@ -96,5 +97,27 @@ test('priemyselná zóna: geometria všetkých šiestich prevádzok, dynamické 
   const stop=before.map(([n])=>[n,n.quaternion.clone(),n.position.clone()]);
   frame(1800);assert.ok(stop.every(([n,q,p])=>q.angleTo(n.quaternion)<1e-5&&p.distanceTo(n.position)<1e-5));
   state.city='KE';state.plants=[];frame(2500);frame(3000);assert.equal(scene.children.filter(g=>g.isGroup&&g.position.z===-67).length,0);
+  api.destroy();
+});
+
+test('bus depot and terminal: geometry, model parking, actual trip phase visibility and gate',()=>{
+  let frame,scene;
+  context.document.createElement=()=>({getContext:()=>({fillRect(){},fillText(){},save(){},restore(){},translate(){},scale(){},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){}})});
+  context.navigator={hardwareConcurrency:4,userAgent:'Android'};
+  context.ResizeObserver=class{observe(){}disconnect(){}};
+  context.requestAnimationFrame=fn=>{frame=fn;};
+  T.WebGLRenderer=class{shadowMap={};setPixelRatio(){}setSize(){}dispose(){}render(s){scene=s;}domElement={style:{},addEventListener(){},remove(){}};};
+  vm.runInContext(readFileSync(new URL('site3d.js',js),'utf8'),context);
+  const el={clientWidth:390,clientHeight:410,isConnected:true,appendChild(){}};
+  const state={city:'BA',lv:{admin:1,park:1},plants:[],parked:[],build:[],busFacilities:[{id:1,type:'depot',progress:1},{id:2,type:'terminal',progress:.5}],buses:[{id:3,spec:{cat:'bus',id:'coach',color:'#2050ab'},mode:'parked',progress:0}],color:'#1d4ed8',ini:'EIS',whHere:true,hour:12,wx:'jasno',paused:false};
+  const api=context.window.SITE3D.campus(el,()=>state);assert.ok(api);frame(1000);
+  const bus=scene.children.find(g=>g.userData.size&&Math.abs(g.userData.size.x-14)<.5&&g.position.z===86);
+  assert.ok(bus,'coach is parked in passenger annex');
+  const terminal=scene.children.find(g=>g.isGroup&&g.position.x===30&&g.position.z===66);assert.ok(terminal);assert.equal(terminal.scale.y,.5);
+  state.busFacilities[1].progress=1;state.buses[0].mode='departing';state.buses[0].progress=.8;
+  for(let i=1;i<=7;i++)frame(1000+100*i);
+  assert.equal(terminal.scale.y,1);assert.ok(bus.position.z<72);
+  state.buses[0].mode='away';for(let i=8;i<=14;i++)frame(1000+100*i);assert.equal(bus.visible,false);
+  state.buses[0].mode='arriving';state.buses[0].progress=.5;for(let i=15;i<=21;i++)frame(1000+100*i);assert.equal(bus.visible,true);
   api.destroy();
 });
