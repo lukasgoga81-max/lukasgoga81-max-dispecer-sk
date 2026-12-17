@@ -603,6 +603,9 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("!document.querySelector('#spd [data-v=\"100\"]')"));
   assert.equal(await ev("ENGINE.setSimulationSpeed(100)"),false);
   await go('prehlad');
+  await go('online');
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Online server ešte nie je nakonfigurovaný')"));
+  assert.equal(await ev("document.querySelector('#view [data-a=online-register]')"),null);
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?onboard=1'});
