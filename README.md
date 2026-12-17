@@ -80,6 +80,8 @@ Kľúč ani heslá nikdy nepatria do gitu. Bez nich sa APK podpíše dočasným 
 
 ## Plán
 
+- [x] 0.48.0 – prepínateľné areály pobočiek, výrobné linky, zásobovanie a rámcové ceny, animovaná priemyselná 3D zóna
+
 - [x] 0.47.0 – technologické etapy stavieb, špecializované čaty, nasadenie skutočnej techniky a voliteľná úsporná automatika
 - [x] 0.46.1 – presné konflikty rezervácií pri nasadení sklápačov
 

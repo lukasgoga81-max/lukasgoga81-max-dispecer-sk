@@ -65,3 +65,33 @@ test('animované skupiny rýpadla, nakladača, žeriava a sklápača sú zachova
   r.setLoad(1);assert.equal(load.visible,true);assert.equal(load.scale.y,1);
   M.h().dispose(o);
 });
+
+test('priemyselná zóna: geometria všetkých šiestich prevádzok, dynamické zásoby a zastavenie animácie',()=>{
+  // Použije sa skutočný Three.js; zachytí sa iba WebGL výstup a čas snímky.
+  let frame,scene;
+  context.document.createElement=()=>({getContext:()=>({fillRect(){},fillText(){},save(){},restore(){},translate(){},scale(){},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){}})});
+  context.navigator={hardwareConcurrency:4,userAgent:'Android'};
+  context.ResizeObserver=class{observe(){}disconnect(){}};
+  context.requestAnimationFrame=fn=>{frame=fn;};
+  T.WebGLRenderer=class{shadowMap={};setPixelRatio(){}setSize(){}dispose(){}render(s){scene=s;}domElement={style:{},addEventListener(){},remove(){}};};
+  vm.runInContext(readFileSync(new URL('site3d.js',js),'utf8'),context);
+  const el={clientWidth:390,clientHeight:410,isConnected:true,appendChild(){}};
+  const types=['quarry','recycle','soil','concrete','asphalt','precast'];
+  const state={city:'PO',lv:{admin:1,park:1,dielna:1,cerpacia:1},plants:types.map((type,i)=>({id:i+1,type,working:true,progress:1,stock:{stone32:150,stone63:100,sand:100,soil:100,rubble:50,recycled:50,readymix:80}})),parked:[],build:[],color:'#1d4ed8',ini:'DSK',whHere:true,hour:12,wx:'jasno',paused:false};
+  const api=context.window.SITE3D.campus(el,()=>state);assert.ok(api);
+  frame(1000);assert.ok(scene);
+  const plants=scene.children.filter(g=>g.isGroup&&g.position.z===-67);
+  assert.equal(plants.length,6);let calls=0;
+  for(const p of plants){
+    const bounds=new T.Box3().setFromObject(p);assert.ok(bounds.max.y>2&&bounds.max.y<22);
+    p.traverse(o=>{if(o.isMesh){calls++;assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));}});
+  }
+  assert.ok(calls<250,'priemyselné objekty majú zoskupenú geometriu: '+calls);
+  const before=[];plants.forEach(g=>g.traverse(n=>before.push([n,n.quaternion.clone(),n.position.clone()])));
+  frame(1100);assert.ok(before.some(([n,q,p])=>q.angleTo(n.quaternion)>1e-5||p.distanceTo(n.position)>1e-5));
+  state.paused=true;frame(1600);frame(1700);
+  const stop=before.map(([n])=>[n,n.quaternion.clone(),n.position.clone()]);
+  frame(1800);assert.ok(stop.every(([n,q,p])=>q.angleTo(n.quaternion)<1e-5&&p.distanceTo(n.position)<1e-5));
+  state.city='KE';state.plants=[];frame(2500);frame(3000);assert.equal(scene.children.filter(g=>g.isGroup&&g.position.z===-67).length,0);
+  api.destroy();
+});

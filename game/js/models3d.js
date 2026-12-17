@@ -851,5 +851,5 @@ function viewer(el, spec) {
   };
   return api;
 }
-window.M3D = { h: () => ({ T, mat, M, box, cyl, prof, pos, wheel, livTex, shade, stage, dispose }), load, ok: () => !!OK, thumb, peek: (spec, w = 360, h = 220) => CACHE.get('t|' + key(spec) + '|' + w + 'x' + h) || null, sprite, viewer, build: s => (OK ? build(s) : null) };
+window.M3D = { h: () => ({ T, mat, M, box, cyl, prof, pos, wheel, livTex, shade, stage, dispose, batchStatic }), load, ok: () => !!OK, thumb, peek: (spec, w = 360, h = 220) => CACHE.get('t|' + key(spec) + '|' + w + 'x' + h) || null, sprite, viewer, build: s => (OK ? build(s) : null) };
 })();

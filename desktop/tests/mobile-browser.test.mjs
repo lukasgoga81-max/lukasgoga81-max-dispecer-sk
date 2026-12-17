@@ -493,5 +493,23 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('#modal [data-a=hr-order]').click()");
   assert.ok(await ev("ENGINE.S.machines.some(m=>m.model==='cat-336'&&m.hire?.withOperator&&m.attachment==='hammer') && document.querySelector('#modal').hidden"));
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  // Výrobný areál: pobočka má oddelený stav; investícia a rámcový kontrakt cez mobilný dialóg.
+  await ev("ENGINE.S.money+=2000000;ENGINE.openBranch('KE','pobocka')");
+  await go('pobocky');
+  await ev("document.querySelector('[data-a=ind-campus][data-v=KE]').click()");
+  await until(()=>ev("location.hash==='#areal' && document.querySelector('#campus-city')?.value==='KE'"));
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Výrobný areál') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=ind-build]').click()");
+  assert.equal(await ev("document.querySelector('#fac-buy-city').value"),'KE');
+  await ev("document.querySelector('[data-a=fac-do-buy]').click()");
+  assert.ok(await ev("ENGINE.industryInfo('KE').facilities.some(f=>f.type==='concrete') && document.querySelector('#modal').hidden"));
+  await ev("document.querySelector('[data-a=ind-contract]').click()");
+  assert.ok(await ev("!!document.querySelector('#ind-price') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=ind-sign]').click()");
+  assert.ok(await ev("ENGINE.industryContracts('KE').length===1 && document.querySelector('#modal').hidden"));
+  await ev("(()=>{const e=document.querySelector('#campus-city');e.value='ZA';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  assert.ok(await ev("document.querySelector('#campus-city').value==='ZA' && !document.querySelector('.industry-card')"));
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  await go('prehlad');
   assert.deepEqual(errors,[]);
 });

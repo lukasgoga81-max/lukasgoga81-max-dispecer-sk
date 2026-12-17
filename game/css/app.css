@@ -908,3 +908,15 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .garage-requests .work-component{min-width:0}
 .garage-detail .work-metrics{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 .garage-detail .work-component-row{overflow-wrap:anywhere}
+
+/* Výrobný areál: rovnaké ovládanie na desktopoch aj dotykových zariadeniach. */
+.campus-switch{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.campus-switch label{font-weight:600;white-space:nowrap}.campus-switch select{max-width:440px;flex:1}
+.industry-summary{margin:0 0 14px}.industry-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px;margin-bottom:14px}
+.industry-grid+.card{margin-bottom:14px}.industry-mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin:10px 0}
+.industry-mini>div{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid var(--line);border-radius:8px;min-width:0}.industry-mini span{font-size:12px;opacity:.72}.industry-mini b{overflow-wrap:anywhere}
+.industry-stock{margin:14px 0}.industry-stock h3{margin:0 0 6px;font-size:13px}.industry-item{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0}.industry-item small{display:block;font-size:12px;opacity:.72;margin-top:3px}.industry-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.industry-contract{display:grid;grid-template-columns:1.5fr 1fr auto;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}.industry-contract>div{min-width:0}.industry-contract .sub{display:block}
+@media(max-width:600px){.campus-switch{align-items:stretch;flex-direction:column}.campus-switch select{max-width:none}.industry-contract{grid-template-columns:1fr 1fr}.industry-contract button{grid-column:1/-1;justify-self:start}.industry-card .hd{flex-wrap:wrap}.industry-actions button{min-height:40px}}
+
+.campus-fallback{height:100%;display:grid;place-items:center;color:#334155;text-align:center;padding:20px}.c3d:has(canvas) .campus-fallback{display:none}

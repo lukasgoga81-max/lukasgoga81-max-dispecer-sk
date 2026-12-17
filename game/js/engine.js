@@ -365,13 +365,14 @@ const OFFICE = {
   skladnik: { n: 'Skladník', sal: 1250, d: 'Kontroluje servisné plány a sklad, automaticky objednáva chýbajúce diely v nastavenom rozpočte.' },
   stavbyveduci: { n: 'Stavbyvedúci', sal: 2300, d: 'Riadi vlastnú stavebnú čatu a organizuje výstavbu.' },
   stavmajster: { n: 'Stavebný majster', sal: 1800, d: 'Vedie pracovníkov a kontroluje realizáciu.' },
+  vyrobar: { n: 'Obsluha výrobnej linky', sal: 1750, d: 'Obsluhuje jednu výrobnú prevádzku v areáli. Pridelenie v Areáli firmy.' },
   stavprac: { n: 'Stavebný pracovník', sal: 1450, d: 'Vykonáva stavebné a dokončovacie práce vo vlastnej čate.' },
   ekonom: { n: 'Ekonóm', sal: 1900, d: 'Kontroluje rozpočet stavieb, porovnáva subdodávateľov a predkladá objednávky podľa poverenia.' },
   garazmajster: { n: 'Garážmajster', sal: 1700, d: 'Sleduje technický stav a predkladá návrhy odstávok a opráv na schválenie vedením.' }
 };
 const officeN = job => S.staff.filter(p => p.role === 'office' && p.job === job && !p.absent).length;
 const OFFICE_SHIFTS={always:'Bez obmedzenia (pôvodný režim)',day:'Ranná 06:00 – 14:00',late:'Poobedná 14:00 – 22:00',night:'Nočná 22:00 – 06:00',week:'Pracovné dni 06:00 – 14:00'};
-const MANAGEMENT_ROLES=['dispecer','garazmajster','mechanik','skladnik','uctovnicka','stavbyveduci','ekonom'];
+const MANAGEMENT_ROLES=['dispecer','garazmajster','mechanik','skladnik','uctovnicka','stavbyveduci','ekonom','vyrobar'];
 function officeOnDuty(p,t=S.t){
   if(!p||p.role!=='office'||p.absent||p.busy)return false;
   const h=minOfDay(t),shift=p.officeShift||'always';
@@ -2357,6 +2358,7 @@ function fire(pid) {
   if(p.rentalMachine)return 'Externý strojník je súčasťou nájomnej zmluvy.';
   if(logisticsDriver(p))return 'Najprv nahraďte vodiča v zmluvnej flotile.';
   if (p.busy) return 'Zamestnanec je práve nasadený.';
+  if(materialsState().owned.some(f=>f.operatorId===pid))return 'Najprv odoberte zamestnanca z výrobnej prevádzky.';
   if(constructionCrews().some(c=>c.members.includes(pid)))return 'Najprv odoberte zamestnanca zo stavebnej čaty.';
   if(calList().some(x=>calLive(x)&&x.keys.includes('p:'+pid)))return 'Zamestnanec má rezerváciu v kalendári. Najprv ju zrušte.';
   post('mzdy', `Odstupné – ${p.n}`, -p.sal);
@@ -3137,6 +3139,8 @@ function openBranch(city, type) {
 }
 function closeBranch(id) {
   const b = (S.company.branches || []).find(x => x.id === id); if (!b) return '';
+  if(materialsState().owned.some(f=>f.city===b.city&&D.FACILITY_TYPES[f.type]?.recipe))return 'Pobočku s výrobnou prevádzkou nemožno zrušiť.';
+  if(industryContracts(b.city).some(c=>c.until>S.t&&c.remaining>0))return 'Najprv ukončite platné dodávateľské zmluvy.';
   S.company.branches = S.company.branches.filter(x => x !== b);
   emit('info', `Pobočka ${cn(b.city)} bola zrušená.`);
   return '';
@@ -4610,15 +4614,15 @@ function startOwn(type, city) {
 }
 
 // ---------- Materiálové prevádzky (herné ceny a kapacity) ----------
-const MATERIAL_KIND_PRODUCTS={quarry:['stone32','stone63'],gravel:['gravel','sand'],recycle:['recycled','soil'],soil:[],asphalt:['asphalt']};
-const SOURCE_PRODUCTS={gravel:['stone32','stone63','gravel','sand','recycled'],asphalt:['asphalt']};
+const MATERIAL_KIND_PRODUCTS={quarry:['stone32','stone63'],gravel:['gravel','sand'],recycle:['recycled','soil'],soil:[],asphalt:['asphalt'],concrete:['readymix'],precast:['precast'],industrial:['cement','bitumen','water','rebar']};
+const SOURCE_PRODUCTS={gravel:['stone32','stone63','gravel','sand','recycled'],asphalt:['asphalt'],concrete:['precast']};
 const soilDensity=1.65;
 function materialsState(){
-  S.materials=S.materials||{sites:{},owned:[],entries:[]};return S.materials;
+  S.materials=S.materials||{sites:{},owned:[],entries:[]};S.materials.contracts||=[];S.materials.inbound||=[];return S.materials;
 }
 function materialSite(id){return D.MATERIAL_SITES.find(f=>f.id===Number(id))||materialsState().owned.find(f=>f.id===Number(id));}
 function allMaterialSites(){return D.MATERIAL_SITES.concat(materialsState().owned);}
-function facilityProducts(f){return f.own?(f.type==='quarry'?[f.product]:f.type==='recycle'?['recycled','soil']:['soil']):MATERIAL_KIND_PRODUCTS[f.type]||[];}
+function facilityProducts(f){if(f.own&&D.FACILITY_TYPES[f.type]?.recipe)return [D.FACILITY_TYPES[f.type].output];return f.own?(f.type==='quarry'?[f.product]:f.type==='recycle'?['recycled','soil']:['soil']):MATERIAL_KIND_PRODUCTS[f.type]||[];}
 function soilAccepts(f){return !!f&&['soil','recycle'].includes(f.type);}
 function siteData(f){
   const m=materialsState();
@@ -4630,7 +4634,7 @@ function siteData(f){
 }
 function sitePrice(f,k){return Math.round(D.MATERIAL_PRODUCTS[k].price*(f.m||1)*100)/100;}
 function soilFee(f){return f.own?(f.type==='soil'?1.2:1.5):Math.round((f.type==='recycle'?6:8)*(f.m||1)*100)/100;}
-function facilityOpen(f,t=S.t){const m=minOfDay(t);return (isWorkday(t)||f.own&&f.weekend)&&m>=360&&m<1080;}
+function facilityOpen(f,t=S.t){const m=minOfDay(t);return (!f.readyAt||f.readyAt<=t)&&(isWorkday(t)||f.own&&f.weekend)&&m>=360&&m<1080;}
 function facilityDistance(f,city){return Math.max(1,Math.round(km(f.node||f.city,city)*10)/10);}
 function materialReserved(id,k){
   return S.jobs.reduce((a,j)=>a+(j.order?.materialSiteId===id && j.order.grade===k&&!j.order.materialLoaded?j.order.w:0),0)
@@ -4664,14 +4668,17 @@ function siteRecord(f,txt,tonnes,amount){
 function buyMaterialFacility(type,city,product='stone32'){
   const opt=D.FACILITY_TYPES[type];
   if(!opt||!CITY_IDS.includes(city)||isForeign(city))return 'Vyberte typ prevádzky a slovenské mesto.';
+  if(opt.recipe&&!isBase(city))return 'Najprv otvorte pobočku v tomto meste.';
   if(type==='quarry'&&!['stone32','stone63'].includes(product))return 'Vyberte frakciu lomového kameniva.';
   if(materialsState().owned.some(f=>f.type===type&&f.city===city))return 'Takúto prevádzku v tomto meste už máte.';
   if(S.money<opt.price)return 'Nedostatok prostriedkov na investíciu.';
-  const f={id:nid(),type,name:opt.n+' – '+cn(city),city,node:city,local:0,m:1,own:true,product:type==='quarry'?product:null,weekend:false,producing:true};
+  const f={id:nid(),type,name:opt.n+' – '+cn(city),city,node:city,local:0,m:1,own:true,product:type==='quarry'?product:null,weekend:false,producing:true,investment:opt.price};
+  if(opt.recipe)Object.assign(f,{readyAt:S.t+opt.days*1440,buildStart:S.t,operatorId:null,wear:0,maintenanceUntil:0,producing:false,lastRun:null});
   materialsState().owned.push(f);siteData(f);post('investicie-materialy','Investícia – '+f.name,-opt.price);siteRecord(f,'Otvorenie prevádzky',0,-opt.price);return '';
 }
 function setMaterialFacility(id,key,value){
   const f=materialSite(id);if(!f||!f.own||!['weekend','producing'].includes(key))return 'Prevádzku nemožno meniť.';
+  if(value&&key==='producing'&&f.readyAt>S.t)return 'Prevádzka sa ešte stavia.';
   f[key]=!!value;return '';
 }
 function buyRubble(id,amount){
@@ -4691,10 +4698,112 @@ function sellMaterial(id,k,amount){
   a.stock[k]=Math.max(0,a.stock[k]-v);a.sold+=v;a.saleToday+=v;a.income+=price;
   post('trzby-materialy','Predaj s odberom zákazníka – '+D.MATERIAL_PRODUCTS[k].n+' · '+f.name,price);siteRecord(f,'Predaj '+D.MATERIAL_PRODUCTS[k].n,v,price);return '';
 }
+// Výrobné prevádzky používajú spoločné zásoby materiálového modulu, s oddelenými kontraktmi pre mesto.
+function industryCampuses(){return [...new Set(baseCities())];}
+function industryContracts(city){return materialsState().contracts.filter(c=>c.city===city);}
+function industryQuote(city,sid,key,volume,days,offer){
+  const f=materialSite(sid),n=Number(volume),d=Number(days),price=Number(offer),list=f&&D.MATERIAL_PRODUCTS[key]?sitePrice(f,key):0;
+  if(!isBase(city)||!f||f.own||!facilityProducts(f).includes(key)||!list||!Number.isInteger(n)||n<100||n>10000||![30,90,180].includes(d))return {error:'Vyberte dodávateľa, frakciu, 100 – 10 000 t a platnosť.'};
+  const discount=Math.min(.18,.025+Math.log10(n/100)*.055+(d===180?.035:d===90?.02:0));
+  const min=money2(list*(1-discount)),ask=offer==null?min:price;
+  if(!Number.isFinite(ask)||ask<min||ask>list)return {list,min,discount,error:'Dodávateľ prijme cenu od '+min.toFixed(2)+' do '+list.toFixed(2)+' €/t.'};
+  return {list,min,price:money2(ask),discount:1-ask/list,volume:n,days:d,error:''};
+}
+function industrySign(city,sid,key,volume,days,offer){
+  const q=industryQuote(city,sid,key,volume,days,offer);if(q.error)return q.error;
+  if(industryContracts(city).some(c=>c.sid===+sid&&c.key===key&&c.until>S.t&&c.remaining>0))return 'Na túto komoditu už máte platnú zmluvu.';
+  materialsState().contracts.push({id:nid(),city,sid:+sid,key,price:q.price,volume:q.volume,remaining:q.volume,start:S.t,until:S.t+q.days*1440});
+  return '';
+}
+function industryCancel(id){
+  const c=materialsState().contracts.find(x=>x.id===id);if(!c||c.until<=S.t)return 'Zmluva už nie je aktívna.';
+  c.until=S.t;return '';
+}
+function industrySources(id,key){
+  const f=materialSite(id);if(!f?.own||!D.FACILITY_TYPES[f.type]?.recipe?.[key])return [];
+  return allMaterialSites().filter(x=>x.id!==f.id&&facilityProducts(x).includes(key)&&(!x.own||x.city===f.city)&&(!x.readyAt||x.readyAt<=S.t)).map(x=>{
+    const c=industryContracts(f.city).find(c=>c.sid===x.id&&c.key===key&&c.until>S.t&&c.remaining>0);
+    return {id:x.id,name:x.name,own:x.own,price:x.own?0:c?.price??sitePrice(x,key),stock:availableMaterial(x,key),remaining:c?.remaining??null,contractId:c?.id??null,distance:facilityDistance(x,f.city)};
+  }).sort((a,b)=>a.price-b.price||a.distance-b.distance);
+}
+function industryIncoming(id){return materialsState().inbound.filter(o=>o.id===id);}
+function industryOrderQuote(id,key,sid,quantity){
+  id=Number(id);const f=materialSite(id),n=Number(quantity),src=industrySources(id,key).find(x=>x.id===+sid);
+  if(!f?.own||!src||!Number.isFinite(n)||n<1||n>500||Math.abs(n*10-Math.round(n*10))>1e-6)return {error:'Vyberte dodávateľa a množstvo 1 – 500 t (na desatiny).'};
+  if(f.readyAt>S.t)return {error:'Výrobná prevádzka sa ešte stavia.'};
+  if(n>src.stock+1e-7)return {error:'Dodávateľ nemá voľné zásoby.'};
+  if(src.remaining!=null&&n>src.remaining+1e-7)return {error:'Objednávka prevyšuje zostávajúci zmluvný objem.'};
+  if(totalSiteStock(f)+industryIncoming(id).reduce((a,b)=>a+b.qty,0)+n>D.FACILITY_TYPES[f.type].capacity+1e-7)return {error:'Nedostatočná kapacita skladu vrátane objednávok na ceste.'};
+  const freight=src.own?0:money2(Math.ceil(n/20)*(35+src.distance*2.15)),material=money2(n*src.price);
+  return {error:S.money<freight+material?'Nedostatok hotovosti.':'',src,n,freight,material,total:freight+material,eta:src.own?S.t:S.t+Math.ceil(src.distance/45*60+90)};
+}
+function industryOrder(id,key,sid,qty){
+  id=Number(id);const q=industryOrderQuote(id,key,sid,qty);if(q.error)return q.error;
+  const f=materialSite(id),src=materialSite(sid),a=siteData(src),v=siteData(f);
+  a.stock[key]=Math.max(0,(a.stock[key]||0)-q.n);a.sold+=q.n;
+  if(q.src.contractId){const c=materialsState().contracts.find(c=>c.id===q.src.contractId);c.remaining=Math.max(0,c.remaining-q.n);}
+  if(q.total){v.expense+=q.total;post('materialy','Objednávka '+D.MATERIAL_PRODUCTS[key].n+' – '+f.name,-q.total);}
+  if(q.src.own){v.stock[key]=(v.stock[key]||0)+q.n;v.received+=q.n;siteRecord(f,'Interný presun '+D.MATERIAL_PRODUCTS[key].n,q.n,0);}
+  else{materialsState().inbound.push({deliveryId:nid(),id:f.id,key,qty:q.n,start:S.t,eta:q.eta,sid:+sid});siteRecord(f,'Objednané '+D.MATERIAL_PRODUCTS[key].n,q.n,-q.total);}
+  return '';
+}
+function tickIndustryDeliveries(){
+  const m=materialsState();
+  for(const o of m.inbound.slice())if(o.eta<=S.t){
+    const f=materialSite(o.id);if(f){const a=siteData(f);a.stock[o.key]=(a.stock[o.key]||0)+o.qty;a.received+=o.qty;siteRecord(f,'Dodané '+D.MATERIAL_PRODUCTS[o.key].n,o.qty,0);}
+    m.inbound=m.inbound.filter(x=>x!==o);
+  }
+}
+function industryAssign(id,pid){
+  const f=materialSite(id),p=P(pid);if(!f?.own||!D.FACILITY_TYPES[f.type]?.recipe)return 'Neplatná linka.';
+  if(pid==null){f.operatorId=null;return '';}
+  if(!p||p.job!=='vyrobar'||p.busy||p.absent||materialsState().owned.some(x=>x.id!==id&&x.operatorId===pid))return 'Vyberte dostupnú nepridelenú obsluhu.';
+  f.operatorId=pid;return '';
+}
+function industryStatus(f){
+  const opt=D.FACILITY_TYPES[f.type],a=siteData(f),p=P(f.operatorId);
+  if(f.readyAt>S.t)return 'Vo výstavbe';
+  if(f.maintenanceUntil>S.t)return 'V servise';
+  if((f.wear||0)>=100)return 'Potrebuje servis';
+  if(!f.producing)return 'Odstavená';
+  if(!facilityOpen(f))return 'Mimo zmeny';
+  if(!p||!officeOnDuty(p)||calendarGuard(['p:'+p.id],S.t+60))return 'Chýba dostupná obsluha';
+  if(Object.entries(opt.recipe).some(([k,q])=>availableMaterial(f,k)<q*.1))return 'Chýbajú suroviny';
+  if(S.money<opt.cost*.1)return 'Nedostatok hotovosti';
+  return 'V prevádzke';
+}
+function tickIndustry(f){
+  if(industryStatus(f)!=='V prevádzke')return;
+  const a=siteData(f),opt=D.FACILITY_TYPES[f.type];
+  const n=Math.floor(Math.min(opt.rate,Math.max(0,S.money)/opt.cost,...Object.entries(opt.recipe).map(([k,q])=>availableMaterial(f,k)/q))*10)/10;
+  if(n<.1)return;
+  for(const [k,q] of Object.entries(opt.recipe))a.stock[k]=Math.max(0,(a.stock[k]||0)-n*q);
+  a.stock[opt.output]=(a.stock[opt.output]||0)+n;a.processed+=n;
+  const amount=money2(n*opt.cost);a.expense+=amount;cost('materialy',amount);f.wear=Math.min(100,(f.wear||0)+n/opt.rate*.45);f.lastRun=S.t;
+  siteRecord(f,'Výroba '+D.MATERIAL_PRODUCTS[opt.output].n,n,-amount);
+}
+function industryRepair(id){
+  const f=materialSite(id),opt=f&&D.FACILITY_TYPES[f.type];if(!f?.own||!opt?.recipe||f.readyAt>S.t||f.maintenanceUntil>S.t)return 'Servis teraz nie je dostupný.';
+  if(!(f.wear>0))return 'Linka nepotrebuje servis.';
+  const amount=money2(opt.price*.035*f.wear/100);if(S.money<amount)return 'Nedostatok hotovosti.';
+  post('servis','Servis výrobnej linky – '+f.name,-amount);siteData(f).expense+=amount;f.wear=0;f.maintenanceUntil=S.t+1440;return '';
+}
+function monthlyIndustry(){
+  for(const f of materialsState().owned){const opt=D.FACILITY_TYPES[f.type];if(!opt?.recipe||f.readyAt>S.t)continue;const a=siteData(f);a.expense+=opt.upkeep;post('ostatne','Prevádzka – '+f.name,-opt.upkeep);}
+}
+function industryInfo(city){
+  const facilities=materialsState().owned.filter(f=>f.city===city).map(f=>{
+    const a=siteData(f),opt=D.FACILITY_TYPES[f.type],info=siteInfo(f);
+    return {...info,status:opt.recipe?industryStatus(f):f.producing&&facilityOpen(f)?'V prevádzke':'Odstavená',recipe:opt.recipe||null,stock:{...a.stock},incoming:industryIncoming(f.id),investment:f.investment??opt.price,operator:P(f.operatorId)?.n||null,rate:opt.rate,upkeep:opt.upkeep||0};
+  });
+  return {city,facilities,contracts:industryContracts(city),monthlyPayroll:facilities.reduce((n,f)=>n+(P(f.operatorId)?.sal||0),0),income:facilities.reduce((n,f)=>n+f.income,0),expense:facilities.reduce((n,f)=>n+f.expense,0),investment:facilities.reduce((n,f)=>n+f.investment,0)};
+}
 function tickMaterials(){
+  tickIndustryDeliveries();
   if(S.t%60!==0)return;
   for(const f of allMaterialSites()){
     const a=siteData(f);
+    if(f.own&&D.FACILITY_TYPES[f.type]?.recipe){tickIndustry(f);continue;}
     if(!f.own){if(minOfDay(S.t)===360&&isWorkday(S.t))for(const k of facilityProducts(f)){const cap=k==='asphalt'?500:k==='soil'?300:1800;a.stock[k]=Math.min(cap,(a.stock[k]||0)+cap*.65);}continue;}
     if(!f.producing||!facilityOpen(f)||f.type==='soil')continue;
     const opt=D.FACILITY_TYPES[f.type],space=Math.max(0,opt.capacity-totalSiteStock(f)-activeSoilLoads(f.id));
@@ -4704,7 +4813,7 @@ function tickMaterials(){
     if(n<.1)continue;n=Math.floor(n*10)/10;
     const cost0=n*opt.cost;
     if(f.type==='recycle'){a.stock.rubble-=n;a.stock[key]=(a.stock[key]||0)+n*.9;a.waste+=n*.1;}else a.stock[key]=(a.stock[key]||0)+n;
-    a.processed+=n;a.expense+=cost0;cost('materialy',cost0);siteRecord(f,'Výroba '+D.MATERIAL_PRODUCTS[key].n,f.type==='recycle'?n*.9:n,-cost0);
+    a.processed+=n;f.lastRun=S.t;a.expense+=cost0;cost('materialy',cost0);siteRecord(f,'Výroba '+D.MATERIAL_PRODUCTS[key].n,f.type==='recycle'?n*.9:n,-cost0);
   }
 }
 function sourceOptions(p,ph){
@@ -6063,7 +6172,7 @@ function midnight() {
     const rent = (S.company.branches || []).reduce((a, b) => a + b.rent, 0);
     if (rent) post('prenajom', `Prenájom pobočiek (${S.company.branches.length})`, -rent);
     tickCompetitorsMonthly();
-    monthlyBank(); monthlyWinter(); monthlyFuel(); monthlyWarehouse(); monthlyPeople(); monthlyCampus(); monthlySkill(); driverOfMonth(); monthlyOffice();
+    monthlyBank(); monthlyWinter(); monthlyFuel(); monthlyWarehouse(); monthlyPeople(); monthlyCampus(); monthlyIndustry(); monthlySkill(); driverOfMonth(); monthlyOffice();
     for (const l of S.leases) if (l.left > 0) { post('leasing', `Leasingová splátka – ${l.txt} (${49 - l.left}/48)`, -l.monthly); l.left--; }
   }
   if (weekday(S.t) === 1) { genCandidates(); genUsed(); }
@@ -6206,6 +6315,6 @@ window.ENGINE = {
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, managementInfo, setManagement, runManagement, managementResolve,
   CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, constructionStages, constructionStage, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
-  materialSite, materialSites, siteInfo, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
+  materialSite, materialSites, siteInfo, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

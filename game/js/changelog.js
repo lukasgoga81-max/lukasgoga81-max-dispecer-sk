@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.48.0',d:'2026-12-17',items:[
+    'Areál firmy: prepínanie centrály, dep a pobočiek. Vlastné materiálové areály v meste sa zobrazujú v 3D, s nezávislou výstavbou, zásobami, predajom a prevádzkovými nákladmi.',
+    'Betonáreň, obaľovňa asfaltu a výrobňa prefabrikátov: receptúry, zásoby, hodinová kapacita, obsluha, pracovné zmeny, opotrebenie a servis linky. Vlastný asfalt a prefabrikáty možno využiť ako zdroj stavebných zákaziek.',
+    'Rámcové zmluvy dodávateľov na konkrétnu pobočku: vyjednávanie ceny podľa objemu a platnosti, zostávajúce množstvo, platený externý dovoz s časom dodania, kontrola kapacity a interný presun surovín v meste.',
+    'Procedurálne 3D modely šiestich typov materiálovej prevádzky – zásobníky, silá, dopravníky, bubny, triedičky, montážny portál, animované zásoby a obsluha, výstavba, dodávky, deň/noc a počasie. Statická geometria je zlúčená pre mobilný výkon.'
+  ]},
   {v:'0.47.0',d:'2026-12-17',items:[
     'Stavebná divízia 2.0: 17 typov stavieb má technologické etapy s vlastným postupom, napríklad profilovanie, hutnenie, asfaltovanie, betonáž, montáž a inžinierske siete. Rozpracované projekty si zachovávajú rozsah aj cenu.',
     'Šesť zameraní čiat, špecializácia zvyšuje výkon príslušnej etapy o 18 %. Pridanie kompatibilnej vlastnej alebo prenajatej techniky so strojníkom, presun na stavbu, servisné a kalendárové kontroly, spotreba, motohodiny a kalkulácia nákladov.',

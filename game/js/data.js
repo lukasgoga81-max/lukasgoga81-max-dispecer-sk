@@ -516,9 +516,11 @@ const MATERIAL_PRODUCTS = {
   recycled:{n:'Stavebný recyklát',price:8},
   asphalt:{n:'Asfaltová zmes',price:78},
   soil:{n:'Čistá výkopová zemina',price:3},
-  rubble:{n:'Triedená minerálna suť',price:4}
+  rubble:{n:'Triedená minerálna suť',price:4},
+  cement:{n:'Cement',price:120}, bitumen:{n:'Bitúmen',price:510}, water:{n:'Technologická voda',price:2}, rebar:{n:'Výstuž',price:760},
+  readymix:{n:'Betónová zmes',price:64}, precast:{n:'Betónové prefabrikáty',price:148}
 };
-const SITE_TYPES={quarry:'Kameňolom',gravel:'Štrkovňa',recycle:'Recyklačný dvor',soil:'Úložisko zeminy',asphalt:'Obaľovňa'};
+const SITE_TYPES={quarry:'Kameňolom',gravel:'Štrkovňa',recycle:'Recyklačný dvor',soil:'Úložisko zeminy',asphalt:'Obaľovňa',concrete:'Betonáreň',precast:'Prefabrikáty',industrial:'Priemyselné suroviny'};
 const MATERIAL_SITES = [
   // id, názov, druh, cestný uzol, modelový miestny príjazd v km, herná odchýlka ceny
   [-101,'Dubná Skala (Vrútky)','quarry','MT',8,1.04],
@@ -550,12 +552,18 @@ const MATERIAL_SITES = [
   [-127,'Recyklácia Kamenná (Žilina)','recycle','ZA',5,1.0],
   [-128,'Recyklácia Stará tehelňa (Beluša)','recycle','PU',8,.95],
   [-129,'Obaľovňa Bratislava','asphalt','BA',10,1.06],
-  [-130,'Obaľovňa Šemša','asphalt','KE',18,1.0]
+  [-130,'Obaľovňa Šemša','asphalt','KE',18,1.0],
+  [-131,'Priemyselné suroviny – východ','industrial','KE',5,1.02],
+  [-132,'Priemyselné suroviny – stred','industrial','BB',5,1.00],
+  [-133,'Priemyselné suroviny – západ','industrial','TT',5,.98]
 ].map(([id,name,type,city,local,m])=>({id,name,type,city,local,m,node:'mat'+id,own:false}));
 const FACILITY_TYPES={
   quarry:{n:'Vlastný kameňolom',price:480000,capacity:8000,rate:60,cost:5.5},
   recycle:{n:'Vlastný recyklačný dvor',price:220000,capacity:4000,rate:35,cost:4},
-  soil:{n:'Vlastné úložisko zeminy',price:95000,capacity:6500,rate:0,cost:1.2}
+  soil:{n:'Vlastné úložisko zeminy',price:95000,capacity:6500,rate:0,cost:1.2},
+  concrete:{n:'Betonáreň',price:185000,capacity:1200,rate:32,cost:6,days:10,output:'readymix',recipe:{stone32:.55,sand:.25,cement:.14,water:.06},upkeep:1400},
+  asphalt:{n:'Obaľovňa asfaltu',price:365000,capacity:1800,rate:45,cost:9,days:16,output:'asphalt',recipe:{stone32:.70,sand:.24,bitumen:.06},upkeep:2600},
+  precast:{n:'Výrobňa prefabrikátov',price:260000,capacity:1500,rate:12,cost:13,days:14,output:'precast',recipe:{readymix:.96,rebar:.04},upkeep:1900}
 };
 
 /* Herné logistické prevádzky – modelová sieť značiek a miest, nie reálne zmluvy. */
