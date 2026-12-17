@@ -27,7 +27,7 @@ const steps = (E, count) => { for (let i = 0; i < count; i++) E.step(); };
 const until = (E, S, target) => steps(E, target - S.t);
 const subPayments = S => S.ledger.filter(x => x.cat === 'subdodavky');
 const assign = (E, p, m) => E.ownDig(p.id, 0, { mid: m.id, opId: m.op, transport: { method: 'external' } });
-test('výkop, odvoz a materiál sa zadávajú a bežia súčasne; výstavba čaká', () => {
+test('výkop, odvoz a materiál bežia súčasne; výstavba začne po prvom pripravenom úseku', () => {
   const { E, S, p, machines, tippers } = fixture();
   const [dig, haul, material, build] = p.phases;
   dig.qty = 50; haul.qty = 30; material.qty = 4; material.from = 'KE'; material.w = 10;
@@ -49,7 +49,10 @@ test('výkop, odvoz a materiál sa zadávajú a bežia súčasne; výstavba čak
   until(E, S, 400);
   assert.ok(material.done >= 1, 'dovoz skončí ešte počas výkopových prác');
   assert.ok(dig.done < dig.qty);
-  assert.equal(E.phaseAvailable(p, build), false);
+  assert.equal(E.phaseAvailable(p, build), true);
+  assert.ok(E.constructionReadiness(p,build).ready>=1);
+  assert.ok(E.constructionReadiness(p,build).ready<10);
+  assert.equal(E.subcontract(p.id,build.i),'');
 });
 test('viac rýpadiel dokončí fázu rýchlejšie a uvoľní všetky jednotky bez nadpráce', () => {
   const { E, S, p, machines } = fixture();
@@ -248,6 +251,7 @@ test('projektové UI zobrazí súbežné akcie, viac strojov, víkend a záväzo
   vm.runInContext(ui.slice(ui.indexOf('function projectPayablesCard()'), ui.indexOf('function vFinancie()')), ctx);
   vm.runInContext(ui.slice(ui.indexOf('function projState(id)'), ui.indexOf('function s3dModal(')), ctx);
   assert.match(ctx.projectCard(p), /Vlastné sklápače/);
+  assert.match(ctx.projectCard(p), /Pripravené úseky: 0 \/ 10/);
   assert.match(ctx.projectCard(p), /Vypraviť vozidlo/);
   assert.match(ctx.projectCard(p), /Víkend: Nie/);
   assert.equal(assign(E, p, machines[0]), '');

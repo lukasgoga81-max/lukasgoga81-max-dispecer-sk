@@ -126,3 +126,24 @@ test('automatika čaty používa iba úsporný voľný vlastný stroj a rešpekt
   for(let i=0;i<20;i++)E.step();
   assert.equal(local.proj,null);assert.equal(remote.city,'KE');assert.ok(ph.done>0);
 });
+test('0.76: vlastná čata buduje pripravené úseky, zastaví na limite a pokračuje aj po uložení',()=>{
+  let {E,S,p,ph,ids}=fixture();
+  const [dig,haul,mat]=p.phases;
+  ph.qty=1;ph.subPrice=ph.unitSub;mat.qty=10;mat.done=10;dig.done=dig.qty*.35;haul.done=haul.qty*.25;
+  assert.equal(E.saveConstructionCrew('A','basic',ids),'');
+  const cid=E.constructionCrews()[0].id,pid=p.id,idx=ph.i;assert.equal(E.assignConstruction(pid,idx,cid),'');
+  assert.equal(E.constructionReadiness(p,ph).ready,2);S.t=59;
+  for(let i=0;i<200;i++)E.step();
+  assert.ok(Math.abs(ph.done-.2)<1e-7);assert.equal(E.phaseAvailable(p,ph),false);
+  assert.equal(p.status,'active');const cost=p.cost,hours=E.constructionCrew(cid).hours;
+  for(let i=0;i<30;i++)E.step();
+  assert.equal(p.cost,cost);assert.equal(E.constructionCrew(cid).hours,hours);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=E.P_(pid);ph=p.phases[idx];
+  p.phases[0].done=p.phases[0].qty*.65;p.phases[1].done=p.phases[1].qty*.55;
+  p.phases[2].done=3;assert.equal(E.constructionReadiness(p,ph).ready,3);
+  assert.equal(E.phaseAvailable(p,ph),true);for(let i=0;i<200;i++)E.step();
+  assert.ok(Math.abs(ph.done-.3)<1e-7);assert.equal(E.constructionCrew(cid).assignment.pid,pid);
+  for(const x of p.phases)if(x!==ph)x.done=x.qty;
+  for(let i=0;i<3000&&p.status==='active';i++)E.step();
+  assert.equal(p.status,'done');assert.equal(ph.done,ph.qty);assert.equal(E.constructionCrew(cid).assignment,null);
+});

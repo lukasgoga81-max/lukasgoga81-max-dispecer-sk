@@ -138,3 +138,9 @@ Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvi
 - Železničné turnusy s viacerými rušňovodičmi, nastaviteľný interval, automatické presuny a údržba.
 - Presun železničnej mechanizácie medzi terminálmi a prevádzkové náklady liniek.
 - [Prevádzkové pravidlá a hranice simulácie](OPERATIONS_075.md).
+
+## v0.76 – Súbežné stavebné práce
+- Výstavba po desiatich modelových pracovných úsekoch, bez čakania na dokončenie celej predchádzajúcej fázy.
+- Pripravenosť závisí od skutočne vykonanej práce predchádzajúcich fáz (výkop, odvoz, dodávka materiálu). Materiál na ceste sa nepočíta ako dodaný.
+- Vlastná čata a subdodávatelia nesmú prekročiť uvoľnený podiel stavebných prác. Pri dosiahnutí limitu čakajú a automaticky pokračujú po uvoľnení ďalšieho úseku.
+- Ide o modelový podiel celkovej stavebnej práce, nie o geodetické členenie stavby; technologické poradie existujúcich etáp zostáva nezmenené. Staré uloženia sa nepreceňujú ani neresetujú.

@@ -47,3 +47,32 @@ test('nová subdodávka materiálu rezervuje skutočné množstvo a zaplatí iba
  const {E,S}=fixture(),p=project(E,S,'plocha',false),ph=p.phases.find(x=>x.k==='material');ph.qty=2;ph.w=10;assert.equal(E.setProjectSupplier(p.id,ph.i,-105,'stone32'),'');const f=E.materialSite(-105),stock=()=>E.siteInfo(f).products.find(x=>x.key==='stone32'),before=stock().stock,q=book(E,p,ph,'vychod');assert.equal(stock().available,before-20);assert.equal(payments(S).length,0);
  S.t=ph.subContract.ready;for(let n=0;n<4*1440&&ph.done<ph.qty;n++)E.step();assert.equal(ph.done,ph.qty);assert.ok(S.materials.entries.some(x=>x.id===f.id&&x.txt.includes('Výdaj subdodávke')&&x.tonnes===20));assert.equal(stock().stock,before-20);assert.equal(E.projectSubDue(p),q.price);assert.equal(payments(S).length,0);E.cancelProject(p.id);assert.equal(p.subPaid,q.price);assert.equal(payments(S).length,1);
 });
+test('0.76: zmluvná subdodávka pracuje po úsekoch počas objemového výkopu a odvozu bez predčasnej úhrady',()=>{
+  const {E,S}=fixture(),p=project(E,S,'plocha',false),[dig,haul,mat,build]=p.phases;
+  dig.qty=haul.qty=400;mat.qty=10;mat.done=10;build.qty=1;build.subDays=1;build.subPrice=build.unitSub;
+  const d=E.subOffers(p.id,dig.i).find(x=>x.id==='vychod'),h=E.subOffers(p.id,haul.i).find(x=>x.id==='zemplin'),b=book(E,p,build,'sever');
+  assert.equal(E.subcontract(p.id,dig.i,d.id,d.price),'');assert.equal(E.subcontract(p.id,haul.i,h.id,h.price),'');
+  const c=build.subContract;dig.subContract.ready=haul.subContract.ready=c.ready=S.t;S.t=59;
+  let parallel=false,paused=false;
+  for(let i=0;i<8000&&p.status==='active';i++){
+    const before=E.projectPhaseProgress(build);E.step();const after=E.projectPhaseProgress(build);
+    if(after>before+1e-7&&dig.done<dig.qty&&haul.done<haul.qty)parallel=true;
+    const prep=E.constructionReadiness(p,build);assert.ok(after<=prep.limit+1e-7);
+    if(after>0&&after<1&&!prep.remaining&&E.projectWorkNow(p))paused=true;
+    if(p.status==='active')assert.equal(payments(S).length,0);
+  }
+  assert.ok(parallel,'stavebné práce musia reálne rásť pred koncom výkopu aj odvozu');
+  assert.ok(paused,'čata musí niekedy dostihnúť pripravený objem');
+  assert.equal(p.status,'done');assert.equal(build.done,1);assert.equal(payments(S).length,3);
+  assert.equal(p.subPaid,d.price+h.price+b.price);
+});
+test('0.76: subdodávka bez partnera rešpektuje limit uvoľnených úsekov a vyúčtuje len vykonaný podiel pri zrušení',()=>{
+  const {E,S}=fixture(),p=project(E,S),build=p.phases.at(-1),prior=p.phases.slice(0,-1);
+  build.qty=1;build.subDays=1;
+  for(const x of prior)x.done=x.qty*.52;
+  assert.equal(E.subcontract(p.id,build.i),'');
+  const price=build.subContract.price;S.t=59;advance(E,700);
+  assert.ok(Math.abs(E.projectPhaseProgress(build)-.5)<1e-7);assert.equal(build.done,0);assert.equal(payments(S).length,0);
+  const c=build.subContract;assert.ok(Math.abs(c.workLeft-c.workTotal*.5)<1e-7);
+  assert.equal(E.cancelProject(p.id),'');assert.ok(Math.abs(p.subPaid-price*.5)<.011);assert.equal(payments(S).length,1);
+});
