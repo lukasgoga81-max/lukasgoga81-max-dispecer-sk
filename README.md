@@ -3,14 +3,14 @@
 Pôvodne Dispečer SK. Ekonomická simulácia riadenia dopravných, stavebných a priemyselných spoločností. Vzhľadom pripomína firemný softvér (TMS / fleet manager), so svetlou aj tmavou témou.
 
 - **Účet a firma:** registrácia a prihlásenie (lokálne, heslo PBKDF2), založenie firmy so sídlom v jednom zo 47 miest a štartovacím balíkom
-- **Mapa Európy:** 324 miest vrátane všetkých 27 hlavných miest EÚ, hranice Natural Earth, modelové cestné koridory a 15 trajektových spojení. Detailná pôvodná sieť SR, offline mapa, reálna a satelitná vrstva; [pravidlá mapy](docs/EUROPE_MAP.md)
+- **Mapa Európy:** 409 miest vrátane všetkých 27 hlavných miest EÚ, hranice Natural Earth, modelové cestné koridory a 19 trajektových spojení. Detailná pôvodná sieť SR, offline mapa, reálna a satelitná vrstva; [pravidlá mapy](docs/EUROPE_MAP.md)
 - **Zákazky:** burza prepráv (expres, suchý, plachta, chladený, sypký tovar), prevoz techniky na podvalníku, hodinové stavebné zákazky s rýpadlami a sklápačmi 8x4
 - **Vozový park:** osobné autá, dodávky (aj elektrické), nákladné 7,5 t a 12 t s nadstavbami, ťahače, návesy, osemkolky, rýpadlá; servisné intervaly, STK, poruchy
 - **Predajcovia a bazár:** nákup v hotovosti alebo leasingom, dodanie do sídla
 - **Zamestnanci:** vodiči s oprávneniami B, C1, C, CE a strojníci; 9 h jazdy denne, prestávky, mzdy
 - **Financie:** pohyby na účte, palivo, mýto, mzdy, poistenie, leasing, vývoj zostatku, záloha a obnova postupu
 
-Verzia 0.2 je pre jedného hráča a funguje bez internetu. Účty a postup sa ukladajú v zariadení.
+Verzia 0.70 je pre jedného hráča a funguje bez internetu. Účty a postup sa ukladajú v zariadení.
 
 Značky a názvy modelov vozidiel patria ich vlastníkom a sú použité len na označenie. Predajne a klienti sú vymyslení. Pred verejným alebo platenom vydaním treba použitie značiek preveriť.
 

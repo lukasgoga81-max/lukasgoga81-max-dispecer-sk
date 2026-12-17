@@ -22,7 +22,7 @@ const specs=[
   {cat:'c12',body:'chladiak'},{cat:'tractor',id:'scania-r500'},{cat:'tractor',id:'volvo-fh',trl:{id:'krone',eq:['curtain']}},
   {cat:'tipper',id:'man-tgs-mixer',eq:['mixer']},{cat:'tipper',id:'tatra-water-tank',eq:['water']},
   ...['cement','bitumen','water'].map(k=>({cat:'trailer',eq:[k]})),{cat:'tractor',trl:{eq:['cement']}},
-  {cat:'tipper'},{cat:'trailer',eq:['tipper']},{cat:'trailer',eq:['lowbed']},{cat:'trailer',eq:['reefer']},
+  {cat:'tipper'},{cat:'c12',id:'iveco-eurocargo-120',body:'plachta',trl:{id:'krone-drawbar-curtain',drawbar:true,eq:['dry','curtain']}},{cat:'tipper',trl:{id:'wielton-drawbar-tipper',drawbar:true,eq:['tipper']}},{cat:'trailer',id:'bodex-drawbar-tipper',drawbar:true,axles:3,eq:['tipper']},{cat:'trailer',eq:['tipper']},{cat:'trailer',eq:['lowbed']},{cat:'trailer',eq:['reefer']},
   ...['hammer','grapple','compactor','wide'].map(attachment=>({cat:'machine',id:'cat-example',cls:'excavator',attachment})),
   ...['excavator','wheeled','mini','backhoe','loader','dozer','roller','crane','telehandler','grader','paver','milling','crusher','screen','mixer','pump','sweeper','water'].map(cls=>({cat:'machine',id:'cat-example',cls}))
 ];
@@ -121,4 +121,18 @@ test('bus depot and terminal: geometry, model parking, actual trip phase visibil
   state.buses[0].mode='away';for(let i=8;i<=14;i++)frame(1000+100*i);assert.equal(bus.visible,false);
   state.buses[0].mode='arriving';state.buses[0].progress=.5;for(let i=15;i<=21;i++)frame(1000+100*i);assert.equal(bus.visible,true);
   api.destroy();
+});
+
+test('0.70: every dealership road model, body variant and bus has valid grounded geometry',()=>{
+  const dataContext=vm.createContext({window:{},console});
+  vm.runInContext(readFileSync(new URL('data.js',js),'utf8'),dataContext);
+  const D=dataContext.window.DATA;
+  const models=[...D.MODELS.filter(m=>m.cat!=='machine'),...Object.entries(D.BUS_MODELS).map(([id,m])=>({...m,id,cat:'bus',cls:m.shape||id}))];
+  for(const m of models)for(const body of Object.keys(m.bodies||{default:0})){
+    const o=M.build({...m,body:body==='default'?undefined:body,color:'#667785',ini:''});
+    assert.ok(o?.userData.size.x>1&&o.userData.size.z>1&&o.userData.size.y>1,m.id);
+    let tris=0;const b=new T.Box3().setFromObject(o);assert.ok(Math.abs(b.min.y)<.0001,m.id);
+    o.traverse(n=>{if(n.isMesh){const a=n.geometry.attributes.position.array;assert.ok(a.every(Number.isFinite),m.id);tris+=(n.geometry.index?.count||n.geometry.attributes.position.count)/3;}});
+    assert.ok(tris<85000,m.id);M.h().dispose(o);
+  }
 });

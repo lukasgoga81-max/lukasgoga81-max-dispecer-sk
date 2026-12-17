@@ -1,5 +1,14 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.70.0',d:'2026-12-17',items:[
+    'Prepracované procedurálne 3D karosérie, sklá, masky, svetlá, kolesá a detaily osobných, dodávkových, nákladných a autobusových vozidiel. Realistickejšie proporcie, zachované animácie.',
+    '409 modelových miest, 19 trajektových spojení a mapový filter 55 prístavov. Pôvodný graf zostáva kompatibilný.',
+    '55 pravidelných relácií MKD, konkurenčné tendre, kontrakty na 13/26/52 týždňov a kalkulácia pri vyjednanej sadzbe.',
+    '126 autobusových liniek a zájazdov, vlastné medzinárodné linky, modelové zastávky a plánované odchodové tabule.',
+    'Ojové prívesy s potrebným CE oprávnením, kontrolou kompatibility, hmotnosti a prevádzkových nákladov, samostatná kategória predaja aj bazára.',
+    'Offline subdodávky prepravy modelovým AI dopravcom, týždenné odberateľské zmluvy materiálu a rozšírený výber typov stavebných projektov.',
+    'Bez platených služieb, multiplayer zostáva neaktívny.'
+  ]},
   {v:'0.61.0',d:'2026-12-17',items:[
     'Značkové showroomy Scania, Volvo, MAN, IVECO, DAF, TATRA a ďalšie; samostatné autobusové centrá.',
     'Nový katalóg s kategóriami, filtrom značky, radením, vyhľadávaním a 3D náhľadmi; veľký bazár s 90 ponukami týždenne.',

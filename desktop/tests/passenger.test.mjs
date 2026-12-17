@@ -119,7 +119,7 @@ test('cancel and reassign cannot give a driver both shifts on the same day',()=>
 
 test('0.60: regional, school, intercity, international and charter corridors; city loops remain identical',()=>{
   const {E,D}=fixture('autobusy','BA'),routes=E.busRoutes();
-  assert.equal(routes.length,95);
+  assert.equal(routes.length,126);
   assert.equal(new Set(routes.map(r=>r.id)).size,routes.length);
   assert.deepEqual([...new Set(routes.map(E.busKind))].sort(),['charter','intercity','international','regional','school','urban']);
   for(const r of routes.filter(r=>r.kind)){

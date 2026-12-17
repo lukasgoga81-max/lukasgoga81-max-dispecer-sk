@@ -31,17 +31,17 @@ test('brand dealerships sell only supported new catalogue models; all buses have
   assert.equal(S.passenger.fleet.at(-1).dealer,'bus-sor');
 });
 test('used marketplace quotas, migration preserves listings and does not refill sold offers on load',()=>{
-  const {E,S}=fixture();const quotas={car:12,van:10,c75:6,c12:6,tractor:12,tipper:8,trailer:12,machine:10,bus:14};
-  assert.equal(S.market.used.length,90);
-  assert.equal(new Set(S.market.used.map(u=>u.id)).size,90);
+  const {E,S}=fixture();const quotas={car:12,van:10,c75:6,c12:6,tractor:12,tipper:8,trailer:12,drawbar:6,machine:10,bus:14};
+  assert.equal(S.market.used.length,96);
+  assert.equal(new Set(S.market.used.map(u=>u.id)).size,96);
   for(const [cat,n] of Object.entries(quotas))assert.equal(S.market.used.filter(u=>E.usedCategory(u)===cat).length,n);
   const old=JSON.parse(JSON.stringify(S));old.market.used=old.market.used.filter(u=>u.kind!=='bus').slice(0,9);delete old.market.usedVersion;
   const snapshot=JSON.stringify(old.market.used),balance=old.money;
   E.S=E.migrate(old);assert.equal(E.S.money,balance);
-  assert.equal(JSON.stringify(E.S.market.used.slice(0,9)),snapshot);assert.equal(E.S.market.used.length,90);
+  assert.equal(JSON.stringify(E.S.market.used.slice(0,9)),snapshot);assert.equal(E.S.market.used.length,96);
   const offer=E.S.market.used.find(u=>E.usedCategory(u)==='car');
   assert.equal(E.buyUsed(offer.id),'');assert.equal(E.buyUsed(offer.id),'Ponuka už nie je dostupná.');
-  E.S=E.migrate(JSON.parse(JSON.stringify(E.S)));assert.equal(E.S.market.used.length,89);
+  E.S=E.migrate(JSON.parse(JSON.stringify(E.S)));assert.equal(E.S.market.used.length,95);
 });
 test('used bus purchase validates license, location, balance and consumes one listing with actual service and odometer',()=>{
   const {E,S,D}=fixture(),u=S.market.used.find(u=>u.kind==='bus');

@@ -596,10 +596,10 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("ENGINE.S.company.euLicense=true");
   await go('zakazky');
   await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=mkdzmluvy]').click()");
-  await until(()=>ev("document.querySelectorAll('button[data-a=mkd-sign]').length===43"));
+  await until(()=>ev("document.querySelectorAll('button[data-a=mkd-sign]').length===55"));
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('button[data-a=mkd-sign]').click()");
-  assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#mkd-vid') && !!document.querySelector('#mkd-did') && document.documentElement.scrollWidth<=innerWidth+1"));
+  assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#mkd-vid') && !!document.querySelector('#mkd-did') && Array.from(document.querySelector('#mkd-weeks').options).some(o=>o.value==='52') && Array.from(document.querySelector('#mkd-premium').options).some(o=>o.value==='-5') && document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('[data-a=mclose]').click()");
   await go('pobocky');
   assert.ok(await ev("!!document.querySelector('#brc option[value=PRG]')"));
@@ -667,6 +667,18 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('.m-unit[data-kind=vehicle]')&&document.querySelector('.m-unit[data-kind=bus]')"));
   await ev("document.querySelector('[data-a=map-filter][data-v=buses]').click()");
   assert.equal(await ev("document.querySelectorAll('.m-unit[data-kind=bus]').length"),2);
+  await ev("document.querySelector('[data-a=map-filter][data-v=ports]').click()");
+  await until(()=>ev("document.querySelectorAll('.m-site[data-kind=port]').length===55"));
+  assert.equal(await ev("document.querySelectorAll('.m-unit').length"),0);
+  await ev("document.querySelector('[data-a=mapsel][data-k=port]').click()");
+  assert.ok(await ev("document.querySelector('#map-units').innerText.includes('Modelový prístav')"));
+  await go('autobusy');
+  await ev("document.querySelector('[data-a=bus-board]').click()");
+  assert.ok(await ev("!!document.querySelector('#bus-board-city') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  await ev("document.querySelector('[data-a=bus-stops]').click()");
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Modelové zastávky')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
 
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.

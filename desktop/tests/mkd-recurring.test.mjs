@@ -17,7 +17,7 @@ function fixture(seed=42){
 const stepN=(E,n)=>{for(let i=0;i<n;i++)E.step();};
 function sign(x){x.S.company.euLicense=true;assert.equal(x.E.acceptContract(x.line.id,{vid:x.v.id,did:x.p.id}),'');}
 test('MKD: rozšírené obojsmerné linky, 2 alebo 4 jazdy týždenne s vlastným nákladom a pevným harmonogramom',()=>{
-  const {E,offers,D}=fixture();assert.equal(offers.length,43);assert.deepEqual([...new Set(offers.flatMap(c=>c.legs.flatMap(l=>l.cc)))].sort(),Object.keys(D.COUNTRIES).sort());assert.ok(offers.some(c=>c.legs.length===4));
+  const {E,offers,D}=fixture();assert.equal(offers.length,55);assert.deepEqual([...new Set(offers.flatMap(c=>c.legs.flatMap(l=>l.cc)))].sort(),Object.keys(D.COUNTRIES).sort());assert.ok(offers.some(c=>c.legs.length===4));
   assert.equal(new Set(offers.map(c=>c.key)).size,offers.length);
   for(const c of offers){const [a,b]=c.legs;assert.equal(a.from,b.to);assert.equal(a.to,b.from);assert.notEqual(a.cc[0],a.cc[1]);assert.equal(a.km,Math.round(E.route(a.from,a.to).len));assert.equal(c.pay,c.legs.reduce((s,l)=>s+l.pay,0));for(const [i,l] of c.legs.entries()){assert.ok(l.dh*60+720<=(c.legs[i+1]?.offset??WEEK)-l.offset);assert.equal(l.eq,a.eq);}}
 });
