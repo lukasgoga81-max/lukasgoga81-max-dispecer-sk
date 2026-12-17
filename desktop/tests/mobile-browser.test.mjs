@@ -599,7 +599,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await until(()=>ev("document.querySelectorAll('button[data-a=mkd-sign]').length===55"));
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('button[data-a=mkd-sign]').click()");
-  assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#mkd-vid') && !!document.querySelector('#mkd-did') && !!document.querySelector('#mkd-weeks option[value=52]') && !!document.querySelector('#mkd-premium option[value=-5]') && document.documentElement.scrollWidth<=innerWidth+1"));
+  assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#mkd-vid') && !!document.querySelector('#mkd-did') && Array.from(document.querySelector('#mkd-weeks').options).some(o=>o.value==='52') && Array.from(document.querySelector('#mkd-premium').options).some(o=>o.value==='-5') && document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('[data-a=mclose]').click()");
   await go('pobocky');
   assert.ok(await ev("!!document.querySelector('#brc option[value=PRG]')"));
