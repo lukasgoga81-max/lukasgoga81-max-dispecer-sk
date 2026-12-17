@@ -1009,3 +1009,4 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .m-unit.train.job circle,.m-unit.train.m3.job .ring{fill:#b45309}
 @media(max-width:420px){.rail-shop{grid-template-columns:repeat(2,minmax(0,1fr))}.rail-product{padding:7px}.rail-product img,.rail-product svg{height:82px}.rail-product b{overflow-wrap:anywhere}}
 .m-site.railterminal rect{fill:#786b9c;stroke:#e1d7f0;stroke-width:1}.m-site.railterminal path{fill:#fff}
+.m-route.network-service{stroke:#d97706;stroke-dasharray:4 4;opacity:.85}

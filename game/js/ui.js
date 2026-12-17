@@ -826,6 +826,11 @@ function mapData() {
     if(q.path&&(selected||filters.mapF==='trains')&&['all','trains'].includes(filters.mapF))routes.push({pts:q.path.pts,cls:'train'+(selected?' sel':'')});
   }
   if(filters.mapF==='trains')for(const r of E.railwayNetwork())routes.unshift({pts:r.pts,cls:'rail-track'+(r.wire?' wired':'')});
+  for(const x of s.workshop?.network?.visits||[]){
+    if(!['out','back'].includes(x.stage)||!['all',x.kind==='vehicle'?'vehicles':'machines'].includes(filters.mapF))continue;
+    if(x.kind==='trailer')continue;
+    const r=E.route(x.stage==='out'?x.origin:x.city,x.stage==='out'?x.city:x.origin);routes.push({pts:r.pts,cls:'network-service'});
+  }
   const visibleUnits=['facilities','ports'].includes(filters.mapF)?[]:filters.mapF==='machines'?units.filter(u=>u.kind==='machine'):filters.mapF==='vehicles'?units.filter(u=>u.kind==='vehicle'):filters.mapF==='buses'?units.filter(u=>u.kind==='bus'):filters.mapF==='trains'?units.filter(u=>u.kind==='train'):units;
   // rozostúpenie jednotiek na rovnakom mieste
   const groups = {};
@@ -2193,6 +2198,23 @@ function workshopFleet(units){
   <div class="bd"><h2>Prebiehajúce servisné jazdy a výjazdy</h2></div>${table([{h:'Servisná technika',k:'n'},{h:'Cieľ',k:'c'},{h:'Stav',k:'s'},{h:'Odhad',k:'e'}],jobs.map(j=>{const a=j.support&&workAsset(j.support.kind,j.support.id),v=E.V(j.vid);return {n:v?plateH(v.plate):'Presun',c:a?esc(a.plate||E.assetName(a)):esc(E.assetName(v)),s:badge(E.jobLabel(j),'pri'),e:E.fmtT(E.jobEta(j))};}),{empty:'Žiadne aktívne servisné jazdy.'})}
   <div class="bd"><h2>Výjazd k technike</h2><p class="hint">Vyberte odstavené vozidlo, náves alebo stroj. Zmluvné vozidlo zostane v kontrakte; počas opravy nie je dostupné.</p></div>${table([{h:'Technika',k:'n'},{h:'Miesto',k:'p'},{h:'Servis',k:'w'},{h:'Zmluva',k:'c'},{h:'',k:'a',act:true}],units.filter(([k,a])=>a.city&&['idle','site','coupled'].includes(a.status)).map(([k,a])=>({n:esc(a.plate||a.serial||E.assetName(a)),p:cn(a.city),w:Math.round(E.wearOf(a))+' %',c:esc(E.serviceContract(a)?.client||'–'),a:`<button class="btn sm pri" data-a="work-support" data-k="${k}" data-id="${a.id}">Vyslať servis</button>`})),{empty:'Žiadna dostupná technika.'})}`;
 }
+function networkPolicyModal(){
+  const n=E.networkState();
+  openModal({title:'Automatická údržba v zmluvnej sieti',body:()=>'<p class="hint">Dispečer vyberie najbližšiu dostupnú zmluvnú dielňu, dokončí bezpečný odvozný cyklus a objedná zvoz. Zmeškaný plán sa presunie, nie zdvojí.</p><label class="row"><input id="net-auto" type="checkbox" '+(n.auto?'checked':'')+'> Automaticky objednávať plánovanú údržbu</label><label class="f" for="net-reserve">Minimálna rezerva na účte (€)</label><input id="net-reserve" type="number" min="0" max="10000000" value="'+n.reserve+'"><label class="f" for="net-limit">Maximálny výdavok na jednu návštevu (€)</label><input id="net-limit" type="number" min="100" max="1000000" value="'+n.limit+'"><p class="hint">Automatika vyžaduje zamestnaného dispečera. Zmluvy nemajú paušál; účtujú sa iba vykonané herné servisné návštevy.</p>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="net-policy-ok">Uložiť</button>',act(a){if(a==='net-policy-ok')modalAct(()=>E.setNetworkPolicy($('#net-auto').checked,+$('#net-reserve').value,+$('#net-limit').value));}});
+}
+function networkBookingModal(kind,id){
+  let q=E.networkQuote(kind,id);
+  const contents=()=>q.error?'<p class="err">'+esc(q.error)+'</p>':'<dl class="dl"><dt>Servis</dt><dd><b>'+esc(q.partnerName)+'</b> · '+esc(cn(q.city))+'</dd><dt>Vzdialenosť</dt><dd>'+kmf(q.distance)+'</dd><dt>Doprava</dt><dd>'+(!q.distance?'V mieste':q.road?'Zvoz servisným vodičom':'Externý odťah / podvalník')+'</dd><dt>Termín</dt><dd>'+E.fmtT(q.end)+'</dd><dt>Údržba</dt><dd>'+eur(q.repair)+'</dd><dt>Zvoz a návrat</dt><dd>'+eur(q.fee+q.returnFee)+'</dd><dt>Celkom</dt><dd><b>'+eur(q.total)+'</b></dd></dl>'+q.rows.map(r=>'<div class="row sp work-shortage"><span>'+esc(E.calResourceName(r.resource))+' · '+esc(r.name)+'</span><b>'+eur(r.price)+'</b></div>').join('')+(q.site?'<p class="hint">Po dokončení sa technika vráti na aktívnu stavbu. Počas odstávky nevykazuje prácu.</p>':'<p class="hint">Po servise bude technika voľná v meste servisného strediska.</p>');
+  openModal({title:'Objednať zmluvný servis',body:contents,foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="net-book-ok" '+(q.error||S().money<q.total?'disabled':'')+'>Objednať</button>',act(a){if(a==='net-book-ok'){const err=E.networkBook(kind,id,E.networkSignature(q));if(err){q=E.networkQuote(kind,id);MOD.err=err;drawModal();}else{closeModal();saveGame();render();}}}});
+}
+function workNetwork(units){
+  const n=E.networkState(),s=S(),stage={out:'Presun do servisu',repair:'Servis',back:'Návrat na stavbu',done:'Hotovo'};
+  const contractRows=E.SERVICE_NETWORKS.map(p=>({n:'<b>'+esc(p.name)+'</b><span class="sub">'+p.cities.length+' servisných stredísk · '+p.slots+' miesta na stredisko</span>',c:Math.round((1-p.rate)*100)+' % zľava · bez paušálu',s:badge(n.contracts.includes(p.id)?'Zazmluvnená':'Nezazmluvnená',n.contracts.includes(p.id)?'ok':''),a:'<button class="btn sm '+(n.contracts.includes(p.id)?'':'pri')+'" data-a="net-contract" data-v="'+p.id+'" data-on="'+(n.contracts.includes(p.id)?'0':'1')+'">'+(n.contracts.includes(p.id)?'Ukončiť':'Zazmluvniť')+'</button>'}));
+  const visitRows=[...n.visits,...n.history.slice(0,20)].map(v=>({n:'<b>'+esc(E.calResourceName(v.keys[0]))+'</b><span class="sub">'+esc(E.SERVICE_NETWORKS.find(p=>p.id===v.partner)?.name||v.partner)+'</span>',c:esc(cn(v.origin)+' → '+cn(v.city)+(v.site?' → '+cn(v.origin):'')),s:badge(stage[v.stage]||v.stage,v.stage==='done'?'ok':'pri')+'<span class="sub">'+E.fmtT(v.finished||v.stageEnd)+'</span>',p:eur(v.total-(v.refund||0)),a:v.stage!=='done'&&v.kind==='vehicle'?'<button class="btn sm" data-a="mapfocus" data-id="'+v.asset+'">Mapa</button>':''}));
+  const available=units.filter(([k,a])=>!a.networkVisit&&a.city&&['idle','site'].includes(a.status)&&!(k==='trailer'&&a.on));
+  return '<div class="bd"><div class="row sp wrap"><div><h2>Zmluvná servisná sieť</h2><p class="hint">Modelové dielne na Slovensku a v Európe. Údržba pri aktuálnej polohe, bez návratu do centrály.</p></div><button class="btn pri" data-a="net-policy">Nastavenie dispečera</button></div><p>'+badge(n.auto?'Automatická údržba zapnutá':'Automatická údržba vypnutá',n.auto?'ok':'warn')+' · dispečeri: '+E.officeN('dispecer')+' · limit '+eur(n.limit)+' · rezerva '+eur(n.reserve)+'</p></div>'+table([{h:'Servisná sieť',k:'n'},{h:'Podmienky',k:'c'},{h:'Stav',k:'s'},{h:'',k:'a',act:true}],contractRows)+'<div class="bd"><h2>Objednať techniku</h2><p class="hint">Najbližší voľný servis do 300 km; odhad práce, dopravy a návratu na stavbu pred potvrdením.</p></div>'+table([{h:'Technika',k:'n'},{h:'Aktuálne mesto',k:'c'},{h:'Servisný interval',k:'w'},{h:'',k:'a',act:true}],available.map(([k,a])=>({n:esc(a.plate||a.serial||E.assetName(a))+'<span class="sub">'+esc(E.assetName(a))+'</span>',c:esc(cn(a.city)),w:Math.round(E.wearOf(a))+' %',a:'<button class="btn sm pri" data-a="net-book" data-k="'+k+'" data-id="'+a.id+'" '+(!n.contracts.length?'disabled':'')+'>Objednať servis</button>'})),{empty:'Nie je voľná technika.'})+'<div class="bd"><h2>Návštevy servisov a história</h2></div>'+table([{h:'Technika a partner',k:'n'},{h:'Trasa',k:'c'},{h:'Stav / termín',k:'s'},{h:'Náklady',k:'p'},{h:'',k:'a',act:true}],visitRows,{empty:'Zatiaľ nie sú objednané servisné návštevy.'});
+}
+
 function vDielna(){
   const s=S(),t=tabs.dielna,win=E.isWinter(s.t),w=E.workshopState();
   const units=[...s.vehicles.map(a=>['vehicle',a]),...s.trailers.map(a=>['trailer',a]),...s.machines.map(a=>['machine',a])];
@@ -2200,9 +2222,10 @@ function vDielna(){
   const unitName=a=>`<div class="row" style="flex-wrap:nowrap">${ic3(a)}${name(a)}</div><span class="sub">${esc(E.assetName(a))}</span>`;
   const status=a=>a.fieldUntil>s.t?badge('Núdzová oprava','bad')+'<span class="sub">Do '+E.fmtT(a.fieldUntil)+'</span>':badge(E.statusText(a),a.status==='idle'?'ok':a.status==='service'?'warn':'pri')+(a.status==='service'?'<span class="sub">Do '+E.fmtT(a.until)+'</span>':'');
   const serviceBtn=(kind,a,task='service')=>`<button class="btn sm" data-a="d-svc" data-k="${kind}" data-id="${a.id}" data-v="${task}">${task==='service'?'Servis':'Výmena'}</button>`;
-  const tb=[['vyjazdy','Servisná flotila'],['plan','Plán údržby'],['diag','Diagnostika'],['schvalenie','Schválenie'+(E.garageInfo().pending?' ('+E.garageInfo().pending+')':'')],['listy','Zákazkové listy'],['komponenty','Komponenty'],['pneu','Pneuservis'],['partneri','Obchodní partneri'],['sklad','Sklad'],['historia','História']];
+  const tb=[['siet','Zmluvná servisná sieť'],['vyjazdy','Servisná flotila'],['plan','Plán údržby'],['diag','Diagnostika'],['schvalenie','Schválenie'+(E.garageInfo().pending?' ('+E.garageInfo().pending+')':'')],['listy','Zákazkové listy'],['komponenty','Komponenty'],['pneu','Pneuservis'],['partneri','Obchodní partneri'],['sklad','Sklad'],['historia','História']];
   let body;
-  if(t==='vyjazdy'){body=workshopFleet(units);}
+  if(t==='siet'){body=workNetwork(units);}
+  else if(t==='vyjazdy'){body=workshopFleet(units);}
   else if(t==='plan'){
     const rows=units.map(([k,a])=>({k,a,w:E.wearOf(a),tw:E.tyreWear(a),stk:a.cat==='machine'?Infinity:(a.stk-s.t)/1440,c:E.componentRows(a).sort((a,b)=>b.wear-a.wear)[0]})).sort((x,y)=>Math.max(y.w,y.tw,y.c?.wear||0,100-y.stk)-Math.max(x.w,x.tw,x.c?.wear||0,100-x.stk)).map(({a,k,w,tw,stk,c})=>({
       n:unitName(a),m:workMeter(a),s:bar(w,wearTone(w))+'<span class="sub">'+Math.round(w)+' % · ostáva '+nf0.format(E.serviceDue(a))+workUnit(a)+'</span>',p:a.tyres?bar(tw,wearTone(tw))+'<span class="sub">'+D.TYRES[a.tyres.type]+' · '+Math.round(tw)+' %'+(win&&!E.winterOk(a)?' · <b class="warn">letné v zime</b>':'')+'</span>':'–',c:c?bar(c.wear,wearTone(c.wear))+'<span class="sub">'+esc(c.n)+' · '+Math.round(c.wear)+' %</span>':'–',k:a.cat==='machine'?'–':`<span class="${stk<0?'bad':stk<21?'warn':''}">${E.fmtDate(a.stk)}</span>`,st:status(a),x:serviceBtn(k,a)+` <button class="btn sm" data-a="work-support" data-k="${k}" data-id="${a.id}">Výjazd</button>`+(a.tyres?` <button class="btn sm" data-a="d-tyre" data-k="${k}" data-id="${a.id}">Pneu</button> <button class="btn sm" data-a="d-stk" data-k="${k}" data-id="${a.id}" ${E.serviceFree(a)?'':'disabled'}>STK</button>`:'')}));
@@ -2222,7 +2245,7 @@ function vDielna(){
     body=history+'<div class="bd"><h2>Prehľad nákladov techniky (vrátane starších)</h2></div>'+table([{h:'Dátum',k:'d'},{h:'Technika',k:'a'},{h:'Úkon',k:'t'},{h:'Cena',k:'c',num:true}],log.map(c=>({d:E.fmtT(c.t),a:esc(c.a),t:esc(c.txt),c:workCurrency(c.amt)})),{empty:'Zatiaľ žiadne servisné náklady.'});
   }
   const slots=E.workshopCapacity(s.company.hq),due=units.filter(([,a])=>E.wearOf(a)>=85||E.tyreWear(a)>=85||E.componentRows(a).some(c=>c.wear>=95)).length;
-  return `<div class="vh"><div><h1>Dielňa a pneuservis</h1><p>Údržba, komponenty, dodávatelia a sklad</p></div><div class="row"><button class="btn ${E.garageInfo().pending?'pri':''}" data-a="work-tab" data-v="schvalenie">Schválenie ${E.garageInfo().pending||''}</button><button class="btn" data-a="work-tab" data-v="partneri">Obchodní partneri</button></div></div>
+  return `<div class="vh"><div><h1>Dielňa a pneuservis</h1><p>Údržba, komponenty, dodávatelia a sklad</p></div><div class="row"><button class="btn ${E.garageInfo().pending?'pri':''}" data-a="work-tab" data-v="schvalenie">Schválenie ${E.garageInfo().pending||''}</button><button class="btn" data-a="work-tab" data-v="partneri">Obchodní partneri</button><button class="btn pri" data-a="work-tab" data-v="siet">Servisná sieť</button></div></div>
   <div class="kpis work-kpis"><div class="kpi"><span>Blížiaca sa údržba</span><b>${due}</b></div><div class="kpi"><span>Obsadené miesta v sídle</span><b>${slots.used} / ${slots.cap}</b></div><div class="kpi"><span>Otvorené objednávky</span><b>${w.orders.filter(x=>x.status==='ordered').length}</b></div></div>
   <section class="card"><div class="tabs work-tabs" style="margin:0;padding:0 12px">${tb.map(([k,n])=>`<button type="button" class="${t===k?'on':''}" data-a="tab" data-g="dielna" data-v="${k}">${n}</button>`).join('')}</div>${body}</section>`;
 }
@@ -3690,6 +3713,9 @@ document.addEventListener('click', e => {
     case 'garage-review': garageReview(id);break;
     case 'clerk-settings': warehouseClerkModal();break;
     case 'clerk-now': {const err=E.runWarehouseClerk();if(err)toast(err,'warn');else{const last=E.warehouseClerkInfo().last;toast('Skladník: '+last.orders+' objednávok · '+last.blocked+' chýbajúcich sád',last.blocked?'warn':'ok');saveGame();render();}break;}
+    case 'net-contract': {const p=E.SERVICE_NETWORKS.find(x=>x.id===b.dataset.v),on=b.dataset.on==='1';if(p)confirmModal(on?'Zazmluvniť '+p.name:'Ukončiť zmluvu '+p.name,on?'Bez mesačného paušálu. Diely, práca a zvoz sa platia len pri objednaní konkrétnej servisnej návštevy.':'Aktívne návštevy musia byť dokončené.',on?'Zazmluvniť':'Ukončiť',()=>E.networkContract(p.id,on));break;}
+    case 'net-policy': networkPolicyModal();break;
+    case 'net-book': networkBookingModal(b.dataset.k,id);break;
     case 'work-support': supportModal(b.dataset.k,id); break;
     case 'work-tab': tabs.dielna=b.dataset.v; if(view!=='dielna')location.hash='dielna';else render();break;
     case 'work-partner': partnerModal(b.dataset.id);break;

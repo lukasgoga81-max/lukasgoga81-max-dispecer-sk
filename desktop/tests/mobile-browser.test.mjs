@@ -729,5 +729,28 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#map-units').innerText.includes('EIS D120')"));
   await ev("ENGINE.S.t=ENGINE.S.railway.jobs[0].arrive-1;ENGINE.step()");
   assert.ok(await ev("ENGINE.S.railway.history.length===1 && ENGINE.S.recv.some(i=>i.id===ENGINE.S.railway.history[0].invoice)"));
+  // Contracted workshop network: real UI, nearest pickup quote, service route and responsive layout.
+  await ev("ENGINE.S.vehicles[0].city='SV';location.hash='dielna'");
+  await until(()=>ev("!!document.querySelector('[data-a=work-tab][data-v=siet]')"));
+  await ev("document.querySelector('[data-a=work-tab][data-v=siet]').click()");
+  await ev("document.querySelector('[data-a=net-contract][data-v=sk-road]').click();document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.ok(await ev("ENGINE.networkState().contracts.includes('sk-road')"));
+  for(const [w,h] of [[320,680],[390,844],[1280,800]]){
+    await resize(w,h);await sleep(100);
+    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && !!document.querySelector('[data-a=net-policy]')"));
+  }
+  await resize(390,844);
+  await ev("document.querySelector('[data-a=net-policy]').click()");
+  await ev("document.querySelector('#net-auto').checked=true;document.querySelector('#net-reserve').value=0;document.querySelector('#modal [data-a=net-policy-ok]').click()");
+  assert.ok(await ev("ENGINE.networkState().auto===true"));
+  const netVid=await ev("ENGINE.S.vehicles[0].id");
+  await ev("Array.from(document.querySelectorAll(\"[data-a=net-book][data-k=vehicle]\")).find(b=>+b.dataset.id==="+netVid+").click()");
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Zmluvný servis') || document.querySelector('#modal').innerText.includes('zmluvný servis')"));
+  assert.ok(await ev("!document.querySelector('#modal [data-a=net-book-ok]').disabled"));
+  await ev("document.querySelector('#modal [data-a=net-book-ok]').click()");
+  assert.ok(await ev("ENGINE.networkState().visits.length===1 && ENGINE.S.vehicles[0].status==='transport'"));
+  await ev("document.querySelector('[data-a=mapfocus]').click()");
+  await until(()=>ev("!!document.querySelector('.m-route.network-service')"));
+  assert.ok(await ev("ENGINE.posOf('vehicle',ENGINE.S.vehicles[0]).every(Number.isFinite)"));
   assert.deepEqual(errors,[]);
 });

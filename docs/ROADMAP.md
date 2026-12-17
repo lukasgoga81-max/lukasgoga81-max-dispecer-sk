@@ -105,6 +105,8 @@ aktualizačného balíka. Zverejniť po úspešnej kontrole; nevydávať neovere
 - Samostatný štartovací profil, dva rušne, tri typy vagónov, rušňovodiči, burza a prázdne presuny, faktúry, samostatný modelový graf a pohyb súprav na mape.
 - Podrobnosti a hranice simulácie: [RAILWAY_071.md](RAILWAY_071.md).
 
+- Zmluvná servisná sieť a oprava kalendárových kolízií: [SERVICE_NETWORK.md](SERVICE_NETWORK.md).
+
 ## Navrhovaná ďalšia expanzia
 - **0.53 – Multiplayer (odložené, nulový rozpočet; bez aktívneho servera):** serverové vlastníctvo peňazí, objednávok, zásob a kontraktov; transakcie s rezerváciou, idempotenciou a auditom. Oddelené offline, testovacie a online uloženia. Prístupová kontrola a serverový čas, nie dôvera v klientsky stav. Spoločná burza, protinávrhy cien, subdodávky, prevod tovaru a platba po splnení.
 - **Neskôr – osobná železnica, pravidelné železničné kontrakty a letectvo:** samostatná infraštruktúra, flotila, rezervácie a ekonomika, prepojené obchodné reťazce.

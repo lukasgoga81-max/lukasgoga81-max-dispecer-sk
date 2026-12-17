@@ -9,6 +9,7 @@ Pôvodne Dispečer SK. Ekonomická simulácia riadenia dopravných, stavebných 
 - **Predajcovia a bazár:** nákup v hotovosti alebo leasingom, dodanie do sídla
 - **Zamestnanci:** vodiči s oprávneniami B, C1, C, CE a strojníci; 9 h jazdy denne, prestávky, mzdy
 - **Nákladná železnica:** samostatná sieť, rušne, vagóny, rušňovodiči, terminály, zákazky a prázdne presuny, faktúry a živá mapa; [podrobnosti](docs/RAILWAY_071.md)
+- **Zmluvná servisná sieť:** tri modelové siete v SR a Európe, preventívne objednávanie dispečerom, zvoz, oprava, návrat na stavbu a oprava kolízií pri chýbajúcich skladových dieloch.
 - **Financie:** pohyby na účte, palivo, mýto, mzdy, poistenie, leasing, vývoj zostatku, záloha a obnova postupu
 
 Verzia 0.71 je pre jedného hráča a funguje bez internetu. Účty a postup sa ukladajú v zariadení.

@@ -5,6 +5,7 @@ window.CHANGELOG = [
     '66 železničných terminálov a 74 modelových úsekov nezávislých od cestnej siete. Elektrifikované a neelektrifikované trate, samostatný filter vlakov a živé polohy súprav.',
     'Dva originálne 3D rušne (dieselový a elektrický) a tri druhy nákladných vagónov. Nákup, predaj, presuny, servis rušňa, rušňovodiči a odpočinok.',
     'Denná burza nákladov, kontrola nosnosti, trakcie, hmotnosti a dostupnosti súpravy; prevádzkové náklady a fakturácia pri doručení.',
+    'Zmluvná servisná sieť: výber najbližšieho dostupného servisu, automatické objednávanie dispečerom, zvoz techniky, odstávka na stavbe a návrat po oprave. Zmeškaný servis bez skladového dielu neblokuje technicky spôsobilú súpravu.',
     'Uložené hry a pôvodná intermodálna doprava zostávajú zachované. Železnica funguje kompletne offline; multiplayer ostáva vypnutý.'
   ]},
   {v:'0.70.0',d:'2026-12-17',items:[
