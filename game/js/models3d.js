@@ -932,12 +932,127 @@ function passengerBus(o){
   }
   return G;
 }
+/* Vlastné modely železničných vozidiel – oceľové dvojkolia, podvozky, detaily skrine a spriahadlá. */
+function railRunning(g,len,W){
+  const dark=M.frame(),steel=M.steel(),rim=M.rim();
+  g.add(box(len-.55,.28,W-.35,dark,0,.65,0));
+  for(const a of [-len*.32,len*.32]){
+    g.add(box(2.48,.44,W-.48,dark,a,.62,0));
+    for(const x of [a-.88,a+.88]){
+      g.add(rot(cyl(.10,.10,W-.2,steel,x,.46,0), 'x',Math.PI/2));
+      for(const z of [-W*.36,W*.36]){
+        g.add(rot(cyl(.46,.46,.20,steel,x,.47,z,28),'x',Math.PI/2));
+        g.add(rot(cyl(.49,.49,.055,dark,x,.47,z*.94,28),'x',Math.PI/2));
+        g.add(rot(cyl(.17,.17,.24,rim,x,.47,z,16),'x',Math.PI/2));
+      }
+    }
+    for(const z of [-W*.43,W*.43]){
+      g.add(box(2.1,.15,.13,steel,a,.78,z));
+      for(const x of [a-.6,a+.6])g.add(cyl(.14,.14,.26,dark,x,.94,z,12));
+    }
+  }
+  for(const sign of [-1,1]){
+    g.add(box(.56,.12,.17,dark,sign*(len/2+.24),.83,0));
+    for(const z of [-W*.29,W*.29]){
+      g.add(rot(cyl(.15,.15,.31,steel,sign*(len/2+.08),.86,z),'z',Math.PI/2));
+      g.add(rot(cyl(.19,.19,.08,dark,sign*(len/2+.25),.86,z),'z',Math.PI/2));
+    }
+  }
+}
+function railWagon(kind){
+  const G=new T.Group(),W=2.85,L=13.3,frame=M.frame(),metal=M.steel();
+  railRunning(G,L,W);
+  G.add(box(L,.26,W,frame,0,1.05,0));
+  if(kind==='bulk'){
+    const paint=mat('#696e61',{m:.32}),inside=mat('#42463e',{m:.25});
+    G.add(box(L-.5,.14,W-.2,inside,0,1.23,0));
+    for(const z of [-1,1]){
+      G.add(box(L-.5,1.5,.13,paint,0,2,z*(W/2-.09)));
+      G.add(box(L-.42,.13,.19,metal,0,2.77,z*(W/2-.09)));
+      for(let x=-5.7;x<=5.7;x+=1.14)G.add(box(.14,1.55,.14,metal,x,2,z*(W/2)));
+    }
+    for(const sign of [-1,1])G.add(box(.15,1.55,W-.2,paint,sign*(L/2-.29),2,0));
+  } else if(kind==='covered'){
+    const paint=mat('#8b4934',{m:.22}),door=mat('#735044',{m:.22});
+    G.add(prof([[-6.3,1.17],[6.3,1.17],[6.3,3.54],[5.95,3.78],[-5.95,3.78],[-6.3,3.52]],W-.12,paint,.07));
+    G.add(box(L-.52,.11,W-.03,metal,0,3.77,0));
+    for(const z of [-1,1]){
+      G.add(box(3.1,2.42,.09,door,0,2.39,z*W/2));
+      for(const x of [-5.8,-4.1,-2.36,-1.62,1.62,2.36,4.1,5.8])G.add(box(.07,2.4,.09,metal,x,2.4,z*W/2));
+      G.add(box(3.2,.09,.13,metal,0,3.61,z*W/2));
+      G.add(box(.16,.42,.13,M.dark(),.9,2.38,z*(W/2+.06)));
+    }
+  }else{
+    for(const [x,color] of [[-3.05,'#55747b'],[3.05,'#ad693e']]){
+      const p=mat(color,{m:.28}),rib=mat(shade(color,.75),{m:.3});
+      G.add(box(5.96,2.59,2.55,p,x,2.55,0));
+      for(const z of [-1,1])for(let t=-2.82;t<2.9;t+=.27)G.add(box(.055,2.43,.055,rib,x+t,2.55,z*1.29));
+      for(const y of [1.32,3.79])for(const z of [-1,1])G.add(box(5.96,.08,.08,M.steel(),x,y,z*1.29));
+      for(const side of [-1,1])for(const z of [-.65,.65])G.add(box(.05,2.47,.05,M.steel(),x+side*2.99,2.55,z));
+    }
+  }
+  return G;
+}
+function railLocomotive(o){
+  const G=new T.Group(),electric=o.cls==='electric',L=electric?18.4:17.2,W=3.0,H=4.05,
+    paint=mat(o.color,{m:.32}),dark=M.frame(),roof=mat('#535a60',{m:.3}),trim=M.steel(),glass=M.glass();
+  railRunning(G,L,W);
+  const x=L/2;
+  G.add(prof([[-x+.22,1.12],[x-.22,1.12],[x-.08,2.85],[x-.43,3.68],[x-1.6,H],[-x+1.6,H],[-x+.43,3.68],[-x+.08,2.85]],W-.16,paint,.11));
+  G.add(box(L-3.15,.12,W-.3,roof,0,H,0));
+  G.add(box(L-1.3,.16,W-.04,trim,0,1.35,0));
+  for(const z of [-1,1]){
+    for(const end of [-1,1]){
+      G.add(box(1.42,.8,.075,glass,end*(x-1.25),3.14,z*W/2));
+      G.add(box(.68,1.95,.055,mat(shade(o.color,.77),{m:.2}),end*(x-2.52),2.4,z*W/2));
+      G.add(box(.13,.25,.07,trim,end*(x-2.4),2.12,z*(W/2+.03)));
+      G.add(box(.8,.09,.24,trim,end*(x-2.52),1.2,z*(W/2+.1)));
+    }
+    for(let i=-4.5;i<4.6;i+=.17)G.add(box(.07,.77,.06,dark,i,2.95,z*W/2));
+    G.add(box(8.7,.12,.06,trim,0,2.05,z*W/2));
+    for(const at of [-3.6,0,3.6])G.add(box(.06,1.4,.07,dark,at,2.42,z*W/2));
+  }
+  for(const sign of [-1,1]){
+    const face=sign*(x-.13);
+    for(const z of [-.67,.67]){
+      const pane=box(.08,.72,1.03,glass,sign*(x-.33),3.29,z);pane.rotation.z=sign*.25;G.add(pane);
+      G.add(box(.08,.23,.3,M.head(),face,1.92,z));
+      G.add(box(.085,.12,.18,M.tail(),face,1.61,z));
+    }
+    G.add(box(.09,.18,.19,M.head(),sign*(x-.55),3.74,0));
+    G.add(box(.08,.36,W-.25,trim,face,1.3,0));
+  }
+  if(electric){
+    for(const at of [-4.3,4.3]){
+      G.add(box(1.9,.13,1.7,dark,at,H+.08,0));
+      for(const z of [-.6,.6]){
+        G.add(cyl(.13,.13,.17,mat('#a35c36'),at-.65,H+.22,z,12));
+        const arm=box(1.28,.07,.07,trim,at-.33,H+.53,z);arm.rotation.z=.55;G.add(arm);
+        const arm2=box(1.05,.07,.07,trim,at+.55,H+.48,z);arm2.rotation.z=-.66;G.add(arm2);
+      }
+      G.add(box(.2,.07,1.7,trim,at+.02,H+.88,0));
+    }
+  }else{
+    for(const at of [-2.4,0,2.4]){
+      G.add(box(1.77,.16,2.2,roof,at,H+.14,0));
+      for(let dx=-.7;dx<.8;dx+=.2)G.add(box(.08,.025,1.94,dark,at+dx,H+.23,0));
+    }
+    G.add(box(.65,.23,.85,dark,3.85,H+.18,0));
+  }
+  for(const [i,kind] of (o.wagons||[]).slice(0,2).entries()){
+    const wagon=railWagon(kind);wagon.position.x=-(L/2+6.65+.65+i*13.9);G.add(wagon);
+  }
+  return G;
+}
+
 function build(spec) {
   const o = Object.assign({ color: '#1f6feb', ini: '' }, spec);
   let G;
   switch (o.cat) {
     case 'car': G = car(o); break;
     case 'bus': G = passengerBus(o); break;
+    case 'train': G = railLocomotive(o); break;
+    case 'railwagon': G = railWagon(o.cls); break;
     case 'van': G = van(o); break;
     case 'c75': case 'c12': G = rigid(o, o.cat); break;
     case 'tractor': G = tractor(o);
@@ -990,7 +1105,7 @@ function frame(cam, obj, yaw, pitch, aspect, pad = 1.08) {
   cam.position.set(Math.cos(yaw) * Math.cos(pitch) * dist, cy + Math.sin(pitch) * dist, Math.sin(yaw) * Math.cos(pitch) * dist);
   cam.lookAt(0, cy, 0); cam.updateProjectionMatrix();
 }
-function key(spec) { return [spec.cat, spec.id, spec.body, spec.cls, spec.face, spec.attachment, spec.axles, spec.color, spec.ini, spec.trl && spec.trl.id, (spec.eq || []).join(',')].join('|'); }
+function key(spec) { return [spec.cat, spec.id, spec.body, spec.cls, spec.face, spec.attachment, spec.axles, spec.color, spec.ini, spec.trl && spec.trl.id, (spec.eq || []).join(','),(spec.wagons||[]).join(',')].join('|'); }
 function render(spec, w, h, yaw, pitch, shadow = true, fov = 30) {
   const obj = build(spec), S = stage(obj, shadow), cam = new T.PerspectiveCamera(fov, w / h, .1, 400);
   frame(cam, obj, yaw, pitch, w / h, 1.0);

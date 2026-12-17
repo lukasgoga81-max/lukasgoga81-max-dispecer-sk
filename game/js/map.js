@@ -183,9 +183,9 @@ function MapView(el, opts = {}) {
       const spr = M3 && u.sp ? M3.sprite(u.sp, u.dir == null ? -1 : u.dir / (Math.PI / 4)) : null;
       if (spr) {
         const w = (u.sel ? 58 : 46) * s, h = w * .8, br = 6 * s;
-        return `<g class="m-unit m3 ${u.kind==='bus'?'bus ':''}${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><ellipse class="ring" rx="${f1(w * .34)}" ry="${f1(w * .2)}" cy="${f1(h * .08)}"/><image href="${spr}" x="${f1(-w / 2)}" y="${f1(-h * .62)}" width="${f1(w)}" height="${f1(h)}"/><g transform="translate(${f1(w * .3)},${f1(-h * .5)})"><circle r="${f1(br)}"/><text y="${f1(2.6 * s)}" font-size="${f1(7 * s)}">${esc(u.label)}</text></g><title>${esc(u.title)}</title></g>`;
+        return `<g class="m-unit m3 ${['bus','train'].includes(u.kind)?u.kind+' ':''}${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><ellipse class="ring" rx="${f1(w * .34)}" ry="${f1(w * .2)}" cy="${f1(h * .08)}"/><image href="${spr}" x="${f1(-w / 2)}" y="${f1(-h * .62)}" width="${f1(w)}" height="${f1(h)}"/><g transform="translate(${f1(w * .3)},${f1(-h * .5)})"><circle r="${f1(br)}"/><text y="${f1(2.6 * s)}" font-size="${f1(7 * s)}">${esc(u.label)}</text></g><title>${esc(u.title)}</title></g>`;
       }
-      const r = (u.sel ? 9 : 7.5) * s; return `<g class="m-unit ${u.kind==='bus'?'bus ':''}${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><circle r="${f1(r)}"/><text y="${f1(3.4 * s)}" font-size="${f1(9 * s)}">${esc(u.label)}</text><title>${esc(u.title)}</title></g>`; }).join('');
+      const r = (u.sel ? 9 : 7.5) * s; return `<g class="m-unit ${['bus','train'].includes(u.kind)?u.kind+' ':''}${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><circle r="${f1(r)}"/><text y="${f1(3.4 * s)}" font-size="${f1(9 * s)}">${esc(u.label)}</text><title>${esc(u.title)}</title></g>`; }).join('');
   }
   // ovládanie
   el.querySelector('.map-tools').addEventListener('click', e => {
@@ -217,7 +217,7 @@ function MapView(el, opts = {}) {
     if (!moved && e.type === 'pointerup') {
       const t = document.elementFromPoint(e.clientX, e.clientY);
       const g = t && t.closest('[data-kind]');
-      if (g && opts.onSelect) opts.onSelect(g.dataset.kind, g.dataset.kind==='port'?g.dataset.id:+g.dataset.id);
+      if (g && opts.onSelect) opts.onSelect(g.dataset.kind, ['port','railterminal'].includes(g.dataset.kind)?g.dataset.id:+g.dataset.id);
     }
     if (moved && !ml) drawLabels();
   };

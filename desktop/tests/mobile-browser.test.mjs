@@ -689,8 +689,8 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev("document.title"),"European Industry Simulator");
   for(const [w,h] of [[320,680],[390,844],[1280,800]]){
     await resize(w,h);await sleep(100);
-    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===6"));
-    assert.ok(await ev("document.querySelector('.upcoming-sectors').textContent.includes('Železnica') && document.querySelector('.upcoming-sectors').textContent.includes('Letectvo') && !document.querySelector('.upcoming-sectors input')"));
+    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===7"));
+    assert.ok(await ev("!document.querySelector('.upcoming-sectors').textContent.includes('Železnica') && document.querySelector('.upcoming-sectors').textContent.includes('Letectvo') && !document.querySelector('.upcoming-sectors input')"));
   }
   await resize(390,844);
   await ev("document.querySelector('input[name=pack][value=materialy]').click();document.querySelector('input[name=diff][value=tazka]').click()");
@@ -701,5 +701,56 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("ENGINE.S.materials.owned.length===1 && ENGINE.S.materials.owned[0].city==='PO' && ENGINE.S.materials.owned[0].type==='quarry' && ENGINE.S.vehicles.length===1"));
   assert.ok(await ev("document.querySelector('#view').innerText.includes('Výroba materiálov') && !!document.querySelector('#view a[href=\"#materialy\"]')"));
   assert.equal(await ev("JSON.parse(localStorage.getItem('dsk2.save.new-sector-test')).company.sector"),'industry');
+  // Existing sector can start rail business without restarting; dispatch from the UI.
+  await ev("ENGINE.S.money=2000000;location.hash='zeleznica'");
+  await until(()=>ev("!!document.querySelector('[data-a=rail-license]')"));
+  await ev("document.querySelector('[data-a=rail-license]').click();document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.ok(await ev("ENGINE.S.railway.licensed"));
+  await ev("document.querySelector('[data-a=rail-buy][data-k=loco][data-v=diesel]').click()");
+  await ev("document.querySelector('#rail-buy-city').value='PO';document.querySelector('#modal [data-a=rail-buy-ok]').click()");
+  await ev("document.querySelector('[data-a=rail-buy][data-k=wagon][data-v=bulk]').click()");
+  await ev("document.querySelector('#rail-buy-city').value='PO';document.querySelector('#rail-count').value='4';document.querySelector('#modal [data-a=rail-buy-ok]').click()");
+  await ev("document.querySelector('[data-a=rail-hire]').click();document.querySelector('#rail-hire-city').value='PO';document.querySelector('#modal [data-a=rail-hire-ok]').click()");
+  assert.ok(await ev("ENGINE.S.railway.locos.length===1 && ENGINE.S.railway.wagons.length===4 && ENGINE.S.railway.crew.length===1"));
+  for(const [w,h] of [[320,680],[390,844],[1280,800]]){
+    await resize(w,h);await sleep(100);
+    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && !!document.querySelector('#rail-market-city')"));
+  }
+  await resize(390,844);
+  await ev("document.querySelector('#rail-market-city').value='PO';document.querySelector('#rail-market-city').dispatchEvent(new Event('change',{bubbles:true}))");
+  await ev("document.querySelector('[data-a=rail-sign]').click()");
+  assert.ok(await ev("!document.querySelector('#modal [data-a=rail-go]').disabled && document.querySelector('#rail-quote').innerText.includes('Faktúra po dodaní')"));
+  await ev("document.querySelector('#modal [data-a=rail-go]').click()");
+  assert.ok(await ev("ENGINE.S.railway.jobs.length===1"));
+  await ev("document.querySelector('[data-a=rail-map]').click()");
+  await until(()=>ev("!!document.querySelector('.m-unit[data-kind=train]') && !!document.querySelector('.m-route.rail-track')"));
+  assert.ok(await ev("document.querySelector('#mapF').value==='trains' && !!document.querySelector('[data-a=mapsel][data-k=train]') && !!document.querySelector('.m-route.train')"));
+  await ev("document.querySelector('[data-a=mapsel][data-k=train]').click()");
+  assert.ok(await ev("document.querySelector('#map-units').innerText.includes('EIS D120')"));
+  await ev("ENGINE.S.t=ENGINE.S.railway.jobs[0].arrive-1;ENGINE.step()");
+  assert.ok(await ev("ENGINE.S.railway.history.length===1 && ENGINE.S.recv.some(i=>i.id===ENGINE.S.railway.history[0].invoice)"));
+  // Contracted workshop network: real UI, nearest pickup quote, service route and responsive layout.
+  await ev("ENGINE.S.vehicles[0].city='SV';location.hash='dielna'");
+  await until(()=>ev("!!document.querySelector('[data-a=work-tab][data-v=siet]')"));
+  await ev("document.querySelector('[data-a=work-tab][data-v=siet]').click()");
+  await ev("document.querySelector('[data-a=net-contract][data-v=sk-road]').click();document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.ok(await ev("ENGINE.networkState().contracts.includes('sk-road')"));
+  for(const [w,h] of [[320,680],[390,844],[1280,800]]){
+    await resize(w,h);await sleep(100);
+    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && !!document.querySelector('[data-a=net-policy]')"));
+  }
+  await resize(390,844);
+  await ev("document.querySelector('[data-a=net-policy]').click()");
+  await ev("document.querySelector('#net-auto').checked=true;document.querySelector('#net-reserve').value=0;document.querySelector('#modal [data-a=net-policy-ok]').click()");
+  assert.ok(await ev("ENGINE.networkState().auto===true"));
+  const netVid=await ev("ENGINE.S.vehicles[0].id");
+  await ev("Array.from(document.querySelectorAll(\"[data-a=net-book][data-k=vehicle]\")).find(b=>+b.dataset.id==="+netVid+").click()");
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Zmluvný servis') || document.querySelector('#modal').innerText.includes('zmluvný servis')"));
+  assert.ok(await ev("!document.querySelector('#modal [data-a=net-book-ok]').disabled"));
+  await ev("document.querySelector('#modal [data-a=net-book-ok]').click()");
+  assert.ok(await ev("ENGINE.networkState().visits.length===1 && ENGINE.S.vehicles[0].status==='transport'"));
+  await ev("document.querySelector('[data-a=mapfocus]').click()");
+  await until(()=>ev("!!document.querySelector('.m-route.network-service')"));
+  assert.ok(await ev("ENGINE.posOf('vehicle',ENGINE.S.vehicles[0]).every(Number.isFinite)"));
   assert.deepEqual(errors,[]);
 });

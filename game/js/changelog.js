@@ -1,5 +1,13 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.71.0',d:'2026-12-17',items:[
+    'Siedmy podnikateľský profil: nákladná železnica. Existujúca firma sa môže rozšíriť získaním samostatnej hernej licencie.',
+    '66 železničných terminálov a 74 modelových úsekov nezávislých od cestnej siete. Elektrifikované a neelektrifikované trate, samostatný filter vlakov a živé polohy súprav.',
+    'Dva originálne 3D rušne (dieselový a elektrický) a tri druhy nákladných vagónov. Nákup, predaj, presuny, servis rušňa, rušňovodiči a odpočinok.',
+    'Denná burza nákladov, kontrola nosnosti, trakcie, hmotnosti a dostupnosti súpravy; prevádzkové náklady a fakturácia pri doručení.',
+    'Zmluvná servisná sieť: výber najbližšieho dostupného servisu, automatické objednávanie dispečerom, zvoz techniky, odstávka na stavbe a návrat po oprave. Zmeškaný servis bez skladového dielu neblokuje technicky spôsobilú súpravu.',
+    'Uložené hry a pôvodná intermodálna doprava zostávajú zachované. Železnica funguje kompletne offline; multiplayer ostáva vypnutý.'
+  ]},
   {v:'0.70.0',d:'2026-12-17',items:[
     'Prepracované procedurálne 3D karosérie, sklá, masky, svetlá, kolesá a detaily osobných, dodávkových, nákladných a autobusových vozidiel. Realistickejšie proporcie, zachované animácie.',
     '409 modelových miest, 19 trajektových spojení a mapový filter 55 prístavov. Pôvodný graf zostáva kompatibilný.',
