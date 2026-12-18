@@ -1301,3 +1301,25 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 @keyframes network-flow{to{stroke-dashoffset:-30}}
 @media(prefers-reduced-motion:reduce){.m-route.net-moving{animation:none}}
 @media(max-width:600px){.cmd-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Living Competition: independently simulated rival operations */
+.rival-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:10px}
+.rival-card{padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);min-width:0}
+.rival-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:8px;min-width:0}
+.rival-heading>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.rival-heading b{font-size:14px}.rival-heading .sub{display:block;font-size:11px;margin-top:3px}
+.rival-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px 0}
+.rival-metrics span{padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:6px;min-width:0}
+.rival-metrics small{font-size:10px;color:var(--mute);display:block}.rival-metrics b{display:block;font-size:12px;overflow-wrap:anywhere;margin-top:4px}
+.rival-util>span{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px;color:var(--mute)}
+.rival-meta{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--mute);margin:8px 0 10px}
+.rival-section-h{margin:18px 0 8px;font-size:15px}
+.rival-work{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0;font-size:12px;overflow-wrap:anywhere}
+.rival-work>div{flex:1;min-width:0}.rival-work strong,.rival-work small{flex-shrink:0}.rival-work .sub{display:block;color:var(--mute);font-size:11px}
+.rival-list{max-height:225px;overflow:auto}
+.rival-dot{width:24px;height:24px;border-radius:6px;background:#a16207;color:white;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.m-site.rival-marker rect{fill:#a16207;stroke:#fef3c7;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.m-site.rival-marker text{fill:white;font-weight:800;pointer-events:none}
+.m-site.rival-project rect{fill:#7c3aed}.m-site.rival-trip rect{fill:#475569}
+.m-route.rival-route{stroke:#d97706;stroke-width:3;stroke-dasharray:6 5;opacity:.85}
+@media(max-width:480px){.rival-card{padding:9px}.rival-metrics b{font-size:11px}.rival-metrics small{font-size:10px}}
