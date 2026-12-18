@@ -1,6 +1,7 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
   {v:'0.80.1',d:'2026-12-18',items:[
+    'Oprava zastavenia času pri uzávierke výberového konania po odkúpení všetkých konkurenčných firiem. Existujúca kariéra môže pokračovať bez resetu.',
     'Testovací režim: opravené doplňovanie výrobných surovín pri vlastných skladoch a termináloch bez receptúry; dokončenie výstavby zahŕňa aj pobočky.',
     'Chyby zvuku, upozornení a zobrazenia udalostí už neprerušia hernú minútu.',
     'Diagnostika zastavenia simulácie obsahuje názov subsystému, presnú chybu a zásobník volaní; je dostupná v nastaveniach aj po reštarte a v exporte zálohy.'
