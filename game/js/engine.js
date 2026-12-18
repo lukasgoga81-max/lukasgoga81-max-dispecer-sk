@@ -1968,7 +1968,7 @@ function handleEvent(job, s) {
       if(o.smallSupply&&o.concreteBatch&&(!o.materialLoaded||S.t-o.concreteBatch.loadedAt>CONCRETE_FRESH_MIN)){
         job.ecoRevenue=0;S.stats.late++;S.rep=Math.max(0,S.rep-4);emit('bad',o.title+' – betón po hernom limite čerstvosti, zákazník odmietol dodávku.');break;
       }
-      const pay = o.smallSupply?money2(o.pay*(late?.75:1)):round(o.pay * (late ? 0.75 : 1), 1);
+      const pay = o.small?money2(o.pay*(late?.75:1)):round(o.pay * (late ? 0.75 : 1), 1);
       const inv = invoiceIssue(o, pay, `${o.title}, ${cn(o.from)} → ${cn(o.to)}`);
       job.ecoRevenue=pay;job.ecoInvoice=inv.id;inv.ecoKey='j:'+job.id;
       if(o.localKey)localDelivered(o,pay,late);
@@ -8573,6 +8573,9 @@ const SMALL_KINDS={
   dig:{kind:'site',name:'Výkop základov a prípojok',need:'mini',days:1,hours:6,rate:52},
   earth:{kind:'site',name:'Terénne úpravy',need:'backhoe',days:2,hours:6,rate:65},
   haul:{kind:'site',name:'Odvoz zeminy – subdodávka',need:'tipper',days:2,hours:8,rate:72},
+  haulTon:{kind:'supply',name:'Vývoz zeminy – cena za tonu',transport:true,billing:'tona'},
+  haulTrip:{kind:'supply',name:'Odvoz stavebnej sute – cena za jazdu',transport:true,billing:'jazda'},
+
   demolition:{kind:'site',name:'Menšia demolácia',need:'mini',attachment:'hammer',days:1,hours:6,rate:77},
   foundation:{kind:'project',name:'Základy rodinného domu',type:'microFoundation'},
   landscape:{kind:'project',name:'Úprava pozemku a príjazdu',type:'microLandscape'},
@@ -8591,7 +8594,7 @@ function smallOptionList(city=S.company.hq){
   const h=smallState();
   return Object.entries(SMALL_KINDS).map(([key,k])=>({key,...k,next:h.next[city+'|'+key]||0,open:smallOffers(city).some(o=>o.small.key===key)}));
 }
-function smallSupplyCost(o){const f=materialSite(o.materialSiteId);return !f?Infinity:o.concreteBatch?concreteBatchPrice(f,o):f.own?0:money2(o.w*o.materialPrice);}
+function smallSupplyCost(o){if(!o.smallSupply)return 0;const f=materialSite(o.materialSiteId);return !f?Infinity:o.concreteBatch?concreteBatchPrice(f,o):f.own?0:money2(o.w*o.materialPrice);}
 function smallCompetition(base,city,price){
   const nearest=(S.competitors||[]).filter(c=>c.fleet>0&&countryOf(c.hq)===countryOf(city)).sort((a,b)=>km(a.hq,city)-km(b.hq,city)).slice(0,3);
   const pool=nearest.length?nearest:[{n:'Regional Works '+cn(city),rep:68,fleet:2},{n:'Local Industrial '+cn(city),rep:76,fleet:5},{n:'City Service '+cn(city),rep:72,fleet:3}];
@@ -8615,6 +8618,14 @@ function smallRequest(key,city=S.company.hq,cls=null){
     const own=S.machines.find(m=>!m.hire&&m.city===city);const chosen=cls||(own?model(own).cls:'mini');
     if(!D.MODELS.some(m=>m.cat==='machine'&&m.cls===chosen))return 'Vyberte vhodný typ stroja.';
     const rd=rentDayRate(chosen),days=2;o={id:nid(),cls:chosen,city,days,rd,client:localClientName,exp:S.t+1440};list=S.market.rentals;price=rd*days;
+  }else if(k.transport){
+    const cc=countryOf(city),v=S.vehicles.filter(v=>v.city&&countryOf(v.city)===cc&&equipOf(v).eq.includes('tipper')).sort((a,b)=>equipOf(b).pay-equipOf(a).pay)[0];
+    const w=Math.min(16,v?equipOf(v).pay:16);
+    if(w<1)return 'Potrebujete vozidlo s dostatočnou nosnosťou.';
+    const to=freightCity(city,G.cities.filter(c=>countryOf(c[0])===cc),12,65)||'region-'+city;
+    const distance=km(city,to);
+    o={id:nid(),title:k.name,cargo:'soil',group:'recycle',eq:'tipper',w,from:city,to,km:distance,cls:'tipper',pay:money2(85+distance*3),dh:12,exp:S.t+1440,client:'Stavebný partner '+cn(city),payer:'A',terms:7,smallHaul:true};
+    price=o.pay;list=S.market.orders;
   }else{
     const concrete=k.grade==='readymix',eq=industryEquip(k.grade);
     const v=S.vehicles.filter(v=>v.city&&countryOf(v.city)===countryOf(city)&&equipOf(v).eq.includes(eq)).sort((a,b)=>equipOf(b).pay-equipOf(a).pay)[0];
@@ -8628,7 +8639,7 @@ function smallRequest(key,city=S.company.hq,cls=null){
     o.pay=money2(smallSupplyCost(o)*1.22+90+km0*3.1);price=o.pay;list=S.market.orders;
   }
   if(!Number.isFinite(price)||price<=0)return 'Nepodarilo sa vytvoriť platnú ponuku.';
-  o.small={key,city,name:k.name,base:money2(price),billing:k.kind==='supply'?(key==='concrete'?'jazda':'tona'):k.kind==='rent'||k.day?'deň':k.kind==='site'?'hodina':'dielo',competitors:smallCompetition(key,city,price),won:false};
+  o.small={key,city,name:k.name,base:money2(price),billing:k.kind==='supply'?(k.billing||(key==='concrete'?'jazda':'tona')):k.kind==='rent'||k.day?'deň':k.kind==='site'?'hodina':'dielo',competitors:smallCompetition(key,city,price),won:false};
   list.push(o);state.next[cool]=S.t+1440;return '';
 }
 function smallLookup(kind,id){return smallMarketList().find(x=>x.kind===kind&&x.o.id===Number(id))?.o;}
@@ -8679,6 +8690,18 @@ function smallBid(kind,id,total){
 function smallRentOptions(id){
   const o=smallLookup('rent',id);if(!o)return [];
   return S.machines.filter(m=>!m.hire&&model(m).cls===o.cls&&m.status==='idle'&&m.city&&countryOf(m.city)===countryOf(o.city)&&!m.siteId&&!m.proj&&!m.job&&!(m.fieldUntil>S.t)&&wearOf(m)<100&&!componentIssue(m)&&!calendarGuard(['m:'+m.id],S.t+(o.days+1)*1440));
+}
+function smallSiteExtend(id,days){
+  const site=SITE(id);
+  if(!site?.small?.won||site.small.key!=='operator'||!['accepted','running'].includes(site.status)||![1,2,3].includes(days))return 'Neplatný alebo ukončený prenájom s obsluhou.';
+  const m=MA(site.res.mid),op=P(site.res.op);
+  if(!m||!op||m.siteId!==site.id)return 'Stroj alebo strojník nie je rezervovaný.';
+  const end=S.t+Math.ceil(((site.days-site.workedDays+days)*7/5+2)*1440);
+  const guard=calendarGuard(['m:'+m.id,'p:'+op.id],end);if(guard)return guard;
+  const extra=money2(site.rate*site.hours*days);
+  site.days+=days;site.value=money2(site.value+extra);site.small.agreed=site.value;
+  site.ecoPlanCost=(site.ecoPlanCost||0)+days*site.hours*(machineFuel(m)*S.diesel+ecoWear(m,1))+ecoWage(op,days*site.hours*60)+ecoCapital(m,days*site.hours*60);
+  emit('ok','Predĺžený prenájom so strojníkom o '+days+' dní za pôvodnú sadzbu.');return '';
 }
 function smallRentExtend(mid,days){
   const m=MA(mid),r=m?.rent;
@@ -8734,7 +8757,7 @@ function roadHireBuyoutQuote(id){
 function roadHireBuyout(id,expected){const a=roadHireAsset(id),q=roadHireBuyoutQuote(id);if(q.error)return q.error;if(q.price!==expected)return 'Cena odkúpenia sa zmenila.';if(S.money<q.price+q.fee)return 'Nedostatok financií.';roadHireAccrue(a);post('nakup','Odkúpenie prenajatej techniky – '+a.plate,-q.price);a.price=q.price;delete a.roadRental;return '';}
 
 window.ENGINE = {
-  localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
+  localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,
   integratedState,chainBuildTerminal,chainTerminalInfo,chainTerminalUpgrade,chainTerminalEquipment,chainQuote,chainStart,chainSetMode,chainCancel,chainSources,chainDestinations,chainRailOptions,chainSaleQuote,chainSaleSign,chainSaleClose,railRent,railRentExtend,railRentReturn,railWagonService,railConsistSave,railConsistDelete,railConsistSplit,railShunt,railCrewTransfer,railLineCrew,railLineSettings,RAIL_WORK_MACHINES,railWorkBuy,railWorkTransferQuote,railWorkTransfer,railTenderQuote,railTenderStart,railTenderOptions,
   railwayState,railwayNetwork,railCities,railBuildQuote,railBuild,railHireWorks,railFireWorks,railEdgeCapacity,railTimetable,railServiceCost,RAIL_PASS_TYPES,railFreightQuote,railOpenFreightLine,railIntermodalQuote,railIntermodalDispatch,railAssetLocked,railPassengerQuote,railPassengerDispatch,railOpenLine,railCloseLine,railRoute,railLicense,railBuy,railHire,railFire,railSell,railAssetValue,railwayValue,railService,railRefresh,railQuote,railDispatch,railMapState,railStatus,
