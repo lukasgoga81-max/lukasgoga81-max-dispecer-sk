@@ -224,7 +224,7 @@ function newState(user, company, pack, difficulty, career) {
   for (let i = 0; i < 6; i++) genSite();
   S.projects = []; S.bank = { loans: [] }; S.market.projects = []; S.market.tenders = [];
   for (let i = 0; i < 4; i++) genClientProject();
-  for (let i = 0; i < 3; i++) genTender();
+  fillPublicMarket();
   S.contracts = []; S.market.contracts = [];
   S.market.rentals = []; S.market.winter = []; S.winter = [];
   S.career = { level: 1, free: career === 'free' };
@@ -2571,6 +2571,7 @@ function migrate(st) {
   for (const m of st.machines) m.cost = m.cost || {};
   for(const a of [...st.vehicles,...st.trailers,...st.machines])ensureComponents(a);
   installFreightPack();installLogistics();fillMkdContracts();
+  if(!st.publicMarketV2)fillPublicMarket();
   S = prev;
   return st;
 }
@@ -3068,7 +3069,7 @@ const FEATURES = {
   state4: [4, 'Štátne zákazky – mosty a obchvaty'], centrum: [4, 'Regionálne centrá'], akvizicie: [4, 'Kúpa konkurenčných firiem'], zimna: [4, 'Zimná údržba ciest'], crane: [4, 'Mobilné žeriavy'],
   state5: [5, 'Štátne zákazky – diaľnice']
 };
-const STATE_LVL = {krizovatka:'state3',stanica:'state3',protipovoden:'state4',obecneCesty:'state3', chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5', tunel:'state5', novyMost:'state4' };
+const STATE_LVL = {railBed:'state3',railStation:'state4',krizovatka:'state3',stanica:'state3',protipovoden:'state4',obecneCesty:'state3', chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5', tunel:'state5', novyMost:'state4' };
 const level = () => (S.career && S.career.level) || 1;
 const unlocked = f => !S.career || S.career.free || !FEATURES[f] || level() >= FEATURES[f][0];
 const lockMsg = f => `Odomkne sa na úrovni ${FEATURES[f][0]} – ${LEVELS[FEATURES[f][0] - 1].n}. Pozrite si Kariéru.`;
@@ -4795,6 +4796,10 @@ const BUILD_TASKS={
 };
 const ROAD_V2_PROFILES={dialnica:[['grading',30],['compact',25],['surfacing',40],['cleaning',5]],obchvat:[['grading',30],['compact',25],['surfacing',40],['cleaning',5]],cesta3:[['milling',20],['grading',20],['compact',15],['surfacing',40],['cleaning',5]],krizovatka:[['grading',20],['compact',25],['surfacing',45],['cleaning',10]],obecneCesty:[['grading',25],['compact',25],['surfacing',45],['cleaning',5]]};
 const BUILD_PROFILES={
+  busStop:[['compact',20],['concrete',30],['assembly',35],['finishing',15]],
+  railBed:[['utilities',30],['grading',35],['compact',30],['cleaning',5]],
+  railPlatform:[['compact',20],['concrete',45],['assembly',25],['finishing',10]],
+  railStation:[['concrete',25],['walls',30],['assembly',25],['finishing',20]],
   localDrive:[['grading',20],['compact',30],['blockPaving',40],['cleaning',10]],
   localFence:[['fencing',75],['finishing',15],['cleaning',10]],
   localDrain:[['utilities',65],['compact',25],['cleaning',10]],
@@ -5146,14 +5151,29 @@ function genClientProject() {
   p.exp = S.t + rint(1440, 3 * 1440);
   S.market.projects.push(p);
 }
-const STATE_CLIENTS = {krizovatka:c=>'Mesto '+cn(c),stanica:c=>'Mestský dopravný podnik '+cn(c),protipovoden:c=>'Správa povodia – '+cn(c),obecneCesty:c=>'Mesto '+cn(c), tunel: () => 'Národná diaľničná spoločnosť', novyMost: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], chodnik: c => 'Mesto ' + cn(c), cesta3: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], most: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], obchvat: () => 'Slovenská správa ciest', dialnica: () => 'Národná diaľničná spoločnosť' };
+const railAuthority=c=>'Správa železničnej infraštruktúry – '+cn(c);
+const STATE_CLIENTS = {busStop:c=>'Mesto '+cn(c),railStation:railAuthority,railBed:railAuthority,railPlatform:railAuthority,krizovatka:c=>'Mesto '+cn(c),stanica:c=>'Mestský dopravný podnik '+cn(c),protipovoden:c=>'Správa povodia – '+cn(c),obecneCesty:c=>'Mesto '+cn(c), tunel: () => 'Národná diaľničná spoločnosť', novyMost: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], chodnik: c => 'Mesto ' + cn(c), cesta3: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], most: c => 'Správa ciest ' + KRAJ_N[CITY[c].kraj], obchvat: () => 'Slovenská správa ciest', dialnica: () => 'Národná diaľničná spoločnosť' };
 const KRAJ_N = { BA: 'Bratislavského kraja', TT: 'Trnavského kraja', NR: 'Nitrianskeho kraja', TN: 'Trenčianskeho kraja', ZA: 'Žilinského kraja', BB: 'Banskobystrického kraja', PO: 'Prešovského kraja', KE: 'Košického kraja' };
-function genTender() {
+const PUBLIC_TRANSIT=['busStop','railPlatform','stanica','railBed','railStation'];
+function fillPublicMarket(){
+  S.publicMarketV2=true;
+  const list=S.market.tenders;
+  for(const key of PUBLIC_TRANSIT)if(!list.some(p=>p.type===key)&&list.length<15)genTender(key);
+  while(list.length<12)genTender();
+}
+function genTender(requested) {
   const keys = Object.keys(D.PROJECTS).filter(k => D.PROJECTS[k].src === 'state');
-  const type = pick(keys), T0 = D.PROJECTS[type], city = wCity();
+  const open=S.market.tenders.filter(p=>!p.myBid);
+  const missing=keys.filter(k=>!open.some(p=>p.type===k));
+  const type=requested||PUBLIC_TRANSIT.find(k=>missing.includes(k))||pick(missing.length?missing:keys);
+  const T0=D.PROJECTS[type],city=type.startsWith('rail')?pick(railCities().filter(c=>countryOf(c)==='SK')):wCity();
   const p = buildProject(type, city);
+  if(type==='railBed')p.phases.at(-1).n='Odvodnenie, profilácia a zhutnenie železničného spodku';
+  if(type==='railPlatform')p.phases.at(-1).n='Betonáž a montáž nástupišťa';
+  if(type==='busStop')p.phases.at(-1).n='Nástupná plocha a montáž prístreškov';
+  if(type==='railStation')p.phases.at(-1).n='Staničná budova a prístupové plochy';
   p.client = STATE_CLIENTS[type](city);
-  p.budget = round(p.est * (1.3 + rnd() * 0.15), 1000);
+  p.budget = Math.ceil(p.est * (1.53 + rnd() * .09) / 1000)*1000;
   p.days = rint(T0.days[0], T0.days[1]);
   p.minRep = T0.minRep || 0; p.minMachines = T0.minMachines || 0;
   p.bidUntil = S.t + rint(2, 4) * 1440;
@@ -5179,8 +5199,53 @@ function activate(p, price) {
   p.deadline = p.days ? S.t + p.days * 1440 : null;
   S.projects.push(p);
 }
+// Position reflects turnover. On-time delivery is the evidence for construction quality.
+function tenderProfile(p,board=ranking()){
+  const jobs=(S.projects||[]).filter(x=>['client','state'].includes(x.src)&&['done','failed'].includes(x.status)).sort((a,b)=>(a.done||0)-(b.done||0)).slice(-20);
+  let onTime=0,similar=0,late=0,failed=0;
+  for(const x of jobs){
+    if(x.status==='failed'){failed++;continue;}
+    if(x.deadline!=null&&x.done>x.deadline){late++;continue;}
+    onTime++;if(x.type===p.type)similar++;
+  }
+  const pos=board.find(x=>x.me)?.pos||board.length||1;
+  return {rep:S.rep,pos,onTime,similar,late,failed,refs:Math.max(0,Math.min(15,7+Math.min(8,onTime*1.35+similar*.65)-late*1.5-failed*3))};
+}
+function tenderScore(p,price,profile=tenderProfile(p)){
+  const cost=money2(Math.max(0,55-Math.max(0,(price-round(p.budget*.85,100))/p.budget)*100));
+  const reliability=money2(Math.max(0,Math.min(100,profile.rep))*.25);
+  const references=money2(profile.refs),position=Math.max(0,6-profile.pos);
+  return {cost,reliability,references,position,total:money2(cost+reliability+references+position)};
+}
+function tenderRivals(p,board){
+  // Stable field across reloads. Every contractor uses the same published scale.
+  let seed=(Math.imul(p.id,2654435761)^p.budget^p.bidUntil)>>>0;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const pool=board.filter(x=>!x.me&&x.rep>=(p.minRep||0));
+  const small=p.budget<120000;
+  const bids=[],count=2+Math.floor(random()*(small?2:4));
+  for(let i=0;i<count;i++){
+    const specialist=random()<(small ? .08 : .28);
+    const c=!specialist&&pool.length?pool.splice(Math.floor(random()*pool.length),1)[0]:null;
+    const profile=specialist
+      ?{rep:90+Math.floor(random()*11),pos:2+Math.floor(random()*4),refs:13+Math.floor(random()*3)}
+      :{rep:c?.rep??Math.max(p.minRep||0,72+Math.floor(random()*27)),pos:c?.pos??6,refs:7+Math.floor(random()*(small?5:9))};
+    const floor=Math.max(p.est*1.10,p.budget*.85);
+    const price=Math.min(p.budget,Math.ceil(Math.max(floor,p.budget*(specialist ? .845+random()*.065 : small ? .89+random()*.11 : .845+random()*.155))/100)*100);
+    bids.push({name:c?.n||(specialist?'Špecializovaný zhotoviteľ ':'Regionálny zhotoviteľ ')+(i+1),price,score:tenderScore(p,price,profile)});
+  }
+  return bids.sort((a,b)=>b.score.total-a.score.total||b.score.references-a.score.references||b.score.reliability-a.score.reliability||a.price-b.price);
+}
+function tenderEvaluation(p){
+  const board=ranking(),mine=p.bidScore||tenderScore(p,p.myBid,tenderProfile(p,board));
+  const rivals=p.rivals||tenderRivals(p,board),best=rivals[0];
+  const won=mine.total>best.score.total||mine.total===best.score.total&&
+    (mine.references>best.score.references||mine.references===best.score.references&&
+    (mine.reliability>best.score.reliability||mine.reliability===best.score.reliability&&p.myBid<best.price));
+  return {won,mine,rival:best.score,best:best.price,rivalName:best.name,bidders:rivals.length+1};
+}
 function bid(id, price,options=null) {
-  const p = S.market.tenders.find(x => x.id === id); if (!p) return 'Súťaž už nie je otvorená.';
+  const p = S.market.tenders.find(x => x.id === id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
   if (p.myBid) return 'Ponuku ste už podali.';
   if (STATE_LVL[p.type] && !unlocked(STATE_LVL[p.type])) return lockMsg(STATE_LVL[p.type]);
   if (S.rep < p.minRep) return `Súťaž vyžaduje spoľahlivosť aspoň ${p.minRep} %.`;
@@ -5192,6 +5257,8 @@ function bid(id, price,options=null) {
   if (price < p.budget * 0.6) return 'Ponuka je mimoriadne nízka – obstarávateľ by ju vylúčil.';
   const dep = round(price * 0.02, 10);
   if (S.money - dep < -bankInfo().overdraft) return 'Na zábezpeku nemáte dosť peňazí.';
+  const board=ranking();
+  p.bidScore=tenderScore(p,price,tenderProfile(p,board));p.rivals=tenderRivals(p,board);
   post('zabezpeka', `Zábezpeka 2 % – súťaž ${p.no} ${p.n}`, -dep);
   if(plan)p.costPlan=plan;
   p.myBid = price; p.deposit = dep; p.bidAt = S.t;
@@ -5199,20 +5266,20 @@ function bid(id, price,options=null) {
   return '';
 }
 function resolveTender(p) {
+  if(!p.myBid||p.settled)return;
   S.tenderResults = S.tenderResults || [];
-  const n = rint(2, 5), bids = []; for (let i = 0; i < n; i++) bids.push(round(p.budget * (0.74 + rnd() * 0.25), 100));
-  const best = Math.min(...bids);
-  const res = { t: S.t, no: p.no, n: p.n, city: p.city, budget: p.budget, myBid: p.myBid || null, best, bidders: n + (p.myBid ? 1 : 0) };
-  if (p.myBid) {
-    post('zabezpeka', `Vrátenie zábezpeky – súťaž ${p.no}`, p.deposit);
-    if (p.myBid < best) {
-      res.won = true;
+  const evaluation=tenderEvaluation(p),best=evaluation.best;
+  const refund=Number.isFinite(p.deposit)?p.deposit:round(p.myBid*.02,10);
+  const res={t:S.t,no:p.no,n:p.n,city:p.city,budget:p.budget,myBid:p.myBid,refund,...evaluation};
+  p.settled=true;
+  post('zabezpeka', 'Vrátenie zábezpeky – súťaž '+p.no,refund);
+  delete p.rivals;
+  if(res.won){
       activate(p, p.myBid);
       const adv = round(p.price * 0.1, 1); post('trzby-projekty', `Preddavok 10 % – ${p.no} ${p.n}`, adv); perfAdd('k', 'projekty', 0, adv); perfAdd('k', 'projekty', 1, 1); p.billed += adv;p.publicContract.baseline+=adv;
       emit('ok', `Vyhrali ste súťaž ${p.no}: ${p.n} (${cn(p.city)}) za ${p.myBid.toLocaleString('sk-SK')} €. Termín ${fmtT(p.deadline)}.`);
-    } else emit('warn', `Súťaž ${p.no} ste nevyhrali. Víťazná ponuka ${best.toLocaleString('sk-SK')} €, vaša ${p.myBid.toLocaleString('sk-SK')} €.`);
-  }
-  if (p.myBid) { S.tenderResults.unshift(res); if (S.tenderResults.length > 30) S.tenderResults.length = 30; }
+  }else emit('warn','Súťaž '+p.no+' vyhral '+res.rivalName+' za '+best.toLocaleString('sk-SK')+' €. Body '+res.rival.total+' oproti vašim '+res.mine.total+'. Vrátená zábezpeka '+refund.toLocaleString('sk-SK')+' €.');
+  S.tenderResults.unshift(res);S.tenderResults.length=Math.min(60,S.tenderResults.length);
 }
 function landPrice(type, city) { const T0 = D.PROJECTS[type]; return round(T0.land * cityFactor(city), 1000); }
 function startOwn(type, city) {
@@ -6563,9 +6630,10 @@ function tickProjects() {
   S.market.projects = S.market.projects || []; S.market.tenders = S.market.tenders || [];
   if (S.t % 360 === 0 && S.market.projects.filter(p=>!p.partnerRef&&!p.small).length < 5) genClientProject();
   if(S.t%1440===180)partnerReferrals();
-  if (S.t % 720 === 0 && S.market.tenders.filter(t => !t.myBid).length < 4) genTender();
+
   S.market.projects = S.market.projects.filter(p => p.exp > S.t);
   for (const t of S.market.tenders.slice()) if (S.t >= t.bidUntil) { S.market.tenders = S.market.tenders.filter(x => x !== t); resolveTender(t); }
+  if(S.t%180===0&&S.market.tenders.length<16&&S.market.tenders.filter(t=>!t.myBid).length<12)genTender();
   for (const p of S.projects || []) {
     if (p.status !== 'active') continue;
     tickPublicAmendments(p);if(S.t%10===0)tickRoadSupply(p);
@@ -9075,6 +9143,7 @@ function regionalEcoInvoices(row,ids){
 }
 
 window.ENGINE = {
+  STATE_LVL,tenderProfile,tenderScore,tenderEvaluation,
   REGIONAL_TYPES,REGIONAL_BILLING,REGIONAL_DEPOT,regionalState,regionalContacts,regionalRequest,regionalSign,regionalDepot,regionalDepotBuild,regionalCapacity,regionalQuote,regionalRecommend,regionalDispatch,regionalList,
   localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,

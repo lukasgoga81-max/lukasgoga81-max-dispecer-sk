@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.87.0',d:'2026-12-18',items:[
+    'Verejné obstarávanie hodnotí cenu (55), spoľahlivosť (25), referencie z dokončených zákaziek (15) a poradie firmy (5). Zľava nad 15 % ďalšie body nepridáva. Nové súťaže majú väčšiu rezervu na náklady a maržu.',
+    'Prehľad viazaných a vrátených zábezpek, porovnanie bodov s najlepším súperom, rýchle voľby −10 % a −15 % a kontrola výsledku po rezerve.',
+    'Širší výber verejných zákaziek vrátane autobusových zastávok, staníc, železničného spodku a nástupíšť. Existujúce ponuky a ich rozpočty zostávajú zachované.'
+  ]},
   {v:'0.86.0',d:'2026-12-18',items:[
     'Regionálna distribúcia od prvej úrovne: balíky, predajne, stavebniny, zvoz a expres; kombinovanie zásielok a návrh poradia zastávok s kontrolou kapacity, termínov a rezervácií.',
     'Účtovanie za kus, zastávku, kilometer alebo okruh; doručenie a fakturácia jednotlivých zásielok, vratné palety, sedemdňové denné kontrakty a vlastné regionálne prekladiská.',

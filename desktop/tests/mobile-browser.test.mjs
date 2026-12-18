@@ -888,6 +888,16 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("!document.querySelector('[data-a=regional-dispatch]').disabled && document.querySelector('#modal').innerText.includes('Poradie zastávok')"));
   await ev("document.querySelector('[data-a=regional-dispatch]').click()");
   assert.ok(await ev("ENGINE.S.jobs.some(j=>j.order?.regionalRun) && document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
+  // 0.87: a new firm can bid for municipal bus stops at phone width.
+  await go('projekty');
+  await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=sutaze]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=p-bid]:enabled')"));
+  await ev("document.querySelector('[data-a=p-bid]:enabled').click()");
+  assert.ok(await ev("!!document.querySelector('#bidp') && document.querySelector('#dlg').innerText.includes('Hodnotenie ponuky')"));
+  await ev("document.querySelector('[data-a=vo-15]').click()");
+  assert.ok(await ev("document.querySelector('#bidpct').innerText.includes('15') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=vo-10]').click();document.querySelector('[data-a=b-go]').click()");
+  assert.ok(await ev("ENGINE.S.market.tenders.some(t=>t.myBid && t.deposit>0 && t.bidScore) && document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
   assert.deepEqual(errors,[]);
 });
 
