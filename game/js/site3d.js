@@ -376,10 +376,10 @@ function syncActors(R, st) {
   }
   // sklápače
   const tw = want.tippers || [];
-  const tk = tw.slice(0,4).map(key).join('|');
+  const maxTrucks=R.truckLimit||4,tk = tw.slice(0,maxTrucks).map(key).join('|');
   if (tk !== R.tkey) {
     R.trucks.forEach(t => { S.remove(t.obj); window.M3D.h?.().dispose(t.obj); }); R.trucks = [];
-    tw.slice(0, 4).forEach((t, i) => { const obj = window.M3D.build(t.spec); if (!obj) return; S.add(obj); R.trucks.push({ obj, rig: obj.userData.rig || {}, s: -i * 22, st: 'in', load: t.mode === 'deliver' ? 1 : 0, wait: i * 6, mode: t.mode || 'haul' }); });
+    tw.slice(0,maxTrucks).forEach((t, i) => { const obj = window.M3D.build(t.spec); if (!obj) return; S.add(obj); R.trucks.push({ obj, rig: obj.userData.rig || {}, s: -i * 22, st: 'in', load: t.mode === 'deliver' ? 1 : 0, wait: i * 6, mode: t.mode || 'haul' }); });
     R.tkey = tk;
   }
   R.trucks.forEach((t,i)=>{t.sim=tw[i]?.cycle || null;t.entity=tw[i]?.entity;if(t.sim)t.st=t.sim.stage;});
@@ -618,7 +618,7 @@ function viewer(el, getState, imp) {
   rr.setPixelRatio(Math.min(lowEnd ? 1.15 : /Android/i.test(navigator.userAgent) ? 1.5 : 2, window.devicePixelRatio || 1)); rr.outputColorSpace = T.SRGBColorSpace; rr.toneMapping = T.ACESFilmicToneMapping; rr.toneMappingExposure = 1.0;
   rr.shadowMap.enabled = true; rr.shadowMap.type = T.PCFShadowMap;
   const cv = rr.domElement; cv.className = 's3d-cv'; el.appendChild(cv);
-  let st = getState(); let R = imp.build(st); imp.sync(R, st); let key = imp.key ? imp.key(st) : st.arch;
+  let st = getState(); let R = imp.build(st);if(imp.choose)R.truckLimit=/Android|iPhone|iPad/i.test(navigator.userAgent)||el.clientWidth<600?4:8; imp.sync(R, st); let key = imp.key ? imp.key(st) : st.arch;
   if (lowEnd) R.sun.shadow.mapSize.set(1024, 1024);
   const cam = new T.PerspectiveCamera(42, 1.6, .5, 700);
   let yaw = imp.yaw ?? .75, pitch = imp.pitch ?? .5, dist = (imp.dist ?? 44)*(imp.ambName==='yard'&&el.clientWidth<600?1.32:1), auto = !imp.choose, idle = 0, alive = true, last = 0, poll = 0, time = 0;
@@ -634,7 +634,7 @@ function viewer(el, getState, imp) {
       const bounds=cv.getBoundingClientRect(),ray=new T.Raycaster();
       ray.setFromCamera(new T.Vector2((e.clientX-bounds.left)/bounds.width*2-1,-(e.clientY-bounds.top)/bounds.height*2+1),cam);
       const targets=scenePickables(R),hits=ray.intersectObjects(targets.map(x=>x.obj),true);
-      for(const hit of hits){let obj=hit.object,target;while(obj&&!target){target=targets.find(x=>x.obj===obj);obj=obj.parent;}if(target){imp.choose(target.zone?{zone:target.zone}:{entity:target.entity});break;}}
+      const picked=[];for(const hit of hits){let obj=hit.object,target;while(obj&&!target){target=targets.find(x=>x.obj===obj);obj=obj.parent;}if(target)picked.push(target);}const target=picked.find(x=>x.zone)||picked[0];if(target)imp.choose(target.zone?{zone:target.zone}:{entity:target.entity});
     }
     tap=null;ptr.delete(e.pointerId); if (ptr.size < 2) pinch = 0; if (!ptr.size) { drag = null; idle = performance.now(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -649,7 +649,7 @@ function viewer(el, getState, imp) {
     if (!alive) return;
     if (!el.isConnected) { api.destroy(); return; }
     const dt = last ? Math.min(.1, (t - last) / 1000) : 0; last = t;
-    poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns) { const nk = imp.key ? imp.key(ns) : ns.arch; if (nk !== key) { dispose(); R = imp.build(ns); if(lowEnd)R.sun.shadow.mapSize.set(1024,1024); key = nk; } st = ns; imp.sync(R, st); } if (imp.amb && window.AUDIO) { const lv = st.paused ? 0 : imp.amb(R, st); AUDIO.ambient(imp.ambName, lv * clamp(70 / dist, .25, 1)); } }
+    poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns) { const nk = imp.key ? imp.key(ns) : ns.arch; if (nk !== key) { dispose(); R = imp.build(ns);if(imp.choose)R.truckLimit=/Android|iPhone|iPad/i.test(navigator.userAgent)||el.clientWidth<600?4:8; if(lowEnd)R.sun.shadow.mapSize.set(1024,1024); key = nk; } st = ns; imp.sync(R, st); } if (imp.amb && window.AUDIO) { const lv = st.paused ? 0 : imp.amb(R, st); AUDIO.ambient(imp.ambName, lv * clamp(70 / dist, .25, 1)); } }
     const sdt = st.paused ? 0 : dt; time += sdt;
     if (!imp.choose && !auto && !ptr.size && idle && t - idle > 6000) auto = true;
     if (auto && !reduce) yaw += dt * .05;
