@@ -43,3 +43,17 @@ test('desktop/browser: štandardné stiahnutie bez TEST značky',async()=>{
   assert.deepEqual(downloads,['Dispecer-SK-zaloha-17-12.json']);
   assert.match(messages[0].message,/spustené/);
 });
+test('Android export zachová chybu aj po reštarte hry',async()=>{
+  const {ctx,state,exports}=setup({exportSave:()=>({saved:true})});
+  state.simulationError={message:'test po reštarte',stage:'Kalendár'};
+  await ctx.exportSave();
+  assert.equal(exports[0].data.diagnostics.simulation.stage,'Kalendár');
+  assert.equal(exports[0].data.diagnostics.simulation.message,'test po reštarte');
+});
+test('chyba prezentácie Android rozhrania nezastaví simuláciu ani iné oznámenia',()=>{
+  const errors=[],calls=[];
+  const ctx=vm.createContext({quiet:false,toast:()=>{throw Error('WebView UI error')},sysNotify:()=>calls.push('notification'),soundFor:()=>calls.push('sound'),console:{warn:(...x)=>errors.push(x)}});
+  vm.runInContext(ui.slice(ui.indexOf('function simulationFeedback('),ui.indexOf('E.on(simulationFeedback)')),ctx);
+  ctx.simulationFeedback('ok','test');
+  assert.deepEqual(calls,['notification','sound']);assert.equal(errors.length,1);
+});

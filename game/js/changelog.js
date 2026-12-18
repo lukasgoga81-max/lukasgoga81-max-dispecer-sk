@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.80.1',d:'2026-12-18',items:[
+    'Testovací režim: opravené doplňovanie výrobných surovín pri vlastných skladoch a termináloch bez receptúry; dokončenie výstavby zahŕňa aj pobočky.',
+    'Chyby zvuku, upozornení a zobrazenia udalostí už neprerušia hernú minútu.',
+    'Diagnostika zastavenia simulácie obsahuje názov subsystému, presnú chybu a zásobník volaní; je dostupná v nastaveniach aj po reštarte a v exporte zálohy.'
+  ]},
   {v:'0.80.0',d:'2026-12-18',items:[
     'Nové cestné projekty: výstavba diaľnic a obchvatov vrátane asfaltu, rekonštrukcie križovatiek, spoločná pokládka a zhutňovanie, práca podľa pripravených úsekov.',
     'Voliteľný automatický dovoz asfaltu dispečerom s využitím voľnej kompatibilnej súpravy a existujúcich rezervácií.',

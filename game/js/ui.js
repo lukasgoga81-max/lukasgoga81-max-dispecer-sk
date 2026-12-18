@@ -1876,12 +1876,17 @@ function sandboxAction(fn){
   const err=fn();if(err){toast(err,'warn');return;}
   saveGame();render();toast('Testovacia akcia vykonaná.','ok');
 }
+function simulationDiagnosticCard(){
+  const d=S().simulationError;if(!d)return '';
+  return `<section class="card"><div class="hd"><h2>Posledná chyba simulácie</h2></div><div class="bd stackv"><p class="hint">Diagnostika zostáva uložená aj po reštarte. Záloha postupu obsahuje podrobnosti.</p><b>${esc(d.stage||'Simulácia')}</b><p style="overflow-wrap:anywhere;user-select:text">${esc(d.message||'Neznáma chyba')}</p><span class="sub">${esc(d.version||'')} · ${esc(E.fmtT(d.t))} · ${esc(d.platform||'')}</span><button class="btn" data-a="export">Uložiť zálohu s diagnostikou</button></div></section>`;
+}
 function vNastavenia() {
   const s = S(), th = s.settings.theme || 'system';
   return `<div class="vh"><div><h1>Nastavenia</h1><p>Firma, účet, vzhľad a záloha.</p></div></div>
   <div class="cols"><div class="stackv">
   <section class="card"><div class="hd"><h2>Firma</h2></div><div class="bd"><form id="cof"><div class="grid2"><div class="field"><label class="f" for="c-n">Obchodné meno</label><input id="c-n" type="text" value="${esc(s.company.name)}" maxlength="70"></div><div class="field"><label class="f">Sídlo</label><input type="text" value="${esc(cn(s.company.hq))}" disabled></div><div class="field"><label class="f">IČO</label><input type="text" value="${esc(s.company.ico)}" disabled></div><div class="field"><label class="f">DIČ</label><input type="text" value="${esc(s.company.dic)}" disabled></div></div><button class="btn pri" type="submit">Uložiť</button></form></div></section>
   ${sandboxCard()}
+  ${simulationDiagnosticCard()}
   ${soundCard()}
   ${notifyCard()}
   ${liveryCard()}
@@ -4139,7 +4144,7 @@ const simulationErrors = new WeakMap();
 async function exportSave() {
   const state = S();
   try {
-    const diagnostic = simulationErrors.get(state);
+    const diagnostic = simulationErrors.get(state)||state.simulationError;
     const data = JSON.stringify({ app: 'dispecer-sk', v: 2, exported: Date.now(), state,
       ...(diagnostic ? { diagnostics: { simulation: diagnostic } } : {}) });
     const name = 'Dispecer-SK-'+(isSandbox()?'TEST-':'')+'zaloha-' + E.fmtDate(state.t).replace(/\. /g, '-').replace('.', '') + '.json';
@@ -4211,10 +4216,11 @@ function startLoop() {
     catch(err){
       // Neopakovať chybnú minútu nekontrolovane; hráč vidí, že nejde o zamrznutie.
       console.error('Chyba simulácie',err);s.speed=0;simClock.reset();
-      const previous=simulationErrors.get(s);
+      const previous=simulationErrors.get(s)||s.simulationError;
       const message=String(err?.message||err).slice(0,1000);
-      simulationErrors.set(s,{version:VER,t:s.t,message,stack:String(err?.stack||'').slice(0,5000),recorded:Date.now()});
-      if(!previous||previous.message!==message||Date.now()-previous.recorded>10000) toast('Simulácia bola pozastavená pre chybu. Skúste pokračovať alebo zálohujte postup.','bad');
+      const diagnostic={version:VER,t:s.t,stage:E.simulationStage||'Neznáma časť',message,stack:String(err?.stack||'').slice(0,5000),recorded:Date.now(),platform:ND?.kind||'web',sandbox:isSandbox()};
+      simulationErrors.set(s,diagnostic);s.simulationError=diagnostic;try{saveGame();}catch(saveErr){console.warn('Diagnostiku sa nepodarilo uložiť',saveErr);}
+      if(!previous||previous.message!==message||Date.now()-previous.recorded>10000) toast('Simulácia pozastavená: '+diagnostic.stage+' – '+message.slice(0,120)+'. Podrobnosti v Nastaveniach.','bad');
     }
     if(now-lastHeader>=200){lastHeader=now;header(false);}
     if (mapView && $('#mapHost') && now - lastMap > 250) { lastMap = now; mapView.update(mapData()); }
@@ -4225,7 +4231,13 @@ function startLoop() {
 }
 function stopLoop() { if (timer!==null) clearInterval(timer); timer=null;simClock=null; }
 let quiet = false;
-E.on((type, msg) => { if (!quiet && (type === 'ok' || type === 'warn' || type === 'bad')) toast(msg, type); if (!quiet) { sysNotify(type, msg); soundFor(type, msg); } });
+function simulationFeedback(type,msg){
+  if(quiet)return;
+  for(const action of [()=>{if(['ok','warn','bad'].includes(type))toast(msg,type);},()=>sysNotify(type,msg),()=>soundFor(type,msg)]){
+    try{action();}catch(err){console.warn('Chyba prezentácie udalosti',err);}
+  }
+}
+E.on(simulationFeedback);
 /* ---------- systémové upozornenia ---------- */
 const NOTIFY_CATS = { arrive: ['Doručenia a voľné vozidlá', /doručené v meste|dorazil vlakom/], events: ['Udalosti a rozhodnutia', /Nová udalosť|Povýšenie|závierka/], problems: ['Problémy (nehody, poruchy, úrazy, zákazy, výpovede)', /nehoda|porucha|Porucha|úraz|zákaz činnosti|výpoveď|nevymožiteľná|odpísaná|nenastúpili/], money: ['Peniaze (faktúry po splatnosti, záporný zostatok)', /po splatnosti|Záporný zostatok/] };
 function notifyCfg() { const s = S(); s.settings.notify = s.settings.notify || { on: false, arrive: true, events: true, problems: true, money: true }; return s.settings.notify; }

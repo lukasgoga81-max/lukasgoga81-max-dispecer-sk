@@ -8179,31 +8179,32 @@ function networkCanInterrupt(v,plan,city=v.city){
   return plan.kind==='service'&&networkAssetKeys(v).includes(plan.resource)&&networkCandidates(city).length>0;
 }
 
+let simulationStage=null;
 function step() {
-  S.t++;
+  simulationStage="Čas";S.t++;
   const mod = minOfDay(S.t);
-  tickMaterials();tickWorkshop();tickPassenger();tickBusiness();tickRailway();tickIntegrated();
-  for (const job of S.jobs.slice()) tickJob(job);
-  tickDeliveries(); tickService(); tickNetwork(); tickSites();
-  // odpočinok vodičov mimo jazdy
+  simulationStage='Materiály';tickMaterials();simulationStage='Dielňa';tickWorkshop();simulationStage='Autobusy';tickPassenger();simulationStage='Obchod';tickBusiness();simulationStage='Železnica';tickRailway();simulationStage='Intermodálna doprava';tickIntegrated();
+  simulationStage='Jazdy';for (const job of S.jobs.slice()) tickJob(job);
+  simulationStage='Dodávky techniky';tickDeliveries();simulationStage='Servis';tickService();simulationStage='Servisná sieť';tickNetwork();simulationStage='Hodinové stavby';tickSites();
+  simulationStage='Odpočinok vodičov';// odpočinok vodičov mimo jazdy
   for (const p of S.staff) {
     const driving = p.busy && p.busy.startsWith('job:') && (() => { const j = J(+p.busy.slice(4)); const s = j && j.steps[j.si]; return s && s.k === 'drive' && !j.pause; })();
     if (!driving) { p.cont = Math.max(0, p.cont - 6); p.day = Math.max(0, p.day - 0.82); }
   }
-  // trh
+  simulationStage='Burza prepráv';// trh
   for (const o of S.market.orders) if (o.contractId && o.exp <= S.t) missedRun(o);
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
-  tickCalendar(); tickContracts(); tickStaff(); tickRfq();
-  if(S.t%15===0)tickIndustryRules();
-  if (S.t % 30 === 0) autoDispatch();
+  simulationStage='Kalendár';tickCalendar();simulationStage='Kontrakty';tickContracts();simulationStage='Zamestnanci';tickStaff();simulationStage='Výberové konania';tickRfq();
+  simulationStage='Zásobovanie';if(S.t%15===0)tickIndustryRules();
+  simulationStage='Autodispečer';if (S.t % 30 === 0) autoDispatch();
   if (S.t % 5 === 0 && S.pend && S.pend.length) tickPend();
-  tickEvents();
+  simulationStage='Udalosti';tickEvents();
   if (S.t % 60 === 30) tickCareer();
   if (S.t % 60 === 0) tickRecv();
-  tickWarehouse(); tickRail(); tickCampus(); tickHubs(); tickCampaign();
+  simulationStage='Sklady';tickWarehouse();simulationStage='Železničné zásielky';tickRail();simulationStage='Areály';tickCampus();simulationStage='Pobočky';tickHubs();simulationStage='Kampaň';tickCampaign();
   if (S.t % 720 === 0) { const pw = Object.assign({}, S.weather); rollWeather(); winterWeatherCheck(pw); }
-  tickWinter();
-  S.market.rentals = (S.market.rentals || []).filter(x => x.exp > S.t);
+  simulationStage='Zimná údržba';tickWinter();
+  simulationStage='Trh a ponuky';S.market.rentals = (S.market.rentals || []).filter(x => x.exp > S.t);
   if (S.t % 240 === 0 && S.market.rentals.length < 6 && rnd() < 0.5 * seasonSites()) genRental();
   S.traffic = (S.traffic || []).filter(e => e.until > S.t);
   if (rnd() < 1 / 600 && S.traffic.length < 6) genTrafficEvent();
@@ -8212,12 +8213,13 @@ function step() {
   if (S.t % 20 === 0) replenishFreight(true,4);
   if (S.company.euLicensePending && S.t >= S.company.euLicensePending) { S.company.euLicense = true; S.company.euLicensePending = null; emit('ok', 'Licencia Spoločenstva vydaná. Môžete vykonávať medzinárodnú kamiónovú dopravu.'); }
   if (S.t % 150 === 0 && S.market.sites.length < 8) genSite();
-  tickProjects();tickMachineHire();dailyRentals();
-  if(S.t%60===0){dailyOffice();if(S.management&&(S.management.policy.subMode!=='manual'||S.management.policy.crewMode!=='manual'||S.management.requests.some(r=>r.status==='pending')))runManagement();}
+  simulationStage='Stavebné projekty';tickProjects();simulationStage='Prenájom strojov';tickMachineHire();dailyRentals();
+  simulationStage='Vedenie firmy';if(S.t%60===0){dailyOffice();if(S.management&&(S.management.policy.subMode!=='manual'||S.management.policy.crewMode!=='manual'||S.management.requests.some(r=>r.status==='pending')))runManagement();}
   // mzdy priebežne
   const daySal = S.staff.reduce((s, p) => s + p.sal, 0) / 30 / 1440;
   cost('mzdy', daySal);
-  if (mod === 0) midnight();
+  simulationStage='Denná uzávierka';if (mod === 0) midnight();
+  simulationStage=null;
 }
 function midnight() {
   flushAcc();
@@ -8374,7 +8376,7 @@ const sandboxGuard = () => S?.sandbox===true ? '' : 'Táto akcia je dostupná ib
 function sandboxClone(st){
   if(!st||st.v!==2||st.sandbox===true)throw new Error('Neplatný zdroj testovacej kópie.');
   const copy=JSON.parse(JSON.stringify(st));
-  copy.sandbox=true;copy.speed=0;copy.settings={...copy.settings,notify:{...copy.settings?.notify,on:false},evPopup:false};
+  delete copy.simulationError;copy.sandbox=true;copy.speed=0;copy.settings={...copy.settings,notify:{...copy.settings?.notify,on:false},evPopup:false};
   return copy;
 }
 function sandboxMoney(amount){
@@ -8396,16 +8398,16 @@ function sandboxDeliver(){
 }
 function sandboxBuild(){
   const err=sandboxGuard();if(err)return err;
-  const building=campus().build,facilities=materialsState().owned.filter(f=>f.readyAt>S.t);
-  if(!building.length&&!facilities.length)return 'Nie je rozostavaný areál ani výrobná linka.';
+  const building=campus().build,branches=Object.values(S.company.branchCampuses||{}).flatMap(x=>x.build||[]),facilities=materialsState().owned.filter(f=>f.readyAt>S.t);
+  if(!building.length&&!branches.length&&!facilities.length)return 'Nie je rozostavaný areál ani výrobná linka.';
   for(const b of building){b.end=S.t;if(b.own)b.own.until=S.t;}
-  tickCampus();for(const f of facilities)f.readyAt=S.t;return '';
+  for(const b of branches)b.end=S.t;tickCampus();for(const f of facilities)f.readyAt=S.t;return '';
 }
 function sandboxStock(){
   const err=sandboxGuard();if(err)return err;
   let added=0;
   for(const f of materialsState().owned){
-    const opt=D.FACILITY_TYPES[f.type];if((!opt?.recipe&&!['terminal','warehouse'].includes(f.type))||f.readyAt>S.t)continue;
+    const opt=D.FACILITY_TYPES[f.type];if(!opt?.recipe||f.readyAt>S.t)continue;
     const a=siteData(f);
     const space=Math.max(0,opt.capacity-totalSiteStock(f)-industryIncoming(f.id).reduce((n,o)=>n+o.qty,0));
     const missing=Object.entries(opt.recipe).map(([k,q])=>[k,Math.max(0,opt.rate*4*q-(a.stock[k]||0))]);
@@ -8444,7 +8446,7 @@ window.ENGINE = {
   integratedState,chainBuildTerminal,chainTerminalInfo,chainTerminalUpgrade,chainTerminalEquipment,chainQuote,chainStart,chainSetMode,chainCancel,chainSources,chainDestinations,chainRailOptions,chainSaleQuote,chainSaleSign,chainSaleClose,railRent,railRentExtend,railRentReturn,railWagonService,railConsistSave,railConsistDelete,railConsistSplit,railShunt,railCrewTransfer,railLineCrew,railLineSettings,RAIL_WORK_MACHINES,railWorkBuy,railWorkTransferQuote,railWorkTransfer,railTenderQuote,railTenderStart,railTenderOptions,
   railwayState,railwayNetwork,railCities,railBuildQuote,railBuild,railHireWorks,railFireWorks,railEdgeCapacity,railTimetable,railServiceCost,RAIL_PASS_TYPES,railFreightQuote,railOpenFreightLine,railIntermodalQuote,railIntermodalDispatch,railAssetLocked,railPassengerQuote,railPassengerDispatch,railOpenLine,railCloseLine,railRoute,railLicense,railBuy,railHire,railFire,railSell,railAssetValue,railwayValue,railService,railRefresh,railQuote,railDispatch,railMapState,railStatus,
   busState,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,busStops,busStationBoard,
-  simulationSpeeds,normalizeSpeed,setSimulationSpeed,
+  simulationSpeeds,normalizeSpeed,setSimulationSpeed,get simulationStage(){return simulationStage;},
   sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },
   CITY, CITY_IDS, cn, km, route, along, roadKm, ferryPart, ferryCost, travelTime, fmtT, fmtDate, date, minOfDay, isWorkday,
