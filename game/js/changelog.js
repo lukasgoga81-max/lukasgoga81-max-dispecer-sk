@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.90.0',d:'2026-12-18',items:[
+    'Vlastný návrh areálu: 12 interaktívnych parciel v každej základni, skutočné 3D umiestňovanie a pôdorys ovládateľný dotykom od začiatku kariéry.',
+    'Obslužné komunikácie musia byť napojené na vjazd. Odstavné plochy pridajú po 3 miesta, skladové plochy po 180 t a nakladacia plocha zvýši výkon obsluhy brány vlastného materiálového skladu o 25 %.',
+    'Objekty je možné premiestniť alebo odstrániť. Investície a údržba sa účtujú do ekonomiky, rozloženie sa ukladá samostatne pre každý areál. Sklad nemožno zmenšiť pod zásoby a dodávky na ceste.'
+  ]},
   {v:'0.89.0',d:'2026-12-18',items:[
     'Živé stavenisko: interaktívna 3D scéna so skutočnými strojmi a sklápačmi, pracovnými plochami, výberom techniky, príkazmi a ovládaním času. Na zariadeniach bez WebGL zostávajú príkazy dostupné.',
     'Voľné rýpadlo nasadíte priamo na výkop, skupinu sklápačov na odvoz. Nasadenému vozidlu určíte prednosť nakládky, pauzu po cykle alebo bezpečné uvoľnenie.',

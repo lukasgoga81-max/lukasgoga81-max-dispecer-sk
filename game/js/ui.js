@@ -237,6 +237,7 @@ function view3(x, extra) {
 function mount3() {
   if (!m3ok()) return;
   const c3 = document.getElementById('c3d'); if (c3 && !c3.__m3 && window.SITE3D) { c3.__m3 = true; window.SITE3D.campus(c3, () => campusState()); }
+  const yard=document.getElementById('yard3d');if(yard&&!yard.__m3&&window.SITE3D?.yard){yard.__m3=true;window.SITE3D.yard(yard,yardSceneState,hit=>{if(hit.zone?.startsWith('yard:'))yardSelect(Number(hit.zone.slice(5)));});}
   document.querySelectorAll('.m3dv').forEach(el => {
     if (el.__m3) return; const sp = SP3.get(el.dataset.m3v); if (!sp) return;
     el.__m3 = true; window.M3D.viewer(el, sp);
@@ -2979,7 +2980,7 @@ function campusState() {
   const buses=(s.passenger?.fleet||[]).filter(b=>b.city===city).slice(0,10).map(b=>{const trip=s.passenger.lines.find(l=>l.bus===b.id)?.trip;let mode='parked',progress=0;
     if(trip){const a=s.t-trip.depart,z=trip.arrive-s.t;if(a<6){mode='departing';progress=a/6;}else if(z<=6){mode='arriving';progress=1-z/6;}else mode='away';}
     return {id:b.id,spec:busSpec(b),mode,progress,service:b.serviceUntil!=null};});
-  return Object.assign(s3dBase(city),{city,lv,build,plants,inbound,busFacilities,buses,toolDepot:E.constructionDepot(city),regionalDepot:E.regionalDepot(city),fuelHere:campusFuel(city),parked:parked.slice(0,32).map(x=>spec3(x)).filter(Boolean),whHere:!hq||!s.company.wh||s.company.wh.city===city,name:s.company.name});
+  return Object.assign(s3dBase(city),{city,lv,build,plants,yard:E.yardInfo(city),basePark:E.CAMPUS.park.lv[lv.park].cap,inbound,busFacilities,buses,toolDepot:E.constructionDepot(city),regionalDepot:E.regionalDepot(city),fuelHere:campusFuel(city),parked:parked.slice(0,32).map(x=>spec3(x)).filter(Boolean),whHere:!hq||!s.company.wh||s.company.wh.city===city,name:s.company.name});
 }
 function industryRuleSummary(id,key){
   const r=E.industryRules(id).find(x=>x.key===key);if(!r)return '';
@@ -3058,6 +3059,46 @@ function acqModal(id) {
     foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="acq-ok">Kúpiť za ${eur(price)}</button>`,
     act(a) { if (a === 'acq-ok') modalAct(() => E.buyCompany(id)); } });
 }
+let yardMode={city:null,tile:0,type:'park',from:null};
+function yardSceneState(){
+  const city=campusCity();
+  return {...s3dBase(city),yard:E.yardInfo(city),selected:yardMode.tile,source:yardMode.from};
+}
+function yardSelect(i){
+  if(view!=='areal'||yardMode.city!==campusCity()||!Number.isInteger(i)||i<0||i>=E.YARD_CELLS)return;
+  yardMode.tile=i;render();
+}
+function yardPanel(city){
+  const y=E.yardInfo(city),editing=yardMode.city===city,used=y.cells.filter(Boolean).length;
+  const stats='<div class="yard-stats"><span>Parcely <b>'+used+' / '+E.YARD_CELLS+'</b></span><span>Parkovanie <b>+'+y.park+'</b></span><span>Sklad <b>+'+y.stock+' t</b></span><span>Obsluha brány <b>+'+Math.round((y.loading-1)*100)+' %</b></span><span>Údržba <b>'+eur(y.upkeep)+'/mes.</b></span></div>';
+  if(!editing)return `<section class="card yard-card"><div class="hd"><h2>Vlastné rozšírenie areálu</h2><button class="btn pri" data-a="yard-toggle">Navrhnúť areál</button></div><div class="bd">${stats}<p class="hint">Vybudujte si vlastné obslužné cesty, parkovanie a skladové plochy. Dostupné od začiatku kariéry.</p></div></section>
+  <div class="c3d" id="c3d" data-keep>${m3ok()?'<span class="m3dh">Ťahaním otočíte · priblíženie kolieskom alebo dvoma prstami</span>':'<div class="campus-fallback">3D zobrazenie vyžaduje WebGL. Správa výroby je dostupná nižšie.</div>'}</div>`;
+  const i=yardMode.tile,k=y.cells[i],from=yardMode.from,t=yardMode.type,move=from!==null;
+  const action=move?'move':k?'remove':'place',q=E.yardQuote(city,action,i,t,from);
+  const title=move?'Presun objektu z parcely '+(from+1):k?E.YARD_TYPES[k].n:E.YARD_TYPES[t].n+' – nová investícia';
+  const cells=[8,9,10,11,4,5,6,7,0,1,2,3].map(n=>{
+    const v=y.cells[n],info=E.YARD_TYPES[v],cls=[v?'yard-'+v:'yard-empty',n===i?'yard-selected':'',n===from?'yard-source':'',y.access[n]?'':'yard-unreachable'].join(' ');
+    return `<button class="yard-tile ${cls}" data-a="yard-cell" data-id="${n}" aria-pressed="${n===i}" aria-label="Parcela ${n+1}: ${info?.n||'voľná'}${!y.access[n]?', bez prístupu':''}"><small>${n+1}</small><b>${info?.icon||'+'}</b><span>${info?.n||'Voľná'}</span></button>`;
+  }).join('');
+  return `<section class="card yard-card"><div class="hd"><h2>Návrh areálu · ${cn(city)}</h2><button class="btn" data-a="yard-toggle">Hotovo</button></div><div class="bd">
+    ${stats}<p class="hint" role="status">${!y.warehouseReady?'Skladová a nakladacia plocha začne fungovať po otvorení vlastného materiálového skladu. ':''}Parcely pri spodnej komunikácii majú priamy prístup; ostatné potrebujú napojenie cestou.</p>
+    <div class="yard-tools">${Object.entries(E.YARD_TYPES).map(([v,b])=>`<button class="btn ${t===v&&!move?'pri':''}" data-a="yard-type" data-v="${v}" aria-pressed="${t===v&&!move}"><b>${b.icon} ${b.n}</b><small>${eur(b.price)}</small></button>`).join('')}</div>
+    <p class="hint">${esc(E.YARD_TYPES[t].desc)}</p>
+    ${m3ok()?'<div class="c3d yard3d" id="yard3d" data-keep><span class="m3dh">Ťuknite na parcelu · ťahaním otočíte</span></div>':''}
+    <div class="yard-blueprint" aria-label="Pôdorys areálu">${cells}</div><div class="yard-entry">Vjazd z verejnej cesty</div>
+    <div class="yard-action"><div><b>Parcela ${i+1} · ${esc(title)}</b><p class="hint">${q.error?esc(q.error):action==='remove'?'Odstránenie bez náhrady.':eur(q.price)+' · '+(action==='move'?'presun':'investícia')+' · okamžité sprevádzkovanie'}</p></div><div class="row">
+      ${move?'<button class="btn" data-a="yard-unmove">Zrušiť presun</button>':k?'<button class="btn" data-a="yard-move">Presunúť</button>':''}
+      <button class="btn ${action==='remove'?'danger':'pri'}" data-a="yard-apply" ${q.error?'disabled':''}>${action==='move'?'Potvrdiť presun':action==='remove'?'Odstrániť':'Vybudovať'}</button>
+    </div></div></div></section>`;
+}
+function yardApply(){
+  const city=campusCity();if(yardMode.city!==city)return;
+  const {tile,type,from}=yardMode,y=E.yardInfo(city),action=from!==null?'move':y.cells[tile]?'remove':'place';
+  const apply=()=>{const r=E.yardEdit(city,action,tile,type,from);if(!r)yardMode.from=null;return r;};
+  if(action==='remove'){confirmModal('Odstrániť objekt','Investícia sa nevracia. Ostatné objekty musia zostať prístupné.','Odstrániť',apply);return;}
+  const err=apply();if(err)toast(err,'warn');else toast(action==='move'?'Objekt presunutý.':'Plocha je pripravená.','ok');saveGame();render();
+}
+
 function vAreal() {
   const s = S(), c = E.campus(), hq = s.company.hq,city=campusCity(),isHq=city===hq;
   const atHq = s.vehicles.filter(v => v.status === 'idle' && v.city === hq && v.cat !== 'car').length + s.machines.filter(m => m.status === 'idle' && m.city === hq).length, cap = E.parkCap();
@@ -3077,7 +3118,7 @@ function vAreal() {
   return `<div class="vh"><div><h1>Areál firmy</h1><p>${esc(s.company.name)} · ${cn(city)} · ${isHq?'Sídlo firmy':'Pobočka'}</p></div><a class="btn" href="#pobocky">Správa pobočiek</a></div>
   <div class="campus-switch"><label for="campus-city">Firemný areál</label><select id="campus-city">${calOptions(E.industryCampuses().map(c=>[c,cn(c)+(c===hq?' – centrála':'')]),city,'')}</select></div>
   <div class="campus-mobile-tools"><div class="command-stats"><div><b>${s.vehicles.filter(v=>v.city===city&&v.status==='idle').length}</b><span>Voľné vozidlá</span></div><div><b>${s.machines.filter(m=>m.city===city&&m.status==='idle').length}</b><span>Voľné stroje</span></div><div><b>${E.industryCampuses().length}</b><span>Areály firmy</span></div></div><div class="campus-jumps"><button class="btn" data-a="campus-jump" data-v="campus-production">Výroba a sklady</button><button class="btn" data-a="campus-jump" data-v="campus-buildings">Budovy a technika</button></div></div>
-  <div class="c3d" id="c3d" data-keep>${m3ok()?'<span class="m3dh">Ťahaním otočíte · priblíženie kolieskom alebo dvoma prstami</span>':'<div class="campus-fallback">3D zobrazenie vyžaduje WebGL. Správa výroby je dostupná nižšie.</div>'}</div>
+  ${yardPanel(city)}
   <div id="campus-production" class="campus-section">${toolDepotPanel(city)}
   ${regionalDepotPanel(city)}
   ${!E.isForeign(city)?industryPanel(city):''}</div>
@@ -4245,6 +4286,12 @@ document.addEventListener('click', e => {
     case 'menu': setNavOpen(!$('#app').classList.contains('nav-open'), true); break;
     case 'nav-close': setNavOpen(false, true); break;
     case 'map-jump': mapJump(b.dataset.v); break;
+    case 'yard-toggle': yardMode={city:yardMode.city===campusCity()?null:campusCity(),tile:0,type:'park',from:null};render();break;
+    case 'yard-cell': yardSelect(id);break;
+    case 'yard-type': if(E.YARD_TYPES[b.dataset.v]){yardMode.type=b.dataset.v;yardMode.from=null;render();}break;
+    case 'yard-move': if(E.yardInfo(campusCity()).cells[yardMode.tile]){yardMode.from=yardMode.tile;render();}break;
+    case 'yard-unmove': yardMode.from=null;render();break;
+    case 'yard-apply': yardApply();break;
     case 'campus-jump': if(['campus-production','campus-buildings'].includes(b.dataset.v))document.getElementById(b.dataset.v)?.scrollIntoView({block:'start',behavior:'instant'});break;
     case 'umenu': setUserMenu(!userMenu); break;
     case 'go': setUserMenu(false); location.hash = b.dataset.v; break;
@@ -4476,7 +4523,7 @@ document.addEventListener('change', e => {
   if (MOD && t.closest('#modal')) { if (MOD.change) MOD.change(t); return; }
   if(t.dataset.tabPicker&&Object.hasOwn(tabs,t.dataset.tabPicker)){switchSection(t.dataset.tabPicker,t.value);render();return;}
   if(t.id==='rail-section-picker'){railTab=t.value;render();return;}
-  if(t.id==='campus-city'){filters.campusCity=t.value;render();return;}
+  if(t.id==='campus-city'){filters.campusCity=t.value;yardMode={city:null,tile:0,type:'park',from:null};render();return;}
   if(t.id==='cal-date'){const n=calParse(t.value+'T00:00');if(Number.isFinite(n)){filters.calDay=calDay(n);render();}}
   if(t.id==='cal-resource-filter'){filters.calResource=t.value;render();}
   if(t.id==='cal-status-filter'){filters.calStatus=t.value;render();}
