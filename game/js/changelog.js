@@ -1,5 +1,12 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.80.0',d:'2026-12-18',items:[
+    'Nové cestné projekty: výstavba diaľnic a obchvatov vrátane asfaltu, rekonštrukcie križovatiek, spoločná pokládka a zhutňovanie, práca podľa pripravených úsekov.',
+    'Voliteľný automatický dovoz asfaltu dispečerom s využitím voľnej kompatibilnej súpravy a existujúcich rezervácií.',
+    'Samostatná výstavba infraštruktúry pobočiek, servisné haly a umyvárka, parkoviská, sklady a čerpacie stanice, presuny vozidiel.',
+    'Materiálové sklady s rezerváciou kapacity a fyzickým dovozom alebo interným presunom, zobrazené v 3D areáli.',
+    'Vnútroštátne pravidelné turnusy bez licencie MKD, voliteľná palivová doložka pri podpise a zaistenie dohodnutej ceny pri vypravení jazdy. Offline, bez platených služieb.'
+  ]},
   {v:'0.77.0',d:'2026-12-17',items:[
     'Detailná betonáž: objem m³, 12 regionálnych betonární, vlastná alebo zmluvná výroba, sériové dodávky domiešavačmi a rezervácia surovín.',
     'Automatické vypravovanie dispečerom podľa pripravených úsekov, dostupnosti techniky, smeny, kalendára a hotovosti; rozpočet, čas miešania a herný limit čerstvosti.',

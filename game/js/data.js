@@ -698,6 +698,7 @@ const PROJECTS = {
   tunel: { src: 'state', n: 'Výstavba cestného tunela', phases: [['dig',[240,380],'excavator'],['haul',[250,380]],['material',[15,25],'steel'],['material',[20,35],'concrete'],['material',[8,12],'asphalt'],['build',[45,65],16000]], days:[120,180], minRep:85,minMachines:2 },
   stanica: {src:'state',n:'Rekonštrukcia autobusovej stanice',phases:[['dig',[32,68],'backhoe'],['haul',[26,55]],['material',[5,9],'gravel'],['material',[4,7],'concrete'],['material',[3,6],'asphalt'],['build',[12,20],4500]],days:[35,58],minRep:65,minMachines:1},
   protipovoden: {src:'state',n:'Protipovodňové opatrenia a odvodnenie',phases:[['dig',[60,120],'excavator'],['haul',[45,95]],['material',[8,15],'gravel'],['material',[4,8],'pipes'],['build',[16,27],5400]],days:[45,75],minRep:70,minMachines:1},
+  krizovatka:{src:'state',n:'Rekonštrukcia križovatky',phases:[['dig',[35,60],'excavator'],['haul',[30,55]],['material',[4,8],'gravel'],['material',[4,8],'asphalt'],['build',[8,15],4600]],days:[28,45],minRep:60},
   obecneCesty: {src:'state',n:'Obnova miestnych komunikácií a verejných plôch',phases:[['dig',[45,85],'wheeled'],['haul',[35,65]],['material',[5,10],'gravel'],['material',[5,9],'asphalt'],['build',[9,18],4200]],days:[30,52],minRep:60},
   // vlastné stavby (developer a firemné budovy)
   rd: { src: 'own', n: 'Rodinný dom na predaj', land: 45000, phases: [['dig', [10, 16], 'backhoe'], ['haul', [6, 10]], ['material', [3, 4], 'pallets'], ['material', [2, 3], 'concrete'], ['build', [25, 30], 3200]], sale: [1.28, 1.48] },
@@ -720,7 +721,7 @@ const MATERIAL_PRODUCTS = {
   cement:{n:'Cement',price:120}, bitumen:{n:'Bitúmen',price:510}, water:{n:'Technologická voda',price:2}, rebar:{n:'Výstuž',price:760},
   readymix:{n:'Betónová zmes',price:64}, precast:{n:'Betónové prefabrikáty',price:148}
 };
-const SITE_TYPES={terminal:'Intermodálny terminál',quarry:'Kameňolom',gravel:'Štrkovňa',recycle:'Recyklačný dvor',soil:'Úložisko zeminy',asphalt:'Obaľovňa',concrete:'Betonáreň',precast:'Prefabrikáty',industrial:'Priemyselné suroviny'};
+const SITE_TYPES={warehouse:'Materiálový sklad',terminal:'Intermodálny terminál',quarry:'Kameňolom',gravel:'Štrkovňa',recycle:'Recyklačný dvor',soil:'Úložisko zeminy',asphalt:'Obaľovňa',concrete:'Betonáreň',precast:'Prefabrikáty',industrial:'Priemyselné suroviny'};
 const MATERIAL_SITES = [
   // id, názov, druh, cestný uzol, modelový miestny príjazd v km, herná odchýlka ceny
   [-101,'Dubná Skala (Vrútky)','quarry','MT',8,1.04],
@@ -770,6 +771,7 @@ const MATERIAL_SITES = [
   [-145,'Betonáreň – Lučenec','concrete','LC',4,.97]
 ].map(([id,name,type,city,local,m])=>({id,name,type,city,local,m,node:'mat'+id,own:false}));
 const FACILITY_TYPES={
+  warehouse:{n:'Materiálový sklad',price:95000,capacity:1800,rate:0,cost:0,days:9,upkeep:450},
   terminal:{n:'Intermodálny terminál',price:280000,capacity:800,rate:0,cost:0,days:7,upkeep:1600},
   quarry:{n:'Vlastný kameňolom',price:480000,capacity:8000,rate:60,cost:5.5},
   recycle:{n:'Vlastný recyklačný dvor',price:220000,capacity:4000,rate:35,cost:4},
