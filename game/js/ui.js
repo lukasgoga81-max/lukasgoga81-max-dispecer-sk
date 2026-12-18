@@ -834,6 +834,7 @@ let filters = { cc: '', eq: '', kraj: '', q: '', sort: 'pay', ledger: '', mapF: 
 let dealerSel = null, mapSel = null, mapPendingFocus = null, userMenu = false;
 let mapView = null;
 function startApp() {
+  command=newCommand();
   railCity=null;
   renderedView = null;
   marketState = newMarketState();
@@ -859,7 +860,7 @@ function startApp() {
   setNavOpen(false);
   $('#nav-search').addEventListener('input',filterNavigation);
   const mh = document.createElement('div'); mh.style.height = '100%';
-  mapView = window.MapView(mh, { noSat: !!(ND && ND.info && ND.info.channel === 'steam'), layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
+  mapView = window.MapView(mh, { noSat: !!(ND && ND.info && ND.info.channel === 'steam'), layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { if(view==='mapa'&&command.on){commandMapPick(k,id);return;} mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
   route(); startLoop(); if (window.AUDIO) AUDIO.mode('game'); sndIcon();
   if (USER.cloud) setTimeout(() => Sync.push(true), 1500);
   if (ND && ND.update && ND.update.onBeforeReload) ND.update.onBeforeReload(() => { saveGame(); stopLoop(); });
@@ -900,6 +901,7 @@ function header(full=true) {
 function route() {
   const h = location.hash.slice(1);
   view = TITLES[h] ? h : 'prehlad';
+  if(view!=='mapa'&&command.on)command=newCommand();
   setNavOpen(false); setUserMenu(false);
   render(); window.scrollTo(0, 0);
   if(view==='mapa'&&mapPendingFocus){const {p,z}=mapPendingFocus;mapPendingFocus=null;mapView.focus(p,z);}
@@ -997,7 +999,8 @@ function mapData() {
     sites.length=0;
     for(const id of window.GEO.ports||[]){const c=E.CITY[id];if(c)sites.push({id,kind:'port',p:[c.lon,c.lat],cls:'port',title:'Prístav · '+cn(id)});}
   }
-  return { infrastructure:E.infrastructureList(), weather: s.weather, hour: E.minOfDay(s.t) / 60, units:visibleUnits, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
+  const commandCities=commandMapOverlay(routes,sites,visibleUnits);
+  return { commandCities,commandMode:view==='mapa'&&command.on?command.mode:null,infrastructure:E.infrastructureList(), weather: s.weather, hour: E.minOfDay(s.t) / 60, units:visibleUnits, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
 }
 function sumLedger(days) {
   const s = S(); let {by,inc,exp}=E.ledgerWindow(days);
@@ -1202,7 +1205,106 @@ function jobRow(j) {
   const what = j.order ? j.order.dedicated?`${esc(j.order.client)} · ${esc(j.order.title)}<span class="sub">Zmluvný okruh · aktuálne ${tf(j.onboard||0)}</span>`:`${esc(j.order.title)}<span class="sub">${cn(j.order.from)} → ${cn(j.order.to)} · ${tf(j.order.w)}</span>` : j.kind === 'machine' ? `Preprava stroja<span class="sub">${esc(E.assetName(E.MA(j.mid)))} → ${cn(j.dest)}</span>` : j.kind === 'site' ? `Presun na stavbu<span class="sub">${cn(j.dest)}</span>` : `Presun<span class="sub">→ ${cn(j.steps[j.steps.length - 1].to)}</span>`;
   return { _click: 'selveh', _id: v.id, veh: `${plateH(v.plate)}<span class="sub">${esc(D.CATS[v.cat].s)}</span>`, drv: p ? esc(p.n) : '–', what, st: badge(E.jobLabel(j), j.pause ? 'warn' : 'pri'), prog: bar(E.jobProgress(j) * 100), eta: E.fmtT(eta), due: j.due ? `<span class="${eta > j.due ? 'bad' : 'ok'}">${E.fmtT(j.due)}</span>` : '–' };
 }
+const newCommand=()=>({on:false,mode:'move',vids:[],mid:null,stops:[],city:null,order:null,site:null});
+let command=newCommand();
+function commandMapPick(k,id){
+  if(view!=='mapa'||!command.on)return;
+  if(k==='command-city'){commandPickCity(id);return;}
+  if(k==='vehicle'){
+    if(!E.V(id))return;
+    if(command.vids.includes(id))command.vids=command.vids.filter(x=>x!==id);
+    else if(command.vids.length<E.COMMAND_MAX_UNITS){command.vids.push(id);command.mid=null;}
+    else toast('Najviac '+E.COMMAND_MAX_UNITS+' vozidiel v jednom príkaze.','warn');
+  }else if(k==='machine'){
+    if(command.mode!=='site'){toast('Pre nasadenie stroja prepnite na režim Stavba.','info');return;}
+    if(E.MA(id)){command.mid=command.mid===id?null:id;command.vids=[];}
+  }else if(k==='site'){
+    const p=E.P_(id),st=E.SITE(id);
+    if(command.mode==='site'&&p?.status==='active')command.site=id;
+    else if(command.mode!=='site'&&(p||st))commandPickCity((p||st).city);
+  }
+  render();
+}
+function commandPickCity(id){
+  if(!E.CITY[id]||view!=='mapa'||!command.on)return;
+  if(command.mode==='move'){
+    if(command.stops.at(-1)===id)return;
+    if(command.stops.length>=E.COMMAND_MAX_STOPS){toast('Trasa môže mať najviac '+E.COMMAND_MAX_STOPS+' bodov.','warn');return;}
+    command.stops.push(id);
+  }else if(command.mode==='cargo'){command.city=id;command.order=null;}
+  render();
+}
+function commandMapOverlay(routes,sites,units){
+  if(view!=='mapa'||!command.on)return [];
+  for(const u of units)u.sel=u.kind==='vehicle'?command.vids.includes(u.id):u.kind==='machine'&&u.id===command.mid;
+  if(command.mode==='site'){
+    for(const s of sites)if(s.id===command.site&&s.cls==='proj')s.cls+=' cmd-target';
+    return [];
+  }
+  const add=(a,b,cls)=>{if(a!==b&&E.CITY[a]&&E.CITY[b])routes.push({pts:E.route(a,b).pts,cls});};
+  let offers={},ord=null;
+  if(command.mode==='move'&&command.stops.length){
+    const froms=[...new Set(command.vids.map(id=>E.V(id)?.city).filter(Boolean))];
+    for(const a of froms)add(a,command.stops[0],'cmd-preview');
+    for(let i=1;i<command.stops.length;i++)add(command.stops[i-1],command.stops[i],'cmd-preview');
+  }else if(command.mode==='cargo'){
+    for(const o of E.commandSpotOrders())offers[o.from]=(offers[o.from]||0)+1;
+    ord=E.commandSpotOrders().find(x=>x.id===command.order);
+    if(ord){
+      const q=E.commandOrderQuote(command.vids,ord.id);
+      if(!q.error)add(E.V(q.vid)?.city,ord.from,'cmd-preview');
+      add(ord.from,ord.to,'cmd-loaded');
+    }
+  }
+  return G.cities.filter(c=>command.mode==='move'||offers[c[0]]||c[0]===command.city||c[0]===ord?.to).map(c=>{
+    const id=c[0],i=command.stops.lastIndexOf(id),selected=command.mode==='move'?i>=0:id===command.city||id===ord?.to;
+    return {id,p:[c[2],c[3]],pop:c[5],active:selected,label:command.mode==='move'?i>=0?String(i+1):'+':String(offers[id]||'→'),title:command.mode==='move'?'Pridať bod – '+c[1]:c[1]+' · '+(offers[id]||0)+' ponúk'};
+  });
+}
+function commandMovePanel(){
+  const q=E.commandMoveQuote(command.vids,command.stops);
+  return `<div class="cmd-task"><h3>Trasa presunu</h3>${command.stops.length?`<ol class="cmd-stops">${command.stops.map((x,i)=>`<li><b>${esc(cn(x))}</b><button type="button" class="btn sm ghost" data-a="command-stop-remove" data-id="${i}" aria-label="Odstrániť bod ${esc(cn(x))}">✕</button></li>`).join('')}</ol>`:'<p class="hint">Vyber vozidlá a postupne ťukni na body + na mape.</p>'}
+    ${command.stops.length?'<button class="btn sm ghost" data-a="command-stops-clear">Vymazať trasu</button>':''}
+    ${q.error?`<p class="cmd-msg" role="status">${esc(q.error)}</p>`:`<div class="cmd-metrics"><span><small>Spolu km</small><b>${kmf(q.km)}</b></span><span><small>Do príchodu*</small><b>${dur(q.minutes)}</b></span><span><small>Náklady*</small><b>${eur(q.cost)}</b></span></div><p class="hint">* Odhad vrátane prestávok, opotrebenia a miezd. Skutočné náklady sa účtujú počas jazdy.</p>`}
+    ${q.rows.map(r=>`<div class="cmd-plan-row"><b>${esc(r.plate)}</b><span>${r.error?esc(r.error):r.driver?esc(r.driver)+' · '+kmf(r.km)+' · '+eur(r.cost):'Čaká na platný plán'}</span></div>`).join('')}
+    <button class="btn pri cmd-execute" data-a="command-move-run" data-plan="${esc(q.signature)}" ${q.error?'disabled':''}>Vypraviť skupinu (${command.vids.length})</button></div>`;
+}
+function commandCargoPanel(){
+  const orders=command.city?E.commandSpotOrders(command.city).sort((a,b)=>b.pay-a.pay||a.id-b.id):[];
+  const o=orders.find(x=>x.id===command.order),q=o?E.commandOrderQuote(command.vids,o.id):null;
+  return `<div class="cmd-task"><h3>${command.city?'Nakládky · '+esc(cn(command.city)):'Burza na mape'}</h3>
+    ${command.city?'':'<p class="hint">Ťukni na mestský bod s počtom ponúk. Vyber konkrétny náklad.</p>'}
+    ${command.city&&!orders.length?'<p class="hint">V meste nie sú aktuálne voľné ponuky.</p>':''}
+    <div class="cmd-orders">${orders.slice(0,20).map(x=>`<button class="cmd-order ${o?.id===x.id?'sel':''}" data-a="command-order" data-id="${x.id}" aria-pressed="${o?.id===x.id}"><span><b>${esc(x.title)}</b><small>→ ${esc(cn(x.to))} · ${x.w} t</small></span><strong>${eur(x.pay)}</strong></button>`).join('')}</div>
+    ${orders.length>20?`<p class="hint">Zobrazených 20 z ${orders.length} ponúk. Všetky nájdeš v Zákazkách.</p>`:''}
+    ${q?q.error?`<p class="cmd-msg" role="status">${esc(q.error)}</p>`:`<div class="cmd-chosen"><b>${esc(q.plate)} · ${esc(q.driver)}</b><span>${kmf(q.est.empty)} naprázdno · ${kmf(q.est.tot-q.est.empty)} s nákladom</span></div><div class="cmd-metrics"><span><small>Tržba</small><b>${eur(q.pay)}</b></span><span><small>Náklady*</small><b>${eur(q.est.cost)}</b></span><span><small>Zisk*</small><b class="${q.est.profit<0?'bad':'ok'}">${eur(q.est.profit)}</b></span></div><p class="hint">* Odhad. Výber najziskovejšieho vhodného vozidla z označenej skupiny.</p><button class="btn pri cmd-execute" data-a="command-cargo-run" data-id="${o.id}" data-vid="${q.vid}" data-did="${q.did}">Prijať a vypraviť</button>`:''}</div>`;
+}
+function commandSitePanel(){
+  const p=E.P_(command.site),valid=p?.status==='active'&&p.earthwork;
+  const x=valid?E.projectLogistics(p):null;
+  const projects=S().projects.filter(x=>x.status==='active'&&x.earthwork);
+  return `<div class="cmd-task"><h3>${p?esc(p.n):'Nasadenie na stavbu'}</h3>
+    <div class="cmd-orders">${projects.map(x=>`<button class="cmd-order ${x.id===p?.id?'sel':''}" data-a="command-project" data-id="${x.id}" aria-pressed="${x.id===p?.id}"><span><b>${esc(x.n)}</b><small>${esc(cn(x.city))}</small></span><strong>${Math.round(projProgress(x)*100)} %</strong></button>`).join('')}</div>${!p?'<p class="hint">Ťukni na modrý bod aktívnej stavby. Označ sklápače alebo jedno rýpadlo.</p>':!valid?'<p class="hint">Priamy príkaz je teraz dostupný pre aktívne zemné práce.</p>':`<div class="cmd-chosen"><b>${esc(cn(p.city))}</b><span>${Math.round(projProgress(p)*100)} % · ${x.trucks.length} sklápačov · ${E.projectMachines(p.phases.find(ph=>ph.k==='dig')||{}).length} rýpadiel</span></div>
+    <div class="cmd-metrics"><span><small>Výkop</small><b>${Math.round(x.dug||0)} m³</b></span><span><small>Na skládke</small><b>${Math.round(x.hauled||0)} m³</b></span></div>
+    <div class="row wrap"><button class="btn pri" data-a="command-site-run" data-v="haul" ${command.vids.length?'':'disabled'}>Nasadiť sklápače (${command.vids.length})</button><button class="btn pri" data-a="command-site-run" data-v="dig" ${command.mid!=null?'':'disabled'}>Nasadiť rýpadlo</button></div><p class="hint">Rýpadlo musí byť voľné v meste stavby; sklápače sa presunú podľa existujúcej logiky stavby.</p><button class="btn sm" data-a="s3d" data-k="proj" data-id="${p.id}">Živé stavenisko</button>`}</div>`;
+}
+function vCommand(){
+  const s=S(),mode=command.mode,own=mode==='site'?[...s.vehicles,...s.machines]:s.vehicles,chosen=command.vids.length+Number(command.mid!=null);
+  const recent=s.jobs.filter(j=>j.command).slice(0,12);
+  return `<div class="mapfull command-full"><section class="card map-card" id="map-card"><div class="hd"><div><h2>Operačné centrum</h2><span class="sub">${s.jobs.length} aktívnych jázd · ${s.vehicles.filter(v=>v.status==='idle').length} voľných vozidiel</span></div><button class="btn sm" data-a="command-toggle">Bežná mapa</button></div>
+    <div class="cmd-toolbar" aria-label="Režim velenia">${[['move','Presun flotily'],['cargo','Náklady'],['site','Stavenisko']].map(([k,n])=>`<button class="btn sm ${mode===k?'pri':''}" data-a="command-mode" data-v="${k}" aria-pressed="${mode===k}">${n}</button>`).join('')}</div>
+    ${mode!=='site'?`<div class="map-location"><label for="command-city">${mode==='move'?'Pridať bod trasy':'Vybrať mesto nakládky'}</label><select id="command-city"><option value="">Vybrať mesto</option>${cityOptions('',null,true)}</select></div>`:''}
+    <div id="mapHost" data-keep style="flex:1;min-height:0"></div>
+    <div class="cmd-map-status"><span><i></i> ${chosen} vybrané</span><span>${mode==='move'?'Žlté body · plánovaná trasa':mode==='cargo'?'Čísla · dostupné náklady':'Modré značky · aktívne stavby'}</span><button class="btn sm" data-a="map-jump" data-v="units">Príkazy ↓</button></div></section>
+    <section class="card panel command-dock" id="map-units"><div class="hd"><h2>Velenie</h2><button class="btn sm" data-a="command-clear">${chosen?'Zrušiť výber':'Vyčistiť plán'}</button></div>
+      <div class="command-scroll"><div class="cmd-task"><h3>Vlastná technika <span class="mute">${chosen}/${E.COMMAND_MAX_UNITS}</span></h3>
+      <div class="cmd-fleet">${own.map(a=>{const machine=a.cat==='machine',on=machine?command.mid===a.id:command.vids.includes(a.id),issue=machine?a.status!=='idle'?E.statusText(a):'':E.commandVehicleIssue(a);return `<button class="cmd-unit ${on?'sel':''}" data-a="command-select" data-k="${machine?'machine':'vehicle'}" data-id="${a.id}" aria-pressed="${on}"><i class="${issue?'busy':'idle'}"></i><span><b>${esc(machine?E.assetName(a):a.plate)}</b><small>${esc(a.city?cn(a.city):E.statusText(a))}${issue?' · '+esc(issue):''}</small></span><strong>${on?'✓':'+'}</strong></button>`;}).join('')||'<p class="hint">Nemáte vlastnú techniku.</p>'}</div></div>
+      ${mode==='move'?commandMovePanel():mode==='cargo'?commandCargoPanel():commandSitePanel()}
+      ${recent.length?`<div class="cmd-task"><h3>Aktívne príkazy</h3>${recent.map(j=>`<button class="cmd-order" data-a="command-follow" data-id="${j.vid}"><span><b>${esc(E.V(j.vid)?.plate||'Vozidlo')}</b><small>${esc(E.jobLabel(j))} · ${E.fmtT(E.jobEta(j))}</small></span><strong>${Math.round(E.jobProgress(j)*100)} %</strong></button>`).join('')}</div>`:''}</div></section></div>`;
+}
+
 function vMapa() {
+  if(command.on)return vCommand();
   const s = S();
   const list = [];
   const f = filters.mapF;
@@ -1212,7 +1314,7 @@ function vMapa() {
   if (f !== 'vehicles' && f !== 'facilities' && f!=='buses' && f!=='ports' && f!=='trains') s.machines.forEach(m => list.push({ k: 'machine', id: m.id, cat: 'machine', t: E.assetName(m), sub: E.statusText(m) + (m.city ? ' · ' + cn(m.city) : '') }));
   if(f==='all'||f==='buses')for(const b of s.passenger?.fleet||[])list.push({k:'bus',id:b.id,t:D.BUS_MODELS[b.model].n+' #'+b.id,sub:E.busStatus(b)});
   if(f==='all'||f==='trains')for(const l of s.railway?.locos||[])list.push({k:'train',id:l.id,t:D.RAIL_LOCOS[l.model].n+' #'+l.id,sub:E.railStatus(l)});
-  return `<div class="mapfull"><section class="card map-card" id="map-card"><div class="hd mobile-map-hd"><h2>Mapa prevádzky</h2><button class="btn sm" data-a="map-jump" data-v="units">Jednotky (${list.length}) ↓</button></div><div class="map-quick"><button class="btn sm ${f==='all'?'pri':''}" data-a="map-filter" data-v="all">Všetky jednotky</button><button class="btn sm ${f==='buses'?'pri':''}" data-a="map-filter" data-v="buses">${icon('bus')} Autobusy (${s.passenger?.fleet.length||0})</button><button class="btn sm ${f==='trains'?'pri':''}" data-a="map-filter" data-v="trains">${icon('train')} Vlaky (${s.railway?.locos.length||0})</button><button class="btn sm ${f==='ports'?'pri':''}" data-a="map-filter" data-v="ports">⚓ Prístavy</button></div><div class="map-location"><label for="map-city">Presun mapy na mesto</label><select id="map-city" aria-label="Nájsť mesto v Európe"><option value="">Vyberte mesto · 27 štátov EÚ</option>${cityOptions(filters.mapCity,null,true)}</select></div><div id="mapHost" data-keep style="flex:1;min-height:0"></div>${legend()}${E.infrastructureList().length?'<div class="bd hint"><span class="road-open-key"></span> Nové a obnovené herné úseky: '+E.infrastructureList().length+'</div>':''}</section>
+  return `<div class="mapfull"><section class="card map-card" id="map-card"><div class="hd mobile-map-hd"><h2>Mapa prevádzky</h2><button class="btn sm" data-a="map-jump" data-v="units">Jednotky (${list.length}) ↓</button></div><div class="map-quick"><button class="btn sm pri" data-a="command-toggle">Operačné centrum</button><button class="btn sm ${f==='all'?'pri':''}" data-a="map-filter" data-v="all">Všetky jednotky</button><button class="btn sm ${f==='buses'?'pri':''}" data-a="map-filter" data-v="buses">${icon('bus')} Autobusy (${s.passenger?.fleet.length||0})</button><button class="btn sm ${f==='trains'?'pri':''}" data-a="map-filter" data-v="trains">${icon('train')} Vlaky (${s.railway?.locos.length||0})</button><button class="btn sm ${f==='ports'?'pri':''}" data-a="map-filter" data-v="ports">⚓ Prístavy</button></div><div class="map-location"><label for="map-city">Presun mapy na mesto</label><select id="map-city" aria-label="Nájsť mesto v Európe"><option value="">Vyberte mesto · 27 štátov EÚ</option>${cityOptions(filters.mapCity,null,true)}</select></div><div id="mapHost" data-keep style="flex:1;min-height:0"></div>${legend()}${E.infrastructureList().length?'<div class="bd hint"><span class="road-open-key"></span> Nové a obnovené herné úseky: '+E.infrastructureList().length+'</div>':''}</section>
   <section class="card panel" id="map-units"><div class="hd"><h2>Jednotky</h2><button class="btn sm mobile-map-jump" data-a="map-jump" data-v="map">↑ Mapa</button><select aria-label="Filtrovať jednotky" id="mapF" style="width:auto;min-height:32px"><option value="all" ${f === 'all' ? 'selected' : ''}>Všetko</option><option value="vehicles" ${f === 'vehicles' ? 'selected' : ''}>Vozidlá</option><option value="buses" ${f==='buses'?'selected':''}>Autobusy</option><option value="trains" ${f==='trains'?'selected':''}>Vlaky</option><option value="machines" ${f === 'machines' ? 'selected' : ''}>Stroje</option><option value="facilities" ${f === 'facilities' ? 'selected' : ''}>Materiálové prevádzky</option><option value="ports" ${f==='ports'?'selected':''}>Prístavy</option></select></div>
   ${mapSel ? `<div class="bd" style="border-bottom:1px solid var(--line)">${selDetail()}</div>` : ''}
   <div class="list">${list.map(u => `<button type="button" class="unitrow ${mapSel && mapSel.k === u.k && mapSel.id === u.id ? 'sel' : ''}" aria-pressed="${!!(mapSel && mapSel.k === u.k && mapSel.id === u.id)}" data-a="mapsel" data-k="${u.k}" data-id="${u.id}">${u.k==='port'?'⚓':u.k==='facility' ? '<span class="fac-dot"></span>' : u.k==='train'?ic3(railModel('loco',s.railway.locos.find(l=>l.id===u.id).model),'',railSpec(s.railway.locos.find(l=>l.id===u.id))):u.k==='bus'?ic3(shopBusModel(s.passenger.fleet.find(b=>b.id===u.id).model),'',busSpec(s.passenger.fleet.find(b=>b.id===u.id))):ic3(u.k === 'vehicle' ? E.V(u.id) : E.MA(u.id))}<div class="grow"><b>${esc(u.t)}</b><span>${esc(u.sub)}</span></div></button>`).join('') || '<div class="empty">Žiadne jednotky.</div>'}</div></section></div>`;
@@ -4255,6 +4357,18 @@ document.addEventListener('click', e => {
     case 'bus-rent': busBuyModal(b.dataset.v,true,b.dataset.dealer||null); break;
     case 'bus-detail': busFleetModal(id); break;
     case 'bus-map': focusBusMap(id); break;
+    case 'command-toggle': {const on=!command.on;command=newCommand();command.on=on;filters.mapF='all';mapSel=null;render();break;}
+    case 'command-mode': if(['move','cargo','site'].includes(b.dataset.v)){command.mode=b.dataset.v;if(command.mode!=='site')command.mid=null;render();}break;
+    case 'command-select': commandMapPick(b.dataset.k,id);break;
+    case 'command-clear': if(command.vids.length||command.mid!=null){command.vids=[];command.mid=null;}else {command.stops=[];command.city=command.order=command.site=null;}render();break;
+    case 'command-stop-remove': command.stops.splice(id,1);render();break;
+    case 'command-stops-clear': command.stops=[];render();break;
+    case 'command-project': {const p=E.P_(id);if(p){command.site=id;render();const c=E.CITY[p.city];if(c)mapView.focus([c.lon,c.lat],4);}break;}
+    case 'command-order': command.order=id;render();break;
+    case 'command-move-run': {const err=E.commandMove(command.vids,command.stops,b.dataset.plan);if(err)toast(err,'warn');else{toast('Skupina je na trase.','ok');command.vids=[];command.stops=[];}saveGame();render();break;}
+    case 'command-cargo-run': {const vid=+b.dataset.vid,err=E.commandAcceptOrder(id,vid,+b.dataset.did);if(err)toast(err,'warn');else{toast('Náklad bol pridelený.','ok');command.vids=command.vids.filter(v=>v!==vid);command.order=null;}saveGame();render();break;}
+    case 'command-site-run': {const kind=b.dataset.v,err=E.siteDeploy(command.site,kind,kind==='dig'?[command.mid]:command.vids);if(err)toast(err,'warn');else{toast('Technika bola nasadená.','ok');command.vids=[];command.mid=null;}saveGame();render();break;}
+    case 'command-follow': {const v=E.V(id);if(v){const p=E.posOf('vehicle',v);if(p)mapView.focus(p,4);}break;}
     case 'map-filter': filters.mapF=b.dataset.v;mapSel=null;render();break;
     case 'shop-bus': dealerSel=null;filters.dealerCat='bus';filters.dealerRegion='all';location.hash='predajcovia';break;
     case 'shop-used-bus': Object.assign(filters,{usedCat:'bus',usedBrand:'all',usedBusType:'all',usedQuery:'',usedRegion:'all',usedPage:0});location.hash='bazar';break;
@@ -4539,6 +4653,7 @@ document.addEventListener('change', e => {
   if(['dealer-cat','dealer-region','dealer-sort'].includes(t.id)){filters[{'dealer-cat':'dealerCat','dealer-region':'dealerRegion','dealer-sort':'dealerSort'}[t.id]]=t.value;render();return;}
   if (t.id === 'fled') { filters.ledger = t.value; render(); }
   if(t.id==='bus-kind'){filters.busKind=t.value;render();return;}
+  if(t.id==='command-city'){const v=t.value;t.value='';if(v){commandPickCity(v);const c=E.CITY[v];if(c)mapView?.focus([c.lon,c.lat],3.2);}return;}
   if (t.id === 'map-city') {filters.mapCity=t.value;const c=E.CITY[t.value];if(c)mapView?.focus([c.lon,c.lat],3.2);return;}
   if(t.id==='rail-market-city'){railCity=t.value;render();return;}
   if(t.id.startsWith('rail-filter-')){if(t.id==='rail-filter-city')railFilterCity=t.value;if(t.id==='rail-filter-model')railFilterModel=t.value;if(t.id==='rail-filter-status')railFilterStatus=t.value;render();return;}

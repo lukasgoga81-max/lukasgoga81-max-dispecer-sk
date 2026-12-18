@@ -776,6 +776,47 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#modal').innerText.includes('Modelové zastávky')"));
   await ev("document.querySelector('#modal [data-a=mclose]').click()");
 
+  // Living Europe: oddelená testovacia kariéra na skutočnú interakciu s mapou.
+  const cc=await ev(`(()=>{const E=ENGINE,s=E.newState({id:'mobile-test'},{name:'Operačný test',hq:'PO',ico:'12345678'},{money:1500000,items:[['man-tgs-41'],['tatra-phoenix'],['man-tgs-41'],['jcb-3cx']],staff:[['driver',['B','C1','C']],['driver',['B','C1','C']],['driver',['B','C1','C']],['operator',['B','STROJ']]]},'normalna','career');
+    s.speed=0;s.tut={done:true};s.settings.evPopup=false;s.events=[];s.market.orders=[];
+    const o={id:s.nid++,title:'Operačný náklad',cargo:'gravel',eq:'tipper',w:10,from:'PO',to:'KE',km:E.km('PO','KE'),pay:1500,cls:'tipper',dh:18,exp:s.t+500,client:'Test',payer:'A',terms:14};s.market.orders.push(o);
+    const p=E.buildProject('plocha','PO');p.status='active';p.price=100000;p.client='Test';s.projects.push(p);
+    return {vids:s.vehicles.map(v=>v.id),machine:s.machines[0].id,oid:o.id,pid:p.id};
+  })()`);
+  await resize(390,844);await go('mapa');
+  await ev("document.querySelector('[data-a=command-toggle]').click();document.querySelector('#mapHost [data-z=reset]').click()");
+  await until(()=>ev("!!document.querySelector('.command-full') && !!document.querySelector('.m-command-city[data-id=ZA]')"));
+  const csel=(k,id)=>`document.querySelector('[data-a=command-select][data-k=${k}][data-id="${id}"]').click()`;
+  await ev(csel('vehicle',cc.vids[0])+';'+csel('vehicle',cc.vids[1]));
+  await ev("document.querySelector('#mapHost').scrollIntoView({block:'center'})");
+  const clickMap=async selector=>{
+    const point=await ev(`(()=>{const t=document.querySelector(${JSON.stringify(selector)}),r=t.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});
+    await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});
+  };
+  await clickMap('.m-command-city[data-id=ZA] circle');
+  await until(()=>ev("document.querySelectorAll('.cmd-stops li').length===1 && !!document.querySelector('.m-route.cmd-preview')"));
+  await ev("(()=>{const t=document.querySelector('#command-city');t.value='KE';t.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  assert.ok(await ev("document.querySelectorAll('.cmd-stops li').length===2 && !document.querySelector('[data-a=command-move-run]').disabled"));
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelector('#mapHost').getBoundingClientRect().height>=300"));
+  await ev("document.querySelector('[data-a=command-move-run]').click()");
+  assert.deepEqual(await ev("ENGINE.S.jobs.filter(j=>j.command).map(j=>j.steps.map(s=>s.to))"),[['ZA','KE'],['ZA','KE']]);
+  await ev("document.querySelector('[data-a=command-mode][data-v=cargo]').click();"+csel('vehicle',cc.vids[2]));
+  await ev("(()=>{const t=document.querySelector('#command-city');t.value='PO';t.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await ev(`document.querySelector('[data-a=command-order][data-id="${cc.oid}"]').click()`);
+  assert.ok(await ev("!!document.querySelector('.m-route.cmd-loaded') && !!document.querySelector('[data-a=command-cargo-run]')"));
+  await ev("document.querySelector('[data-a=command-cargo-run]').click()");
+  assert.ok(await ev(`ENGINE.S.jobs.some(j=>j.command&&j.order?.id===${cc.oid})`));
+  await ev("document.querySelector('[data-a=command-mode][data-v=site]').click();"+csel('machine',cc.machine));
+  await ev("document.querySelector('#mapHost').scrollIntoView({block:'center'})");
+  await until(()=>ev(`!!document.querySelector('.m-site.proj[data-id="${cc.pid}"]')`));
+  await clickMap(`.m-site.proj[data-id="${cc.pid}"] rect`);
+  await until(()=>ev("!document.querySelector('[data-a=command-site-run][data-v=dig]')?.disabled && !!document.querySelector('[data-a=command-site-run][data-v=dig]')"));
+  await ev("document.querySelector('[data-a=command-site-run][data-v=dig]').click()");
+  assert.ok(await ev(`ENGINE.MA(${cc.machine}).proj===${cc.pid}`));
+  await ev("document.querySelector('[data-a=command-toggle]').click()");
+  assert.ok(await ev("!!document.querySelector('#mapF') && !document.querySelector('.command-full')"));
+
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?onboard=1'});

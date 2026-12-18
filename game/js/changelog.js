@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.91.0',d:'2026-12-18',items:[
+    'Living Europe – operačné centrum: vyberte jednotlivé vozidlá alebo skupiny na mape a zadávajte priame príkazy už od prvej úrovne kariéry.',
+    'Taktický presun: až 12 vozidiel a 6 bodov trasy, automatické párovanie rôznych vodičov, odhad nákladov a všetky medzizastávky sú skutočné jazdy. Kontrola rezervácií, zmlúv a servisu pred vypravením celej skupiny.',
+    'Burza na mape: počty dostupných nákladov pri mestách; náhľad prázdnej a platenej trasy, výber najziskovejšieho vhodného vozidla a okamžité prijatie zákazky. Priamy príkaz pre sklápače a rýpadlá na aktívnych zemných prácach.',
+    'Mobilná ovládacia plocha s dotykovými bodmi, náhradným výberom mesta a prehľadom aktívnych príkazov; bez nutnosti opustiť operačnú mapu.'
+  ]},
   {v:'0.90.0',d:'2026-12-18',items:[
     'Vlastný návrh areálu: 12 interaktívnych parciel v každej základni, skutočné 3D umiestňovanie a pôdorys ovládateľný dotykom od začiatku kariéry.',
     'Obslužné komunikácie musia byť napojené na vjazd. Odstavné plochy pridajú po 3 miesta, skladové plochy po 180 t a nakladacia plocha zvýši výkon obsluhy brány vlastného materiálového skladu o 25 %.',

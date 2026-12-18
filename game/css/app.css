@@ -1227,3 +1227,47 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .yard-action{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap}
 .yard-action p{margin:4px 0}
 @media(max-width:600px){.yard-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.yard-tile{min-height:65px}.yard-tile span{font-size:.62rem}.yard-blueprint{gap:4px;padding:5px}.yard3d{height:300px}.yard-action .row{width:100%;justify-content:flex-end}}
+
+/* Living Europe – taktické operačné centrum */
+.command-full{grid-template-columns:minmax(0,1fr) minmax(320px,365px)}
+.command-full .map-card{display:flex;flex-direction:column;min-width:0;min-height:0}
+.command-full #mapHost{min-height:300px;overflow:hidden}
+.cmd-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.cmd-toolbar .btn{min-width:0;white-space:normal;justify-content:center;text-align:center;min-height:40px}
+.cmd-map-status{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 12px;font-size:12px;color:var(--mute);border-top:1px solid var(--line)}
+.cmd-map-status i{display:inline-block;width:8px;height:8px;background:#facc15;border-radius:50%;margin-right:3px}
+.command-dock{min-width:0;overflow:hidden}
+.command-scroll{overflow:auto;min-height:0;flex:1}
+.cmd-task{padding:12px;border-bottom:1px solid var(--line);min-width:0}
+.cmd-task h3{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.cmd-fleet,.cmd-orders{max-height:216px;overflow:auto;display:grid;gap:4px;padding-right:2px}
+.cmd-unit,.cmd-order{min-width:0;display:flex;gap:8px;align-items:center;background:var(--surface2);border:1px solid var(--line);border-radius:8px;color:var(--ink);text-align:left;padding:8px;min-height:44px;cursor:pointer;width:100%}
+.cmd-unit span,.cmd-order span{flex:1;min-width:0;overflow-wrap:anywhere}
+.cmd-unit b,.cmd-order b{display:block;font-size:13px}
+.cmd-unit small,.cmd-order small,.cmd-chosen span,.cmd-plan-row span{display:block;color:var(--mute);font-size:11px;line-height:1.35;margin-top:3px}
+.cmd-unit strong,.cmd-order strong{font-size:12px;flex-shrink:0}
+.cmd-unit i{width:9px;height:9px;border-radius:50%;flex:none;background:#d97706}
+.cmd-unit i.idle{background:#16a34a}
+.cmd-unit.sel,.cmd-order.sel{border-color:#eab308;box-shadow:inset 3px 0 #eab308}
+.cmd-unit.sel strong{color:#ca8a04}
+.cmd-stops{margin:0;padding:0 0 0 25px;color:var(--ink)}
+.cmd-stops li{padding:4px 0;min-height:35px}
+.cmd-stops li button{float:right}
+.cmd-stops li::marker{font-weight:750;color:#ca8a04}
+.cmd-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px 0}
+.cmd-metrics span{padding:7px 5px;background:var(--surface2);border-radius:6px;min-width:0}
+.cmd-metrics small{display:block;color:var(--mute);font-size:10px}
+.cmd-metrics b{display:block;font-size:13px;overflow-wrap:anywhere}
+.cmd-msg{font-size:12px;background:var(--surface2);border-left:3px solid #d97706;border-radius:4px;padding:8px;line-height:1.4;margin:8px 0;color:var(--ink)}
+.cmd-plan-row{padding:7px 0;border-top:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}
+.cmd-chosen{display:flex;flex-direction:column;font-size:13px;padding:7px 0}
+.cmd-execute{width:100%;margin-top:8px;justify-content:center;min-height:42px}
+.m-command-city circle{fill:#334155;stroke:#f8cc50;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.m-command-city.active circle{fill:#facc15;stroke:#0f172a;stroke-width:2}
+.m-command-city text{fill:white;text-anchor:middle;font-weight:800;pointer-events:none}
+.m-command-city.active text{fill:#0f172a}
+.m-site.cmd-target rect{fill:#facc15;stroke:#1e293b;stroke-width:3}
+.m-route.cmd-preview{stroke:#f2bc27;stroke-width:4;stroke-dasharray:6 4;opacity:1;pointer-events:none}
+.m-route.cmd-loaded{stroke:#0d9488;stroke-width:4;stroke-dasharray:none;opacity:1;pointer-events:none}
+@media(max-width:1023px){.command-full{grid-template-columns:minmax(0,1fr);height:auto}.command-full #mapHost{height:clamp(345px,52dvh,520px)!important;flex:none!important;min-height:345px}.command-scroll{max-height:none;overflow:visible}.cmd-fleet{max-height:220px}.cmd-map-status .btn{white-space:nowrap}.cmd-toolbar{padding:8px}.cmd-task{padding:10px}}
+@media(max-width:1023px) and (orientation:landscape) and (max-height:520px){.command-full{grid-template-columns:minmax(0,1fr) minmax(235px,36%)}.command-full #mapHost{min-height:240px;height:240px!important}}
