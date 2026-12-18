@@ -311,15 +311,15 @@ function buildScene(st) {
         c.fillStyle='#122235';c.fillRect(0,0,w,h);c.lineWidth=7;c.strokeStyle='#7dd3fc';c.strokeRect(4,4,w-8,h-8);
         c.fillStyle='#fff';c.font='bold 54px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(label,w/2,h/2);
       });
-      const mat=new T.SpriteMaterial({map:texture,depthTest:false,transparent:true});
+      const mat=new T.MeshBasicMaterial({map:texture,depthTest:false,transparent:true,side:T.DoubleSide});
       mat.userData.sceneLocal=true;
-      const sprite=new T.Sprite(mat);sprite.position.set(x,5,z);sprite.scale.set(12,3,1);sprite.renderOrder=10;sprite.userData.siteZone=id;S.add(sprite);
+      const sprite=new T.Mesh(new T.PlaneGeometry(12,3),mat);sprite.position.set(x,5,z);sprite.renderOrder=10;sprite.userData.siteZone=id;S.add(sprite);
       R.zones.push({id,obj:sprite});
     }
     const rings=new T.Group();S.add(rings);R.controlRings=rings;
     for(let i=0;i<8;i++){
       const mat=new T.MeshBasicMaterial({color:'#38bdf8',side:T.DoubleSide,depthTest:false,transparent:true,opacity:.85});mat.userData.sceneLocal=true;
-      const ring=new T.Mesh(new T.RingGeometry(3,3.3,36),mat);ring.rotation.x=-Math.PI/2;ring.renderOrder=9;ring.visible=false;rings.add(ring);
+      const ring=new T.Mesh(new T.TorusGeometry(3.15,.15,8,36),mat);ring.rotation.x=-Math.PI/2;ring.renderOrder=9;ring.visible=false;rings.add(ring);
     }
   }
   return R;
@@ -604,11 +604,32 @@ function scenePickables(R){
   return [...(R.zones||[]).filter(z=>z.obj.visible).map(z=>({obj:z.obj,zone:z.id})),
     ...[...(R.digs||[]),...(R.trucks||[])].filter(a=>a.entity&&a.obj.visible).map(a=>({obj:a.obj,entity:a.entity}))];
 }
-function markSceneSelection(R,st){
+// The compact bundled Three build exposes Box3 and projection. Use the actual
+// visible objects' projected bounds for accessible touch targets.
+function pickScene(R,cam,cv,e){
+  const rect=cv.getBoundingClientRect();if(!rect.width||!rect.height)return null;
+  const px=(e.clientX-rect.left)/rect.width*2-1,py=1-(e.clientY-rect.top)/rect.height*2;
+  const hits=[];
+  for(const entry of scenePickables(R)){
+    let points;
+    if(entry.zone){
+      points=[[-6,-1.5],[-6,1.5],[6,-1.5],[6,1.5]].map(([x,y])=>new T.Vector3(x,y,0).applyMatrix4(entry.obj.matrixWorld).project(cam));
+    }else{
+      const b=new T.Box3().setFromObject(entry.obj);points=[];
+      for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])points.push(new T.Vector3(x,y,z).project(cam));
+    }
+    const vis=points.filter(p=>p.z>=-1&&p.z<=1&&Number.isFinite(p.x)&&Number.isFinite(p.y));if(!vis.length)continue;
+    const padX=entry.zone?0:8/rect.width*2,padY=entry.zone?0:8/rect.height*2;
+    if(px>=Math.min(...vis.map(p=>p.x))-padX&&px<=Math.max(...vis.map(p=>p.x))+padX&&py>=Math.min(...vis.map(p=>p.y))-padY&&py<=Math.max(...vis.map(p=>p.y))+padY)hits.push({...entry,depth:Math.min(...vis.map(p=>p.z))});
+  }
+  hits.sort((a,b)=>Number(!!b.zone)-Number(!!a.zone)||a.depth-b.depth);
+  return hits[0]||null;
+}
+function markSceneSelection(R,st,cam){
   if(!R.controlRings)return;
   const list=scenePickables(R).filter(a=>a.entity&&st.control?.selected?.includes(a.entity));
   R.controlRings.children.forEach((o,i)=>{o.visible=!!list[i];if(list[i]){o.position.copy(list[i].obj.position);o.position.y=.35;}});
-  for(const z of R.zones||[])z.obj.visible=!!st.control?.zones?.includes(z.id);
+  for(const z of R.zones||[]){z.obj.visible=!!st.control?.zones?.includes(z.id);z.obj.quaternion.copy(cam.quaternion);}
 }
 function viewer(el, getState, imp) {
   if (!window.M3D || !window.M3D.ok()) return null;
@@ -631,10 +652,7 @@ function viewer(el, getState, imp) {
   cv.addEventListener('pointermove', e => { if (!ptr.has(e.pointerId)) return; if(tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])>9)tap=null; ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) dist = clamp(dist * pinch / d, dmin, dmax); pinch = d; } else if (drag) { yaw = drag[2] - (e.clientX - drag[0]) * .008; pitch = clamp(drag[3] + (e.clientY - drag[1]) * .005, .18, 1.35); } });
   const up = e => {
     if(e.type==='pointerup'&&tap&&ptr.size===1&&imp.choose&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<=9){
-      const bounds=cv.getBoundingClientRect(),ray=new T.Raycaster();
-      ray.setFromCamera(new T.Vector2((e.clientX-bounds.left)/bounds.width*2-1,-(e.clientY-bounds.top)/bounds.height*2+1),cam);
-      const targets=scenePickables(R),hits=ray.intersectObjects(targets.map(x=>x.obj),true);
-      const picked=[];for(const hit of hits){let obj=hit.object,target;while(obj&&!target){target=targets.find(x=>x.obj===obj);obj=obj.parent;}if(target)picked.push(target);}const target=picked.find(x=>x.zone)||picked[0];if(target)imp.choose(target.zone?{zone:target.zone}:{entity:target.entity});
+      const target=pickScene(R,cam,cv,e);if(target)imp.choose(target.zone?{zone:target.zone}:{entity:target.entity});
     }
     tap=null;ptr.delete(e.pointerId); if (ptr.size < 2) pinch = 0; if (!ptr.size) { drag = null; idle = performance.now(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -655,7 +673,7 @@ function viewer(el, getState, imp) {
     if (auto && !reduce) yaw += dt * .05;
     imp.update(R, st, sdt, time);
     cam.position.set(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist); cam.lookAt(tgt);
-    if(imp.choose)markSceneSelection(R,st);
+    if(imp.choose)markSceneSelection(R,st,cam);
     rr.render(R.S, cam);
     requestAnimationFrame(loop);
   }
