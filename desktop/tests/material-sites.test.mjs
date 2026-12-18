@@ -37,8 +37,10 @@ test('subdodávka rezervuje zásobu a platí sa až po ukončení projektu',()=>
   const {E,S,p,ph}=fixture();ph.qty=2;ph.w=10;assert.equal(E.setProjectSupplier(p.id,2,-105,'stone32'),'');
   const f=E.materialSite(-105),before=stock(E,f,'stone32').stock,price=E.subcontractQuote(ph);
   assert.equal(E.subcontract(p.id,2),'');close(stock(E,f,'stone32').available,before-20);
-  for(let i=0;i<4000&&ph.done<ph.qty;i++)E.step();
-  assert.equal(ph.done,ph.qty);assert.equal(p.status,'active');close(stock(E,f,'stone32').stock,before-20);
+  // Living Economy may trade unreserved external stock at the daily clearing. The contracted 20 t must survive until consumed.
+  let prior;for(let i=0;i<4000&&ph.done<ph.qty;i++){prior=stock(E,f,'stone32').stock;assert.ok(prior>=20);E.step();}
+  assert.equal(ph.done,ph.qty);assert.equal(p.status,'active');close(stock(E,f,'stone32').stock,prior-20);
+  assert.ok(S.materials.entries.some(x=>x.id===f.id&&x.txt.includes('Výdaj subdodávke')&&x.tonnes===20));
   assert.equal(S.ledger.filter(x=>x.cat==='subdodavky').length,0);close(E.projectSubDue(p),price);
   assert.equal(E.cancelProject(p.id),'');close(p.subPaid,price);
 });
@@ -257,3 +259,4 @@ test('0.81: limit vlastnej dopravy zahŕňa celý odhad, zákaz neplatí dvakrá
   assert.equal(list.length,1);assert.ok(list[0].jobId&&list[0].auto);assert.equal(S.jobs.filter(j=>j.kind==='industry').length,1);
   assert.equal(E.industryRules(f.id)[0].last.mode,'own');
 });
+
