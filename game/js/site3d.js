@@ -601,7 +601,7 @@ function dirtFx(R, o, rig) {
 
 // ---------- prehliadač (spoločný pre stavenisko aj areál) ----------
 function scenePickables(R){
-  return [...(R.zones||[]).filter(z=>z.obj.visible).map(z=>({obj:z.obj,zone:z.id})),
+  return [...(R.zones||[]).filter(z=>z.obj.visible).map(z=>({obj:z.obj,zone:z.id,quad:z.quad})),
     ...[...(R.digs||[]),...(R.trucks||[])].filter(a=>a.entity&&a.obj.visible).map(a=>({obj:a.obj,entity:a.entity}))];
 }
 // The compact bundled Three build exposes Box3 and projection. Use the actual
@@ -612,6 +612,14 @@ function pickScene(R,cam,cv,e){
   const hits=[];
   for(const entry of scenePickables(R)){
     let points;
+    if(entry.quad){
+      const r=entry.quad/2;
+      points=[[-r,-r],[r,-r],[r,r],[-r,r]].map(([x,y])=>new T.Vector3(x,y,0).applyMatrix4(entry.obj.matrixWorld).project(cam));
+      if(points.some(p=>p.z<-1||p.z>1||!Number.isFinite(p.x)||!Number.isFinite(p.y)))continue;
+      const sign=points.map((a,i)=>{const b=points[(i+1)%4];return (b.x-a.x)*(py-a.y)-(b.y-a.y)*(px-a.x);});
+      if(sign.every(x=>x>=-1e-8)||sign.every(x=>x<=1e-8))hits.push({...entry,depth:points.reduce((n,p)=>n+p.z,0)/4});
+      continue;
+    }
     if(entry.zone){
       points=[[-6,-1.5],[-6,1.5],[6,-1.5],[6,1.5]].map(([x,y])=>new T.Vector3(x,y,0).applyMatrix4(entry.obj.matrixWorld).project(cam));
     }else{
@@ -859,6 +867,73 @@ function updateBusAnnex(R,st,dt){
   }
   if(R.busGate&&dt>0)R.busGate.rotation.z=lerp(R.busGate.rotation.z,traffic?-Math.PI/2:0,Math.min(1,dt*4));
 }
+// Nezávislé parcely na východnom rozšírení areálu. V editore majú vlastný interaktívny povrch.
+const yardCoord=i=>[(i%4-1.5)*18,(1-Math.floor(i/4))*18];
+function yardLot(R,st,ox=0,oz=0,editing=false){
+  const cells=st.yard?.cells||[];
+  if(!editing&&!cells.some(Boolean))return;
+  const g=new T.Group();g.position.set(ox,0,oz);R.S.add(g);
+  const asphalt=terrainMat('#45494c'),gravel=terrainMat('#b0aa99'),concrete=terrainMat('#aeb6b7'),yellow=H.mat('#facc15'),white=H.mat('#e8edf0'),steel=H.mat('#71808c',{m:.45,r:.55}),blue=H.mat('#376b83',{m:.2,r:.65}),earth=terrainMat('#a48f72');
+  g.add(groundBox(73,.12,55,gravel,0,.06,0));
+  g.add(groundBox(73,.14,8,asphalt,0,.07,31));
+  for(let x=-32;x<36;x+=8)g.add(H.box(3.2,.03,.13,white,x,.17,31));
+  const neighbors=i=>[i-4,i+4,...(i%4?[i-1]:[]),...(i%4<3?[i+1]:[])].filter(n=>n>=0&&n<12);
+  for(let i=0;i<12;i++){
+    const [x,z]=yardCoord(i),k=cells[i],p=new T.Group();p.position.set(x,0,z);g.add(p);
+    const color=k==='road'?asphalt:k==='park'||k==='loading'?concrete:k==='stock'?earth:gravel;
+    p.add(groundBox(17.5,.15,17.5,color,0,.12,0));
+    if(k==='road'){
+      for(const n of neighbors(i)){
+        if(!cells[n])continue;
+        const [nx,nz]=yardCoord(n),dx=(nx-x)/18,dz=(nz-z)/18;
+        for(const d of [3.2,7.2])p.add(H.box(dx?2.2:.13,.035,dz?2.2:.13,yellow,dx*d,.225,dz*d));
+      }
+      if(i<4)for(const d of [3.2,7.2])p.add(H.box(.13,.035,2.2,yellow,0,.225,d));
+    }else if(k==='park'){
+      for(const a of [-6,-2,2,6])p.add(H.box(.13,.035,13,white,a,.23,0));
+      for(const a of [-4,0,4])p.add(H.box(3.6,.24,.25,yellow,a,.28,-6.8));
+      p.add(H.cyl(.07,.1,5,steel,7,2.5,-7,8));p.add(H.box(1.2,.17,.45,white,6.6,5,-7));
+    }else if(k==='stock'){
+      for(const a of [-7.3,7.3])p.add(H.box(.5,2.2,13,concrete,a,1.3,0));
+      p.add(H.box(15,2.2,.5,concrete,0,1.3,-6.4));
+      for(const a of [-3.5,3.5]){
+        p.add(H.box(6.6,.1,12.5,gravel,a,.25,-.2));
+        for(const b of [-5.8,5.8])p.add(H.box(5.8,.12,.17,yellow,a,.32,b));
+      }
+      p.add(H.box(.3,2.2,11,concrete,0,1.3,-1));
+    }else if(k==='loading'){
+      for(const a of [-6.4,6.4])for(const b of [-6.5,5.5]){p.add(H.box(.35,4.7,.35,steel,a,2.55,b));p.add(H.box(.7,.35,.7,yellow,a,.4,b));}
+      p.add(H.box(14.5,.4,13.8,blue,0,4.9,-.5));
+      for(const a of [-2.4,2.4])p.add(H.box(.16,.035,14,white,a,.24,0));
+      p.add(H.box(6.8,.45,.6,yellow,0,.48,-6.5));
+    }
+    if(editing){
+      const selected=i===st.selected,source=i===st.source,ok=st.yard.access[i];
+      const m=new T.MeshBasicMaterial({color:selected?0xffd24b:source?0x7dd3fc:ok?0xd9e6ef:0x68717d});
+      m.userData.sceneLocal=true;
+      for(const a of [-8.65,8.65]){p.add(H.box(17.6,.05,.22,m,0,.27,a));p.add(H.box(.22,.05,17.6,m,a,.27,0));}
+      const tile=new T.Mesh(new T.PlaneGeometry(17.6,17.6),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false}));
+      tile.material.userData.sceneLocal=true;tile.rotation.x=-Math.PI/2;tile.position.y=.32;tile.userData.yardTile=i;p.add(tile);R.zones.push({id:'yard:'+i,obj:tile,quad:17.6});
+      const sign=new T.Mesh(new T.PlaneGeometry(3.7,2.5),roofSign(String(i+1),selected?'#956d03':'#334155',3.7,2.5));
+      sign.rotation.x=-Math.PI/2;sign.position.set(-5.4,.35,6.7);p.add(sign);
+    }
+  }
+  // Zaparkované vozidlá patria skutočnému vozovému parku, nie fiktívnej výplni.
+  if(!editing){
+    const parked=(st.parked||[]).slice(st.basePark||0),slots=[];
+    for(let i=0;i<cells.length;i++)if(cells[i]==='park'){const [x,z]=yardCoord(i);for(const d of [-4,0,4])slots.push([x+d,z]);}
+    parked.slice(0,slots.length).forEach((sp,i)=>{const o=window.M3D.build(sp);if(o){o.rotation.y=Math.PI/2;o.position.set(slots[i][0]+ox,0,slots[i][1]+oz);R.S.add(o);}});
+  }
+}
+function buildYard(st){
+  const S=new T.Scene(),R={S,zones:[]};S.background=new T.Color(0xc3d1db);S.fog=new T.Fog(0xc3d1db,150,300);
+  const hemi=new T.HemisphereLight(0xe1eaff,0x776a51,1.1);S.add(hemi);R.hemi=hemi;
+  const sun=new T.DirectionalLight(0xffffff,2.3);sun.position.set(45,75,35);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-52,right:52,top:52,bottom:-52,near:1,far:180});S.add(sun);R.sun=sun;
+  S.add(groundBox(220,.02,180,terrainMat('#84946a'),0,0,0));
+  S.add(groundBox(220,.06,10,terrainMat('#424447'),0,.035,39));
+  yardLot(R,st,0,0,true);return R;
+}
+
 function buildCampus(st) {
   const S = new T.Scene(); const R = { S, b: {}, workers: [], cranes: [], brushes: [], cons: [], plants: [], inbound: [] };
   S.fog = new T.Fog(0xcfdbe6, 170, 420);
@@ -877,7 +952,7 @@ function buildCampus(st) {
   const fence = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 4)); for (let i = 0; i <= n; i++) S.add(H.box(.08, 2.2, .08, fm, lerp(x0, x1, i / n), 1.1, lerp(z0, z1, i / n))); for (const y of [.4, 2.1]) { const r = H.box(L, .05, .05, fm, (x0 + x1) / 2, y, (z0 + z1) / 2); r.rotation.y = -Math.atan2(z1 - z0, x1 - x0); S.add(r); } const p = H.box(L, 1.8, .02, H.mat('#cbd5e1', { r: .6 }), (x0 + x1) / 2, 1.2, (z0 + z1) / 2); p.rotation.y = -Math.atan2(z1 - z0, x1 - x0); p.material.transparent = true; p.material.opacity = .35; p.castShadow = false; S.add(p); };
   fence(-92, -85, 92, -85); fence(-92, -85, -92, 40); fence(92, -85, 92, 40); fence(-92, 40, -2, 40); fence(10, 40, 92, 40);
   const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-  for (let i = 0; i < 60; i++) { const a = rnd(i) * Math.PI * 2, r = 112 + rnd(i + 99) * 90; const x = Math.cos(a) * r, z = Math.sin(a) * r * .75; if (Math.abs(z - 47) < 8 || Math.abs(x)<100&&z>-90&&z<45) continue; tree(S, x, z, .9 + rnd(i + 7) * .6); }
+  for (let i = 0; i < 60; i++) { const a = rnd(i) * Math.PI * 2, r = 112 + rnd(i + 99) * 90; const x = Math.cos(a) * r, z = Math.sin(a) * r * .75; if (Math.abs(z - 47) < 8 || Math.abs(x)<100&&z>-90&&z<45 || (st.yard?.cells?.some(Boolean)&&x>96&&x<180&&z>-23&&z<48)) continue; tree(S, x, z, .9 + rnd(i + 7) * .6); }
   for (let x = -88; x <= 88; x += 11) { tree(S, x, -91, .8); }
   // parkovisko
   const pl = st.lv.park || 0, pb = (st.build || []).find(b => b.k === 'park');
@@ -958,8 +1033,9 @@ function buildCampus(st) {
   });
   // zaparkované vozidlá a stroje firmy
   const slots = []; for (const z of [12, 30]) for (let i = 0; i < 16; i++) if(Math.abs(-6+i*4.4-21)>5)slots.push([-6 + i * 4.4, z]);
-  (st.parked || []).slice(0, slots.length).forEach((sp, i) => { const o = window.M3D.build(sp); if (!o) return; const [x, z] = slots[i]; o.rotation.y = z === 12 ? -Math.PI / 2 : Math.PI / 2; o.position.set(x, 0, z); S.add(o); });
+  (st.parked || []).slice(0,st.yard?.park?Math.min(st.basePark||slots.length,slots.length):slots.length).forEach((sp, i) => { const o = window.M3D.build(sp); if (!o) return; const [x, z] = slots[i]; o.rotation.y = z === 12 ? -Math.PI / 2 : Math.PI / 2; o.position.set(x, 0, z); S.add(o); });
   busAnnex(R,st);
+  yardLot(R,st,138,12);
   return R;
 }
 function updateCampus(R, st, dt, time) {
@@ -988,7 +1064,8 @@ function updateCampus(R, st, dt, time) {
     w.obj.position.x = w.p[0]; w.obj.position.z = w.p[1];
   }
 }
-const campusKey = st => JSON.stringify([st.city,st.toolDepot?.exists,st.toolDepot?.ready,!!st.regionalDepot,st.regionalDepot?.ready,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1,x.equipment,x.trains?.map(t=>t.id)]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
+const campusKey = st => JSON.stringify([st.city,st.yard?.cells,st.toolDepot?.exists,st.toolDepot?.ready,!!st.regionalDepot,st.regionalDepot?.ready,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1,x.equipment,x.trains?.map(t=>t.id)]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
 const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, amb: (R,st) => (R.cons.length ? .8 : (st.plants||[]).some(x=>x.working)?.60:.25), ambName: 'yard', dist: 205, pitch: .72, yaw: .95, target: [0, 0, -22], dmin: 30, dmax: 360 });
-window.SITE3D = { mount, campus: mountCampus };
+const mountYard=(el,g,choose)=>viewer(el,g,{build:buildYard,sync(){},update(){},key:st=>JSON.stringify([st.yard.city,st.yard.cells,st.selected,st.source]),choose,dist:114,pitch:1.04,yaw:1.46,target:[0,0,3],dmin:42,dmax:210});
+window.SITE3D = { mount, campus: mountCampus, yard:mountYard };
 })();
