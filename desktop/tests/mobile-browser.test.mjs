@@ -819,5 +819,25 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=mapfocus]').click()");
   await until(()=>ev("!!document.querySelector('.m-route.network-service')"));
   assert.ok(await ev("ENGINE.posOf('vehicle',ENGINE.S.vehicles[0]).every(Number.isFinite)"));
+
+  // 0.82: start-career tools on a real phone-size viewport.
+  await go('prehlad');
+  await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=lokalne]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=local-request][data-v=express]')"));
+  await ev("document.querySelector('[data-a=local-request][data-v=express]').click()");
+  assert.ok(await ev("ENGINE.S.market.orders.some(o=>o.localKey==='express') && document.querySelector('#view').innerText.includes('Obchodné správy') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('#view [data-a=order]').click()");
+  assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  await go('financie');
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Plán hotovosti') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await go('bazar');
+  await ev("document.querySelector('[data-a=shop-cat][data-v=car]').click();document.querySelector('[data-a=buyused]').click()");
+  assert.ok(await ev("!!document.querySelector('#road-rent-days') && !!document.querySelector('[data-a=m-used-lease]') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('#road-rent-days').value='14';document.querySelector('[data-a=m-road-rent]').click()");
+  assert.ok(await ev("ENGINE.roadHireList().length===1 && document.querySelector('#modal').hidden && !!document.querySelector('[data-a=road-detail]')"));
+  await ev("document.querySelector('[data-a=road-detail]').click()");
+  assert.ok(await ev("!!document.querySelector('#road-extend-days') && document.querySelector('[data-a=road-return]').disabled && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
   assert.deepEqual(errors,[]);
 });
