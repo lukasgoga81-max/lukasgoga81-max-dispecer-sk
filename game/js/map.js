@@ -174,8 +174,8 @@ function MapView(el, opts = {}) {
     const s = scale();
     drawWx();
     svg.querySelector('.m-infrastructure').innerHTML=(data.infrastructure||[]).map(r=>`<path class="m-open-road" d="${path(r.pts)}"><title>${esc(r.name)} · ${r.len.toFixed(1)} km · modelová cesta</title></path>`).join('');
-    gR.innerHTML = data.routes.map(r => `<path class="m-route ${r.cls || ''}" d="${path(r.pts)}"/>`).join('');
-    gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = 6.5 * s; return `<g class="m-site ${t.cls || ''}" data-kind="${t.kind||'site'}" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/><path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/><title>${esc(t.title)}</title></g>`; }).join('');
+    gR.innerHTML = data.routes.map(r => `<path class="m-route ${r.cls || ''}" d="${path(r.pts)}" ${r.netId?`data-kind="net-link" data-id="${r.netId}"`:''}>${r.title?`<title>${esc(r.title)}</title>`:''}</path>`).join('');
+    gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = (t.label?10:6.5) * s; return `<g class="m-site ${t.cls || ''}" data-kind="${t.kind||'site'}" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/>${t.label?`<text text-anchor="middle" y="${f1(3.2*s)}" font-size="${f1(10*s)}">${esc(t.label)}</text>`:`<path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/>`}<title>${esc(t.title)}</title></g>`; }).join('');
     gS.innerHTML += (data.events || []).map(t => { const [x, y] = px(t.p); const r = 6 * s; return `<g class="m-evt ${t.cls || ''}" transform="translate(${f1(x + 9 * s)},${f1(y - 9 * s)})"><path d="M0,${f1(-r)}L${f1(r)},${f1(r * 0.8)}L${f1(-r)},${f1(r * 0.8)}Z"/><text y="${f1(r * 0.55)}" text-anchor="middle" font-size="${f1(7 * s)}">!</text><title>${esc(t.title)}</title></g>`; }).join('');
     // Taktické body: mapa obsahuje iba viditeľné mestá, body rozpracovanej trasy vždy.
     const zoom=SKW/vb[2];
@@ -187,6 +187,7 @@ function MapView(el, opts = {}) {
       const [x,y]=px(t.p),r=(t.active?10:8.5)*s;
       return `<g class="m-site m-command-city ${t.active?'active':''}" data-kind="command-city" data-id="${esc(t.id)}" transform="translate(${f1(x-9*s)},${f1(y-10*s)})"><circle r="${f1(r)}"/><text y="${f1(3.2*s)}" font-size="${f1(9*s)}">${esc(t.label||'+')}</text><title>${esc(t.title)}</title></g>`;
     }).join('');
+    if(data.commandMode==='network')for(const marker of gS.querySelectorAll('.net-node'))gT.appendChild(marker);
     if(data.commandMode==='site')for(const marker of gS.querySelectorAll('.m-site.proj'))gT.appendChild(marker);
     const M3 = window.M3D && window.M3D.ok() ? window.M3D : null;
     gU.innerHTML = data.units.map(u => {
