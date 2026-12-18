@@ -2647,10 +2647,13 @@ function vProjekty() {
     body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Pri prijatí klient zaplatí zálohu 30 %, zvyšok po odovzdaní. Za každý deň omeškania pokuta 1 % (najviac 20 %).</p>` + body;
   } else if (t === 'sutaze') {
     body = table([{ h: 'Zákazka', k: 'n' }, { h: 'Obstarávateľ', k: 'o' }, { h: 'Podmienky', k: 'r' }, { h: 'Lehota výstavby', k: 'd' }, { h: 'Predpokladaná hodnota', k: 'b', num: true }, { h: 'Ponuky do', k: 'u' }, { h: '', k: 'a', act: true }],
-      s.market.tenders.map(x => { const lk = { chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5',novyMost:'state4',tunel:'state5' }[x.type], locked = lk && !E.unlocked(lk); const ok = !locked && s.rep >= x.minRep && s.machines.length >= x.minMachines; return { n: `<b>${esc(x.n)}</b><span class="sub">${esc(x.no)} · ${cn(x.city)}</span>`, o: esc(x.client), r: `${x.minRep ? 'spoľahlivosť ' + x.minRep + ' %' : 'bez podmienok'}${x.minMachines ? `<br>${x.minMachines} vlastné stroje` : ''}`, d: dni(x.days), b: `<b>${eur(x.budget)}</b>`, u: E.fmtT(x.bidUntil), a: x.myBid ? badge('Podané: ' + eur(x.myBid), 'pri') : `<button class="btn sm ${ok ? 'pri' : ''}" data-a="p-bid" data-id="${x.id}" ${ok ? '' : 'disabled'}>${ok ? 'Podať ponuku' : locked ? '🔒 Úroveň ' + E.FEATURES[lk][0] : 'Nespĺňate podmienky'}</button>` }; }), { empty: 'Momentálne nie je vypísaná žiadna súťaž.' });
+      s.market.tenders.map(x => { const lk = E.STATE_LVL[x.type], locked = lk && !E.unlocked(lk); const ok = !locked && s.rep >= x.minRep && s.machines.filter(m=>!m.hire).length >= x.minMachines; return { n: `<b>${esc(x.n)}</b><span class="sub">${esc(x.no)} · ${cn(x.city)}</span>`, o: esc(x.client), r: `${x.minRep ? 'spoľahlivosť ' + x.minRep + ' %' : 'bez podmienok'}${x.minMachines ? `<br>${x.minMachines} vlastné stroje` : ''}`, d: dni(x.days), b: `<b>${eur(x.budget)}</b>`, u: E.fmtT(x.bidUntil), a: x.myBid ? badge('Podané: ' + eur(x.myBid), 'pri')+'<span class="sub">Viazané '+eur(x.deposit||0)+' · '+(x.bidScore||E.tenderScore(x,x.myBid)).total+' b.</span>' : `<button class="btn sm ${ok ? 'pri' : ''}" data-a="p-bid" data-id="${x.id}" ${ok ? '' : 'disabled'}>${ok ? 'Podať ponuku' : locked ? '🔒 Úroveň ' + E.FEATURES[lk][0] : 'Nespĺňate podmienky'}</button>` }; }), { empty: 'Momentálne nie je vypísaná žiadna súťaž.' });
     const res = (s.tenderResults || []);
-    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Vyhráva najnižšia cena. Pri podaní ponuky sa skladá zábezpeka 2 % (vráti sa po vyhodnotení). Víťaz dostane preddavok 10 %, čiastkové faktúry sa vystavujú podľa vykonaných prác, 5 % sa zadrží do odovzdania. Omeškanie 0,2 % denne (najviac 15 %).</p>` + body +
-      (res.length ? `<h3 style="padding:14px 16px 6px">Výsledky súťaží</h3>` + table([{ h: 'Súťaž', k: 'n' }, { h: 'Vaša ponuka', k: 'm', num: true }, { h: 'Najlepšia konkurencia', k: 'b', num: true }, { h: 'Uchádzači', k: 'c', num: true }, { h: 'Výsledok', k: 'r' }], res.map(r => ({ n: `${esc(r.no)} ${esc(r.n)}<span class="sub">${cn(r.city)} · ${E.fmtT(r.t)}</span>`, m: eur(r.myBid), b: eur(r.best), c: r.bidders, r: r.won ? badge('Vyhrali ste', 'ok') : badge('Nevyhrali ste', 'bad') }))) : '');
+    const held=mine.reduce((a,x)=>a+(x.deposit||0),0);
+    const returned=res.reduce((a,x)=>a+(x.refund||0),0);
+    body=`<div class="bd"><div class="sum"><div><span>Viazané zábezpeky (${mine.length})</span><b>${eur(held)}</b></div><div><span>Vrátené vo výsledkoch od 0.87</span><b>${eur(returned)}</b></div><div><span>Najbližšie vrátenie</span><b>${mine.length?E.fmtT(Math.min(...mine.map(x=>x.bidUntil))):'–'}</b></div></div></div>`+body;
+    body = `<p class="hint" style="padding:10px 16px;border-bottom:1px solid var(--line)">Cena má najviac 55 bodov, spoľahlivosť 25, referencie 15 a poradie podľa tržieb 5. Zľava nad 15 % už nepridáva body. Pri podaní ponuky sa skladá zábezpeka 2 % (vráti sa po vyhodnotení). Víťaz dostane preddavok 10 %, čiastkové faktúry sa vystavujú podľa vykonaných prác, 5 % sa zadrží do odovzdania. Omeškanie 0,2 % denne (najviac 15 %).</p>` + body +
+      (res.length ? `<h3 style="padding:14px 16px 6px">Výsledky súťaží</h3>` + table([{ h: 'Súťaž', k: 'n' }, { h: 'Vaša ponuka', k: 'm', num: true }, { h: 'Najlepšia konkurencia', k: 'b', num: true }, { h: 'Uchádzači', k: 'c', num: true }, { h: 'Výsledok', k: 'r' }], res.map(r => ({ n: `${esc(r.no)} ${esc(r.n)}<span class="sub">${cn(r.city)} · ${E.fmtT(r.t)}</span>`, m: eur(r.myBid)+tenderPoints(r.mine), b: eur(r.best)+tenderPoints(r.rival)+(r.rivalName?'<span class="sub">'+esc(r.rivalName)+'</span>':''), c: r.bidders, r: (r.won ? badge('Vyhrali ste', 'ok') : badge('Nevyhrali ste', 'bad'))+(r.refund!=null?'<span class="sub">Vrátené '+eur(r.refund)+'</span>':'') }))) : '');
     void mine;
   } else if (t === 'vlastna') {
     const city = filters.ownCity || s.company.hq;
@@ -2763,18 +2766,31 @@ function constructionMachineModal(pid,i){
     act(a){if(a==='crew-machine-go')modalAct(()=>E.assignConstructionMachine(pid,i,st.mid,st.op,transport()));if(a==='crew-hire')machineHireModal(null,p.city,stage.classes);}
   });
 }
+function tenderPoints(q){
+  return q?'<span class="sub"><b>'+q.total+' / 100 b.</b><br>Cena '+q.cost+' · spoľahlivosť '+q.reliability+' · referencie '+q.references+' · poradie '+q.position+'</span>':'';
+}
+function tenderPreview(p,st){
+  const profile=E.tenderProfile(p),q=E.tenderScore(p,st.price,profile);
+  const plan=E.projectPlan(p,st.price,st);
+  return `<div class="row wrap" style="gap:8px;margin-top:12px">${[10,15].map(d=>'<button class="btn sm" data-a="vo-'+d+'">−'+d+' % · '+eur(round100(p.budget*(1-d/100)))+'</button>').join('')}</div>
+  <div class="bd"><b>Hodnotenie ponuky</b>${tenderPoints(q)}
+  <p class="hint">Poradie firmy ${profile.pos}. · z posledných 20 ukončených zákaziek načas ${profile.onTime}, rovnakého typu načas ${profile.similar}, po termíne ${profile.late}, zlyhania ${profile.failed}. Bez histórie začínate so 7 bodmi za referencie.</p>
+  <p>Vratná zábezpeka <b>${eur(Math.round(st.price*.02/10)*10)}</b> · uvoľnenie ${E.fmtT(p.bidUntil)}</p>
+  ${plan&&st.price<plan.cost+plan.contingency?'<p class="bad">Cena nepokrýva plánované náklady a rezervu. Chýba '+eur(plan.cost+plan.contingency-st.price)+'.</p>':''}
+  <p class="hint">Od zľavy 15 % má cena plný počet bodov. Pri rovnosti rozhodujú referencie, potom spoľahlivosť a cena. Zábezpeku dostanete späť aj pri prehre.</p></div>`;
+}
 function bidModal(id) {
   const x = S().market.tenders.find(q => q.id === id); if (!x) return;
-  const st = { price: round100(x.budget * 0.86),scenario: "sub",margin:15,reserve:10 };
+  const st = { price: round100(x.budget * 0.90),scenario: "sub",margin:15,reserve:10 };
   openModal({ wide: true, title: `Ponuka do súťaže ${esc(x.no)}`, sub: `${esc(x.n)} · ${cn(x.city)} · ${esc(x.client)}`,
     body: () => `<div class="sum"><div><span>Predpokladaná hodnota</span><b>${eur(x.budget)}</b></div><div><span>Odhad subdodávok</span><b>${eur(x.est)}</b></div><div><span>Lehota výstavby</span><b>${dni(x.days)}</b></div><div><span>Vyhodnotenie</span><b>${E.fmtT(x.bidUntil)}</b></div></div>
       ${projectCompareHTML(x,st.price,st)}<h3 style="margin:16px 0 8px">Rozsah prác</h3><ul class="notes">${x.phases.map(ph => `<li>${esc(ph.n)} – ${unitTxt(ph, ph.qty)}</li>`).join('')}</ul>
       <div class="grid2" style="margin-top:16px"><div><label class="f" for="bidp">Vaša cena (€ bez DPH)</label><input id="bidp" type="number" min="${Math.round(x.budget * 0.6)}" max="${x.budget}" step="100" value="${st.price}"></div>
       <div><label class="f">Rozdiel oproti predpokladanej hodnote</label><p style="font-size:20px;font-weight:700;margin:4px 0" id="bidpct">−${Math.round((1 - st.price / x.budget) * 100)} %</p></div></div>
-      <p class="hint" style="margin-top:8px">Konkurencia zvyčajne ponúka 75 až 100 % predpokladanej hodnoty. Nižšia cena zvyšuje šancu na výhru, ale znižuje zisk. Zábezpeka 2 %: ${eur(st.price * 0.02)}.</p>`,
+      ${tenderPreview(x,st)}`,
     foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="b-go">Podať ponuku</button>`,
-    change(t) { if (t.id === 'bidp') { st.price = +t.value || 0; drawModal(); } else projectPlanChange(t,st); },
-    act(a) { if (a === 'b-go') { const v = +($('#bidp').value || 0); modalAct(() => E.bid(id, v,st)); } }
+    change(t) { if (t.id === 'bidp') { st.price = round100(+t.value || 0); drawModal(); } else projectPlanChange(t,st); },
+    act(a) { if(a==='vo-10'||a==='vo-15'){st.price=round100(x.budget*(a==='vo-10'?.90:.85));MOD.err='';drawModal();return;} if (a === 'b-go') { const v = +($('#bidp').value || 0); modalAct(() => E.bid(id, v,st)); } }
   });
 }
 const round100 = v => Math.round(v / 100) * 100;
