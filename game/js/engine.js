@@ -5570,33 +5570,63 @@ function industryInfo(city){
   const outgoing=S.jobs.filter(j=>(j.order?.industry||j.order?.concreteBatch)&&j.steps[j.si]?.ev==='loaded'&&materialSite(j.order.materialSiteId)?.city===city).map(j=>({id:j.id,vid:j.vid,type:materialSite(j.order.materialSiteId).type,progress:1-(j.steps[j.si].left/Math.max(1,j.steps[j.si].total||12))}));
   return {city,facilities,outgoing,contracts:industryContracts(city),monthlyPayroll:facilities.reduce((n,f)=>n+(P(f.operatorId)?.sal||0),0),income:facilities.reduce((n,f)=>n+f.income,0),expense:facilities.reduce((n,f)=>n+f.expense,0),investment:facilities.reduce((n,f)=>n+f.investment,0)};
 }
-function industryRules(id){return materialsState().rules.filter(x=>x.id===id);}
-function industryRule(id,key,sid,threshold,batch,mode='own'){
-  const f=materialSite(id),n=Number(threshold),b=Number(batch);
-  if(!f?.own||!D.FACILITY_TYPES[f.type]?.recipe?.[key])return 'Neplatná surovina.';
+function industryRules(id){return materialsState().rules.filter(x=>x.id===Number(id));}
+function industryRule(id,key,sid,threshold,batch,mode='own',options={}){
+  id=Number(id);const f=materialSite(id),n=Number(threshold),b=Number(batch),limit=Number(options?.limit??0);
+  if(!f?.own||!(D.FACILITY_TYPES[f.type]?.recipe?.[key]||f.type==='warehouse'&&STORAGE_KEYS.includes(key)))return 'Neplatná surovina.';
   const m=materialsState(),old=m.rules.find(x=>x.id===id&&x.key===key);
   if(mode==='off'){m.rules=m.rules.filter(x=>x!==old);return '';}
-  if(!['own','external'].includes(mode)||!industrySources(id,key).some(x=>x.id===+sid)||!Number.isFinite(n)||n<0||!Number.isFinite(b)||b<1||b>500||!Number.isInteger(b)||!Number.isInteger(n)||n>D.FACILITY_TYPES[f.type].capacity)return 'Neplatné nastavenie zásobovania.';
-  const rule={id,key,sid:+sid,threshold:n,batch:b,mode};if(old)Object.assign(old,rule);else m.rules.push(rule);return '';
+  if(!['own','external'].includes(mode)||!industrySources(id,key).some(x=>x.id===+sid)||!Number.isInteger(n)||n<0||n>facilityCapacity(f)||!Number.isInteger(b)||b<1||b>500||!Number.isFinite(limit)||limit<0||limit>1000000)return 'Neplatné nastavenie zásobovania.';
+  const rule={id,key,sid:+sid,threshold:n,batch:b,mode,limit:money2(limit),contractOnly:options?.contractOnly===true,status:'Čaká na kontrolu'};
+  if(old)Object.assign(old,rule);else m.rules.push(rule);return '';
 }
 function tickIndustryRules(){
-  const cap=officeDuty('zasobovac').length*5;
-  if(!cap)return;
-  let active=materialsState().inbound.filter(o=>o.auto).length;
-  for(const r of materialsState().rules){
-    if(active>=cap)break;
-    const f=materialSite(r.id);if(!f||f.readyAt>S.t||!f.producing||!facilityOpen(f))continue;
-    const incoming=industryIncoming(f.id),stock=(siteData(f).stock[r.key]||0)+incoming.filter(x=>x.key===r.key).reduce((a,b)=>a+b.qty,0);
-    if(stock>r.threshold||incoming.some(o=>o.key===r.key))continue;
-    const max=Math.min(r.batch,D.FACILITY_TYPES[f.type].capacity-totalSiteStock(f)-incoming.reduce((a,b)=>a+b.qty,0)),src=industrySources(f.id,r.key).find(x=>x.id===r.sid);
-    const qty=Math.floor(Math.min(max,src?.stock||0,src?.remaining??Infinity)*10)/10;
-    if(qty<1)continue;
-    let result;
-    if(r.mode==='own'&&!(src.own&&materialSite(r.sid).city===f.city)){
-      const loads=[...new Set(S.vehicles.map(v=>Math.min(qty,equipOf(v).pay||0)).filter(n=>n>=1))].sort((a,b)=>b-a);
-      for(const n of loads){const q=industryTransportOptions(f.id,r.key,r.sid,n).find(v=>!v.error);if(!q)continue;result=industryOrder(f.id,r.key,r.sid,n,'own',q.vid,q.did);if(!result)break;}
-    }else result=industryOrder(f.id,r.key,r.sid,qty);
-    if(result===''){const o=materialsState().inbound.filter(o=>o.id===f.id&&o.key===r.key).at(-1);if(o)o.auto=true;active++;}
+  const m=materialsState(),cap=officeDuty('zasobovac').length*5;
+  let active=m.inbound.filter(o=>o.auto).length;
+  for(const r of m.rules){
+    const status=msg=>{r.status=msg;};
+    const f=materialSite(r.id);
+    if(!f?.own||!(D.FACILITY_TYPES[f.type]?.recipe?.[r.key]||f.type==='warehouse'&&STORAGE_KEYS.includes(r.key))){status('Prevádzka alebo surovina už nie je dostupná.');continue;}
+    if(f.readyAt>S.t){status('Prevádzka sa ešte stavia.');continue;}
+    if(f.type!=='warehouse'&&!f.producing){status('Výroba je odstavená.');continue;}
+    if(!cap){status('Čaká na zásobovača v službe.');continue;}
+    if(!facilityOpen(f)){status('Prevádzka je zatvorená.');continue;}
+    const incoming=industryIncoming(f.id),stock=availableMaterial(f,r.key);
+    if(incoming.some(o=>o.key===r.key)){status('Dodávka je už na ceste.');continue;}
+    if(stock>r.threshold){status('Zásoba je dostatočná.');continue;}
+    if(active>=cap){status('Všetky kapacity zásobovačov sú obsadené.');continue;}
+    const room=facilityCapacity(f)-totalSiteStock(f)-incoming.reduce((a,b)=>a+b.qty,0);
+    if(room<1){status('Sklad nemá voľnú kapacitu.');continue;}
+    const src=industrySources(f.id,r.key).find(x=>x.id===r.sid);
+    if(!src){status('Zvolený dodávateľ nie je dostupný.');continue;}
+    if(r.contractOnly&&!src.own&&src.contractId==null){status('Chýba platná dodávateľská zmluva.');continue;}
+    const qty=Math.floor(Math.min(r.batch,room,src.stock,src.remaining??Infinity)*10)/10;
+    if(qty<1){status(src.stock<1?'Dodávateľ nemá voľné zásoby.':'Zostávajúci zmluvný objem je nedostatočný.');continue;}
+    const local=src.own&&materialSite(r.sid).city===f.city,mode=r.mode==='own'&&!local?'own':'external';
+    let selected=null,reason='Žiadna voľná kompatibilná súprava s vodičom.';
+    const consider=(n,vid=null,did=null)=>{
+      const q=industryOrderQuote(f.id,r.key,r.sid,n,mode,vid,did);
+      if(q.error){reason=q.error;return false;}
+      const estimate=money2(q.material+q.freight);
+      if(r.limit>0&&estimate>r.limit){reason='Odhad ceny '+estimate.toFixed(2)+' € prekračuje limit objednávky.';return false;}
+      selected={n,vid,did,estimate};return true;
+    };
+    if(mode==='own'){
+      const loads=[...new Set(S.vehicles.filter(v=>equipOf(v).eq.includes(industryEquip(r.key))).map(v=>Math.floor(Math.min(qty,equipOf(v).pay||0)*10)/10).filter(n=>n>=1))].sort((a,b)=>b-a);
+      for(const n of loads){
+        for(const q of industryTransportOptions(f.id,r.key,r.sid,n).filter(x=>!x.error)){
+          if(consider(n,q.vid,q.did))break;
+        }
+        if(selected)break;
+      }
+    }else consider(qty);
+    if(!selected){status(reason);continue;}
+    const before=m.inbound.length,result=industryOrder(f.id,r.key,r.sid,selected.n,mode,selected.vid,selected.did);
+    if(result){status(result);continue;}
+    if(m.inbound.length>before)m.inbound.at(-1).auto=true;
+    active++;
+    r.last={t:S.t,qty:selected.n,cost:selected.estimate,mode:local?'internal':mode};
+    status(local?'Interný presun dokončený.':'Objednávka vypravená.');
   }
 }
 function tickMaterials(){
