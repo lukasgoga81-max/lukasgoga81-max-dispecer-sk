@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.82.0',d:'2026-12-18',items:[
+    'Lokálni zákazníci od prvého dňa kariéry: krátke prepravy, prichádzajúce dopyty, obchodná dôvera, reklamácie, lepšie podmienky a týždňové kontrakty.',
+    'Cestné vozidlá a návesy z bazáru na 7, 14 alebo 30 dní, predĺženie, vrátenie alebo odkúpenie. Možnosť leasingu jazdenej cestnej techniky.',
+    'Finančný výhľad na 7, 14 a 30 dní: známe fixné náklady, faktúry a odhad hotovosti pri inkase aj bez inkasa.',
+    'Zahrnuté automatické zásobovanie výroby a skladov z verzie 0.81.0, kompatibilné s existujúcimi kariérami.'
+  ]},
   {v:'0.81.0',d:'2026-12-18',items:[
     'Automatické zásobovanie vlastných materiálových skladov v centrále aj na pobočkách. Rešpektuje rozšírenú kapacitu skladu a rezervované zásoby.',
     'Voliteľný limit ceny objednávky vrátane odhadu dopravy a režim odberu iba za zmluvnú cenu alebo z vlastnej prevádzky.',
