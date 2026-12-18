@@ -21,7 +21,7 @@ if(location.search==='?onboard=1'){
 }else{
 const user = {id:'mobile-test', name:'Test Dispečer', email:'test@example.invalid'};
 const E = window.ENGINE, D = window.DATA;
-const s = E.newState(user, {name:'Stavebná doprava – test', hq:'ZA', ico:'12345678'}, {...D.START_PACKS[1],items:[...D.START_PACKS[1].items,['jcb-3cx'],['man-tgs-41']],staff:[...D.START_PACKS[1].staff,['operator',['B','STROJ']],['driver',['B','C1','C']]]}, 'normalna', 'free');
+const s = E.newState(user, {name:'Stavebná doprava – test', hq:'ZA', ico:'12345678'}, {...D.START_PACKS[1],items:[...D.START_PACKS[1].items,['jcb-3cx'],['man-tgs-41'],['renault-trafic','furgon']],staff:[...D.START_PACKS[1].staff,['operator',['B','STROJ']],['driver',['B','C1','C']],['driver',['B']]]}, 'normalna', 'free');
 s.speed = 0; s.tut = {done:true}; s.settings.evPopup = false; s.events = [];
 s.settings.seenVer = null;
 const truck=s.vehicles[0], payload=E.equipOf(truck).eq[0];
@@ -877,6 +877,16 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=temp-ok]').click()");
   assert.ok(await ev("ENGINE.tempConstructionList().length===1 && !!document.querySelector('[data-a=crew-temp-extend]')"));
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  // 0.86: actual regional dispatch workflow on a narrow phone viewport.
+  await go('zakazky');
+  await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=distribucia]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=regional-request][data-v=parcel]')"));
+  await ev("document.querySelector('[data-a=regional-request][data-v=parcel]').click();document.querySelector('[data-a=regional-request][data-v=collection]').click();document.querySelector('[data-a=regional-plan]').click()");
+  assert.ok(await ev("!!document.querySelector('#regional-vehicle') && !!document.querySelector('#regional-driver') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("const rv=document.querySelector('#regional-vehicle');rv.value=ENGINE.S.vehicles.find(v=>v.model==='renault-trafic').id;rv.dispatchEvent(new Event('change',{bubbles:true}));");
+  assert.ok(await ev("!document.querySelector('[data-a=regional-dispatch]').disabled && document.querySelector('#modal').innerText.includes('Poradie zastávok')"));
+  await ev("document.querySelector('[data-a=regional-dispatch]').click()");
+  assert.ok(await ev("ENGINE.S.jobs.some(j=>j.order?.regionalRun) && document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
   assert.deepEqual(errors,[]);
 });
 
