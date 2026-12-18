@@ -1000,7 +1000,7 @@ function mapData() {
     for(const id of window.GEO.ports||[]){const c=E.CITY[id];if(c)sites.push({id,kind:'port',p:[c.lon,c.lat],cls:'port',title:'Prístav · '+cn(id)});}
   }
   const commandCities=commandMapOverlay(routes,sites,visibleUnits);
-  return { commandCities,infrastructure:E.infrastructureList(), weather: s.weather, hour: E.minOfDay(s.t) / 60, units:visibleUnits, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
+  return { commandCities,commandMode:view==='mapa'&&command.on?command.mode:null,infrastructure:E.infrastructureList(), weather: s.weather, hour: E.minOfDay(s.t) / 60, units:visibleUnits, routes, sites, events: (s.traffic || []).filter(e => e.until > s.t && e.city && E.CITY[e.city]).map(e => ({ p: [E.CITY[e.city].lon, E.CITY[e.city].lat], title: e.txt, cls: e.type })) };
 }
 function sumLedger(days) {
   const s = S(); let {by,inc,exp}=E.ledgerWindow(days);
