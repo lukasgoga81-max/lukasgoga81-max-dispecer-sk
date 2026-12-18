@@ -476,6 +476,37 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   })()`);
   await until(()=>ev('window.__siteFrames>=2'),30000);
   await ev('window.__siteClean()');
+  // Príkaz zo živej 3D plochy používa skutočnú geometriu a simulačnú fázu.
+  const live=await ev(`(()=>{
+    const E=ENGINE,p=E.S.projects.find(x=>x.status==='active'&&x.earthwork&&x.city==='ZA'),m=E.S.machines.find(m=>m.status==='idle'&&m.city===p.city);
+    const v=E.S.vehicles.find(v=>E.isTipper(v)&&v.status==='idle'&&E.projectVehicleAvailable(v));
+    if(!p||!m||!v)throw Error('Chýba testovacia technika na živom stavenisku');
+    const T=M3D.h().T,orig=T.WebGLRenderer;
+    T.WebGLRenderer=class extends orig{constructor(...a){super(...a);const render=this.render.bind(this);this.render=(scene,camera)=>{render(scene,camera);if(this.domElement.parentElement?.id==='live-canvas'){window.__liveScene=scene;window.__liveCamera=camera;}};}};
+    document.querySelector('[data-a=s3d][data-id="'+p.id+'"]').click();window.__liveRestore=()=>{T.WebGLRenderer=orig;};
+    return {p:p.id,m:m.id,v:v.id};
+  })()`);
+  await until(()=>ev("!!window.__liveScene && !!document.querySelector('#live-canvas canvas')"));
+  await ev(`document.querySelector('[data-a=live-select][data-key="m:${live.m}"]').click()`);
+  const point=await ev(`(()=>{
+    const T=M3D.h().T,scene=window.__liveScene,camera=window.__liveCamera;
+    let zone;scene.traverse(o=>{if(o.userData.siteZone==='dig')zone=o;});
+    if(!zone)throw Error('Chýba 3D pracovná plocha');
+    const p=zone.getWorldPosition(new T.Vector3()).project(camera),rect=document.querySelector('#live-canvas canvas').getBoundingClientRect();
+    return {x:rect.left+(p.x+1)*rect.width/2,y:rect.top+(1-p.y)*rect.height/2};
+  })()`);
+  await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});
+  await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});
+  await until(()=>ev(`ENGINE.MA(${live.m}).proj===${live.p}`));
+  await ev(`document.querySelector('[data-a=live-select][data-key="v:${live.v}"]').click();document.querySelector('[data-a=live-zone][data-key="haul"]').click()`);
+  assert.equal(await ev(`ENGINE.V(${live.v}).proj`),live.p);
+  await ev("document.querySelector('[data-a=live-command][data-key=hold]').click()");
+  assert.ok(await ev(`ENGINE.projectLogistics(ENGINE.P_(${live.p})).trucks.find(t=>t.id===${live.v}).held`));
+  await resize(390,844);
+  assert.ok(await ev("document.querySelector('#dlg').getBoundingClientRect().right<=innerWidth+1 && document.querySelector('#live-world').scrollWidth<=document.querySelector('#live-world').clientWidth+1"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click();window.__liveRestore();");
+  // Ostatné testy pracujú s uvoľnenou technikou.
+  await ev(`(()=>{const E=ENGINE,p=E.P_(${live.p});for(const id of [${live.m},${live.v}]){const ph=p.phases.find(q=>q.k===(id===${live.m}?'dig':'haul'));E.releaseProjectResource(p.id,ph.i,id);}for(let n=0;n<30;n++)E.step();})()`);
   // Skutočný dialóg predčasnej úhrady, zrušenie a potvrdenie na mobile.
   const leased=await ev(`(()=>{const E=window.ENGINE;E.S.money=500000;
     const err=E.buy('man-tgs-41',null,'lease','d-truck-po');if(err)throw Error(err);
