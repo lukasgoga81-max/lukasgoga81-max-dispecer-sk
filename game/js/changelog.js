@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.95.0',d:'2026-12-19',items:[
+    'Living World – fiktívne regionálne operácie každých sedem herných dní. Obnova prístupu k lomu alebo štrkovni dočasne zníži jeho skutočnú výrobnú kapacitu, mobilizácia stavby zvýši mimoriadny dopyt.',
+    'Regionálne zásobovacie centrum ponúka platené prepravy zo skutočných externých zásob. Vyberte vozidlo a vodiča priamo na mape alebo v prehľade operácie; dodávky po vyložení znižujú mimoriadny dopyt a môžu ukončiť operáciu pred termínom.',
+    'Fialové operačné koridory na mape trhu, plnenie v tonách, aktívne jazdy, pevné ceny, fakturácia, termín a história operácií. Dostupné od začiatku kariéry, prvá udalosť pri nasledujúcej dennej uzávierke. Rozpracované prepravy ostávajú platné.'
+  ]},
   {v:'0.94.0',d:'2026-12-18',items:[
     'Štátna podpora podnikania – voliteľný nenávratný príspevok 1 000 000 € v banke raz za herný kalendárny rok, bez splátok a úrokov, už od prvej úrovne. Evidovaný samostatne mimo prevádzkových tržieb.',
     'Living Economy – osem slovenských regiónov a dvanásť komodít s dennou trhovou uzávierkou, cenovým trendom, nedostatkom, ponukou a dopytom od začiatku kariéry.',

@@ -862,7 +862,20 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=living-region][data-v=PO]').click()");
   await ev("document.querySelector('[data-a=living-product][data-v=asphalt]').click()");
   assert.equal(await ev("document.querySelector('#living-product').value"),'asphalt');
-  await ev("(()=>{const E=ENGINE;E.S.t=(Math.floor(E.S.t/1440)+1)*1440-1;E.step();document.querySelector('[data-a=living-region][data-v=PO]').click()})()");
+  await ev("(()=>{const E=ENGINE;E.S.market.orders=E.S.market.orders.filter(o=>!o.worldId);delete E.S.livingWorld;E.worldOperations();E.S.t=(Math.floor(E.S.t/1440)+1)*1440-1;E.step();document.querySelector('[data-a=living-region][data-v=PO]').click()})()");
+  // Living World: actual incident card, map corridor and direct order modal, mobile widths.
+  assert.ok(await ev("!!document.querySelector('.world-event [data-a=world-map]') && !!document.querySelector('.world-event [data-a=order]')"));
+  const worldRegion=await ev("ENGINE.worldOperations().active[0].region");
+  await ev("document.querySelector('.world-event [data-a=world-map]').click()");
+  await until(()=>ev("!!document.querySelector('.market-marker.world-incident') && !!document.querySelector('.m-route.world-corridor') && !!document.querySelector('#map-units .world-event [data-a=order]')"));
+  await ev("document.querySelector('#map-units .world-event [data-a=order]').click()");
+  await until(()=>ev("!!document.querySelector('#modal [data-a=m-accept]')"));
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Pevná sadzba regionálnej operácie') && !document.querySelector('#modal [data-a=m-plan-order]') && !document.querySelector('#modal [data-a=m-subcontract]')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  await go('trh');
+  await until(()=>ev("!!document.querySelector('.world-event [data-a=world-map]')"));
+  await ev("document.querySelector('[data-a=living-region][data-v=PO]').click();document.querySelector('[data-a=living-product][data-v=asphalt]').click()");
+
   assert.ok(await ev("document.querySelector('.living-history').children.length>=1 && !!document.querySelector('.living-history>div')"));
   for(const w of [320,390,800]){await resize(w,844);await sleep(80);assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));}
   await ev("document.querySelector('[data-a=living-map]').click()");
