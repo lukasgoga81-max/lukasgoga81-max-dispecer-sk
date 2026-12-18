@@ -98,7 +98,8 @@ test('0.83 – prenájom so strojníkom fakturuje skutočne odpracovanú zmenu a
   const o=offer(E,'operator'),m=S.machines[0],op=S.staff.find(p=>p.role==='operator'),q=E.smallQuote('site',o.id);
   assert.equal(q.billing,'deň');assert.equal(q.units,2);
   win(E,o);assert.equal(E.acceptSite(o.id,{mid:m.id,opId:op.id,transport:{method:'none'}}),'');
-  run(E,()=>S.sites.find(s=>s.id===o.id)?.status==='done',7000);
+  assert.equal(E.smallSiteExtend(o.id,1),'');assert.equal(o.days,3);
+  run(E,()=>S.sites.find(s=>s.id===o.id)?.status==='done',9000);
   assert.ok(o.earned>0);assert.equal(op.busy,null);assert.equal(m.status,'idle');
 });
 test('0.83 – vykládka betónu po limite čerstvosti nevytvorí tržbu',()=>{
@@ -109,4 +110,17 @@ test('0.83 – vykládka betónu po limite čerstvosti nevytvorí tržbu',()=>{
   run(E,()=>!S.jobs.some(j=>j.order?.id===o.id),3000);
   assert.equal(S.recv.filter(x=>x.client===o.client).length,0);
   assert.ok(S.ledger.some(x=>x.cat==='materialy'));
+});
+
+test('0.83 – samostatný vývoz za tonu alebo jazdu, náklad je zákazníka, riadne faktúry',()=>{
+  const {E,S}=fixture();const v=S.vehicles.find(v=>E.isTipper(v)),d=S.staff.find(p=>p.id===v.drv);
+  for(const [key,billing] of [['haulTon','tona'],['haulTrip','jazda']]){
+    assert.equal(E.smallRequest(key),'');const o=offer(E,key),q=E.smallQuote('supply',o.id);
+    assert.equal(q.billing,billing);assert.equal(q.material,0);assert.equal(o.smallHaul,true);
+    win(E,o);assert.equal(E.acceptOrder(o.id,v.id,d.id),'');
+    run(E,()=>!S.jobs.some(j=>j.order?.id===o.id),2000);
+    assert.ok(S.recv.some(x=>x.client===o.client&&x.amt===o.pay));
+  }
+  assert.equal(S.recv.filter(x=>x.client.startsWith('Stavebný partner')).length,2);
+  assert.equal(S.ledger.filter(x=>x.cat==='materialy').length,0);
 });
