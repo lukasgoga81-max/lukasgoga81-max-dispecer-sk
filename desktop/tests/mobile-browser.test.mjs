@@ -597,10 +597,13 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("ENGINE.S.company.euLicense=true");
   await go('zakazky');
   await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=mkdzmluvy]').click()");
-  await until(()=>ev("document.querySelectorAll('button[data-a=mkd-sign]').length===55"));
+  await until(()=>ev("document.querySelectorAll('button[data-a=mkd-sign]').length===ENGINE.S.market.contracts.filter(c=>c.mkdRecurring).length"));
+  assert.equal(await ev("ENGINE.S.market.contracts.filter(c=>c.mkdRecurring&&!c.domestic).length"),55);
+  assert.ok(await ev("ENGINE.S.market.contracts.some(c=>c.mkdRecurring&&c.domestic)"));
+  assert.ok(await ev("Array.from(document.querySelectorAll('button[data-a=mkd-sign]')).some(b=>ENGINE.S.market.contracts.find(c=>c.id===Number(b.dataset.id))?.domestic)"));
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('button[data-a=mkd-sign]').click()");
-  assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#mkd-vid') && !!document.querySelector('#mkd-did') && Array.from(document.querySelector('#mkd-weeks').options).some(o=>o.value==='52') && Array.from(document.querySelector('#mkd-premium').options).some(o=>o.value==='-5') && document.documentElement.scrollWidth<=innerWidth+1"));
+  assert.ok(await ev("!document.querySelector('#modal').hidden && !!document.querySelector('#mkd-vid') && !!document.querySelector('#mkd-did') && !!document.querySelector('#mkd-index') && Array.from(document.querySelector('#mkd-weeks').options).some(o=>o.value==='52') && Array.from(document.querySelector('#mkd-premium').options).some(o=>o.value==='-5') && document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('[data-a=mclose]').click()");
   await go('pobocky');
   assert.ok(await ev("!!document.querySelector('#brc option[value=PRG]')"));
