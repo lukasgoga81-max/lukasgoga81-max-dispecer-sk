@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.81.0',d:'2026-12-18',items:[
+    'Automatické zásobovanie vlastných materiálových skladov v centrále aj na pobočkách. Rešpektuje rozšírenú kapacitu skladu a rezervované zásoby.',
+    'Voliteľný limit ceny objednávky vrátane odhadu dopravy a režim odberu iba za zmluvnú cenu alebo z vlastnej prevádzky.',
+    'Stav zásobovania a posledná objednávka priamo pri materiáli: chýbajúca zmluva, zásobovač, technika, zásoba, sklad či rozpočet; bez duplicitnej dodávky.'
+  ]},
   {v:'0.80.1',d:'2026-12-18',items:[
     'Oprava zastavenia času pri uzávierke výberového konania po odkúpení všetkých konkurenčných firiem. Existujúca kariéra môže pokračovať bez resetu.',
     'Testovací režim: opravené doplňovanie výrobných surovín pri vlastných skladoch a termináloch bez receptúry; dokončenie výstavby zahŕňa aj pobočky.',
