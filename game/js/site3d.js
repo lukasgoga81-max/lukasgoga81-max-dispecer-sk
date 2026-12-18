@@ -829,6 +829,20 @@ function buildCampus(st) {
   const surf = H.box(74, .03, 32, pl >= 1 ? asph : H.mat('#a8a29e', { r: .95 }), 27, .02, 19); surf.castShadow = false; S.add(surf);
   if (pl >= 1) for (let i = 0; i <= 16; i++) if(Math.abs(-8+i*4.4-21)>4.4)for (const z of [12, 30]) S.add(H.box(.12, .02, 5.5, H.mat('#f5f5f5'), -8 + i * 4.4, .045, z - 2.8 + (z === 30 ? 5.6 : 0)));
   if (pl >= 2) { for (let x = -6; x <= 62; x += 17) { if(Math.abs(x-21)<5)continue; S.add(H.cyl(.1, .12, 8, H.mat('#6b7280', { m: .5 }), x, 4, 21, 6)); S.add(H.box(1.2, .2, .5, lampMat(), x + .5, 8, 21)); } for (let i = 0; i < 4; i++) S.add(H.box(.6, 1.6, .5, H.mat('#16a34a'), 60 + (i % 2) * 1.2, .8, 8 + Math.floor(i / 2) * 2)); const gh = new T.Group(); gh.position.set(14, 0, 36); gh.add(H.box(3, 2.8, 3, H.mat('#f2f3f5'), 0, 1.4, 0)); gh.add(H.box(3.05, .4, 3.05, H.mat(st.color), 0, 2.4, 0)); gh.add(H.box(1.6, .9, .05, H.M.glass(), 0, 1.6, 1.52)); gh.add(H.box(6, .15, .15, H.mat('#dc2626'), -4.5, 1.1, 2.5)); S.add(gh); }
+  // Samostatný sklad náradia; nevytvára virtuálne stroje.
+  if(st.toolDepot?.exists){
+    const g=new T.Group();g.position.set(-78,0,-40);S.add(g);
+    const metal=H.mat('#a2abb2',{r:.55,m:.35}),concrete=H.mat('#9c9b95',{r:.9});
+    g.add(H.box(12,.16,8,concrete,0,.08,0));
+    if(st.toolDepot.ready){
+      g.add(H.box(12,3.8,.22,metal,0,1.9,-3.9));
+      for(const x of [-5.9,5.9])g.add(H.box(.22,3.8,8,metal,x,1.9,0));
+      g.add(H.box(12.5,.32,8.5,H.mat(st.color,{r:.5}),0,3.92,0));
+      g.add(H.box(12,.65,.2,metal,0,3.43,3.91));
+      g.add(H.box(5.2,.80,.08,roofSign('SKLAD NÁRADIA',st.color,5.2,.80),0,3.48,4.04));
+      for(const x of [-4,0,4]){g.add(H.box(3,.13,.85,metal,x,.7,-3.0));g.add(H.box(3,.13,.85,metal,x,1.7,-3.0));for(const q of [-1,1])g.add(H.box(.12,2.65,.12,H.M.steel(),x+q*1.4,1.33,-2.7));}
+    }else{for(const x of [-5.6,5.6])for(const z of [-3.6,3.6])g.add(H.box(.2,3.5,.2,metal,x,1.75,z));}
+  }
   // budovy
   for (const k of Object.keys(CPOS)) {
     const cur = st.lv[k] || 0, bb = (st.build || []).find(b => b.k === k);
@@ -901,7 +915,7 @@ function updateCampus(R, st, dt, time) {
     w.obj.position.x = w.p[0]; w.obj.position.z = w.p[1];
   }
 }
-const campusKey = st => JSON.stringify([st.city,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1,x.equipment,x.trains?.map(t=>t.id)]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
+const campusKey = st => JSON.stringify([st.city,st.toolDepot?.exists,st.toolDepot?.ready,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1,x.equipment,x.trains?.map(t=>t.id)]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
 const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, amb: (R,st) => (R.cons.length ? .8 : (st.plants||[]).some(x=>x.working)?.60:.25), ambName: 'yard', dist: 205, pitch: .72, yaw: .95, target: [0, 0, -22], dmin: 30, dmax: 360 });
 window.SITE3D = { mount, campus: mountCampus };
 })();

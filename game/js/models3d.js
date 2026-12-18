@@ -343,7 +343,16 @@ function car(o) {
   axle(G,back,wr,W+.055,.225);axle(G,front,wr,W+.055,.225);
   return G;
 }
+function compactTipperVan(o){
+  const G=new T.Group(),L=5.8,W=2.06,r=.36;
+  chassis(G,.25,L-.25,.76,.72);truckCab(G,o,3.55,.65,2.1,1.8,W);
+  const bed=new T.Group();bed.position.set(.35,.91,0);G.add(bed);
+  const tb=tipBox(bed,o,3.0,.48,W-.12,0,0,'#adb4b7',false);G.userData.rig={kind:'tipper',bed,setLoad:tb.set};
+  axle(G,1.15,r,W,.22,true);axle(G,4.7,r,W,.22);guards(G,1.15,r,W,.43);
+  G.add(box(.12,.22,W-.12,M.dark(),.15,.63,0));plate(G,.07,.63,-1);return G;
+}
 function van(o) {
+  if(o.body==='sklapac'||o.id==='eis-daily-tip')return compactTipperVan(o);
   const G = new T.Group(), id = o.id || '', c = mat(o.color, { r: .35, m: .3 }), wh = mat('#f4f5f7', { r: .4, m: .15 });
   const small = id.includes('epartner') || id.includes('caddy');
   const L = small ? 4.5 : id.includes('crafter') || id.includes('sprinter') ? 6.6 : 5.9, W = small ? 1.85 : 2.05, Hh = small ? 1.86 : 2.62;
@@ -500,7 +509,16 @@ function tipper(o) {
   return G;
 }
 // Drawbar vehicle, separate from a fifth-wheel semi-trailer.
+function lightTrailer(o){
+  const G=new T.Group(),W=1.82,L=3.45,r=.30;
+  chassis(G,.12,L-.1,.48,.68);G.add(box(L,.14,W,M.steel(),L/2,.57,0));
+  G.add(box(L-.18,.042,W-.12,mat('#726658',{r:.95}),L/2,.66,0));
+  for(const x of [1.32,2.05]){axle(G,x,r,W,.19);guards(G,x,r,W,.35);}
+  for(const q of [-1,1]){const beam=box(1.54,.085,.09,M.steel(),L+.50,.45,q*.40);beam.rotation.y=q*.50;G.add(beam);G.add(box(.05,.13,.25,M.tail(),-.05,.53,q*.73));G.add(box(.05,.65,.075,M.steel(),.07,.95,q*.74));}
+  G.add(box(.13,.5,1.5,M.steel(),.03,.86,0));G.add(box(.20,.13,.15,M.dark(),L+1.23,.45,0));G.userData.len=L+1.33;return G;
+}
 function drawbarTrailer(o){
+  if(o.id==='eis-light-flat')return lightTrailer(o);
   const G=new T.Group(),eq=o.eq||['dry'],tip=eq.includes('tipper'),flat=/flat/.test(o.id||''),W=2.5,r=.44,L=tip?6.6:7.7,by=1.05;
   chassis(G,.25,L-.25,by-.12,.95);
   if(tip){const bed=new T.Group();bed.position.set(.35,by+.12,0);G.add(bed);const tb=tipBox(bed,o,L-.64,1.26,W-.05,0,0,'#a5a9ac',false);G.userData.rig={kind:'tipper',bed,setLoad:tb.set};}
@@ -743,6 +761,14 @@ function dozer(o) {
   G.add(box(.25, 1.0, .25, M.dark(), -2.4, .75, 0)); G.add(box(.4, .25, .25, M.dark(), -2.25, .3, 0));
   return G;
 }
+function dumper(o){
+  const G=new T.Group(),cm=mat(mcolor(o),{r:.55,m:.2}),r=.47,W=1.49;
+  G.add(box(3.2,.35,1.12,M.dark(),0,.55,0));axle(G,-1.05,r,W,.30);axle(G,1.18,r,W,.30);
+  G.add(box(1.45,.41,1.18,cm,-.97,.94,0));opCab(G,-1.05,1.14,0,1.10,1.10,1.45,mcolor(o),true);
+  tipBox(G,o,1.62,.65,1.56,.06,.98,'#e1a62a',false);
+  G.add(box(.52,.38,.8,M.dark(),-1.49,.77,0));G.add(box(.18,.18,.38,M.steel(),0,.54,0));
+  return G;
+}
 function roller(o) {
   const G = new T.Group(), col = mcolor(o), cm = mat(col, { r: .42, m: .2 });
   const d = cyl(.78, .78, 2.13, mat('#6b7178', { r: .5, m: .5 }), 1.9, .78, 0, 28); d.rotation.x = Math.PI / 2; G.add(d);
@@ -755,6 +781,7 @@ function roller(o) {
   G.add(pos(prof([[-2.6, 0], [.6, 0], [.9, .5], [.6, 1.2], [-2.6, 1.2]], 1.8, cm, .1), 0, .9, 0));
   opCab(G, -.9, 2.1, 0, 1.6, 1.5, 1.6, col, false);
   G.add(box(.3, .4, 1.4, mat('#3a3e44'), -2.6, 1.6, 0));
+  if(o.id==='eis-miniroller')G.scale.set(.60,.68,.59);
   return G;
 }
 function crane(o) {
@@ -1098,12 +1125,12 @@ function build(spec) {
     case 'trailer': G = trailer(o); break;
     case 'machine': {
       const k = o.cls || 'excavator';
-      G = ['telehandler','grader','paver','milling','crusher','screen','mixer','pump','sweeper','water'].includes(k)?specialMachine(o,k):k === 'loader' ? loader(o) : k === 'dozer' ? dozer(o) : k === 'roller' ? roller(o) : k === 'crane' ? crane(o) : k === 'backhoe' ? backhoe(o) : excavator(o, k);
+      G = ['telehandler','grader','paver','milling','crusher','screen','mixer','pump','sweeper','water'].includes(k)?specialMachine(o,k):k === 'loader' ? loader(o) : k === 'dozer' ? dozer(o) : k === 'roller' ? roller(o) : k === 'dumper' ? dumper(o) : k === 'crane' ? crane(o) : k === 'backhoe' ? backhoe(o) : excavator(o, k);
       break;
     }
     default: G = van(o);
   }
-  if((o.cat==='c12'||o.cat==='tipper')&&o.trl&&(o.trl.drawbar||/drawbar/.test(o.trl.id||''))){const t=trailer({...o,...o.trl});t.position.x=-t.userData.len-.18;G.add(t);}
+  if((o.cat==='c12'||o.cat==='tipper'||o.cat==='van')&&o.trl&&(o.trl.drawbar||/drawbar/.test(o.trl.id||''))){const t=trailer({...o,...o.trl});t.position.x=-t.userData.len-.18;G.add(t);}
   const rig=G.userData.rig||{};batchStatic(G,new Set(Object.values(rig).filter(v=>v && v.isObject3D)));
   // vycentrovať na zem
   const b = new T.Box3().setFromObject(G), c = new T.Vector3(); b.getCenter(c);

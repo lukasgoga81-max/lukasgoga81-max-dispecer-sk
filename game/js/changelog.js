@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.84.0',d:'2026-12-18',items:[
+    'Kompletné malé stavebné zákazky od prvej úrovne: príjazdy, ploty, odvodnenie, základová doska, terénne úpravy a menšie demolácie. Položková kalkulácia, marža, rezerva a jeden dohodnutý dodatok.',
+    'Kompaktné vozidlá a stroje, ľahký prepravník, nový štart malej stavebnej firmy. Kompaktná čata s jedným vedúcim a pracovníkom, agentúrne zmluvy na 7, 14 alebo 30 dní a výkaz odpracovaných hodín.',
+    'Sklad náradia na vlastnej základni s prevádzkovou úsporou na miestnych malých stavbách, zobrazený v 3D areáli. Nové originálne kompaktné modely.'
+  ]},
   {v:'0.83.0',d:'2026-12-18',items:[
     'Malé zákazky od prvej úrovne: práca pre stavebné firmy, výkop základov a prípojok, úprava pozemku, odvoz zeminy a demolácie; vlastné malé projekty s existujúcimi fázami a vývoz zákazníkovho nákladu za tonu alebo jazdu.',
     'Súkromný predaj kameniva, piesku a čerstvého betónu: skutočné dodávky, cena nákupu, zásoby, faktúra, vlastná obchodná cena a kontrola čerstvosti.',

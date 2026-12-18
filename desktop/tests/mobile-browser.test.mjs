@@ -702,7 +702,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.equal(await ev("document.title"),"European Industry Simulator");
   for(const [w,h] of [[320,680],[390,844],[1280,800]]){
     await resize(w,h);await sleep(100);
-    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===7"));
+    assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelectorAll('input[name=pack]').length===8"));
     assert.ok(await ev("!document.querySelector('.upcoming-sectors').textContent.includes('Železnica') && document.querySelector('.upcoming-sectors').textContent.includes('Letectvo') && !document.querySelector('.upcoming-sectors input')"));
   }
   await resize(390,844);
@@ -839,20 +839,24 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=road-detail]').click()");
   assert.ok(await ev("!!document.querySelector('#road-extend-days') && document.querySelector('[data-a=road-return]').disabled && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('#modal [data-a=mclose]').click()");
-
-  // 0.83: small-business panel, bid and existing project calculator at phone width.
-  await go('prehlad');
+  // 0.84: actual local construction quotation and agency hiring on a phone.
+  await go('zakazky');
   await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=male]').click()");
-  await until(()=>ev("!!document.querySelector('[data-a=small-request][data-v=foundation]')"));
-  assert.ok(await ev("!!document.querySelector('#regional-city') && document.documentElement.scrollWidth<=innerWidth+1"));
-  await ev("document.querySelector('[data-a=small-request][data-v=foundation]').click()");
-  await until(()=>ev("!!document.querySelector('#view [data-a=small-bid]')"));
-  await ev("document.querySelector('#view [data-a=small-bid]').click()");
-  assert.ok(await ev("!!document.querySelector('#small-bid-price') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
-  await ev("const b=document.querySelector('#small-bid-price');b.value=b.min;document.querySelector('#modal [data-a=small-submit]').click()");
-  assert.ok(await ev("ENGINE.smallOffers().some(o=>o.small.key==='foundation'&&o.small.won) && document.querySelector('#modal').hidden"));
-  await ev("document.querySelector('#view [data-a=p-accept]').click()");
-  assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
-  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=small-request][data-v=localFence]')"));
+  await ev("document.querySelector('[data-a=small-request][data-v=localFence]').click()");
+  const localId=await ev("ENGINE.S.market.projects.find(p=>p.small?.key==='localFence').id");
+  await ev("ENGINE.S.market.projects.find(p=>p.id==="+localId+").small.competitors=[];document.querySelector('[data-a=small-bid][data-id=\""+localId+"\"]').click()");
+  assert.ok(await ev("!!document.querySelector('#local-scenario') && !!document.querySelector('#local-price') && document.querySelector('#modal').innerText.includes('Odporúčaná cena')"));
+  await ev("document.querySelector('#local-price').value=ENGINE.smallQuote('project',"+localId+").minimum;document.querySelector('[data-a=local-submit]').click()");
+  assert.ok(await ev("ENGINE.S.market.projects.find(p=>p.id==="+localId+").small.won && document.querySelector('#modal').hidden"));
+  await go('projekty');
+  await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=divizia]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=crew-temp]')"));
+  await ev("ENGINE.S.money+=10000;document.querySelector('[data-a=crew-temp]').click()");
+  assert.ok(await ev("!!document.querySelector('#temp-role') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=temp-ok]').click()");
+  assert.ok(await ev("ENGINE.tempConstructionList().length===1 && !!document.querySelector('[data-a=crew-temp-extend]')"));
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   assert.deepEqual(errors,[]);
 });
+

@@ -14,7 +14,7 @@ function fixture(){
 }
 test('podnikateľské štarty – stabilné pôvodné ID, zdroje, kapitál a režim',()=>{
   const {E,D,start}=fixture();
-  assert.deepEqual(Array.from(D.START_PACKS,p=>p.id),['kurier','naklad','stavby','prazdna','materialy','autobusy','zeleznica']);
+  assert.deepEqual(Array.from(D.START_PACKS,p=>p.id),['kurier','naklad','stavby','prazdna','materialy','autobusy','zeleznica','lokalstav']);
   for(const pack of D.START_PACKS)for(const d of Object.keys(E.DIFF)){
     const S=start(pack,d);
     assert.equal(S.company.sector,pack.sector);
@@ -77,7 +77,7 @@ test('neplatný priemyselný kapitál alebo sídlo neprepíše aktívnu hru',()=
   assert.throws(()=>E.newState({id:'bad'},{name:'Bad',hq:'invalid'},pack,'normalna'),/slovenské mesto/);
   assert.equal(E.S,S);
 });
-test('formulár založenia – sedem funkčných volieb, prepočet a založenie materiálovej firmy',()=>{
+test('formulár založenia – osem funkčných volieb, prepočet a založenie materiálovej firmy',()=>{
   const {E,D}=fixture();
   const ui=readFileSync(new URL('ui.js',root),'utf8');
   const handlers={},rootEl={innerHTML:''},error={textContent:''},capital={};
@@ -92,7 +92,7 @@ test('formulár založenia – sedem funkčných volieb, prepočet a založenie 
     focusOf:s=>D.BUSINESS_SECTORS[s.company.sector]});
   vm.runInContext(ui.slice(ui.indexOf('function renderOnboard('),ui.indexOf('/* ---------- aplikácia ---------- */')),c);
   c.renderOnboard();
-  assert.equal((rootEl.innerHTML.match(/name="pack"/g)||[]).length,7);
+  assert.equal((rootEl.innerHTML.match(/name="pack"/g)||[]).length,8);
   assert.match(rootEl.innerHTML,/Mestská autobusová doprava/);
   assert.match(rootEl.innerHTML,/320000 € na účte/);
   handlers.change({target:{name:'diff',value:'tazka'}});
@@ -103,3 +103,4 @@ test('formulár založenia – sedem funkčných volieb, prepočet a založenie 
   assert.equal(E.S.materials.owned.length,1);
   assert.ok(saved&&started);
 });
+
