@@ -1323,3 +1323,18 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .m-site.rival-project rect{fill:#7c3aed}.m-site.rival-trip rect{fill:#475569}
 .m-route.rival-route{stroke:#d97706;stroke-width:3;stroke-dasharray:6 5;opacity:.85}
 @media(max-width:480px){.rival-card{padding:9px}.rival-metrics b{font-size:11px}.rival-metrics small{font-size:10px}}
+/* Living Economy – touch-first regional market and commodity trend. */
+.living-market{margin-bottom:14px}
+.living-region-grid,.living-commodity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
+.living-region,.living-commodity{display:flex;flex-direction:column;align-items:stretch;white-space:normal;text-align:left;gap:5px;min-width:0;padding:10px}
+.living-region span,.living-region small,.living-commodity span{font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
+.living-commodity[aria-pressed=true]{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.living-commodity .row{align-items:flex-start;gap:8px;flex-wrap:wrap}
+.living-product{display:grid;gap:10px;padding:12px 0;margin:6px 0 12px}
+.living-history{height:88px;display:flex;align-items:flex-end;gap:3px;border-bottom:1px solid var(--line);overflow:hidden}
+.living-history>div{flex:1;min-width:0;border-radius:3px 3px 0 0;opacity:.82}
+@media(max-width:480px){.living-region-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.living-commodity-grid{grid-template-columns:1fr}.living-market .hd{flex-wrap:wrap}.living-region{padding:9px 7px}}
+
+.m-site.market-marker rect{fill:#15803d;stroke:#e6f4ea;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.m-site.market-marker.shortage rect{fill:#b45309;stroke:#fef3c7}
+.m-site.market-marker text{fill:white;font-weight:800;pointer-events:none}

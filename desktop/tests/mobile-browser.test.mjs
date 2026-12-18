@@ -856,6 +856,37 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=mapclear]').click()");
   assert.ok(await ev("!!document.querySelector('.rival-marker.rival-base')"));
 
+  // Living Economy: region/product controls, live daily history and no mobile overflow.
+  await go('trh');
+  await until(()=>ev("!!document.querySelector('.living-market')"));
+  await ev("document.querySelector('[data-a=living-region][data-v=PO]').click()");
+  await ev("document.querySelector('[data-a=living-product][data-v=asphalt]').click()");
+  assert.equal(await ev("document.querySelector('#living-product').value"),'asphalt');
+  await ev("(()=>{const E=ENGINE;E.S.t=(Math.floor(E.S.t/1440)+1)*1440-1;E.step();document.querySelector('[data-a=living-region][data-v=PO]').click()})()");
+  assert.ok(await ev("document.querySelector('.living-history').children.length>=1 && !!document.querySelector('.living-history>div')"));
+  for(const w of [320,390,800]){await resize(w,844);await sleep(80);assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));}
+  await ev("document.querySelector('[data-a=living-map]').click()");
+  await until(()=>ev("document.querySelector('#mapF')?.value==='market' && document.querySelectorAll('.market-marker').length===8"));
+  await ev(`document.querySelector('[data-a=mapsel][data-k=market-region][data-id="6"]').click()`);
+  assert.ok(await ev("!!document.querySelector('[data-a=living-open]')"));
+  await ev("document.querySelector('[data-a=living-open]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=living-region][data-v=PO][aria-pressed=true]')"));
+  await go('materialy');
+  await until(()=>ev("!!document.querySelector('.fac-card')"));
+  assert.ok(await ev("document.querySelector('.fac-grid').innerText.includes('Výroba pri uzávierke')"));
+  await resize(390,844);
+
+  // Annual state development grant: confirmation, exact balance and disabled duplicate claim.
+  await go('banka');
+  await until(()=>ev("!!document.querySelector('[data-a=development-grant]')"));
+  const grantBefore=await ev("ENGINE.S.money");
+  await ev("document.querySelector('[data-a=development-grant]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=m-ok]')"));
+  await ev("document.querySelector('[data-a=m-ok]').click()");
+  await until(()=>ev("document.querySelector('[data-a=development-grant]')?.disabled===true"));
+  assert.equal(await ev("ENGINE.S.money"),grantBefore+1000000);
+  assert.ok(await ev("ENGINE.developmentGrantInfo().claimed && document.documentElement.scrollWidth<=innerWidth+1"));
+
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?onboard=1'});

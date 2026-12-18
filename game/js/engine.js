@@ -241,7 +241,7 @@ function newState(user, company, pack, difficulty, career) {
   { const k = monthKey(0); S.monthly[k] = { vklad: startMoney }; }
   installLogistics();
   genCandidates(); genUsed();
-  installFreightPack();
+  livingEconomy();installFreightPack();
   if (pack.facility) {
     const error = buyMaterialFacility(pack.facility, company.hq);
     if (error) throw new Error(error);
@@ -1176,7 +1176,7 @@ function refuel(v, place, delta) {
 }
 
 /* ---------- financie ---------- */
-const LEDGER_CAT = { 'trzby-vlaky':'Tržby – železničné cestovné', 'trzby-autobusy':'Tržby – autobusové lístky','trzby-mhd':'Tržby – objednaná MHD', materialy:'Materiál a spracovanie', 'trzby-materialy':'Tržby – predaj materiálu', 'investicie-materialy':'Investície do materiálových prevádzok', 'trzby-prenajom': 'Tržby – prenájom techniky', 'trzby-zimna': 'Tržby – zimná údržba', prenajom: 'Prenájom a parkovné', dane: 'Dane', vklad: 'Vklad', 'trzby-preprava': 'Tržby – prepravy', 'trzby-stavby': 'Tržby – stavby', 'trzby-projekty': 'Tržby – projekty', najomne: 'Nájomné', subdodavky: 'Subdodávky', pozemky: 'Pozemky', uver: 'Úvery – čerpanie', splatka: 'Splátky úverov', uroky: 'Úroky', zabezpeka: 'Zábezpeky do súťaží', palivo: 'Palivo a energia', myto: 'Mýto', mzdy: 'Mzdy', servis: 'Servis a opravy', stk: 'STK a EK', poistenie: 'Poistenie', leasing: 'Leasing', nakup: 'Nákup majetku', predaj: 'Predaj majetku', pokuty: 'Zmluvné pokuty', ostatne: 'Ostatné' };
+const LEDGER_CAT = { 'trzby-vlaky':'Tržby – železničné cestovné', 'trzby-autobusy':'Tržby – autobusové lístky','trzby-mhd':'Tržby – objednaná MHD', materialy:'Materiál a spracovanie', 'trzby-materialy':'Tržby – predaj materiálu', 'investicie-materialy':'Investície do materiálových prevádzok', 'trzby-prenajom': 'Tržby – prenájom techniky', 'trzby-zimna': 'Tržby – zimná údržba', prenajom: 'Prenájom a parkovné', dane: 'Dane', vklad: 'Vklad', 'dotacia-rozvoj': 'Štátna podpora rozvoja', 'trzby-preprava': 'Tržby – prepravy', 'trzby-stavby': 'Tržby – stavby', 'trzby-projekty': 'Tržby – projekty', najomne: 'Nájomné', subdodavky: 'Subdodávky', pozemky: 'Pozemky', uver: 'Úvery – čerpanie', splatka: 'Splátky úverov', uroky: 'Úroky', zabezpeka: 'Zábezpeky do súťaží', palivo: 'Palivo a energia', myto: 'Mýto', mzdy: 'Mzdy', servis: 'Servis a opravy', stk: 'STK a EK', poistenie: 'Poistenie', leasing: 'Leasing', nakup: 'Nákup majetku', predaj: 'Predaj majetku', pokuty: 'Zmluvné pokuty', ostatne: 'Ostatné' };
 const monthKey = t => { const d = date(t); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
 // Bounded daily aggregate keeps 30-day reporting correct even when the detailed
 // 600-entry transaction log rolls over. Legacy saves recover the known log only.
@@ -1316,7 +1316,7 @@ function freightCity(origin,pool,min,max){
   if(!CITY[origin])return null;
   const a=CITY[origin],rows=pool.filter(c=>c[0]!==origin&&hv([a.lon,a.lat],[c[2],c[3]])<=max);
   for(let i=0;i<16&&rows.length;i++){
-    const c=weightedPick(rows,c=>Math.pow(Math.max(1,c[5]),.52)/(1+hv([a.lon,a.lat],[c[2],c[3]])/Math.max(60,max*.45)));
+    const c=weightedPick(rows,c=>Math.pow(Math.max(1,c[5]),.52)*marketFreightIndex(c[0])/(1+hv([a.lon,a.lat],[c[2],c[3]])/Math.max(60,max*.45)));
     if(!c)break;rows.splice(rows.indexOf(c),1);
     const d=km(origin,c[0]);if(Number.isFinite(d)&&d>=min&&d<=max)return c[0];
   }
@@ -1333,9 +1333,9 @@ function freightDuplicate(c,from,to){return S.market.orders.some(o=>o.cargo===c.
 function freightMaterial(c,from){
   const type=c.facility||(c.id==='gravel'?'quarry':c.id==='sand'?'gravel':null);
   if(!type)return null;
-  const f=D.MATERIAL_SITES.filter(x=>x.type===type).sort((a,b)=>facilityDistance(a,from)-facilityDistance(b,from))[0];
-  if(!f)return null;
   const grade=c.grade||(c.id==='sand'?'sand':'stone32');
+  const f=D.MATERIAL_SITES.filter(x=>x.type===type&&availableMaterial(x,grade)>=c.w[0]).sort((a,b)=>facilityDistance(a,from)-facilityDistance(b,from))[0];
+  if(!f)return null;
   return {from:f.node,materialSiteId:f.id,grade,materialPrice:0,transportOnly:true};
 }
 function publishFreight(cargo,vehicle,from,to,intl,material){
@@ -1343,6 +1343,7 @@ function publishFreight(cargo,vehicle,from,to,intl,material){
   let hi=cargo.w[1],title=cargo.n,w;
   if(vehicle){const e=equipOf(vehicle);hi=Math.min(hi,e.pay);if(cargo.eq==='lowbed'&&!model(vehicle).heavy)hi=Math.min(hi,40);}
   if(material)hi=Math.min(hi,19.5);
+  if(material)hi=Math.min(hi,availableMaterial(materialSite(material.materialSiteId),material.grade));
   if(hi<cargo.w[0])return false;
   if(cargo.id==='machine'){
     const items=LOWBED_ITEMS.filter(x=>x[1]>=cargo.w[0]&&x[1]<=hi),it=pick(items);
@@ -1364,6 +1365,7 @@ function publishFreight(cargo,vehicle,from,to,intl,material){
   if(ferries.length&&cargo.adr)return false;
   const spd=cls==='lowbed'?55:(D.CATS[cls]||D.CATS.tractor).spd,h=roadKm(rpath)/spd;
   const dh=Math.ceil(h*1.35+(intl?6:3)+Math.floor(h/8)*11+sea.minutes/60);
+  if(!intl)pay*=marketFreightIndex(to);
   pay+=ferryCost(cls,rpath)*1.12;
   const flex=intl&&!ferries.length&&['dry','curtain'].includes(cargo.eq)&&!cargo.adr&&distance>=450&&w>=10&&rnd()<.3;
   const {from:_,...mat}=material||{};
@@ -1375,7 +1377,7 @@ function genOrder(){
   const max=cargo.maxKm||520;
   for(let i=0;i<8;i++){
     let from=domesticOrigin(cargo,i===0?vehicle:null);
-    const material=freightMaterial(cargo,from);if(material)from=material.from;
+    const material=freightMaterial(cargo,from);if(material)from=material.from;else if(cargo.facility||cargo.id==='gravel'||cargo.id==='sand')continue;
     const to=freightCity(from,SK_CITIES,12,max);
     if(to&&!freightDuplicate(cargo,from,to)&&publishFreight(cargo,vehicle,from,to,false,material))return true;
   }
@@ -1988,7 +1990,7 @@ function handleEvent(job, s) {
         if (job.did) { perfAdd('p', job.did, 0, pay); perfAdd('p', job.did, 1, 1); if (late) perfAdd('p', job.did, 2, 1); }
         perfAdd('k', kind, 0, pay); perfAdd('k', kind, 1, 1); perfRoute(o, pay); }
       if (o.contractId) { const c = (S.contracts || []).find(x => x.id === o.contractId); if (c) { c.runs++; if(c.mkdRecurring){c.earned=(c.earned||0)+pay;c.completedLegs[o.mkdLeg]=(c.completedLegs[o.mkdLeg]||0)+1;} if (late) c.late = (c.late || 0) + 1; } }
-      S.stats.done++; if (late) { S.stats.late++; S.rep = Math.max(0, S.rep - 4); } else S.rep = Math.min(100, S.rep + 0.6);
+      S.stats.done++;marketDelivery(o.to); if (late) { S.stats.late++; S.rep = Math.max(0, S.rep - 4); } else S.rep = Math.min(100, S.rep + 0.6);
       const st = S.stats; st.byEq = st.byEq || {}; st.byEq[o.eq] = (st.byEq[o.eq] || 0) + 1;
       st.maxKm = Math.max(st.maxKm || 0, o.km); st.kraje = st.kraje || [];
       const kr = CITY[o.to].kraj; if (SK_KRAJE.includes(kr) && !st.kraje.includes(kr)) st.kraje.push(kr);
@@ -2619,7 +2621,7 @@ function migrate(st) {
   if(st.passenger)busState();
   st.speed=normalizeSpeed(st);
   st.costLog = st.costLog || [];
-  workshopState();warehouseClerkState();garageState();ecoState();
+  workshopState();warehouseClerkState();garageState();ecoState();livingEconomy();
   for(const j of st.jobs||[])if(!j.economy){j.economy=ecoNew(true);j.economy.other=j.cost||0;j.ecoRef=ecoJobRef(j,V(j.vid),MA(j.mid));}
   for (const p of [...(st.staff || []), ...((st.market && st.market.cand) || [])]) { if (!p.tr) p.tr = pickTrait(p.age || 35); if (p.age == null) p.age = 35; if(p.role==='office'&&p.job==='mechanik'&&!p.lic?.length)p.lic=['B']; }
   if (st.auto && st.auto.on && !(st.staff || []).some(p => p.role === 'office' && p.job === 'dispecer')) { const d = genOffice('dispecer'); d.hired = st.t; st.staff.push(d); (st.log = st.log || []).unshift({ t: st.t, type: 'info', msg: `Autodispečer teraz potrebuje dispečerov (každý riadi 5 vozidiel). Prijali sme dispečera ${d.n}.` }); }
@@ -3737,12 +3739,12 @@ function rivalComplete(c){
   const l=rivalState(c);
   for(const u of l.units)if(u.job&&u.job.arrive<=S.t){
     const j=u.job;u.city=j.to;u.odo=money2(u.odo+j.km);u.job=null;u.availableAt=j.arrive+45;
-    l.completed++;l.totalKm=money2(l.totalKm+j.km);l.destinations[j.to]=(l.destinations[j.to]||0)+1;
+    l.completed++;marketDelivery(j.to);l.totalKm=money2(l.totalKm+j.km);l.destinations[j.to]=(l.destinations[j.to]||0)+1;
     rivalBook(c,j.pay,0,j.arrive);l.invoices.push({amount:j.pay,due:j.arrive+7*1440,kind:'freight'});c.rep=Math.min(98,c.rep+.035);
   }
   for(const inv of l.invoices.slice())if(inv.due<=S.t){rivalCash(c,inv.amount);l.invoices=l.invoices.filter(x=>x!==inv);}
   for(const p of l.projects)if(p.status==='active'&&p.end<=S.t){
-    p.status='done';l.projectsDone++;c.rep=Math.min(98,c.rep+.8);
+    p.status='done';l.projectsDone++;marketProject(p.city);c.rep=Math.min(98,c.rep+.8);
     const rest=money2(p.price-p.advance);rivalBook(c,rest,0,p.end);l.invoices.push({amount:rest,due:p.end+30*1440,kind:'project'});
     rivalEvent(c,'Odovzdaná stavba '+p.name+' – '+cn(p.city),'ok');
   }
@@ -3758,7 +3760,7 @@ function rivalProjectAward(cid,p,price){
   const l=rivalState(c);if(l.projects.some(x=>x.id===p.id))return false;
   const cost=money2(p.est*1.04),advance=money2(price*.10),days=Math.max(2,Math.ceil((p.days||10)*.9));
   rivalCash(c,advance-cost);rivalBook(c,advance,cost);l.won++;
-  l.projects.unshift({id:p.id,name:p.n,city:p.city,type:p.type,no:p.no,start:S.t,end:S.t+days*1440,price,cost,advance,status:'active'});
+  l.projects.unshift({id:p.id,name:p.n,city:p.city,type:p.type,no:p.no,start:S.t,end:S.t+days*1440,price,cost,advance,materialNeed:marketRivalNeed(p),status:'active'});
   rivalEvent(c,'Získaná verejná zákazka '+p.n+' – '+cn(p.city),'ok');return true;
 }
 function rivalGrow(c){
@@ -3899,7 +3901,7 @@ function supplyCancel(id){
 function tickBusiness(){
   const b=S.business;if(!b)return;
   for(const x of b.freight)if(x.status==='active'&&x.arrive<=S.t){
-    x.status='done';x.closed=S.t;x.invoice=invoiceIssue(x.order,x.pay,'Subdodaná preprava – '+x.title).id;
+    x.status='done';x.closed=S.t;marketDelivery(x.order.to);x.invoice=invoiceIssue(x.order,x.pay,'Subdodaná preprava – '+x.title).id;
     const c=S.competitors.find(r=>r.id===x.cid);if(c){const operating=money2(x.cost*.68);rivalCash(c,x.cost-operating);rivalBook(c,x.cost,operating);rivalRoll(c);}
     emit('ok','Partner '+x.partner+' doručil zákazku '+x.title+'.');
   }
@@ -3913,7 +3915,7 @@ function tickBusiness(){
     const qty=f&&facilityOpen(f)?Math.max(0,Math.floor(Math.min(x.quantity,availableMaterial(f,x.key),500-used)*10)/10):0;
     if(qty){
       a.saleDay=day;a.saleToday=used+qty;a.stock[x.key]-=qty;a.sold+=qty;
-      const amt=money2(qty*x.price);rivalCash(buyer,-amt);rivalBook(buyer,0,amt);a.income+=amt;x.sold+=qty;x.revenue+=amt;
+      const amt=money2(qty*x.price);rivalCash(buyer,-amt);rivalBook(buyer,0,amt);a.income+=amt;x.sold+=qty;x.revenue+=amt;marketPlayerSale(buyer.hq,x.key,qty);
       post('trzby-materialy','Zmluvný odber – '+x.partner+' / '+f.name,amt);siteRecord(f,'Zmluvný odber '+D.MATERIAL_PRODUCTS[x.key].n,qty,amt);
     }
     if(qty<x.quantity){x.missed++;post('pokuty','Chýbajúci zmluvný odber – '+x.partner,-money2((x.quantity-qty)*x.price*.10));S.rep=Math.max(0,S.rep-.15);}
@@ -5059,6 +5061,24 @@ function settleLease(id, expectedAmount) {
 }
 function debt() { return (S.bank && S.bank.loans || []).reduce((a, l) => a + l.left, 0) + S.leases.reduce((a, l) => a + l.monthly * l.left, 0); }
 function fleetValue() { return [...S.vehicles, ...S.trailers, ...S.machines].reduce((a, x) => a + assetValue(x), 0) + (S.buildings || []).reduce((a, b) => a + (b.value || 0), 0)+(S.passenger?.fleet||[]).reduce((a,b)=>a+busValue(b),0)+busInfraValue()+railwayValue(); }
+const DEVELOPMENT_GRANT = 1000000;
+function developmentGrantInfo() {
+  const year = date(S.t).getUTCFullYear();
+  const record = S.bank?.developmentGrants?.[year];
+  const posted = Object.entries(S.monthly || {}).some(([k,m]) => k.startsWith(year + '-') && (m['dotacia-rozvoj'] || 0) > 0);
+  return {year, amount:DEVELOPMENT_GRANT, claimed:!!record || posted, claimedAt:record?.t ?? null, nextYear:year+1};
+}
+function claimDevelopmentGrant(expectedYear) {
+  const q = developmentGrantInfo();
+  if (expectedYear !== undefined && expectedYear !== q.year) return 'Herný rok sa zmenil. Vyžiadajte novú žiadosť.';
+  if (q.claimed) return 'Štátny príspevok za tento rok už bol vyčerpaný.';
+  S.bank = S.bank || {loans:[]};
+  S.bank.developmentGrants = S.bank.developmentGrants || {};
+  post('dotacia-rozvoj', 'Nenávratný štátny príspevok na rozvoj podnikania – ' + q.year, q.amount);
+  S.bank.developmentGrants[q.year] = {t:S.t,amount:q.amount};
+  emit('ok', 'Štát schválil nenávratný príspevok na rozvoj podnikania vo výške 1 000 000 €.');
+  return '';
+}
 function bankInfo() {
   S.bank = S.bank || { loans: [] };
   const fv = fleetValue(), d = debt();
@@ -5673,7 +5693,109 @@ function siteData(f){
   }
   return m.sites[f.id];
 }
-function sitePrice(f,k){return Math.round(D.MATERIAL_PRODUCTS[k].price*(f.m||1)*100)/100;}
+function sitePrice(f,k){return Math.round(D.MATERIAL_PRODUCTS[k].price*(f.m||1)*marketIndex(f.city,k)*100)/100;}
+/* Living Economy – daily clearing from actual external stock; player's accounting and quotes stay authoritative. */
+const MARKET_KEYS=['stone32','stone63','gravel','sand','recycled','asphalt','readymix','precast','cement','bitumen','water','rebar'];
+const MARKET_CAP=k=>k==='asphalt'?500:k==='soil'?300:1800;
+const MARKET_RECIPES={asphalt:D.FACILITY_TYPES.asphalt.recipe,readymix:D.FACILITY_TYPES.concrete.recipe,precast:D.FACILITY_TYPES.precast.recipe};
+const MARKET_BASE={stone32:110,stone63:80,gravel:75,sand:100,recycled:45,asphalt:70,readymix:130,precast:20,cement:30,bitumen:10,water:15,rebar:10};
+const marketBound=(n,min,max)=>Math.max(min,Math.min(max,n));
+function marketRegion(city){const k=CITY[city]?.kraj;return SK_KRAJE.includes(k)?k:null;}
+function livingEconomy(){
+  if(S.livingEconomy?.version===1)return S.livingEconomy;
+  const regions={};
+  for(const region of SK_KRAJE){const products={};for(const key of MARKET_KEYS)products[key]={index:1,demand:0,fulfilled:0,player:0,stock:0,capacity:0,produced:0,shortage:0,rivalDemand:0,history:[]};regions[region]={development:1,freight:1,deliveries:0,projects:0,activity:0,completed:0,products};}
+  return S.livingEconomy={version:1,lastDay:Math.floor(S.t/1440),lastUpdate:null,regions,pending:{},plants:{}};
+}
+function marketIndex(city,key){return livingEconomy().regions[marketRegion(city)]?.products[key]?.index??1;}
+function marketFreightIndex(city){return livingEconomy().regions[marketRegion(city)]?.freight??1;}
+function marketDelivery(city){const r=livingEconomy().regions[marketRegion(city)];if(r){r.deliveries++;r.activity=Math.min(10000,r.activity+1);}}
+function marketProject(city){const r=livingEconomy().regions[marketRegion(city)];if(r){r.projects++;r.completed=Math.min(1000,r.completed+1);}}
+function marketPlayerSale(city,key,qty){const area=marketRegion(city);if(!area||!MARKET_KEYS.includes(key)||!Number.isFinite(qty)||qty<=0)return;const m=livingEconomy(),bucket=m.pending[area]||(m.pending[area]={});bucket[key]=money2((bucket[key]||0)+qty);}
+function marketReserve(f,key){
+  let reserve=materialReserved(f.id,key);
+  for(const plan of S.calendar||[])if(calPending(plan)){
+    const o=plan.offer||S.market.orders.find(o=>o.id===plan.offerId);
+    if(plan.kind==='order'&&o?.materialSiteId===f.id&&o.grade===key)reserve+=o.w;
+    if(plan.kind==='material'){const ph=P_(plan.pid)?.phases[plan.phase];if(ph?.sourceId===f.id&&ph.grade===key)reserve+=ph.w;}
+  }
+  for(const plan of S.pend||[])if(plan.kind==='material'){const ph=P_(plan.pid)?.phases[plan.i];if(ph?.sourceId===f.id&&ph.grade===key)reserve+=ph.w;}
+  return reserve;
+}
+function marketRivalNeed(p){const need={};for(const ph of p.phases||[])if(ph.k==='material'&&MARKET_KEYS.includes(ph.grade)){need[ph.grade]=(need[ph.grade]||0)+Math.max(0,ph.qty*ph.w);}return need;}
+function marketNearest(facilities,region,key){
+  const city=CITY[region];return facilities.filter(f=>facilityProducts(f).includes(key)).map(f=>({f,dist:hv([city.lon,city.lat],[CITY[f.city].lon,CITY[f.city].lat])})).filter(x=>x.dist<=(key==='readymix'?85:250)).sort((a,b)=>a.dist-b.dist||a.f.id-b.f.id).map(x=>x.f);
+}
+function tickLivingEconomy(){
+  const market=livingEconomy(),day=Math.floor(S.t/1440);if(day<=market.lastDay)return;
+  market.lastDay=day;market.lastUpdate=S.t;
+  const sites=D.MATERIAL_SITES,work=isWorkday(S.t),seasonal=[0,1,11].includes(date(S.t).getUTCMonth())?.87:[4,5,6,7,8].includes(date(S.t).getUTCMonth())?1.12:1;
+  const pools={},room={},produced={},rivalDemand={},local={},reserves={};
+  for(const region of SK_KRAJE){pools[region]={};produced[region]={};rivalDemand[region]={};local[region]={};for(const k of MARKET_KEYS){pools[region][k]=marketNearest(sites,region,k);local[region][k]=sites.filter(f=>marketRegion(f.city)===region&&facilityProducts(f).includes(k));}}
+  // Rival construction budgets were prepaid on award; no extra rival debit for this aggregate material model.
+  for(const c of S.competitors||[])for(const p of c.living?.projects||[])if(p.status==='active'&&p.end>S.t){const r=marketRegion(p.city);if(!r)continue;const days=Math.max(1,(p.end-p.start)/1440);for(const [k,n] of Object.entries(p.materialNeed||{}))if(MARKET_KEYS.includes(k)&&Number.isFinite(n))rivalDemand[r][k]=(rivalDemand[r][k]||0)+n/days;}
+  const delta=(f,k,qty)=>{const a=siteData(f);a.stock[k]=Math.round(Math.max(0,(a.stock[k]||0)+qty)*1e6)/1e6;};
+  for(const f of sites)for(const k of facilityProducts(f))reserves[f.id+'|'+k]=marketReserve(f,k);
+  const free=(f,k)=>Math.max(0,(siteData(f).stock[k]||0)-(reserves[f.id+'|'+k]||0)-MARKET_CAP(k)*.10);
+  const production=(f,k,qty)=>{if(qty<=0)return;delta(f,k,qty);const r=marketRegion(f.city);produced[r][k]=(produced[r][k]||0)+qty;market.plants[f.id].produced+=qty;market.plants[f.id].output[k]=qty;};
+  for(const f of sites){const info=market.plants[f.id]={produced:0,inputMissing:false,capacity:0,inputs:{},offtake:{},output:{}};for(const k of facilityProducts(f)){
+    if(!MARKET_KEYS.includes(k))continue;
+    const cap=MARKET_CAP(k),rate=MARKET_RECIPES[k]?(k==='asphalt'?45:k==='readymix'?32:12)*12:cap*.58;
+    const limit=work?Math.floor(rate*(.85+.15*Math.sin(day*.34+Math.abs(f.id)*.8))):0;
+    room[f.id+'|'+k]=Math.min(limit,Math.max(0,cap-(siteData(f).stock[k]||0)));info.capacity+=limit;
+    if(!MARKET_RECIPES[k])production(f,k,room[f.id+'|'+k]);
+  }}
+  // Recipe inputs come from nearby external inventories only, not the player's production or stocks.
+  for(const f of sites){const r=marketRegion(f.city);for(const k of facilityProducts(f)){
+    const recipe=MARKET_RECIPES[k];if(!recipe)continue;let qty=room[f.id+'|'+k]||0;
+    if(qty<=0)continue;const wanted=qty;
+    for(const [input,ratio] of Object.entries(recipe)){const list=pools[r][input]||[];qty=Math.min(qty,list.reduce((n,x)=>n+free(x,input),0)/ratio);}
+    qty=Math.floor(qty*10)/10;if(qty+0.1<wanted)market.plants[f.id].inputMissing=true;
+    if(qty<=0)continue;
+    for(const [input,ratio] of Object.entries(recipe)){let left=qty*ratio;for(const x of pools[r][input]||[]){const take=Math.min(left,free(x,input));if(take<=0)continue;delta(x,input,-take);const inputs=market.plants[x.id].inputs;inputs[input]=(inputs[input]||0)+take;left-=take;if(left<=1e-7)break;}}
+    production(f,k,qty);
+  }}
+  // Rotate regional buying priority daily, avoiding systematic preference for one region.
+  const regions=SK_KRAJE.slice(day%8).concat(SK_KRAJE.slice(0,day%8));
+  for(const region of regions){const r=market.regions[region],pulse=1+.13*Math.sin(day*.24+SK_KRAJE.indexOf(region)*1.6);
+    r.development=Math.round(marketBound(r.development+Math.min(.01,r.activity*.00018+r.completed*.002),1,1.35)*10000)/10000;
+    r.activity=0;r.completed=0;
+    let demandTotal=0,shortageTotal=0;
+    for(const key of MARKET_KEYS){const row=r.products[key],list=pools[region][key],near=local[region][key];
+      const cap=near.reduce((n,f)=>n+MARKET_CAP(key),0),baseline=MARKET_BASE[key]+cap*.36;
+      const rival=Math.min(2500,Math.max(0,rivalDemand[region][key]||0)),player=Math.max(0,market.pending[region]?.[key]||0);
+      const demand=money2(baseline*seasonal*pulse*r.development*(work?1:.22)+rival*(work?1:.22));
+      let left=Math.max(0,demand-player),fulfilled=0;
+      for(const f of list){const take=Math.min(left,free(f,key));if(take<=0)continue;delta(f,key,-take);const off=market.plants[f.id].offtake;off[key]=(off[key]||0)+take;fulfilled+=take;left-=take;if(left<=1e-7)break;}
+      Object.assign(row,{demand,fulfilled:money2(fulfilled),player,shortage:money2(Math.max(0,left)),rivalDemand:money2(rival),capacity:cap,produced:money2(produced[region][key]||0)});
+      demandTotal+=demand;shortageTotal+=row.shortage;
+    }
+    r.freight=money2(marketBound(r.freight*.65+(.9+r.development*.10+shortageTotal/Math.max(1,demandTotal)*.22)*.35,.90,1.30));
+  }
+  // Update prices after ALL regions have cleared, from remaining stocks and unmet demand.
+  for(const region of SK_KRAJE){const r=market.regions[region];for(const key of MARKET_KEYS){const row=r.products[key],list=pools[region][key],near=local[region][key];
+    row.stock=money2(near.reduce((n,f)=>n+Math.max(0,siteData(f).stock[key]||0),0));
+    const availability=row.capacity?row.stock/row.capacity:list.length?list.reduce((n,f)=>n+Math.max(0,siteData(f).stock[key]||0),0)/(list.length*MARKET_CAP(key)):0;
+    const shortage=row.shortage/Math.max(1,row.demand),surplus=Math.max(0,row.player-row.demand)/Math.max(1,row.demand);
+    const target=marketBound(1+(.58-availability)*.28+shortage*.35-Math.min(.22,surplus*.12),.76,1.55);
+    row.index=Math.round(marketBound(row.index*.64+target*.36,.76,1.55)*1000)/1000;
+    row.history.push({day,index:row.index,player:row.player,fulfilled:row.fulfilled,shortage:row.shortage});if(row.history.length>30)row.history.shift();
+  }}
+  market.pending={};
+}
+function livingMarketMap(key='stone32'){
+  if(!MARKET_KEYS.includes(key))key='stone32';
+  const m=livingEconomy();return SK_KRAJE.map((region,id)=>{const r=m.regions[region],x=r.products[key];return {id,region,key,name:D.MATERIAL_PRODUCTS[key].n,price:money2(D.MATERIAL_PRODUCTS[key].price*x.index),index:x.index,shortage:x.shortage,demand:x.demand,freight:r.freight};});
+}
+function livingMarket(region){
+  const m=livingEconomy(),key=SK_KRAJE.includes(region)?region:marketRegion(S.company.hq)||'PO',r=m.regions[key];
+  const products=MARKET_KEYS.map(k=>{const x=r.products[k],sites=D.MATERIAL_SITES.filter(f=>marketRegion(f.city)===key&&facilityProducts(f).includes(k));
+    const stock=money2(sites.reduce((n,f)=>n+availableMaterial(f,k),0)),base=D.MATERIAL_PRODUCTS[k].price;
+    const player30=x.history.reduce((n,h)=>n+(h.player||0),0),external30=x.history.reduce((n,h)=>n+(h.fulfilled||0),0);
+    return {...x,key:k,name:D.MATERIAL_PRODUCTS[k].n,price:money2(base*x.index),stock,player30:money2(player30),playershare:player30+external30>0?player30/(player30+external30):0};});
+  return {region:key,lastUpdate:m.lastUpdate,development:r.development,freight:r.freight,deliveries:r.deliveries,projects:r.projects,products,regions:SK_KRAJE.map(k=>({key:k,development:m.regions[k].development,freight:m.regions[k].freight,shortage:money2(Object.values(m.regions[k].products).reduce((n,x)=>n+x.shortage,0))})),pending:{...(m.pending[key]||{})}};
+}
+
 function soilFee(f){return f.own?(f.type==='soil'?1.2:1.5):Math.round((f.type==='recycle'?6:8)*(f.m||1)*100)/100;}
 function facilityOpen(f,t=S.t){const m=minOfDay(t);return (!f.readyAt||f.readyAt<=t)&&(isWorkday(t)||f.own&&f.weekend)&&m>=360&&m<1080;}
 function facilityDistance(f,city){return Math.max(1,Math.round(km(f.node||f.city,city)*10)/10);}
@@ -5703,7 +5825,7 @@ function facilityGate(f,token,minutes){
 }
 function siteInfo(f){
   const v=siteData(f), q=v.queue.filter(x=>x.seen>=S.t-1);
-  return {...f,kind:D.SITE_TYPES[f.type],products:facilityProducts(f).map(k=>({key:k,name:D.MATERIAL_PRODUCTS[k].n,price:sitePrice(f,k),stock:v.stock[k]||0,available:availableMaterial(f,k)})),open:facilityOpen(f),queue:q.length,wait:q.reduce((a,x)=>a+x.left,0),received:v.received,sold:v.sold,processed:v.processed,waste:v.waste,expense:v.expense,income:v.income,soil:soilAccepts(f),fee:soilAccepts(f)?soilFee(f):null,free:soilAccepts(f)&&f.own?freeSoil(f):null,capacity:f.own?facilityCapacity(f):null,total:totalSiteStock(f),raw:v.stock.rubble||0};
+  return {...f,kind:D.SITE_TYPES[f.type],products:facilityProducts(f).map(k=>({key:k,name:D.MATERIAL_PRODUCTS[k].n,price:sitePrice(f,k),stock:v.stock[k]||0,available:availableMaterial(f,k)})),market:f.own?null:livingEconomy().plants[f.id]||null,open:facilityOpen(f),queue:q.length,wait:q.reduce((a,x)=>a+x.left,0),received:v.received,sold:v.sold,processed:v.processed,waste:v.waste,expense:v.expense,income:v.income,soil:soilAccepts(f),fee:soilAccepts(f)?soilFee(f):null,free:soilAccepts(f)&&f.own?freeSoil(f):null,capacity:f.own?facilityCapacity(f):null,total:totalSiteStock(f),raw:v.stock.rubble||0};
 }
 function materialSites(){return allMaterialSites().map(siteInfo);}
 function siteRecord(f,txt,tonnes,amount){
@@ -5735,14 +5857,15 @@ function buyRubble(id,amount){
   if(S.money<price)return 'Nedostatok peňazí.';
   a.stock.rubble=(a.stock.rubble||0)+k;a.expense+=price;post('materialy','Dovezená triedená suť – '+f.name,-price);siteRecord(f,'Príjem sute od externého dodávateľa',k,-price);return '';
 }
-function sellMaterial(id,k,amount){
+function sellMaterial(id,k,amount,expectedUnit=null){
   const f=materialSite(id),n=Number(amount);if(!f?.own||f.readyAt>S.t||!facilityProducts(f).includes(k)||!Number.isFinite(n)||n<=0||n>500)return 'Neplatný predaj (najviac 500 t).';
   const a=siteData(f),v=Math.round(n*10)/10,day=Math.floor((S.t+360)/1440);
   if(a.saleDay!==day){a.saleToday=0;a.saleDay=day;}
   if(v<=0||v>availableMaterial(f,k)+1e-7)return 'Materiál nie je voľný na sklade.';
   if(a.saleToday+v>500)return 'Denný odber externých zákazníkov je najviac 500 t.';
-  const price=round(v*sitePrice(f,k)*.85,.01);
-  a.stock[k]=Math.max(0,a.stock[k]-v);a.sold+=v;a.saleToday+=v;a.income+=price;
+  const unit=sitePrice(f,k)*.85;if(expectedUnit!=null&&Math.abs(unit-expectedUnit)>1e-7)return 'Trhová cena sa zmenila, potvrďte novú cenu.';
+  const price=round(v*unit,.01);
+  a.stock[k]=Math.max(0,a.stock[k]-v);a.sold+=v;a.saleToday+=v;a.income+=price;marketPlayerSale(f.city,k,v);
   post('trzby-materialy','Predaj s odberom zákazníka – '+D.MATERIAL_PRODUCTS[k].n+' · '+f.name,price);siteRecord(f,'Predaj '+D.MATERIAL_PRODUCTS[k].n,v,price);return '';
 }
 // Výrobné prevádzky používajú spoločné zásoby materiálového modulu, s oddelenými kontraktmi pre mesto.
@@ -5947,7 +6070,7 @@ function industryDelivered(j){
     siteRecord(f,'Vlastná doprava – dodané '+D.MATERIAL_PRODUCTS[o.grade].n,o.w,0);
   }else{
     const a=siteData(f);a.income+=x.revenue;post('trzby-materialy','Predaj s vlastnou dopravou – '+f.name,x.revenue);j.ecoRevenue=x.revenue;
-    siteRecord(f,'Predaj s dopravou '+D.MATERIAL_PRODUCTS[o.grade].n,o.w,x.revenue);
+    marketPlayerSale(o.to,o.grade,o.w);marketDelivery(o.to);siteRecord(f,'Predaj s dopravou '+D.MATERIAL_PRODUCTS[o.grade].n,o.w,x.revenue);
   }
   const q=ecoData(j);if(j.networkLinkId)industrialRecord(j.networkLinkId,o.w,ecoTotal(q));siteData(f).expense+=money2(q.fuel+q.toll+q.other);
   emit('ok',V(j.vid).plate+': '+o.title+' – dodané '+o.w+' t.');
@@ -5958,7 +6081,7 @@ function industrySaleQuote(id,key,city,qty,vid,did){
   const a=siteData(f),day=Math.floor((S.t+360)/1440),sold=a.saleDay===day?a.saleToday:0;
   if(n>availableMaterial(f,key)+1e-7||sold+n>500)return {error:'Nedostatok voľného materiálu alebo denný limit predaja.'};
   const q=industryTransportFit(null,key,id,n,vid,did,city);if(q.error)return q;
-  const revenue=money2(n*sitePrice(f,key)*.85+Math.ceil(n/20)*(35+facilityDistance(f,city)*2.15));
+  const revenue=money2(n*D.MATERIAL_PRODUCTS[key].price*(f.m||1)*marketIndex(city,key)*.85+Math.ceil(n/20)*(35+facilityDistance(f,city)*2.15));
   return {...q,revenue,margin:money2(revenue-q.freight)};
 }
 function industrySale(id,key,city,qty,vid,did){
@@ -6254,7 +6377,7 @@ function tickMaterials(){
   for(const f of allMaterialSites()){
     const a=siteData(f);
     if(f.own&&D.FACILITY_TYPES[f.type]?.recipe){tickIndustry(f);continue;}
-    if(!f.own){if(minOfDay(S.t)===360&&isWorkday(S.t))for(const k of facilityProducts(f)){const cap=k==='asphalt'?500:k==='soil'?300:1800;a.stock[k]=Math.min(cap,(a.stock[k]||0)+cap*.65);}continue;}
+    if(!f.own){if(minOfDay(S.t)===360&&isWorkday(S.t)&&facilityProducts(f).includes('soil'))a.stock.soil=Math.min(300,(a.stock.soil||0)+195);continue;}
     if(!f.producing||!facilityOpen(f)||['soil','terminal','warehouse'].includes(f.type))continue;
     const opt=D.FACILITY_TYPES[f.type],space=Math.max(0,opt.capacity-totalSiteStock(f)-activeSoilLoads(f.id));
     let n=0,key=f.product;
@@ -7011,7 +7134,7 @@ function phaseDone(p, ph) {
 }
 function lateDays(p) { return p.deadline ? Math.max(0, Math.ceil((S.t - p.deadline) / 1440)) : 0; }
 function finishProject(p) {
-  p.status = 'done'; p.done = S.t;
+  p.status = 'done'; p.done = S.t;marketProject(p.city);
   const ld = lateDays(p);
   if (p.src === 'client' || p.src === 'state') {
     const penRate = Math.min(p.src === 'client' ? 0.2 : 0.15, ld * (p.src === 'client' ? 0.01 : 0.002));
@@ -8570,7 +8693,7 @@ function tickIntegrated(){
     else{
       const a=siteData(f);a.stock[c.key]-=c.qty;a.sold+=c.qty;
       const pay=money2(c.qty*c.price);a.income+=pay;const inv=invoiceIssue({client:'Pravidelný odberateľ '+cn(f.city),payer:'A',terms:30},pay,'Rámcový odber '+D.MATERIAL_PRODUCTS[c.key].n);
-      siteRecord(f,'Pravidelný odber – faktúra '+inv.no,c.qty,pay);c.runs++;c.tonnes+=c.qty;c.earned+=pay;c.reason='';
+      marketPlayerSale(f.city,c.key,c.qty);siteRecord(f,'Pravidelný odber – faktúra '+inv.no,c.qty,pay);c.runs++;c.tonnes+=c.qty;c.earned+=pay;c.reason='';
     }
     c.next+=7*1440;if(c.next<=S.t)c.next=S.t+7*1440;
   }
@@ -8901,7 +9024,7 @@ let simulationStage=null;
 function step() {
   simulationStage="Čas";S.t++;
   const mod = minOfDay(S.t);
-  simulationStage='Materiály';tickMaterials();simulationStage='Dielňa';tickWorkshop();simulationStage='Autobusy';tickPassenger();simulationStage='Obchod';tickBusiness();simulationStage='Železnica';tickRailway();simulationStage='Intermodálna doprava';tickIntegrated();
+  simulationStage='Živá ekonomika';if(S.t%1440===0)tickLivingEconomy();simulationStage='Materiály';tickMaterials();simulationStage='Dielňa';tickWorkshop();simulationStage='Autobusy';tickPassenger();simulationStage='Obchod';tickBusiness();simulationStage='Železnica';tickRailway();simulationStage='Intermodálna doprava';tickIntegrated();
   simulationStage='Jazdy';for (const job of S.jobs.slice()) tickJob(job);
   simulationStage='Dodávky techniky';tickDeliveries();simulationStage='Servis';tickService();simulationStage='Servisná sieť';tickNetwork();simulationStage='Hodinové stavby';tickSites();
   simulationStage='Odpočinok vodičov';// odpočinok vodičov mimo jazdy
@@ -9715,7 +9838,7 @@ function regionalStop(job){
     job.ecoRevenue=money2((job.ecoRevenue||0)+pay);
     const c=regionalContactSave(s.base,s.type);c.done++;if(late)c.late++;
     const contract=r.contracts.find(x=>x.id===s.contract);if(contract){contract.done++;if(late)contract.late++;}
-    S.stats.done++;if(late)S.stats.late++;S.rep=Math.max(0,Math.min(100,S.rep+(late?-2:.6)));
+    S.stats.done++;marketDelivery(s.to);if(late)S.stats.late++;S.rep=Math.max(0,Math.min(100,S.rep+(late?-2:.6)));
     const o={...s,eq:job.order.eq,km:km(s.from,s.to)};S.stats.byEq=S.stats.byEq||{};S.stats.byEq[o.eq]=(S.stats.byEq[o.eq]||0)+1;
     S.stats.maxKm=Math.max(S.stats.maxKm||0,o.km);const kr=CITY[s.to].kraj;S.stats.kraje=S.stats.kraje||[];if(SK_KRAJE.includes(kr)&&!S.stats.kraje.includes(kr))S.stats.kraje.push(kr);
     perfAdd('v',job.vid,0,pay);perfAdd('v',job.vid,3,1);perfAdd('p',job.did,0,pay);perfAdd('p',job.did,1,1);if(late){perfAdd('v',job.vid,4,1);perfAdd('p',job.did,2,1);}perfAdd('k','preprava',0,pay);perfAdd('k','preprava',1,1);perfRoute(o,pay);
@@ -9765,7 +9888,7 @@ function regionalEcoInvoices(row,ids){
 }
 
 window.ENGINE = {
-  rivalCompany,rivalCompanies,rivalMapState,rivalAcquisitionIssue,
+  rivalCompany,rivalCompanies,rivalMapState,rivalAcquisitionIssue,livingMarket,livingMarketMap,marketIndex,marketFreightIndex,
   industrialLinks,industrialNodes,industrialOptions,industrialMode,industrialSave,industrialInfo,industrialToggle,industrialRemove,industrialVehicleReserved,
   COMMAND_MAX_UNITS,COMMAND_MAX_STOPS,commandVehicleIssue,commandMoveQuote,commandMove,commandSpotOrders,commandOrderQuote,commandAcceptOrder,
   YARD_TYPES,YARD_CELLS,YARD_COLS,yardInfo,yardQuote,yardEdit,
@@ -9786,7 +9909,7 @@ window.ENGINE = {
   serviceFleet,workshopJourney,serviceContract,contractServiceCity,contractServiceFree,supportQuote, dispatchSupport, acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, dealerModels, dealerQuote, buyUsed, usedCategory, usedModel, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   businessState,partnerFreightQuote,partnerFreightAccept,supplyQuote,supplySign,supplyCancel,drawbarTow,trailerFits,driveLicence,
-  LEDGER_CAT, ledgerWindow, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, branchCampusInfo, branchCampusQuote, branchCampusUpgrade, branchCampusFuel, branchCampusWash, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, mkdContractView, mkdTerms, mkdIndexedPay, mkdAllocation, mkdSlot, mkdVehicle, mkdDriver, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
+  LEDGER_CAT, ledgerWindow, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, branchCampusInfo, branchCampusQuote, branchCampusUpgrade, branchCampusFuel, branchCampusWash, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, mkdContractView, mkdTerms, mkdIndexedPay, mkdAllocation, mkdSlot, mkdVehicle, mkdDriver, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, developmentGrantInfo, claimDevelopmentGrant, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, foremanStatus, setForeman, managementInfo, setManagement, runManagement, managementResolve,
