@@ -9,7 +9,7 @@ function fixture(seed=42){
   for(const name of ['geo','data','engine'])vm.runInContext(readFileSync(new URL('../app/game/js/'+name+'.js',import.meta.url),'utf8'),c);
   const {DATA:D,ENGINE:E}=c.window;
   const S=E.newState({id:'mkd-test'},{name:'Test MKD',hq:'BA',ico:'12345678'},D.START_PACKS[1],'normalna','free');
-  const v=S.vehicles.find(v=>v.cat==='tractor'),p=E.P(v.drv),offers=S.market.contracts.filter(c=>c.mkdRecurring);
+  const v=S.vehicles.find(v=>v.cat==='tractor'),p=E.P(v.drv),offers=S.market.contracts.filter(c=>c.mkdRecurring&&!c.domestic);
   const line=offers.find(c=>c.from==='BA'&&c.to==='PRG');
   S.money=500000;
   return {E,S,D,v,p,line,offers};

@@ -696,7 +696,12 @@ function plantModel(f,st){
   const bin=(x,z,key,color)=>{box(5.5,.16,6,x,.12,z,gray);for(const dx of [-2.7,2.7])box(.25,2.3,6,x+dx,1.15,z,white);box(5.5,2.3,.25,x,1.15,z-2.85,white);const o=heapMesh(color);g.add(o);heaps.push({mesh:o,key,x,z,max:2.6});};
   const conveyor=(x,z,l,angle)=>{const a=new T.Group();a.position.set(x,1.4,z);a.rotation.z=angle;g.add(a);a.add(H.box(l,.28,2.0,gray,l/2,0,0));for(const dz of [-1,1])a.add(H.box(l,.13,.12,accent,l/2,.27,dz));for(let i=0;i<Math.floor(l/1.5);i++){const r=H.cyl(.16,.16,1.72,black,i*1.5+.65,.28,0,10);r.rotation.x=Math.PI/2;a.add(r);moving.push({o:r,axis:'y',speed:2.8});}beam([x+l*Math.cos(angle)*.76,0,z],[x+l*Math.cos(angle)*.76,1.4+l*Math.sin(angle)*.76,z],.26,gray);};
   box(28,.12,27,0,.06,0,terrainMat('#9b9d98'));
-  if(f.type==='terminal'){
+  if(f.type==='warehouse'){
+    box(22,5.6,17,0,2.8,-2,white);box(23,.32,18,0,5.8,-2,gray);
+    for(const x of [-7,0,7]){box(4,4,.2,x,2,6.6,gray);for(let y=.4;y<4;y+=.4)box(3.9,.05,.22,x,y,6.75,steel);box(5,.25,3,x,.25,8,gray);}
+    box(8,.8,.15,0,4.9,6.7,roofSign('SKLAD','#374151',8,.8));
+    for(let i=0;i<Math.floor(10*Math.min(1,f.fill||0));i++){const x=-10+i%5*4,z=9+Math.floor(i/5)*2;box(2.4,.15,1.5,x,.2,z,gray);box(2,1.4,1.3,x,.95,z,accent);}
+  }else if(f.type==='terminal'){
     // Two rail tracks, bulk stock bays, loading gantry and handling vehicle.
     box(66,.14,30,0,.07,0,terrainMat('#9a9c97'));
     for(const z of [-8,-1]){
