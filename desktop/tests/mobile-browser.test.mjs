@@ -877,6 +877,17 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=temp-ok]').click()");
   assert.ok(await ev("ENGINE.tempConstructionList().length===1 && !!document.querySelector('[data-a=crew-temp-extend]')"));
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  // 0.86: isolated starter-scale regional dispatch workflow on a narrow phone viewport.
+  await ev("ENGINE.newState({id:'new-sector-test',name:'Nový hráč'},{name:'Distribúcia test',hq:'PO',ico:'12345678'},{money:60000,items:[['renault-trafic','furgon']],staff:[['driver',['B']]]},'normalna','career');ENGINE.setSimulationSpeed(0);ENGINE.S.tut={done:true};ENGINE.S.settings.evPopup=false;");
+  await go('zakazky');
+  await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=distribucia]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=regional-request][data-v=parcel]')"));
+  await ev("document.querySelector('[data-a=regional-request][data-v=parcel]').click();document.querySelector('[data-a=regional-request][data-v=collection]').click();document.querySelector('[data-a=regional-plan]').click()");
+  assert.ok(await ev("!!document.querySelector('#regional-vehicle') && !!document.querySelector('#regional-driver') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("{const rv=document.querySelector('#regional-vehicle');rv.value=ENGINE.S.vehicles.find(v=>v.model==='renault-trafic').id;rv.dispatchEvent(new Event('change',{bubbles:true}));}");
+  assert.ok(await ev("!document.querySelector('[data-a=regional-dispatch]').disabled && document.querySelector('#modal').innerText.includes('Poradie zastávok')"));
+  await ev("document.querySelector('[data-a=regional-dispatch]').click()");
+  assert.ok(await ev("ENGINE.S.jobs.some(j=>j.order?.regionalRun) && document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
   assert.deepEqual(errors,[]);
 });
 

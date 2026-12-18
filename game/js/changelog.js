@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.86.0',d:'2026-12-18',items:[
+    'Regionálna distribúcia od prvej úrovne: balíky, predajne, stavebniny, zvoz a expres; kombinovanie zásielok a návrh poradia zastávok s kontrolou kapacity, termínov a rezervácií.',
+    'Účtovanie za kus, zastávku, kilometer alebo okruh; doručenie a fakturácia jednotlivých zásielok, vratné palety, sedemdňové denné kontrakty a vlastné regionálne prekladiská.',
+    'Rozvoz používa existujúcu simuláciu jázd, ekonomiku, vodičov a kalendár. Zachované Mobile UI 2.0 a uložené kariéry.'
+  ]},
   {v:'0.85.0',d:'2026-12-18',items:[
     'Mobile UI 2.0 – nové riadiace centrum, spodné skratky na zákazky, dispečing, vozový park a areály, vyhľadávanie všetkých modulov a samostatná obrazovka upozornení.',
     'Prehľad prevádzky a rýchle akcie; dispečing s aktívnymi jazdami, voľnými vozidlami a dodávkami, areál s lokálnymi počtami majetku a skratkami na výrobu a budovy.',

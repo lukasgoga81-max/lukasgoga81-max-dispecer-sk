@@ -843,6 +843,24 @@ function buildCampus(st) {
       for(const x of [-4,0,4]){g.add(H.box(3,.13,.85,metal,x,.7,-3.0));g.add(H.box(3,.13,.85,metal,x,1.7,-3.0));for(const q of [-1,1])g.add(H.box(.12,2.65,.12,H.M.steel(),x+q*1.4,1.33,-2.7));}
     }else{for(const x of [-5.6,5.6])for(const z of [-3.6,3.6])g.add(H.box(.2,3.5,.2,metal,x,1.75,z));}
   }
+  // Distribučné prekladisko – samostatný objekt regionálnej základne.
+  if(st.regionalDepot){
+    const g=new T.Group();g.position.set(-78,0,-57);S.add(g);
+    const concrete=H.mat('#a6a6a0',{r:.92}),metal=H.mat('#9ca9b4',{r:.56,m:.25}),dark=H.mat('#334155',{r:.7});
+    g.add(H.box(16,.18,12,concrete,0,.09,0));
+    if(st.regionalDepot.ready){
+      g.add(H.box(16,4.6,.24,metal,0,2.3,-5.9));
+      for(const x of [-7.9,7.9])g.add(H.box(.25,4.6,12,metal,x,2.3,0));
+      g.add(H.box(16.6,.4,12.6,H.mat(st.color,{r:.5}),0,4.8,0));
+      g.add(H.box(16,1.3,.25,metal,0,3.98,5.9));
+      g.add(H.box(8.7,.8,.08,roofSign('REGIONÁLNE DEPO',st.color,8.7,.8),0,4,6.06));
+      for(const x of [-4,4]){
+        g.add(H.box(5.8,3.3,.16,dark,x,1.7,-5.65));
+        g.add(H.box(5.8,.22,2.0,concrete,x,.14,6.8));
+        for(const z of [1,3]){g.add(H.box(1.2,.15,1,H.mat('#a87945'),x,.25,z));g.add(H.box(.95,.8,.8,H.mat('#b49667'),x,.72,z));}
+      }
+    }else{for(const x of [-7.5,7.5])for(const z of [-5.5,5.5])g.add(H.box(.25,4.6,.25,metal,x,2.3,z));}
+  }
   // budovy
   for (const k of Object.keys(CPOS)) {
     const cur = st.lv[k] || 0, bb = (st.build || []).find(b => b.k === k);
@@ -915,7 +933,7 @@ function updateCampus(R, st, dt, time) {
     w.obj.position.x = w.p[0]; w.obj.position.z = w.p[1];
   }
 }
-const campusKey = st => JSON.stringify([st.city,st.toolDepot?.exists,st.toolDepot?.ready,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1,x.equipment,x.trains?.map(t=>t.id)]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
+const campusKey = st => JSON.stringify([st.city,st.toolDepot?.exists,st.toolDepot?.ready,!!st.regionalDepot,st.regionalDepot?.ready,st.fuelHere,(st.inbound||[]).map(x=>x.id),(st.plants||[]).map(x=>[x.id,x.type,x.progress>=1,x.equipment,x.trains?.map(t=>t.id)]),st.lv, (st.build || []).map(b => b.k + b.to + (b.own ? 'o' : '')), (st.parked || []).map(x=>[x.id,x.cat,x.color,x.trl?.id]), st.color, st.ini, st.whHere,(st.busFacilities||[]).map(f=>[f.id,f.type]),(st.buses||[]).map(b=>[b.id,b.spec.id,b.spec.color])]);
 const mountCampus = (el, g) => viewer(el, g, { build: buildCampus, sync() {}, update: updateCampus, key: campusKey, amb: (R,st) => (R.cons.length ? .8 : (st.plants||[]).some(x=>x.working)?.60:.25), ambName: 'yard', dist: 205, pitch: .72, yaw: .95, target: [0, 0, -22], dmin: 30, dmax: 360 });
 window.SITE3D = { mount, campus: mountCampus };
 })();
