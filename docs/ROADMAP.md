@@ -168,3 +168,11 @@ Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvi
 - Súkromný predaj kameniva, piesku a betónu: dodávateľ musí existovať v krajine do 120 km (betón do 45 km), zásoby a výroba sa rezervujú existujúcim dispečingom, materiál sa platí pri nakládke; predajná cena za tonu alebo dávku/jazdu, faktúra pri odovzdaní, betón po hernom limite čerstvosti nemá tržbu. Potrebný sklápač alebo autodomiešavač a vodič; nepredstiera nové materiálové areály v zahraničí.
 - Vlastný stroj bez strojníka: prenájom 2 dni, možnosť predĺžiť o 1–3 dni, pôvodná denná sadzba, opotrebenie a platba po dokončení dňa, konflikt s kalendárom odmietnutý. So strojníkom ide o skutočnú existujúcu stavbu s možnosťou predĺžiť o 1–3 pracovné dni za rovnakú sadzbu a pri voľnom kalendári. Starý prenájom ostáva nezmenený.
 - Rozšírenie kontaktov na všetky 27 krajín cez existujúce sídlo a základne. História a dôvera samostatná podľa základne; existujúce HQ kľúče sa zachovajú. Vnútroštátne regionálne trasy do 120 km; pri nedostatku blízkych modelovaných miest môže byť cieľ virtuálne okolie mesta (16 km, nie reálna adresa). Licenčné požiadavky existujúcich zahraničných základní sa nemenia. Všetky ceny a konkurencia sú herné, nie reálne údaje.
+
+
+## 0.84.0 – Kompletné regionálne stavebné zákazky
+
+- Šesť typov malých stavieb, od úrovne 1, s fázami výkopu, odvozu, dovozu a stavebných prác. Položková kalkulácia (vlastná, zmiešaná, subdodávky), marža a rezerva; jeden modelový dodatok pred nasadením dotknutých fáz.
+- Nový štart malej stavebnej firmy, malé sklápače, ľahký prepravník, minirýpadlo, valec a dumper; kontrola nosnosti a rezervácií.
+- Kompaktná čata, agentúrni pracovníci platení vopred na 7/14/30 dní, výkaz práce a bezpečné uvoľnenie pri vypršaní zmluvy. Sklad náradia pri vlastnej základni, 3D a 15 % úspora samotnej prevádzky čaty.
+- Nákup modelového materiálu pri miestnom predajcovi, ak vhodná herná prevádzka neexistuje. Modelové dávky, sadzby, nosnosti a technológie; nepredstavujú skutočný cenník alebo legislatívu.
