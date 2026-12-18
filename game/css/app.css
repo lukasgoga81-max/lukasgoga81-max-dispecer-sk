@@ -1338,3 +1338,17 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .m-site.market-marker rect{fill:#15803d;stroke:#e6f4ea;stroke-width:1.6;vector-effect:non-scaling-stroke}
 .m-site.market-marker.shortage rect{fill:#b45309;stroke:#fef3c7}
 .m-site.market-marker text{fill:white;font-weight:800;pointer-events:none}
+
+/* Living World – compact interactive response board */
+.world-panel{margin-bottom:14px}.world-panel .hd{flex-wrap:wrap}
+.world-events{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin-top:12px}
+.world-event{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;overflow-wrap:anywhere}
+.world-event>.hint{margin:0}.world-stats{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;font-size:.79rem;color:var(--mute)}
+.world-stats b{color:var(--text)}.world-loads{display:grid;gap:6px;min-width:0}
+.world-load{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0;min-width:0}
+.world-load>div:first-child{min-width:0}.world-load-action{display:grid;gap:4px;text-align:right;flex-shrink:0}
+.world-history{margin-top:10px}.world-history summary{cursor:pointer;font-weight:600}
+.m-site.market-marker.world-incident rect{fill:#7c3aed;stroke:#ede9fe;stroke-width:2.5}
+.m-route.world-corridor,.mapview.ml-on svg .m-route.world-corridor{stroke:#8b5cf6;stroke-width:3.5;stroke-dasharray:7 5;opacity:.95}
+.m-route.world-moving{stroke-dasharray:none}
+@media(max-width:480px){.world-event{padding:9px}.world-load{align-items:flex-start}.world-panel .earth-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
