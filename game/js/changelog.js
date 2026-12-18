@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.83.0',d:'2026-12-18',items:[
+    'Malé zákazky od prvej úrovne: práca pre stavebné firmy, výkop základov a prípojok, úprava pozemku, odvoz zeminy a demolácie; vlastné malé projekty s existujúcimi fázami.',
+    'Súkromný predaj kameniva, piesku a čerstvého betónu: skutočné dodávky, cena nákupu, zásoby, faktúra, vlastná obchodná cena a kontrola čerstvosti.',
+    'Prenájom vlastného stroja bez strojníka alebo s obsluhou, denná sadzba a predĺženie suchého nájmu. Súťaž s modelovou konkurenciou podľa ceny, kapacity a reputácie.',
+    'Regionálny obchod vo všetkých 27 krajinách EÚ podľa sídla a pobočky, samostatné vzťahy a lokálne trasy do 120 km. Materiálové dodávky len tam, kde existuje vhodná herná prevádzka.'
+  ]},
   {v:'0.82.0',d:'2026-12-18',items:[
     'Lokálni zákazníci od prvého dňa kariéry: krátke prepravy, prichádzajúce dopyty, obchodná dôvera, reklamácie, lepšie podmienky a týždňové kontrakty.',
     'Cestné vozidlá a návesy z bazáru na 7, 14 alebo 30 dní, predĺženie, vrátenie alebo odkúpenie. Možnosť leasingu jazdenej cestnej techniky.',
