@@ -123,15 +123,15 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await go('upozornenia');
   assert.ok(await ev("document.querySelector('#view').innerText.includes('Prevádzkové upozornenia')"));
   await ev("document.querySelector('#more-nav').click()");
-  await ev("const q=document.querySelector('#nav-search');q.value='dielna';q.dispatchEvent(new Event('input',{bubbles:true}))");
+  await ev("(()=>{const q=document.querySelector('#nav-search');q.value='dielna';q.dispatchEvent(new Event('input',{bubbles:true}));})()");
   assert.ok(await ev("[...document.querySelectorAll('#nav a')].filter(a=>a.getClientRects().length).some(a=>a.getAttribute('href')==='#dielna')"));
   assert.ok(await ev("!document.querySelector('#nav a[href=\"#banka\"]').getClientRects().length"));
   await ev("document.querySelector('#nav-close').click()");
   await go('zakazky');
   assert.ok(await ev("document.querySelector('[data-tab-picker=zakazky]').getClientRects().length>0"));
-  await ev("const t=document.querySelector('[data-tab-picker=zakazky]');t.value='male';t.dispatchEvent(new Event('change',{bubbles:true}))");
+  await ev("(()=>{const picker=document.querySelector('[data-tab-picker=zakazky]');picker.value='male';picker.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await until(()=>ev("!!document.querySelector('#regional-city')"));
-  await ev("const t=document.querySelector('[data-tab-picker=zakazky]');t.value='prepravy';t.dispatchEvent(new Event('change',{bubbles:true}))");
+  await ev("(()=>{const picker=document.querySelector('[data-tab-picker=zakazky]');picker.value='prepravy';picker.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await until(()=>ev("!!document.querySelector('[data-a=order]')"));
   await go('areal');
   assert.ok(await ev("!!document.querySelector('.campus-mobile-tools') && !!document.querySelector('#campus-city') && !!document.querySelector('#campus-buildings')"));
