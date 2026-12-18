@@ -21,10 +21,10 @@ function setup() {
   vm.runInContext(slice('const MOBILE_NAV =', 'const TITLES ='), ctx);
   return { ctx, mobile, el: id => elements.get('#' + id) };
 }
-test('mobilná navigácia má šesť dostupných vstupov vrátane projektov a celého menu', () => {
+test('mobilná navigácia má šesť dostupných vstupov vrátane flotily, areálu a celého menu', () => {
   const { ctx } = setup();
   const html = vm.runInContext('mobileNavHtml()', ctx);
-  assert.deepEqual([...html.matchAll(/data-bn="([^"]+)"/g)].map(m => m[1]), ['prehlad','mapa','zakazky','dispecing','projekty']);
+  assert.deepEqual([...html.matchAll(/data-bn="([^"]+)"/g)].map(m => m[1]), ['prehlad','zakazky','dispecing','flotila','areal']);
   assert.match(html, /id="more-nav"[^>]+aria-controls="side"[^>]+aria-expanded="false"/);
   assert.equal(vm.runInContext('navCount(1000)', ctx), '99+');
 });
@@ -75,4 +75,27 @@ test('karty majú dostupné akcie, široké fázy a zachovávajú pôvodné úda
   assert.match(css, /table\.stack td\.mobile-wide/);
   assert.match(css, /max-width:359px/);
   assert.match(css, /orientation:landscape/);
+});
+
+
+test('dlhé kategórie majú mobilný výber všetkých sekcií, krátke ponechávajú tlačidlá',()=>{
+  const ctx=vm.createContext({esc:String});
+  vm.runInContext(slice('function sectionTabs(', 'function switchSection('),ctx);
+  const items=Array.from({length:8},(_,i)=>['s'+i,'Sekcia '+i,i]);
+  const html=ctx.sectionTabs('projekty',items,'s5');
+  assert.match(html,/data-tab-picker="projekty"/);
+  assert.match(html,/value="s5" selected/);
+  assert.equal((html.match(/<option /g)||[]).length,8);
+  assert.equal((html.match(/data-a="tab"/g)||[]).length,8);
+  assert.doesNotMatch(ctx.sectionTabs('flotila',items.slice(0,3),'s1'),/data-tab-picker/);
+});
+test('mobilný redizajn ponechá skutočné dáta a pôvodné akcie',()=>{
+  assert.match(ui,/function mobileCommand\(/);
+  assert.match(ui,/function vUpozornenia\(/);
+  assert.match(ui,/upozornenia:vUpozornenia/);
+  assert.match(ui,/id="nav-search"/);
+  assert.match(ui,/id="campus-production"/);
+  assert.match(ui,/data-a="campus-jump"/);
+  assert.match(css,/section-nav-long \.section-picker/);
+  assert.match(css,/\.dispatch-layout \.dispatch-main\{order:-1\}/);
 });

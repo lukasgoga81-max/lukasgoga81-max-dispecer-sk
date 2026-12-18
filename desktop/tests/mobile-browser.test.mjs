@@ -116,6 +116,26 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('#ld-win').click()");
   await until(()=>ev("!!document.querySelector('#more-nav') && !document.querySelector('#loader')"));
   const go=async route=>{await ev('location.hash='+JSON.stringify(route)); await until(()=>ev('document.querySelector("#bnav [data-bn='+route+']")?.classList.contains("on") || document.querySelector("#nav a.on")?.getAttribute("href")==="#'+route+'"')); await sleep(100);};
+  // 0.85: mobile command UI, full module directory and section picker.
+  await go('prehlad');
+  assert.ok(await ev("!!document.querySelector('.mobile-command .command-account') && document.querySelector('.mobile-command').getClientRects().length>0"));
+  await ev("document.querySelector('#header-alert').click()");
+  await go('upozornenia');
+  assert.ok(await ev("document.querySelector('#view').innerText.includes('Prevádzkové upozornenia')"));
+  await ev("document.querySelector('#more-nav').click()");
+  await ev("(()=>{const q=document.querySelector('#nav-search');q.value='dielna';q.dispatchEvent(new Event('input',{bubbles:true}));})()");
+  assert.ok(await ev("[...document.querySelectorAll('#nav a')].filter(a=>a.getClientRects().length).some(a=>a.getAttribute('href')==='#dielna')"));
+  assert.ok(await ev("!document.querySelector('#nav a[href=\"#banka\"]').getClientRects().length"));
+  await ev("document.querySelector('#nav-close').click()");
+  await go('zakazky');
+  assert.ok(await ev("document.querySelector('[data-tab-picker=zakazky]').getClientRects().length>0"));
+  await ev("(()=>{const picker=document.querySelector('[data-tab-picker=zakazky]');picker.value='male';picker.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await until(()=>ev("!!document.querySelector('#regional-city')"));
+  await ev("(()=>{const picker=document.querySelector('[data-tab-picker=zakazky]');picker.value='prepravy';picker.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await until(()=>ev("!!document.querySelector('[data-a=order]')"));
+  await go('areal');
+  assert.ok(await ev("!!document.querySelector('.campus-mobile-tools') && !!document.querySelector('#campus-city') && !!document.querySelector('#campus-buildings')"));
+  await go('prehlad');
   const bounds=()=>ev("({width:innerWidth,scroll:document.documentElement.scrollWidth,nav:document.querySelector('#bnav').getBoundingClientRect().height,buttons:[...document.querySelectorAll('#spd button')].map(e=>e.getBoundingClientRect().width)})");
   for(const [w,h] of [[320,680],[390,844],[800,1100],[915,420]]) {
     await resize(w,h); await sleep(160);

@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.85.0',d:'2026-12-18',items:[
+    'Mobile UI 2.0 – nové riadiace centrum, spodné skratky na zákazky, dispečing, vozový park a areály, vyhľadávanie všetkých modulov a samostatná obrazovka upozornení.',
+    'Prehľad prevádzky a rýchle akcie; dispečing s aktívnymi jazdami, voľnými vozidlami a dodávkami, areál s lokálnymi počtami majetku a skratkami na výrobu a budovy.',
+    'Na malých displejoch výber dlhých podsekcií v rozbaľovacom zozname, čitateľnejšie karty, formuláre, tlačidlá, mapa a servisné dialógy. Všetky herné mechaniky, uložené kariéry a režimy času ostávajú.'
+  ]},
   {v:'0.84.0',d:'2026-12-18',items:[
     'Kompletné malé stavebné zákazky od prvej úrovne: príjazdy, ploty, odvodnenie, základová doska, terénne úpravy a menšie demolácie. Položková kalkulácia, marža, rezerva a jeden dohodnutý dodatok.',
     'Kompaktné vozidlá a stroje, ľahký prepravník, nový štart malej stavebnej firmy. Kompaktná čata s jedným vedúcim a pracovníkom, agentúrne zmluvy na 7, 14 alebo 30 dní a výkaz odpracovaných hodín.',
