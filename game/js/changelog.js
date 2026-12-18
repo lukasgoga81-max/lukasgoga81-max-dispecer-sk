@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.92.0',d:'2026-12-18',items:[
+    'Industrial Network – prepojte lomy, sklady, výrobu, dodávateľov a aktívne stavby priamo na operačnej mape. Funkcia je dostupná od začiatku kariéry.',
+    'Logistické linky majú cieľové zásoby, chránenú rezervu, veľkosť dávky, denný limit a prioritu. Vyberte vlastné vozidlá, externú dopravu alebo interný presun v rovnakom meste.',
+    'Sieť vytvára skutočné jazdy a dodávky, kontroluje skladovú kapacitu vrátane materiálu na ceste, rezervácie, vodičov a hotovosť. Aktívna linka má prednosť pred starým automatickým zásobovaním.',
+    'Živé trasy na mape, stav dodávok, náklady, zásoby a denný objem; pozastavenie linky nezruší už vypravené jazdy.'
+  ]},
   {v:'0.91.0',d:'2026-12-18',items:[
     'Living Europe – operačné centrum: vyberte jednotlivé vozidlá alebo skupiny na mape a zadávajte priame príkazy už od prvej úrovne kariéry.',
     'Taktický presun: až 12 vozidiel a 6 bodov trasy, automatické párovanie rôznych vodičov, odhad nákladov a všetky medzizastávky sú skutočné jazdy. Kontrola rezervácií, zmlúv a servisu pred vypravením celej skupiny.',
