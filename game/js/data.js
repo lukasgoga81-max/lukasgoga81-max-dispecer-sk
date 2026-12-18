@@ -481,7 +481,8 @@ const SITE_KINDS = [
   { n:'Dovoz a miešanie betónu na stavbe',need:'mixer',hours:[6,8],days:[1,4] },
   { n:'Čerpanie betónu',need:'pump',hours:[6,8],days:[1,3] },
   { n:'Čistenie komunikácií',need:'sweeper',hours:[6,8],days:[1,4] },
-  { n:'Kropenie staveniska a potláčanie prachu',need:'water',hours:[6,8],days:[1,4] }
+  { n:'Kropenie staveniska a potláčanie prachu',need:'water',hours:[6,8],days:[1,4] },
+  { n:'Vnútrostaveniskový presun zeminy',need:'dumper',hours:[6,8],days:[1,3] }
 ];
 /* Ktoré stroje vyhovujú požiadavke */
 const MACHINE_FIT = {
@@ -653,14 +654,14 @@ const START_PACKS = [
     items: [['renault-trafic', 'furgon'], ['vw-crafter', 'furgon'], ['skoda-octavia']], staff: [['driver', ['B']], ['driver', ['B']], ['driver', ['B', 'C1']]] },
   { id: 'naklad', sector: 'transport', n: 'Nákladná doprava', txt: 'Ťahač s plachtovým návesom, 12 t nákladné, 3 vodiči', money: 160000,
     items: [['daf-xg480'], ['krone-profiliner'], ['iveco-eurocargo-120', 'plachta']], staff: [['driver', ['B', 'C1', 'C', 'CE']], ['driver', ['B', 'C1', 'C']], ['driver', ['B', 'C1', 'C', 'CE']]] },
-  {id:'lokalstav',sector:'construction',n:'Malá stavebná firma',txt:'Minirýpadlo, malý sklápač, strojník a vodič; kompaktné zákazky a čaty',money:85000,items:[['eis-mini18'],['eis-daily-tip','sklapac']],staff:[['operator',['B','STROJ']],['driver',['B']]]},
   { id: 'stavby', sector: 'construction', n: 'Stavebná spoločnosť', txt: 'Rýpadlo-nakladač JCB, sklápač 8x4, strojník a vodič', money: 140000,
     items: [['jcb-3cx'], ['man-tgs-41']], staff: [['operator', ['B', 'STROJ']], ['driver', ['B', 'C1', 'C']]] },
   { id: 'prazdna', sector: 'general', n: 'Univerzálna firma', txt: 'Len kapitál, všetko si nakúpiš sám', money: 420000, items: [], staff: [] },
   { id: 'materialy', sector: 'industry', n: 'Výroba materiálov', txt: 'Vlastný kameňolom, sklápač 8×4 a vodič; frakcia 0/32', money: 800000, facility: 'quarry',
     items: [['man-tgs-41']], staff: [['driver', ['B', 'C1', 'C']]] },
   { id: 'autobusy', sector: 'passenger', n: 'Mestská autobusová doprava', txt: 'Mestský autobus 12 m, licencia MHD a dvaja vodiči D', money: 360000, bus: 'city12', busCrew: 2, items: [], staff: [] },
-  { id: 'zeleznica', sector: 'railway', n: 'Železničná nákladná doprava', txt: 'Dieselový rušeň, 4 otvorené vagóny, licencia a rušňovodič', money: 650000, railway: true, items: [], staff: [] }
+  { id: 'zeleznica', sector: 'railway', n: 'Železničná nákladná doprava', txt: 'Dieselový rušeň, 4 otvorené vagóny, licencia a rušňovodič', money: 650000, railway: true, items: [], staff: [] },
+  {id:'lokalstav',sector:'construction',n:'Malá stavebná firma',txt:'Minirýpadlo, malý sklápač, strojník a vodič; kompaktné zákazky a čaty',money:85000,items:[['eis-mini18'],['eis-daily-tip','sklapac']],staff:[['operator',['B','STROJ']],['driver',['B']]]}
 ];
 
 
