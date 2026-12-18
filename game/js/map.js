@@ -177,6 +177,16 @@ function MapView(el, opts = {}) {
     gR.innerHTML = data.routes.map(r => `<path class="m-route ${r.cls || ''}" d="${path(r.pts)}"/>`).join('');
     gS.innerHTML = data.sites.map(t => { const [x, y] = px(t.p); const r = 6.5 * s; return `<g class="m-site ${t.cls || ''}" data-kind="${t.kind||'site'}" data-id="${t.id}" transform="translate(${f1(x)},${f1(y)})"><rect x="${f1(-r)}" y="${f1(-r)}" width="${f1(2 * r)}" height="${f1(2 * r)}" rx="${f1(1.5 * s)}"/><path d="M${f1(-r * 0.55)},${f1(r * 0.45)}L0,${f1(-r * 0.55)}L${f1(r * 0.55)},${f1(r * 0.45)}Z"/><title>${esc(t.title)}</title></g>`; }).join('');
     gS.innerHTML += (data.events || []).map(t => { const [x, y] = px(t.p); const r = 6 * s; return `<g class="m-evt ${t.cls || ''}" transform="translate(${f1(x + 9 * s)},${f1(y - 9 * s)})"><path d="M0,${f1(-r)}L${f1(r)},${f1(r * 0.8)}L${f1(-r)},${f1(r * 0.8)}Z"/><text y="${f1(r * 0.55)}" text-anchor="middle" font-size="${f1(7 * s)}">!</text><title>${esc(t.title)}</title></g>`; }).join('');
+    // Taktické body: mapa obsahuje iba viditeľné mestá, body rozpracovanej trasy vždy.
+    const zoom=SKW/vb[2];
+    gS.innerHTML+=(data.commandCities||[]).filter(t=>{
+      if(t.active)return true;
+      if(zoom<.28&&t.pop<1000||zoom<.7&&t.pop<70||zoom<1.6&&t.pop<20)return false;
+      const [x,y]=px(t.p);return x>=vb[0]-20*s&&x<=vb[0]+vb[2]+20*s&&y>=vb[1]-20*s&&y<=vb[1]+vb[3]+20*s;
+    }).map(t=>{
+      const [x,y]=px(t.p),r=(t.active?10:8.5)*s;
+      return `<g class="m-site m-command-city ${t.active?'active':''}" data-kind="command-city" data-id="${esc(t.id)}" transform="translate(${f1(x-9*s)},${f1(y-10*s)})"><circle r="${f1(r)}"/><text y="${f1(3.2*s)}" font-size="${f1(9*s)}">${esc(t.label||'+')}</text><title>${esc(t.title)}</title></g>`;
+    }).join('');
     const M3 = window.M3D && window.M3D.ok() ? window.M3D : null;
     gU.innerHTML = data.units.map(u => {
       const [x, y] = px(u.p);
@@ -196,7 +206,7 @@ function MapView(el, opts = {}) {
   });
   svg.addEventListener('wheel', e => { if (ml) return; e.preventDefault(); const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, x, y); }, { passive: false });
   const ptrs = new Map(); let pinch = null, moved = false, downAt = null;
-  svg.addEventListener('pointerdown', e => { if (!ml) svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = false; downAt = [e.clientX, e.clientY]; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), vb: vb.slice() }; } });
+  svg.addEventListener('pointerdown', e => { if (!ml) svg.setPointerCapture(e.pointerId); if(!ptrs.size){moved=false;downAt=[e.clientX,e.clientY];} ptrs.set(e.pointerId, [e.clientX, e.clientY]); if(ptrs.size>1)moved=true; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), vb: vb.slice() }; } });
   svg.addEventListener('pointermove', e => {
     if (!ptrs.has(e.pointerId)) return;
     const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
@@ -214,12 +224,12 @@ function MapView(el, opts = {}) {
   });
   const up = e => {
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
-    if (!moved && e.type === 'pointerup') {
+    if (!moved && !ptrs.size && e.type === 'pointerup') {
       const t = document.elementFromPoint(e.clientX, e.clientY);
       const g = t && t.closest('[data-kind]');
-      if (g && opts.onSelect) opts.onSelect(g.dataset.kind, ['port','railterminal'].includes(g.dataset.kind)?g.dataset.id:+g.dataset.id);
+      if (g && opts.onSelect) opts.onSelect(g.dataset.kind, ['port','railterminal','command-city'].includes(g.dataset.kind)?g.dataset.id:+g.dataset.id);
     }
-    if (moved && !ml) drawLabels();
+    if (moved && !ml){drawLabels();if(data.commandCities?.length)drawDynamic();}
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('dblclick', e => { if (ml) return; const [x, y] = toSvg(e.clientX, e.clientY); zoomAt(1.8, x, y); });
