@@ -523,13 +523,13 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   })()`);
   await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:yp.x,y:yp.y,button:'left',clickCount:1});
   await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:yp.x,y:yp.y,button:'left',clickCount:1});
-  await until(()=>ev("document.querySelector('[data-a=yard-cell][data-id=1]').getAttribute('aria-pressed')==='true'"));
+  await until(()=>ev("document.querySelector('[data-a=yard-cell][data-id=\"1\"]').getAttribute('aria-pressed')==='true'"));
   assert.equal(await ev('ENGINE.S.money'),yard.money);
   await ev("document.querySelector('[data-a=yard-apply]').click()");
   assert.equal(await ev(`ENGINE.yardInfo(${JSON.stringify(yard.city)}).cells[1]`),'park');
   assert.equal(await ev('ENGINE.parkCap()'),yard.cap+3);
   assert.equal(await ev('ENGINE.S.money'),yard.money-3600);
-  await ev("document.querySelector('[data-a=yard-move]').click();document.querySelector('[data-a=yard-cell][data-id=2]').click();document.querySelector('[data-a=yard-apply]').click()");
+  await ev("document.querySelector('[data-a=yard-move]').click();document.querySelector('[data-a=yard-cell][data-id=\"2\"]').click();document.querySelector('[data-a=yard-apply]').click()");
   assert.equal(await ev(`ENGINE.yardInfo(${JSON.stringify(yard.city)}).cells[2]`),'park');
   assert.equal(await ev('ENGINE.S.money'),yard.money-3960);
   assert.ok(await ev("document.querySelector('.yard-blueprint').scrollWidth<=document.querySelector('.yard-blueprint').clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1"));
