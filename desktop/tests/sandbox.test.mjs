@@ -38,3 +38,17 @@ test('sandbox: kópia, peniaze, odomknutie, technika, dielňa, suroviny, nábor,
   E.S=E.migrate(JSON.parse(JSON.stringify(copy)));assert.equal(E.S.sandbox,true);
   E.S=S;assert.equal(JSON.stringify(S),before);
 });
+test('sandbox: dokončenie pobočky a doplnenie výroby pri sklade alebo termináli bez receptúry',()=>{
+  const {E,S}=fixture();E.S=E.sandboxClone(S);E.sandboxUnlock();E.sandboxMoney(10000000);
+  assert.equal(E.openBranch('KE','parkovisko'),'');
+  assert.equal(E.branchCampusUpgrade('KE','dielna'),'');
+  assert.equal(E.buyMaterialFacility('warehouse','PO'),'');
+  assert.equal(E.buyMaterialFacility('concrete','PO'),'');
+  assert.equal(E.sandboxBuild(),'');
+  assert.equal(E.branchCampusInfo('KE').lv.dielna,1);
+  assert.equal(E.sandboxStock(),'');
+  const wh=E.industryInfo('PO').facilities.find(f=>f.type==='warehouse');assert.equal(wh.total,0);
+  for(let i=0;i<2200;i++)E.step();
+  assert.equal(E.simulationStage,null);
+  assert.equal(E.S.t,2200);
+});
