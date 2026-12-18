@@ -867,7 +867,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   for(const w of [320,390,800]){await resize(w,844);await sleep(80);assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));}
   await ev("document.querySelector('[data-a=living-map]').click()");
   await until(()=>ev("document.querySelector('#mapF')?.value==='market' && document.querySelectorAll('.market-marker').length===8"));
-  await ev("document.querySelector('[data-a=mapsel][data-k=market-region][data-id=6]').click()");
+  await ev(`document.querySelector('[data-a=mapsel][data-k=market-region][data-id="6"]').click()`);
   assert.ok(await ev("!!document.querySelector('[data-a=living-open]')"));
   await ev("document.querySelector('[data-a=living-open]').click()");
   await until(()=>ev("!!document.querySelector('[data-a=living-region][data-v=PO][aria-pressed=true]')"));
@@ -875,6 +875,17 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await until(()=>ev("!!document.querySelector('.fac-card')"));
   assert.ok(await ev("document.querySelector('.fac-grid').innerText.includes('Výroba pri uzávierke')"));
   await resize(390,844);
+
+  // Annual state development grant: confirmation, exact balance and disabled duplicate claim.
+  await go('banka');
+  await until(()=>ev("!!document.querySelector('[data-a=development-grant]')"));
+  const grantBefore=await ev("ENGINE.S.money");
+  await ev("document.querySelector('[data-a=development-grant]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=m-ok]')"));
+  await ev("document.querySelector('[data-a=m-ok]').click()");
+  await until(()=>ev("document.querySelector('[data-a=development-grant]')?.disabled===true"));
+  assert.equal(await ev("ENGINE.S.money"),grantBefore+1000000);
+  assert.ok(await ev("ENGINE.developmentGrantInfo().claimed && document.documentElement.scrollWidth<=innerWidth+1"));
 
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.

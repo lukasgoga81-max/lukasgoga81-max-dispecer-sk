@@ -95,3 +95,22 @@ test('Living Economy: active rival material schedules create regional demand, da
   }
   assert.ok(E.materialSites().filter(f=>!f.own).every(f=>f.products.every(p=>Number.isFinite(p.price)&&p.stock>=0&&p.stock<=(p.key==='asphalt'?500:p.key==='soil'?300:1800))));
 });
+
+test('Development grant: optional day-one funding, not revenue or a loan, persisted calendar-year eligibility',()=>{
+  let {E,S}=fixture();assert.equal(S.career.level,1);
+  const old=S.money, debt=E.debt(), year=E.date(S.t).getUTCFullYear(), report=E.yearReport(year);
+  const q=E.developmentGrantInfo();assert.equal(q.year,year);assert.equal(q.amount,1000000);assert.equal(q.claimed,false);assert.equal(S.money,old);
+  assert.equal(E.claimDevelopmentGrant(year),'');assert.equal(S.money,old+1000000);assert.equal(E.debt(),debt);assert.equal(S.bank.loans.length,0);
+  assert.equal(E.yearReport(year).rev,report.rev);assert.equal(E.yearReport(year).net,report.net);
+  assert.equal(E.yearReport(year).cats['dotacia-rozvoj'],1000000);
+  assert.ok(E.claimDevelopmentGrant(year));assert.equal(S.money,old+1000000);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;
+  assert.equal(E.developmentGrantInfo().claimed,true);assert.ok(E.claimDevelopmentGrant(year));
+  delete S.bank.developmentGrants;S.ledger=[];assert.equal(E.developmentGrantInfo().claimed,true);
+  assert.ok(E.claimDevelopmentGrant(year));assert.equal(S.money,old+1000000);
+  const next=(Date.UTC(year+1,0,1)-E.date(0).getTime())/60000;
+  S.t=next-1;assert.ok(E.claimDevelopmentGrant(year));
+  S.t=next;assert.equal(E.developmentGrantInfo().claimed,false);assert.ok(E.claimDevelopmentGrant(year));
+  assert.equal(E.claimDevelopmentGrant(year+1),'');assert.equal(S.money,old+2000000);
+  assert.ok(E.claimDevelopmentGrant(year+1));assert.equal(E.yearReport(year+1).cats['dotacia-rozvoj'],1000000);
+});

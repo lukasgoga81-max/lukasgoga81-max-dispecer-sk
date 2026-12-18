@@ -45,7 +45,7 @@ test('dohodnuté objemové práce zachovajú bilanciu zeminy, zvolenú rýchlos�
 });
 test('nová subdodávka materiálu rezervuje skutočné množstvo a zaplatí iba dohodnutú cenu',()=>{
  const {E,S}=fixture(),p=project(E,S,'plocha',false),ph=p.phases.find(x=>x.k==='material');ph.qty=2;ph.w=10;assert.equal(E.setProjectSupplier(p.id,ph.i,-105,'stone32'),'');const f=E.materialSite(-105),stock=()=>E.siteInfo(f).products.find(x=>x.key==='stone32'),before=stock().stock,q=book(E,p,ph,'vychod');assert.equal(stock().available,before-20);assert.equal(payments(S).length,0);
- S.t=ph.subContract.ready;for(let n=0;n<4*1440&&ph.done<ph.qty;n++)E.step();assert.equal(ph.done,ph.qty);assert.ok(S.materials.entries.some(x=>x.id===f.id&&x.txt.includes('Výdaj subdodávke')&&x.tonnes===20));assert.equal(stock().stock,before-20);assert.equal(E.projectSubDue(p),q.price);assert.equal(payments(S).length,0);E.cancelProject(p.id);assert.equal(p.subPaid,q.price);assert.equal(payments(S).length,1);
+ S.t=ph.subContract.ready;let prior;for(let n=0;n<4*1440&&ph.done<ph.qty;n++){prior=stock().stock;assert.ok(prior>=20);E.step();}assert.equal(ph.done,ph.qty);assert.ok(S.materials.entries.some(x=>x.id===f.id&&x.txt.includes('Výdaj subdodávke')&&x.tonnes===20));assert.equal(stock().stock,prior-20);assert.equal(E.projectSubDue(p),q.price);assert.equal(payments(S).length,0);E.cancelProject(p.id);assert.equal(p.subPaid,q.price);assert.equal(payments(S).length,1);
 });
 test('0.76: zmluvná subdodávka pracuje po úsekoch počas objemového výkopu a odvozu bez predčasnej úhrady',()=>{
   const {E,S}=fixture(),p=project(E,S,'plocha',false),[dig,haul,mat,build]=p.phases;

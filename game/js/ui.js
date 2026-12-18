@@ -3556,7 +3556,7 @@ function phaseModal(pid, i) {
 }
 /* ---------- banka ---------- */
 function vBanka() {
-  const s = S(), b = E.bankInfo();
+  const s = S(), b = E.bankInfo(), g = E.developmentGrantInfo();
   const st = filters.loan || (filters.loan = { amount: Math.min(100000, b.limit) || 50000, months: 36 });
   if (st.amount > b.limit && b.limit >= 5000) st.amount = Math.floor(b.limit / 1000) * 1000;
   const rate = E.loanRate(st.months), mon = E.annuity(st.amount, rate, st.months);
@@ -3566,6 +3566,11 @@ function vBanka() {
    <div class="kpi"><span>Kontokorent</span><b>${eur(b.overdraft)}</b><small>úrok ${nf1.format(b.odRate * 100)} % p. a. z prečerpania</small></div>
    <div class="kpi"><span>Úvery a leasingy spolu</span><b>${eur(b.debt)}</b><small>${loans.length} úverov, ${s.leases.filter(l => l.left > 0).length} leasingov</small></div>
    <div class="kpi"><span>Úverový rámec</span><b>${eur(b.limit)}</b><small>podľa majetku ${eur(b.fleetValue)} a spoľahlivosti</small></div></div>
+  <section class="card" style="margin-bottom:16px"><div class="hd"><h2>Štátna podpora rozvoja podnikania</h2></div><div class="bd">
+   <div class="sum"><div><span>Nenávratný ročný príspevok</span><b>${eur(g.amount)}</b></div><div><span>Herný rok ${g.year}</span><b class="${g.claimed?'':'ok'}">${g.claimed?'Vyčerpaný':'Dostupný'}</b></div></div>
+   <p class="hint">Raz za kalendárny herný rok, už od začiatku kariéry. Bez úrokov a splátok. Nevyčerpaný príspevok sa neprenáša do ďalšieho roka.</p>
+   <button class="btn pri" data-a="development-grant" ${g.claimed?'disabled':''}>${g.claimed?'Príspevok vyčerpaný':'Požiadať o '+eur(g.amount)}</button>
+   ${g.claimed?`<p class="hint">Ďalší príspevok od 1. 1. ${g.nextYear}.${g.claimedAt!=null?' Čerpané '+E.fmtDate(g.claimedAt)+'.':''}</p>`:''}</div></section>
   <div class="cols"><section class="card"><div class="hd"><h2>Úvery</h2></div><div class="bd np">${table([{ h: 'Úver', k: 'n' }, { h: 'Istina', k: 'a', num: true }, { h: 'Zostáva', k: 'l', num: true }, { h: 'Sadzba', k: 'r', num: true }, { h: 'Splátka', k: 'm', num: true }, { h: 'Splátky', k: 'p', num: true }, { h: '', k: 'x', act: true }],
     loans.map(l => ({ n: `<b>${esc(l.no)}</b><span class="sub">od ${E.fmtDate(l.start)}</span>`, a: eur(l.amount), l: `<b>${eur(l.left)}</b>`, r: nf2.format(l.rate * 100) + ' %', m: eur2(l.monthly), p: `${l.paid} / ${l.months}`, x: `<button class="btn sm" data-a="loan-repay" data-id="${l.id}">Splatiť</button>` })), { empty: 'Nemáte žiadny úver.' })}</div></section>
   <section class="card"><div class="hd"><h2>Žiadosť o úver</h2></div><div class="bd">
@@ -4767,6 +4772,7 @@ document.addEventListener('click', e => {
     case 'p-own-start': { const k = b.dataset.v, city = filters.ownCity || S().company.hq; confirmModal(`Začať: ${D.PROJECTS[k].n}?`, `Kúpite pozemok v meste ${cn(city)} za ${eur(E.landPrice(k, city))}. Fázy potom zadáte vlastnou technikou alebo subdodávkami v karte Rozbehnuté.`, 'Kúpiť pozemok', () => { const r = E.startOwn(k, city); if (!r) tabs.projekty = 'aktivne'; return r; }); break; }
     case 'projfocus': { const pr = E.P_(id); mapSel = { k: 'site', id }; openMapAt([E.CITY[pr.city].lon,E.CITY[pr.city].lat],4); break; }
     case 'projdet': tabs.projekty = 'aktivne'; location.hash = 'projekty'; break;
+    case 'development-grant': { const g = E.developmentGrantInfo(); if(g.claimed)break; confirmModal('Čerpať štátny príspevok?', `Na podnikateľský účet dostanete <b>${eur(g.amount)}</b> za herný rok ${g.year}. Bez úrokov, splátok a zvýšenia dlhu. Ďalší príspevok bude dostupný od 1. 1. ${g.nextYear}.`, 'Čerpať príspevok', () => E.claimDevelopmentGrant(g.year)); break; }
     case 'loan-take': { const l = filters.loan; confirmModal('Požiadať o úver?', `Úver ${eur(l.amount)} na ${l.months} mesiacov, mesačná splátka ${eur2(E.annuity(l.amount, E.loanRate(l.months), l.months))}.`, 'Požiadať', () => E.takeLoan(l.amount, l.months)); break; }
     case 'lease-payoff': {
       const q=E.leasePayoffQuote(id);if(q.error){toast(q.error,'bad');break;}

@@ -1,6 +1,7 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
   {v:'0.94.0',d:'2026-12-18',items:[
+    'Štátna podpora podnikania – voliteľný nenávratný príspevok 1 000 000 € v banke raz za herný kalendárny rok, bez splátok a úrokov, už od prvej úrovne. Evidovaný samostatne mimo prevádzkových tržieb.',
     'Living Economy – osem slovenských regiónov a dvanásť komodít s dennou trhovou uzávierkou, cenovým trendom, nedostatkom, ponukou a dopytom od začiatku kariéry.',
     'Externé lomy, štrkovne, obaľovne a betonárne pracujú s obmedzenou kapacitou a skutočnými zásobami. Výrobne odoberajú receptúrové suroviny od okolitých dodávateľov; rezervácie hráča sú chránené.',
     'Verejné stavby konkurencie zvyšujú dopyt podľa materiálových fáz. Vlastný predaj materiálu pokrýva dopyt a vytvára merateľný podiel na regionálnom modelovom odbere; hotové prepravy a stavby rozvíjajú región.',
