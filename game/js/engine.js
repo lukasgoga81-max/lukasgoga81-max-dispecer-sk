@@ -1636,6 +1636,7 @@ function ecoStore(row){
   if(row.kind==='order'&&row.revenue<row.cost)emit('warn','Stratová jazda: '+row.name+' · výsledok '+Math.round(row.revenue-row.cost)+' €.');
 }
 function ecoInvoice(inv){
+  if(inv?.regionalEcoKey){const row=ecoState().rows.find(x=>x.key===inv.regionalEcoKey);if(row)regionalEcoInvoices(row,row.regionalInvoices);return;}
   if(inv?.ecoItems){
     for(const item of inv.ecoItems){
       const record=ecoState().rows.find(x=>x.key===item.key);if(!record)continue;
@@ -1652,7 +1653,8 @@ function ecoInvoice(inv){
 function ecoJobRow(job){
   const q=ecoData(job),o=job.order,v=V(job.vid),m=MA(job.mid),inv=job.ecoInvoice&&S.recv.find(x=>x.id===job.ecoInvoice);
   const revenue=job.ecoRevenue||0,plan=job.ecoPlan;
-  return {key:'j:'+job.id,kind:o&&!o.industry?'order':'move',name:o?o.dedicated?o.title+' · '+o.client:o.title+' · '+cn(o.from)+' → '+cn(o.to):'Presun '+(v?.plate||m?.serial||''),asset:v?.plate||m?.serial||'',aid:v?.id||m?.id||null,client:o?.client||'',start:job.start,end:job.ecoDone||null,status:job.ecoDone?'done':'active',planRevenue:plan?.revenue??null,planCost:plan?.cost??null,revenue,cost:ecoTotal(q),direct:ecoDirect(q),allocated:ecoAlloc(q),detail:{...q},legacy:!!q.legacy,finance:(inv?.fee||0)+(inv?.collectionFee||0),cash:inv&&['paid','factored'].includes(inv.status)?inv.amt:0,invoice:inv?{id:inv.id,no:inv.no,due:inv.due,status:inv.status,fee:inv.fee||0,collectionFee:inv.collectionFee||0}:null};
+  const row={key:'j:'+job.id,kind:o&&!o.industry?'order':'move',name:o?o.dedicated?o.title+' · '+o.client:o.title+' · '+cn(o.from)+' → '+cn(o.to):'Presun '+(v?.plate||m?.serial||''),asset:v?.plate||m?.serial||'',aid:v?.id||m?.id||null,client:o?.client||'',start:job.start,end:job.ecoDone||null,status:job.ecoDone?'done':'active',planRevenue:plan?.revenue??null,planCost:plan?.cost??null,revenue,cost:ecoTotal(q),direct:ecoDirect(q),allocated:ecoAlloc(q),detail:{...q},legacy:!!q.legacy,finance:(inv?.fee||0)+(inv?.collectionFee||0),cash:inv&&['paid','factored'].includes(inv.status)?inv.amt:0,invoice:inv?{id:inv.id,no:inv.no,due:inv.due,status:inv.status,fee:inv.fee||0,collectionFee:inv.collectionFee||0}:null};
+  return o?.regionalRun?regionalEcoInvoices(row,job.regionalInvoices):row;
 }
 function ecoFinishJob(job){
   const v=V(job.vid),m=MA(job.mid),ref=job.ecoRef||ecoJobRef(job,v,m),q=ecoData(job);
@@ -1714,7 +1716,7 @@ function economyRows(){
 }
 function economyProfit(r){return (r.revenue||0)-(r.invoice?.status==='bad'?r.revenue:0)-r.cost-(r.finance||0);}
 function estimate(v, p, o, p2) {
-  if(o.dedicated&&o.legs)return logisticsEstimate(v,p,o,p2);
+  if((o.dedicated||o.regionalRun)&&o.legs)return logisticsEstimate(v,p,o,p2);
   const r1 = v.city ? route(v.city,o.from) : null,r2=route(o.from,o.to),empty=r1?.len||0,loaded=r2.len,tot=empty+loaded,spd=speedOf(v);
   const emptyRoad=roadKm(r1),loadedRoad=roadKm(r2),road=emptyRoad+loadedRoad;
   const seaMinutes=ferryPart(r1).minutes+ferryPart(r2).minutes,ferry=ferryCost(v,r1)+ferryCost(v,r2);
@@ -1896,7 +1898,7 @@ function tickJob(job) {
     v.odo += k; S.stats.km += k;
     if (model(v).ev) v.soc -= k;
     const tl = s.tollPerKm * k;
-    const fpk=job.order?.dedicated&&s.loaded?fuelPerKm(v,false)+(fuelPerKm(v,true)-fuelPerKm(v,false))*Math.min(1,(s.weight||0)/Math.max(.1,equipOf(v).pay)):fuelPerKm(v,s.loaded);
+    const fpk=(job.order?.dedicated||job.order?.regionalRun)&&s.loaded?fuelPerKm(v,false)+(fuelPerKm(v,true)-fuelPerKm(v,false))*Math.min(1,(s.weight||0)/Math.max(.1,equipOf(v).pay)):fuelPerKm(v,s.loaded);
     if (!model(v).ev) v.fuel = Math.max(0, v.fuel - fpk * k * (p ? trF(p, 'fuel') * favF(p, v) : 1));
     if (p) { p.vkm = p.vkm || {}; p.vkm[v.id] = (p.vkm[v.id] || 0) + k; }
     if (tl > 0) { cost('myto', tl); s.toll += tl; }
@@ -1952,6 +1954,7 @@ function handleEvent(job, s) {
     case 'industryDelivered': industryDelivered(job); break;
     case 'chainDelivered': chainRoadDone(job); break;
     case 'logisticsStop': logStop(job); break;
+    case 'regionalStop': regionalStop(job); break;
     case 'logisticsDone': logStop(job,true); break;
     case 'loaded': {
       if(o.concreteBatch){concreteLoad(job);break;}
@@ -2014,6 +2017,7 @@ function machineArrived(m, city) {
   emit('ok', `${assetName(m)} je na mieste: ${cn(city)}${m.siteId ? ' (stavba)' : ''}.`);
 }
 function finishJob(job) {
+  if(job.order?.regionalRun)regionalFinish(job);
   ecoFinishJob(job);
   S.jobs = S.jobs.filter(j => j !== job);
   const v = job.vid && V(job.vid), p = job.did && P(job.did), m = job.mid && MA(job.mid);
@@ -3439,6 +3443,7 @@ function openBranch(city, type) {
 }
 function closeBranch(id) {
   const b = (S.company.branches || []).find(x => x.id === id); if (!b) return '';
+  if(S.regionalDistribution&&(S.regionalDistribution.depots[b.city]||S.regionalDistribution.contracts.some(c=>c.city===b.city&&c.status==='active')||S.regionalDistribution.shipments.some(x=>x.base===b.city&&(['running','loaded'].includes(x.status)||regionalOpen(x)))))return 'Pobočku s regionálnym prekladiskom, zmluvou alebo otvorenou zásielkou nemožno zrušiť.';
   if((S.passenger?.fleet||[]).some(a=>a.city===b.city)||(S.passenger?.drivers||[]).some(a=>a.city===b.city)||(S.passenger?.facilities||[]).some(a=>a.city===b.city))return 'Pobočku s autobusmi alebo vodičmi MHD nemožno zrušiť.';
   if(S.company.branchCampuses?.[b.city]?.value||S.company.branchCampuses?.[b.city]?.build?.length)return 'Pobočku s vlastnou vybudovanou infraštruktúrou nemožno zrušiť.';
   if(materialsState().owned.some(f=>f.city===b.city&&(D.FACILITY_TYPES[f.type]?.recipe||['terminal','warehouse'].includes(f.type))))return 'Pobočku s výrobnou prevádzkou nemožno zrušiť.';
@@ -8280,6 +8285,7 @@ function step() {
   simulationStage='Burza prepráv';// trh
   for (const o of S.market.orders) if (o.contractId && o.exp <= S.t) missedRun(o);
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
+  simulationStage='Regionálna distribúcia';if(S.t%15===0)tickRegional();
   simulationStage='Kalendár';tickCalendar();simulationStage='Kontrakty';tickContracts();simulationStage='Zamestnanci';tickStaff();simulationStage='Výberové konania';tickRfq();
   simulationStage='Zásobovanie';if(S.t%15===0)tickIndustryRules();
   simulationStage='Autodispečer';if (S.t % 30 === 0) autoDispatch();
@@ -8858,7 +8864,218 @@ function roadHireBuyoutQuote(id){
 }
 function roadHireBuyout(id,expected){const a=roadHireAsset(id),q=roadHireBuyoutQuote(id);if(q.error)return q.error;if(q.price!==expected)return 'Cena odkúpenia sa zmenila.';if(S.money<q.price+q.fee)return 'Nedostatok financií.';roadHireAccrue(a);post('nakup','Odkúpenie prenajatej techniky – '+a.plate,-q.price);a.price=q.price;delete a.roadRental;return '';}
 
+/* Regionálna distribúcia: zásielky, spoločné okruhy a prekladiská. Bez kariérnej brány. */
+const REGIONAL_TYPES={
+  parcel:{name:'Balíkový rozvoz',client:'Parcel servis',kg:90,litres:550,pieces:12,minutes:10,hours:12},
+  retail:{name:'Zásobovanie predajní',client:'Maloobchod',kg:350,litres:1800,pieces:3,minutes:20,hours:18},
+  building:{name:'Stavebný rozvoz',client:'Stavebniny',kg:480,litres:1100,pieces:2,minutes:20,hours:18,returns:2},
+  collection:{name:'Zvoz zásielok',client:'Regionálny zber',kg:220,litres:950,pieces:5,minutes:15,hours:14,inbound:true},
+  express:{name:'Expresné doručenie',client:'Expres servis',kg:35,litres:180,pieces:1,minutes:8,hours:6}
+};
+const REGIONAL_BILLING={parcel:'Za balík / manipulačnú jednotku',stop:'Za zastávku u zákazníka',km:'Za kilometer okruhu',circuit:'Za celý okruh'};
+const REGIONAL_DEPOT={price:16000,kg:4000,litres:20000,minutes:1440};
+function regionalState(){
+  return S.regionalDistribution||(S.regionalDistribution={shipments:[],runs:[],contracts:[],contacts:{},depots:{}});
+}
+function regionalContact(city,type){return regionalState().contacts[city+'|'+type]||{done:0,late:0,missed:0,next:0};}
+function regionalContactSave(city,type){const r=regionalState();return r.contacts[city+'|'+type]||(r.contacts[city+'|'+type]=regionalContact(city,type));}
+const regionalTargetCache=new Map();
+function regionalTargets(city){
+  if(regionalTargetCache.has(city))return regionalTargetCache.get(city);
+  const targets=CITY_IDS.filter(c=>c!==city&&countryOf(c)===countryOf(city))
+   .map(c=>({city:c,km:km(city,c)})).filter(c=>c.km>=5&&c.km<=110).sort((a,b)=>a.km-b.km||a.city.localeCompare(b.city));
+  regionalTargetCache.set(city,targets);return targets;
+}
+function regionalOpen(s){return s.status==='offer'&&s.due>S.t;}
+function regionalOutstanding(city,type){return regionalState().shipments.some(s=>s.base===city&&s.type===type&&(regionalOpen(s)||['running','loaded'].includes(s.status)));}
+function regionalContract(city,type){return regionalState().contracts.find(c=>c.city===city&&c.type===type&&c.status==='active');}
+function regionalMarket(city,type){
+  if(!localBases().includes(city)||!Object.hasOwn(REGIONAL_TYPES,type))return {error:'Neplatná pobočka alebo druh rozvozu.'};
+  const targets=regionalTargets(city);if(!targets.length)return {error:'V okolí pobočky nie je modelované miestne mesto do 110 km.'};
+  const t=REGIONAL_TYPES[type],c=regionalContact(city,type);
+  const remote=targets[(Object.keys(REGIONAL_TYPES).indexOf(type)+c.done+c.missed+c.late)%Math.min(5,targets.length)];
+  const market=money2(22+remote.km*1.35+t.kg*.045+t.pieces*1.8+(type==='express'?28:0)+((t.returns||0)*3));
+  return {remote:remote.city,market,client:t.client+' '+cn(city)};
+}
+function regionalCreate(city,type,c=null){
+  const q=regionalMarket(city,type);if(q.error)return q.error;
+  const t=REGIONAL_TYPES[type],s={id:nid(),base:city,type,client:q.client,from:t.inbound?q.remote:city,to:t.inbound?city:q.remote,
+    kg:t.kg,litres:t.litres,pieces:t.pieces,returns:t.returns||0,market:q.market,created:S.t,due:S.t+t.hours*60,status:'offer',contract:c?.id||null,price:c?.price||null};
+  regionalState().shipments.push(s);return '';
+}
+function regionalRequest(city,type){
+  const q=regionalMarket(city,type);if(q.error)return q.error;
+  if(regionalContract(city,type))return 'Zákazník objednáva automaticky podľa zmluvy.';
+  if(regionalOutstanding(city,type))return 'Zákazník už má otvorenú alebo rozvezenú zásielku.';
+  const c=regionalContactSave(city,type);if(c.next>S.t)return 'Ďalší dopyt od '+fmtT(c.next)+'.';
+  const e=regionalCreate(city,type);if(!e)c.next=S.t+360;return e;
+}
+function regionalContacts(city){
+  return Object.entries(REGIONAL_TYPES).map(([type,t])=>{
+    const c=regionalContact(city,type),q=regionalMarket(city,type),contract=regionalContract(city,type),busy=regionalOutstanding(city,type);
+    return {type,name:t.name,...c,...q,contract,canRequest:!q.error&&!contract&&!busy&&S.t>=c.next,canSign:!q.error&&!contract&&!busy&&c.done-c.late>=2&&S.rep>=65};
+  });
+}
+function regionalSign(city,type,price){
+  const x=regionalContacts(city).find(c=>c.type===type);
+  if(!x?.canSign)return 'Zmluva vyžaduje dve včasné dodávky, reputáciu 65 % a bez otvorenej zásielky.';
+  price=price==null?x.market:Number(price);
+  if(!Number.isFinite(price)||price<x.market*.65||price>x.market*1.35)return 'Cena je mimo dohodnuteľného rozpätia.';
+  const c={id:nid(),city,type,client:x.client,price:money2(price),status:'active',start:S.t,next:S.t,until:S.t+7*1440,issued:0,done:0,late:0,missed:0};
+  regionalState().contracts.push(c);tickRegional();return '';
+}
+function regionalDepot(city){
+  const d=regionalState().depots[city];if(!d)return null;
+  const occupied=d.stock.filter(x=>x.releaseAt>S.t),reserved=Object.values(d.reservations);
+  return {...d,ready:d.readyAt<=S.t,stockKg:occupied.reduce((a,x)=>a+x.kg,0),stockLitres:occupied.reduce((a,x)=>a+x.litres,0),
+    reservedKg:reserved.reduce((a,x)=>a+x.kg,0),reservedLitres:reserved.reduce((a,x)=>a+x.litres,0),...REGIONAL_DEPOT};
+}
+function regionalDepotBuild(city){
+  if(!localBases().includes(city))return 'Vyberte vlastnú základňu.';
+  if(regionalDepot(city))return 'Prekladisko už existuje.';
+  if(S.money<REGIONAL_DEPOT.price)return 'Nedostatok hotovosti.';
+  post('nakup','Regionálne prekladisko – '+cn(city),-REGIONAL_DEPOT.price);
+  regionalState().depots[city]={city,readyAt:S.t+REGIONAL_DEPOT.minutes,stock:[],reservations:{}};
+  return '';
+}
+function regionalCapacity(v){
+  if(!v||!['van','c75','c12','tractor'].includes(v.cat))return null;
+  const e=equipOf(v);if(e.eq.includes('tipper')||v.trl&&v.cat!=='tractor')return null;
+  const eq=['dry','curtain','reefer'].find(x=>e.eq.includes(x));if(!eq||e.pay<=0)return null;
+  const volumes={'peugeot-epartner':3300,'vw-caddy-cargo':3300,'renault-trafic':6000,'vw-crafter':14400,'vw-crafter-2e':11300,'mb-sprinter':14000,'mb-esprinter':14000,'iveco-daily':16000,'ford-transit':11600,'eis-transit-tow':10000};
+  return {eq,kg:Math.floor(e.pay*1000),litres:volumes[v.model]||({van:6000,c75:28000,c12:42000,tractor:82000}[v.cat])};
+}
+function regionalQuote(city,ids,vid,did,billing='circuit',rate=null){
+  const err=error=>({error});if(!localBases().includes(city))return err('Vyberte vlastnú základňu.');
+  if(!Array.isArray(ids)||ids.length===0||ids.length>8||new Set(ids).size!==ids.length)return err('Vyberte 1 až 8 rôznych zásielok.');
+  if(!Object.hasOwn(REGIONAL_BILLING,billing))return err('Neplatný spôsob účtovania.');
+  const r=regionalState(),ss=ids.map(id=>r.shipments.find(x=>x.id===id));
+  if(ss.some(s=>!s||s.base!==city||!regionalOpen(s)))return err('Niektorá zásielka už nie je dostupná na tejto pobočke.');
+  const v=V(vid),p=P(did),cap=regionalCapacity(v);
+  if(!cap)return err('Potrebujete dodávku, skriňu, plachtu alebo vhodný náves.');
+  const issue=vehicleIssue(v)||driverFit(p,v);if(issue)return err(issue);
+  if(countryOf(v.city)!==countryOf(city))return err('Vozidlo musí byť v rovnakej krajine ako pobočka.');
+  if(ss.some(s=>s.contract)&&roadRentalBound(v))return err('Pravidelné zmluvy vyžadujú vlastné vozidlo.');
+  const depot=regionalDepot(city),out=ss.filter(s=>s.from===city),inbound=ss.filter(s=>s.to===city);
+  const summed=(a,k)=>a.reduce((n,s)=>n+s[k],0),returns=summed(out,'returns');
+  const reserve={kg:summed(ss,'kg')+returns*25,litres:summed(ss,'litres')+returns*100};
+  if(depot?.ready&&(depot.stockKg+depot.reservedKg+reserve.kg>depot.kg||depot.stockLitres+depot.reservedLitres+reserve.litres>depot.litres))return err('Prekladisko nemá voľnú kapacitu na zásielky.');
+  let kg=summed(out,'kg'),litres=summed(out,'litres'),peakKg=kg,peakLitres=litres;
+  const fits=(k,l)=>k<=cap.kg&&l<=cap.litres&&k>=0&&l>=0;
+  if(!fits(kg,litres))return err('Odchádzajúce zásielky prekračujú nosnosť alebo objem vozidla.');
+  const stops=[{node:city,picks:out.map(s=>s.id),drops:[],returned:0,minutes:Math.max(5,(depot?.ready?5:12)+out.length*3),label:'Nakládka – '+cn(city),kg,litres}],legs=[];
+  const nodes=[...new Set(ss.map(s=>s.from===city?s.to:s.from))];let current=city,circuitKm=0;
+  while(nodes.length){
+    const choices=nodes.map(node=>{
+      const drops=out.filter(s=>s.to===node),picks=inbound.filter(s=>s.from===node),ret=summed(drops,'returns');
+      return {node,drops,picks,ret,km:km(current,node),kg:kg-summed(drops,'kg')+summed(picks,'kg')+ret*25,litres:litres-summed(drops,'litres')+summed(picks,'litres')+ret*100};
+    }).filter(x=>fits(x.kg,x.litres)).sort((a,b)=>a.km-b.km||a.node.localeCompare(b.node));
+    if(!choices.length)return err('Žiadne zostávajúce poradie zastávok sa nezmestí do vozidla.');
+    const x=choices[0];legs.push({from:current,to:x.node,km:x.km,w:kg/1000,loaded:kg>0,kg,litres});circuitKm+=x.km;
+    kg=x.kg;litres=x.litres;peakKg=Math.max(peakKg,kg);peakLitres=Math.max(peakLitres,litres);
+    stops.push({node:x.node,picks:x.picks.map(s=>s.id),drops:x.drops.map(s=>s.id),returned:x.ret,minutes:[...x.drops,...x.picks].reduce((a,s)=>a+REGIONAL_TYPES[s.type].minutes,0),label:'Obsluha – '+cn(x.node),kg,litres});
+    current=x.node;nodes.splice(nodes.indexOf(current),1);
+  }
+  const back=km(current,city);legs.push({from:current,to:city,km:back,w:kg/1000,loaded:kg>0,kg,litres});circuitKm+=back;
+  stops.push({node:city,picks:[],drops:inbound.map(s=>s.id),returned:-returns,minutes:(depot?.ready?5:12)+3*(inbound.length+returns),label:'Návrat a odovzdanie – '+cn(city),kg:0,litres:0});
+  const fixed=ss.filter(s=>s.contract),spot=ss.filter(s=>!s.contract),market=summed(spot,'market'),fixedPay=summed(fixed,'price');
+  const units=billing==='parcel'?summed(spot,'pieces'):billing==='stop'?new Set(spot.map(s=>s.from===city?s.to:s.from)).size:billing==='km'?Math.round(circuitKm*100)/100:1;
+  const recommended=spot.length?money2(market/Math.max(.01,units)):0;
+  const chosen=rate==null||rate===''?recommended:Number(rate),spotPay=spot.length?money2(chosen*units):0;
+  if(spot.length&&(!Number.isFinite(chosen)||chosen<=0||spotPay<market*.65||spotPay>market*1.35))return err('Sadzba musí byť v rozpätí 65–135 % trhovej ceny.');
+  const prices={};let remaining=Math.round(spotPay*100);
+  spot.forEach((s,i)=>{const cents=i===spot.length-1?remaining:Math.min(remaining,Math.round(spotPay*100*s.market/market));prices[s.id]=cents/100;remaining-=cents;});
+  fixed.forEach(s=>prices[s.id]=s.price);
+  const due=Math.min(...ss.map(s=>s.due)),pay=money2(spotPay+fixedPay),order={regionalRun:true,title:'Regionálny rozvoz',client:'Regionálna distribúcia '+cn(city),from:city,to:city,eq:cap.eq,w:peakKg/1000,km:circuitKm,pay,terms:7,payer:'A',dh:(due-S.t)/60,exp:due,legs,stops};
+  const fit=orderFit(v,order);if(fit)return err(fit);
+  const est=estimate(v,p,order),end=S.t+Math.ceil(est.time*1.25)+30;
+  if(end>due)return err('Okruh s časovou rezervou nestihne termín najskoršej zásielky.');
+  const conflict=calendarGuard(calVehicleKeys(vid,did),end)||homeOrderFit(v,p,order,est);if(conflict)return err(conflict);
+  // Pravidelné linky používajú rezervu skutočnej dĺžky celého okruhu, vrátane obsluhy.
+  for(const slot of contractSlots(v))if(end+homeTravel(v,city,p,est.tot/speedOf(v)*60,slot.c.from)>slot.t+60)return err('Okruh koliduje s pravidelnou linkou '+slot.c.client+'.');
+  return {order,ids:[...ids],prices,billing,rate:chosen,recommended,units,market,fixedPay,spotPay,pay,cap,peakKg,peakLitres,reserve,depot:!!depot?.ready,returns,end,due,est};
+}
+function regionalRecommend(city,vid,did){
+  const ids=[];for(const s of regionalState().shipments.filter(s=>s.base===city&&regionalOpen(s)).sort((a,b)=>a.due-b.due||a.id-b.id)){
+    if(ids.length<8&&!regionalQuote(city,[...ids,s.id],vid,did).error)ids.push(s.id);
+  }return ids;
+}
+function regionalDispatch(city,ids,vid,did,billing,rate){
+  const q=regionalQuote(city,ids,vid,did,billing,rate);if(q.error)return q.error;
+  const r=regionalState(),v=V(vid),id=nid(),o={...q.order,id:nid(),regionalRun:id};
+  const run={id,city,vid,did,ids:q.ids,stops:o.stops.map(x=>({...x})),km:o.km,pay:q.pay,billing:q.billing,rate:q.rate,start:S.t,status:'running',completed:0,returned:0,invoiceIds:[],depot:q.depot};
+  r.runs.push(run);
+  for(const sid of q.ids){const s=r.shipments.find(x=>x.id===sid);s.status='running';s.run=id;s.price=q.prices[sid];}
+  if(q.depot)r.depots[city].reservations[id]={...q.reserve};
+  const steps=[{...makeDrive(v.city,city,false,'Pristavenie na pobočku'),approach:true}];
+  for(let i=0;i<o.stops.length;i++){steps.push({...makeWait(o.stops[i].minutes,o.stops[i].label,'regionalStop'),stopIndex:i});const l=o.legs[i];if(l)steps.push({...makeDrive(l.from,l.to,l.loaded,l.loaded?'Regionálny rozvoz / zvoz':'Prázdny návrat'),weight:l.w});}
+  const job=startJob({kind:'order',vid,did,order:o,origin:v.city,due:q.due,steps,regionalInvoices:[],onboard:0});run.job=job.id;
+  S.stats.started=(S.stats.started||0)+ids.length;
+  emit('info',v.plate+': regionálny okruh – '+ids.length+' zásielok, '+(o.stops.length-2)+' zákazníckych zastávok.');return '';
+}
+function regionalStop(job){
+  const r=regionalState(),run=r.runs.find(x=>x.id===job.order.regionalRun),st=job.order.stops[job.steps[job.si].stopIndex];if(!run||!st)return;
+  const index=job.steps[job.si].stopIndex;
+  if(index<run.completed)return; // idempotentné pri obnovení uloženej hry.
+  let inboundKg=0,inboundLitres=0;
+  for(const id of st.drops){
+    const s=r.shipments.find(x=>x.id===id);if(!s||s.run!==run.id||s.status!=='loaded')continue;
+    const late=S.t>s.due,pay=money2(s.price*(late?.75:1)),inv=invoiceIssue({client:s.client,payer:'A',terms:7},pay,REGIONAL_TYPES[s.type].name+' – '+cn(s.from)+' → '+cn(s.to));
+    s.status='delivered';s.deliveredAt=S.t;s.late=late;s.earned=pay;s.invoice=inv.id;run.invoiceIds.push(inv.id);job.regionalInvoices.push(inv.id);inv.regionalEcoKey='j:'+job.id;
+    job.ecoRevenue=money2((job.ecoRevenue||0)+pay);
+    const c=regionalContactSave(s.base,s.type);c.done++;if(late)c.late++;
+    const contract=r.contracts.find(x=>x.id===s.contract);if(contract){contract.done++;if(late)contract.late++;}
+    S.stats.done++;if(late)S.stats.late++;S.rep=Math.max(0,Math.min(100,S.rep+(late?-2:.6)));
+    const o={...s,eq:job.order.eq,km:km(s.from,s.to)};S.stats.byEq=S.stats.byEq||{};S.stats.byEq[o.eq]=(S.stats.byEq[o.eq]||0)+1;
+    S.stats.maxKm=Math.max(S.stats.maxKm||0,o.km);const kr=CITY[s.to].kraj;S.stats.kraje=S.stats.kraje||[];if(SK_KRAJE.includes(kr)&&!S.stats.kraje.includes(kr))S.stats.kraje.push(kr);
+    perfAdd('v',job.vid,0,pay);perfAdd('v',job.vid,3,1);perfAdd('p',job.did,0,pay);perfAdd('p',job.did,1,1);if(late){perfAdd('v',job.vid,4,1);perfAdd('p',job.did,2,1);}perfAdd('k','preprava',0,pay);perfAdd('k','preprava',1,1);perfRoute(o,pay);
+    if(s.to===run.city){inboundKg+=s.kg;inboundLitres+=s.litres;}
+    emit(late?'warn':'ok',V(job.vid).plate+': '+REGIONAL_TYPES[s.type].name+' doručené · '+inv.no+' · '+pay+' €.');
+  }
+  for(const id of st.picks){const s=r.shipments.find(x=>x.id===id);if(s?.status==='running'&&s.run===run.id)s.status='loaded';}
+  if(st.returned<0){run.returned=-st.returned;inboundKg+=run.returned*25;inboundLitres+=run.returned*100;}
+  const d=run.depot?r.depots[run.city]:null,reservation=d?.reservations?.[run.id];
+  if(d&&reservation){
+    if(index===0){reservation.kg-=st.kg;reservation.litres-=st.litres;}
+    if(index===run.stops.length-1){delete d.reservations[run.id];if(inboundKg||inboundLitres)d.stock.push({run:run.id,kg:inboundKg,litres:inboundLitres,releaseAt:S.t+120});}
+  }
+  run.completed=index+1;job.onboard=st.kg/1000;run.onboardKg=st.kg;run.onboardLitres=st.litres;
+}
+function regionalMiss(s){const c=regionalContactSave(s.base,s.type);c.missed++;if(s.contract){const contract=regionalState().contracts.find(x=>x.id===s.contract);if(contract){contract.missed++;post('pokuty','Nevybavená distribúcia – '+s.client,-money2(contract.price*.3));S.rep=Math.max(0,S.rep-1);}}}
+function regionalFinish(job){
+  const r=regionalState(),run=r.runs.find(x=>x.id===job.order.regionalRun);if(!run||run.status!=='running')return;
+  const missed=r.shipments.filter(s=>s.run===run.id&&['running','loaded'].includes(s.status));
+  missed.forEach(s=>{s.status='failed';s.closed=S.t;regionalMiss(s);});
+  run.status=missed.length||run.completed!==run.stops.length?'failed':'done';run.end=S.t;run.earned=job.ecoRevenue||0;
+  const d=r.depots[run.city];if(d)delete d.reservations[run.id];
+}
+function tickRegional(){
+  const r=S.regionalDistribution;if(!r)return;
+  for(const s of r.shipments)if(s.status==='offer'&&s.due<=S.t){s.status='expired';s.closed=S.t;regionalMiss(s);}
+  for(const c of r.contracts)if(c.status==='active'){
+    if(S.t>=c.until){if(!r.shipments.some(s=>s.contract===c.id&&['offer','running','loaded'].includes(s.status)))c.status='done';continue;}
+    if(S.t>=c.next){c.next+=1440;if(!regionalOutstanding(c.city,c.type)&&!regionalCreate(c.city,c.type,c))c.issued++;else{c.missed++;post('pokuty','Vynechaný denný rozvoz – '+c.client,-money2(c.price*.3));S.rep=Math.max(0,S.rep-1);}}
+  }
+  for(const d of Object.values(r.depots))d.stock=d.stock.filter(x=>x.releaseAt>S.t);
+  if(S.t%60===0){
+    // Nedotknúť sa otvorených zásielok ani faktúr aktívneho okruhu.
+    const active=new Set(r.runs.filter(x=>x.status==='running').map(x=>x.id));
+    r.shipments=r.shipments.filter(s=>['offer','running','loaded'].includes(s.status)||active.has(s.run)).concat(r.shipments.filter(s=>!['offer','running','loaded'].includes(s.status)&&!active.has(s.run)).slice(-80));
+    r.runs=r.runs.filter(x=>x.status==='running').concat(r.runs.filter(x=>x.status!=='running').slice(-60));
+    r.contracts=r.contracts.filter(x=>x.status==='active').concat(r.contracts.filter(x=>x.status!=='active').slice(-50));
+  }
+}
+function regionalList(city){const r=regionalState();return {shipments:r.shipments.filter(s=>s.base===city),runs:r.runs.filter(x=>x.city===city),contracts:r.contracts.filter(x=>x.city===city),depot:regionalDepot(city)};}
+function regionalEcoInvoices(row,ids){
+  const invs=(ids||[]).map(id=>S.recv.find(x=>x.id===id)).filter(Boolean);
+  row.regionalInvoices=ids||[];row.finance=invs.reduce((a,x)=>a+(x.fee||0)+(x.collectionFee||0),0);
+  row.cash=invs.filter(x=>['paid','factored'].includes(x.status)).reduce((a,x)=>a+x.amt,0);
+  // Účtovný detail má iba jedno pole faktúra; jednotlivé čísla sú v zásielkach a vo financiách.
+  return row;
+}
+
 window.ENGINE = {
+  REGIONAL_TYPES,REGIONAL_BILLING,REGIONAL_DEPOT,regionalState,regionalContacts,regionalRequest,regionalSign,regionalDepot,regionalDepotBuild,regionalCapacity,regionalQuote,regionalRecommend,regionalDispatch,regionalList,
   localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,
   integratedState,chainBuildTerminal,chainTerminalInfo,chainTerminalUpgrade,chainTerminalEquipment,chainQuote,chainStart,chainSetMode,chainCancel,chainSources,chainDestinations,chainRailOptions,chainSaleQuote,chainSaleSign,chainSaleClose,railRent,railRentExtend,railRentReturn,railWagonService,railConsistSave,railConsistDelete,railConsistSplit,railShunt,railCrewTransfer,railLineCrew,railLineSettings,RAIL_WORK_MACHINES,railWorkBuy,railWorkTransferQuote,railWorkTransfer,railTenderQuote,railTenderStart,railTenderOptions,
