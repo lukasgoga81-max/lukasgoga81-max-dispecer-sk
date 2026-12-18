@@ -52,3 +52,17 @@ test('sandbox: dokončenie pobočky a doplnenie výroby pri sklade alebo termin�
   assert.equal(E.simulationStage,null);
   assert.equal(E.S.t,2200);
 });
+test('sandbox: uzávierka RFQ po akvizícii všetkých konkurentov nezastaví čas ani po načítaní',()=>{
+  const {E,S}=fixture();const copy=E.sandboxClone(S);copy.competitors=[];
+  const q=copy.market.rfq[0];assert.ok(q);q.deadline=copy.t;
+  E.S=E.migrate(JSON.parse(JSON.stringify(copy)));
+  assert.equal(E.S.competitors.length,0);
+  E.step();
+  assert.equal(E.S.t,copy.t+1);
+  assert.equal(E.simulationStage,null);
+  assert.equal(E.S.competitors.length,0);
+  assert.equal(E.S.market.rfq.some(x=>x.id===q.id),false);
+  assert.equal(E.S.rfqResults.find(x=>x.id===q.id).winner,'Externý uchádzač');
+  for(let i=0;i<1440;i++)E.step();
+  assert.equal(E.S.t,copy.t+1441);
+});
