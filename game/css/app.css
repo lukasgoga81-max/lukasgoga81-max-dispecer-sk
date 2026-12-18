@@ -1177,3 +1177,30 @@ ul.plain{margin:12px 0 0;padding-left:18px}
  .app .side .nav-links{grid-template-columns:repeat(3,minmax(0,1fr))}
  .app .map-card #mapHost{max-height:none}
 }
+
+/* Interaktívne stavenisko */
+.live-world{display:grid;gap:12px;min-width:0}
+.live-clock{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.live-clock .sub{display:inline}
+.live-speed{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.live-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.live-kpis>div{display:grid;gap:2px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.live-kpis span,.live-kpis small,.live-unit small{color:var(--ink2);font-size:12px;overflow-wrap:anywhere}
+.live-kpis b{font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.live-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);gap:12px;align-items:start}
+.live-scene,.live-fleet{min-width:0;display:grid;gap:8px}
+.live-canvas{height:clamp(290px,49dvh,520px)}
+.live-fallback{height:100%;display:grid;place-items:center;padding:24px;color:#122235;background:repeating-linear-gradient(45deg,#d9e3dd,#d9e3dd 22px,#ccd9d0 22px,#ccd9d0 44px);text-align:center}
+.live-zone-list,.live-filter{display:flex;gap:6px;flex-wrap:wrap}
+.live-zone-list .btn{flex:1 1 auto;min-height:42px}
+.live-selection{padding:10px 12px;border:1px solid var(--line);border-radius:8px;display:grid;gap:6px}
+.live-selection p{margin:0;overflow-wrap:anywhere}
+.live-roster{display:flex;flex-direction:column;gap:6px;max-height:clamp(240px,45dvh,510px);overflow:auto;overscroll-behavior:contain}
+.live-unit{display:flex;align-items:center;gap:8px;min-height:54px;padding:8px;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer}
+.live-unit .grow{min-width:0;display:grid;gap:3px}
+.live-unit b{font-size:13px;overflow-wrap:anywhere}
+.live-unit.selected{border-color:#38bdf8;box-shadow:inset 0 0 0 1px #38bdf8;background:var(--pri-soft)}
+.live-unit-icon{display:grid;place-items:center;min-width:28px;height:28px;border-radius:6px;background:#1f3a4d;color:#d4eefb}
+.live-unit .badge{flex-shrink:0;font-size:10px}
+@media(max-width:760px){.live-layout{grid-template-columns:minmax(0,1fr)}.live-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.live-canvas{height:clamp(210px,37dvh,380px)}.live-roster{max-height:230px}.live-speed{margin-left:0}.live-clock{gap:4px}.live-zone-list .btn{min-height:44px}}
+@media(max-width:760px){.live-layout{display:flex;flex-direction:column;align-items:stretch}.live-scene{display:contents}.live-canvas{order:0}.live-fleet{order:1}.live-scene>.live-zone-list{order:2}.live-selection{order:3}.live-roster{max-height:180px}}

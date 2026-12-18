@@ -304,6 +304,24 @@ function buildScene(st) {
   }
   if (arch === 'grading') { P.mounds = []; for (let i = 0; i < 7; i++) { const m = heapMesh('#8b6b46'); S.add(m); P.mounds.push([m, -16 + i * 5.3, -4 + (i % 3) * 5, 4 + (i % 2) * 1.5]); } }
   if (arch === 'quarry') { P.qh = [['#a8a29e', -14, -11, 5.5], ['#d6c7a1', -2, -13, 4.5], ['#8b8f94', 12, -11, 5]].map(([c, x, z, r]) => { const m = heapMesh(c); setHeap(m, 1, x, z, r); S.add(m); return m; }); }
+  if(st.control){
+    R.zones=[];
+    for(const [id,label,x,z] of [['dig','VÝKOP',-18,15],['haul','ODVOZ',18,15],['load','NAKLÁDKA 2',12,-10]]){
+      const texture=canvasTex(512,128,(c,w,h)=>{
+        c.fillStyle='#122235';c.fillRect(0,0,w,h);c.lineWidth=7;c.strokeStyle='#7dd3fc';c.strokeRect(4,4,w-8,h-8);
+        c.fillStyle='#fff';c.font='bold 54px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(label,w/2,h/2);
+      });
+      const mat=new T.MeshBasicMaterial({map:texture,depthTest:false,transparent:true,side:T.DoubleSide});
+      mat.userData.sceneLocal=true;
+      const sprite=new T.Mesh(new T.PlaneGeometry(12,3),mat);sprite.position.set(x,5,z);sprite.renderOrder=10;sprite.userData.siteZone=id;S.add(sprite);
+      R.zones.push({id,obj:sprite});
+    }
+    const rings=new T.Group();S.add(rings);R.controlRings=rings;
+    for(let i=0;i<8;i++){
+      const mat=new T.MeshBasicMaterial({color:'#38bdf8',side:T.DoubleSide,depthTest:false,transparent:true,opacity:.85});mat.userData.sceneLocal=true;
+      const ring=new T.Mesh(new T.TorusGeometry(3.15,.15,8,36),mat);ring.rotation.x=-Math.PI/2;ring.renderOrder=9;ring.visible=false;rings.add(ring);
+    }
+  }
   return R;
 }
 
@@ -323,7 +341,7 @@ const S_LOAD = TCUM[4] + 18; // miesto nakládky (x ≈ 0, z = -14)
 function syncActors(R, st) {
   const S = R.S, A = R.actors;
   const want = st.actors || {};
-  const key = o => o ? JSON.stringify(o.spec) : '';
+  const key = o => o ? JSON.stringify([o.spec,o.entity]) : '';
   for (const k of ['loader', 'dozer', 'roller', 'crane']) {
     const w = want[k];
     if (key(w) !== (A[k] && A[k].key)) {
@@ -345,7 +363,7 @@ function syncActors(R, st) {
     });
     R.dkey = dk;
   }
-  for (const a of R.digs || []) a.on = !!dw[a.index]?.on;
+  for (const a of R.digs || []) {a.on=!!dw[a.index]?.on;a.entity=dw[a.index]?.entity;a.loading=!!dw[a.index]?.loading;}
   A.dig = (R.digs || [])[0] || null;
   for(const name of ['construction','concrete']){
     const ws=(want[name]||[]).slice(0,4),sig=ws.map(key).join('|');
@@ -358,13 +376,13 @@ function syncActors(R, st) {
   }
   // sklápače
   const tw = want.tippers || [];
-  const tk = tw.map(t => JSON.stringify(t.spec)).join('|');
+  const maxTrucks=R.truckLimit||4,tk = tw.slice(0,maxTrucks).map(key).join('|');
   if (tk !== R.tkey) {
     R.trucks.forEach(t => { S.remove(t.obj); window.M3D.h?.().dispose(t.obj); }); R.trucks = [];
-    tw.slice(0, 4).forEach((t, i) => { const obj = window.M3D.build(t.spec); if (!obj) return; S.add(obj); R.trucks.push({ obj, rig: obj.userData.rig || {}, s: -i * 22, st: 'in', load: t.mode === 'deliver' ? 1 : 0, wait: i * 6, mode: t.mode || 'haul' }); });
+    tw.slice(0,maxTrucks).forEach((t, i) => { const obj = window.M3D.build(t.spec); if (!obj) return; S.add(obj); R.trucks.push({ obj, rig: obj.userData.rig || {}, s: -i * 22, st: 'in', load: t.mode === 'deliver' ? 1 : 0, wait: i * 6, mode: t.mode || 'haul' }); });
     R.tkey = tk;
   }
-  R.trucks.forEach((t,i)=>{t.sim=tw[i]?.cycle || null;if(t.sim)t.st=t.sim.stage;});
+  R.trucks.forEach((t,i)=>{t.sim=tw[i]?.cycle || null;t.entity=tw[i]?.entity;if(t.sim)t.st=t.sim.stage;});
   R.truckOn = !!want.tipOn;
   // robotníci
   const nW = want.workers || 0;
@@ -479,8 +497,9 @@ function animateActors(R, st, dt, time) {
       bx = clamp(bx + offset, -26, 26);
       bz += a.index >= 3 ? 8 : 3;
     }
+    if(a.loading){bx=12;bz=-8;yaw=-Math.PI/2;}
     place(o, bx, bz, yaw);
-    const truckHere = R.trucks.some(t => t.st === 'loading');
+    const truckHere = R.trucks.some(t => t.st === 'loading'&&(a.loading?t.sim?.bay===2:t.sim?.bay!==2));
     if (a.on) a.t += dt;
     const f = (a.t / 7) % 1;
     const [sw, b, s, k] = a.on ? digPose(f) : [0, -.05, .2, .4];
@@ -492,7 +511,7 @@ function animateActors(R, st, dt, time) {
     }
     // vysypanie lopaty do sklápača
     const prev = a.f || 0; a.f = f;
-    if (a.on && prev < .7 && f >= .7) { const t = R.trucks.find(x => x.st === 'loading'); if (t) t.load = Math.min(1, t.load + .25); dirtFx(R, o, rig, truckHere); if (window.AUDIO) AUDIO.play('dig', 400); }
+    if (a.on && prev < .7 && f >= .7) { const t = R.trucks.find(x => x.st === 'loading'&&(a.loading?x.sim?.bay===2:x.sim?.bay!==2)); if(t&&!t.sim) t.load = Math.min(1, t.load + .25); dirtFx(R, o, rig, truckHere); if (window.AUDIO) AUDIO.play('dig', 400); }
   }
   // nakladač
   if (A.loader) {
@@ -530,7 +549,7 @@ function animateActors(R, st, dt, time) {
       t.obj.visible=c.attached && ['waiting','loading'].includes(c.stage);
       if(c.stage==='out' && c.routeKm-c.remaining < 1.0)t.obj.visible=true;
       if(c.stage==='return' && c.remaining < 1.0)t.obj.visible=true;
-      const s=c.stage==='loading'?S_LOAD:c.stage==='out'?S_LOAD+(TLEN-S_LOAD)*clamp((c.routeKm-c.remaining)):c.stage==='return'?TCUM[3]*clamp(1-c.remaining):Math.max(0,S_LOAD-13*(i+1));
+      const s=c.stage==='loading'?S_LOAD+(c.bay===2?12:0):c.stage==='out'?S_LOAD+(TLEN-S_LOAD)*clamp((c.routeKm-c.remaining)):c.stage==='return'?TCUM[3]*clamp(1-c.remaining):Math.max(0,S_LOAD-13*(i+1));
       const [x,z,yw]=atPath(s);place(t.obj,x,z,yw);
       if(rig.setLoad)rig.setLoad(c.stage==='loading'?clamp((8-c.remaining)/8)*c.load/c.capacity:c.load/c.capacity);
       if(rig.bed)rig.bed.rotation.z=0;
@@ -581,6 +600,37 @@ function dirtFx(R, o, rig) {
 }
 
 // ---------- prehliadač (spoločný pre stavenisko aj areál) ----------
+function scenePickables(R){
+  return [...(R.zones||[]).filter(z=>z.obj.visible).map(z=>({obj:z.obj,zone:z.id})),
+    ...[...(R.digs||[]),...(R.trucks||[])].filter(a=>a.entity&&a.obj.visible).map(a=>({obj:a.obj,entity:a.entity}))];
+}
+// The compact bundled Three build exposes Box3 and projection. Use the actual
+// visible objects' projected bounds for accessible touch targets.
+function pickScene(R,cam,cv,e){
+  const rect=cv.getBoundingClientRect();if(!rect.width||!rect.height)return null;
+  const px=(e.clientX-rect.left)/rect.width*2-1,py=1-(e.clientY-rect.top)/rect.height*2;
+  const hits=[];
+  for(const entry of scenePickables(R)){
+    let points;
+    if(entry.zone){
+      points=[[-6,-1.5],[-6,1.5],[6,-1.5],[6,1.5]].map(([x,y])=>new T.Vector3(x,y,0).applyMatrix4(entry.obj.matrixWorld).project(cam));
+    }else{
+      const b=new T.Box3().setFromObject(entry.obj);points=[];
+      for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])points.push(new T.Vector3(x,y,z).project(cam));
+    }
+    const vis=points.filter(p=>p.z>=-1&&p.z<=1&&Number.isFinite(p.x)&&Number.isFinite(p.y));if(!vis.length)continue;
+    const padX=entry.zone?0:8/rect.width*2,padY=entry.zone?0:8/rect.height*2;
+    if(px>=Math.min(...vis.map(p=>p.x))-padX&&px<=Math.max(...vis.map(p=>p.x))+padX&&py>=Math.min(...vis.map(p=>p.y))-padY&&py<=Math.max(...vis.map(p=>p.y))+padY)hits.push({...entry,depth:Math.min(...vis.map(p=>p.z))});
+  }
+  hits.sort((a,b)=>Number(!!b.zone)-Number(!!a.zone)||a.depth-b.depth);
+  return hits[0]||null;
+}
+function markSceneSelection(R,st,cam){
+  if(!R.controlRings)return;
+  const list=scenePickables(R).filter(a=>a.entity&&st.control?.selected?.includes(a.entity));
+  R.controlRings.children.forEach((o,i)=>{o.visible=!!list[i];if(list[i]){o.position.copy(list[i].obj.position);o.position.y=.35;}});
+  for(const z of R.zones||[]){z.obj.visible=!!st.control?.zones?.includes(z.id);z.obj.quaternion.copy(cam.quaternion);}
+}
 function viewer(el, getState, imp) {
   if (!window.M3D || !window.M3D.ok()) return null;
   H = window.M3D.h(); T = H.T;
@@ -589,18 +639,22 @@ function viewer(el, getState, imp) {
   rr.setPixelRatio(Math.min(lowEnd ? 1.15 : /Android/i.test(navigator.userAgent) ? 1.5 : 2, window.devicePixelRatio || 1)); rr.outputColorSpace = T.SRGBColorSpace; rr.toneMapping = T.ACESFilmicToneMapping; rr.toneMappingExposure = 1.0;
   rr.shadowMap.enabled = true; rr.shadowMap.type = T.PCFShadowMap;
   const cv = rr.domElement; cv.className = 's3d-cv'; el.appendChild(cv);
-  let st = getState(); let R = imp.build(st); imp.sync(R, st); let key = imp.key ? imp.key(st) : st.arch;
+  let st = getState(); let R = imp.build(st);if(imp.choose)R.truckLimit=/Android|iPhone|iPad/i.test(navigator.userAgent)||el.clientWidth<600?4:8; imp.sync(R, st); let key = imp.key ? imp.key(st) : st.arch;
   if (lowEnd) R.sun.shadow.mapSize.set(1024, 1024);
   const cam = new T.PerspectiveCamera(42, 1.6, .5, 700);
-  let yaw = imp.yaw ?? .75, pitch = imp.pitch ?? .5, dist = (imp.dist ?? 44)*(imp.ambName==='yard'&&el.clientWidth<600?1.32:1), auto = true, idle = 0, alive = true, last = 0, poll = 0, time = 0;
+  let yaw = imp.yaw ?? .75, pitch = imp.pitch ?? .5, dist = (imp.dist ?? 44)*(imp.ambName==='yard'&&el.clientWidth<600?1.32:1), auto = !imp.choose, idle = 0, alive = true, last = 0, poll = 0, time = 0;
   const tgt = new T.Vector3(...(imp.target || [0, 0, 2]));
   const size = () => { const w = el.clientWidth || 600, h = el.clientHeight || 360; rr.setSize(w, h, false); cv.style.width = '100%'; cv.style.height = '100%'; cam.aspect = w / h; cam.updateProjectionMatrix(); };
   size(); const ro = new ResizeObserver(size); ro.observe(el);
-  const ptr = new Map(); let pinch = 0, drag = null;
+  const ptr = new Map(); let pinch = 0, drag = null,tap=null;
   const dmin = imp.dmin || 22, dmax = imp.dmax || 140;
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); auto = false; if (ptr.size === 1) drag = [e.clientX, e.clientY, yaw, pitch]; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
-  cv.addEventListener('pointermove', e => { if (!ptr.has(e.pointerId)) return; ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) dist = clamp(dist * pinch / d, dmin, dmax); pinch = d; } else if (drag) { yaw = drag[2] - (e.clientX - drag[0]) * .008; pitch = clamp(drag[3] + (e.clientY - drag[1]) * .005, .18, 1.35); } });
-  const up = e => { ptr.delete(e.pointerId); if (ptr.size < 2) pinch = 0; if (!ptr.size) { drag = null; idle = performance.now(); } };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if(!ptr.size)tap=[e.clientX,e.clientY];else tap=null; ptr.set(e.pointerId, [e.clientX, e.clientY]); auto = false; if (ptr.size === 1) drag = [e.clientX, e.clientY, yaw, pitch]; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+  cv.addEventListener('pointermove', e => { if (!ptr.has(e.pointerId)) return; if(tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])>9)tap=null; ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) dist = clamp(dist * pinch / d, dmin, dmax); pinch = d; } else if (drag) { yaw = drag[2] - (e.clientX - drag[0]) * .008; pitch = clamp(drag[3] + (e.clientY - drag[1]) * .005, .18, 1.35); } });
+  const up = e => {
+    if(e.type==='pointerup'&&tap&&ptr.size===1&&imp.choose&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<=9){
+      const target=pickScene(R,cam,cv,e);if(target)imp.choose(target.zone?{zone:target.zone}:{entity:target.entity});
+    }
+    tap=null;ptr.delete(e.pointerId); if (ptr.size < 2) pinch = 0; if (!ptr.size) { drag = null; idle = performance.now(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { e.preventDefault(); dist = clamp(dist * (e.deltaY > 0 ? 1.1 : .9), dmin, dmax); auto = false; idle = performance.now(); }, { passive: false });
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -613,12 +667,13 @@ function viewer(el, getState, imp) {
     if (!alive) return;
     if (!el.isConnected) { api.destroy(); return; }
     const dt = last ? Math.min(.1, (t - last) / 1000) : 0; last = t;
-    poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns) { const nk = imp.key ? imp.key(ns) : ns.arch; if (nk !== key) { dispose(); R = imp.build(ns); if(lowEnd)R.sun.shadow.mapSize.set(1024,1024); key = nk; } st = ns; imp.sync(R, st); } if (imp.amb && window.AUDIO) { const lv = st.paused ? 0 : imp.amb(R, st); AUDIO.ambient(imp.ambName, lv * clamp(70 / dist, .25, 1)); } }
+    poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns) { const nk = imp.key ? imp.key(ns) : ns.arch; if (nk !== key) { dispose(); R = imp.build(ns);if(imp.choose)R.truckLimit=/Android|iPhone|iPad/i.test(navigator.userAgent)||el.clientWidth<600?4:8; if(lowEnd)R.sun.shadow.mapSize.set(1024,1024); key = nk; } st = ns; imp.sync(R, st); } if (imp.amb && window.AUDIO) { const lv = st.paused ? 0 : imp.amb(R, st); AUDIO.ambient(imp.ambName, lv * clamp(70 / dist, .25, 1)); } }
     const sdt = st.paused ? 0 : dt; time += sdt;
-    if (!auto && !ptr.size && idle && t - idle > 6000) auto = true;
+    if (!imp.choose && !auto && !ptr.size && idle && t - idle > 6000) auto = true;
     if (auto && !reduce) yaw += dt * .05;
     imp.update(R, st, sdt, time);
     cam.position.set(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist); cam.lookAt(tgt);
+    if(imp.choose)markSceneSelection(R,st,cam);
     rr.render(R.S, cam);
     requestAnimationFrame(loop);
   }
@@ -627,7 +682,7 @@ function viewer(el, getState, imp) {
   return api;
 }
 const siteAmb = (R, st) => { const a = st.actors || {}; return (((a.digs || []).some(x => x.on)) || (a.dig && a.dig.on) || (a.loader && a.loader.on) || (a.dozer && a.dozer.on) || (a.roller && a.roller.on) || (a.crane && a.crane.on) ? 1 : 0) + (a.tipOn ? .4 : 0) + (a.workOn ? .2 : 0); };
-const mount = (el, g) => viewer(el, g, { build: buildScene, sync: syncActors, update, amb: siteAmb, ambName: 'site' });
+const mount = (el, g, choose=null) => viewer(el, g, { build: buildScene, sync: syncActors, update, amb: siteAmb, ambName: 'site',choose,dist:choose?72:44,pitch:choose?.67:.5 });
 // ================= 3D areál firmy =================
 const CPOS = { admin: [-68, -20], skola: [-66, 16], cerpacia: [-32, 27], dielna: [-16, -22], sklad: [58, -20] };
 function roofSign(text, color, w, h) {

@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.89.0',d:'2026-12-18',items:[
+    'Živé stavenisko: interaktívna 3D scéna so skutočnými strojmi a sklápačmi, pracovnými plochami, výberom techniky, príkazmi a ovládaním času. Na zariadeniach bez WebGL zostávajú príkazy dostupné.',
+    'Voľné rýpadlo nasadíte priamo na výkop, skupinu sklápačov na odvoz. Nasadenému vozidlu určíte prednosť nakládky, pauzu po cykle alebo bezpečné uvoľnenie.',
+    'Druhé nakladacie miesto s vlastným rýpadlom a strojníkom mení výkon výkopu, kapacitu odvozu a reálne náklady. Bilancia zeminy a rozpracované jazdy sú zachované.'
+  ]},
   {v:'0.88.0',d:'2026-12-18',items:[
     'Stavbyvedúci pre jednotlivé zákazky. Pri každej stavbe môžete zvoliť schvaľovanie, automatiku s vlastným limitom alebo pauzu.',
     'Podľa rozpočtu navrhuje čatu, subdodávateľa alebo vlastný dovoz materiálu so stálym vodičom. Rešpektuje pracovné zmeny, rezervácie a pravidlá finančnej rezervy.',
