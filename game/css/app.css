@@ -1204,3 +1204,26 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .live-unit .badge{flex-shrink:0;font-size:10px}
 @media(max-width:760px){.live-layout{grid-template-columns:minmax(0,1fr)}.live-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.live-canvas{height:clamp(210px,37dvh,380px)}.live-roster{max-height:230px}.live-speed{margin-left:0}.live-clock{gap:4px}.live-zone-list .btn{min-height:44px}}
 @media(max-width:760px){.live-layout{display:flex;flex-direction:column;align-items:stretch}.live-scene{display:contents}.live-canvas{order:0}.live-fleet{order:1}.live-scene>.live-zone-list{order:2}.live-selection{order:3}.live-roster{max-height:180px}}
+
+/* Interaktívne rozšírenie areálu */
+.yard-card{margin-bottom:14px}
+.yard-stats{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.86rem}
+.yard-stats span{display:flex;gap:5px;align-items:center;color:var(--muted)}
+.yard-stats b{color:inherit;font-weight:750}
+.yard-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0 8px}
+.yard-tools .btn{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-height:60px;text-align:left;white-space:normal;line-height:1.3}
+.yard-tools small{opacity:.8;font-size:.8rem}
+.yard3d{height:clamp(280px,44vw,460px);margin:10px 0 12px}
+.yard-blueprint{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px;background:#1a2934;border-radius:8px 8px 0 0}
+.yard-tile{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:74px;border:2px solid transparent;border-radius:5px;color:#e6edf2;background:#394754;cursor:pointer;padding:7px 3px;text-align:center;line-height:1.1}
+.yard-tile small{position:absolute;top:3px;left:5px;opacity:.8;font-size:.65rem}
+.yard-tile b{font-size:1.35rem}
+.yard-tile span{font-size:.7rem;margin-top:3px}
+.yard-road{background:#465467}.yard-park{background:#185b77}.yard-stock{background:#73552e}.yard-loading{background:#126b62}
+.yard-unreachable{background:#28333c;color:#a6adb5}
+.yard-selected{border-color:#f8cc50;box-shadow:inset 0 0 0 1px #111827}
+.yard-source{border-color:#8dd8ff}
+.yard-entry{background:#425362;color:#fff;text-align:center;padding:7px;border-radius:0 0 8px 8px;font-size:.78rem}
+.yard-action{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap}
+.yard-action p{margin:4px 0}
+@media(max-width:600px){.yard-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.yard-tile{min-height:65px}.yard-tile span{font-size:.62rem}.yard-blueprint{gap:4px;padding:5px}.yard3d{height:300px}.yard-action .row{width:100%;justify-content:flex-end}}
