@@ -3568,7 +3568,9 @@ function rfqBid(id, price, allocation=null) {
 }
 function resolveRfq(q) {
   const rivals = (S.competitors || []).filter(() => rnd() < 0.6).map(c => ({ n: c.n, price: round(q.base * (0.84 + rnd() * 0.22), 5), rep: c.rep }));
-  if (!rivals.length) rivals.push({ n: pick(S.competitors || [{ n: 'Konkurent' }]).n, price: round(q.base * 0.97, 5), rep: 80 });
+  // All simulated competitors can be acquired by the player. Keep the existing
+  // fallback market bid, but do not attempt to pick from an empty roster.
+  if (!rivals.length) rivals.push({ n: (S.competitors?.length ? pick(S.competitors)?.n : null) || 'Externý uchádzač', price: round(q.base * 0.97, 5), rep: 80 });
   const score = (p, rep) => p * (1 + (85 - rep) / 250);
   const best = rivals.reduce((a, b) => score(a.price, a.rep) < score(b.price, b.rep) ? a : b);
   const res = { id: q.id, client: q.client, t: S.t, my: q.myBid, winner: best.n, wprice: best.price, won: false, n: rivals.length + 1 };
