@@ -814,6 +814,28 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await until(()=>ev("!document.querySelector('[data-a=command-site-run][data-v=dig]')?.disabled && !!document.querySelector('[data-a=command-site-run][data-v=dig]')"));
   await ev("document.querySelector('[data-a=command-site-run][data-v=dig]').click()");
   assert.ok(await ev(`ENGINE.MA(${cc.machine}).proj===${cc.pid}`));
+  // Industrial Network: choose both endpoints on the actual map, configure and activate a real link.
+  const net=await ev(`(()=>{const E=ENGINE,s=E.S;s.money=3000000;
+    if(E.buyMaterialFacility('quarry','KE','stone32'))throw Error('quarry');
+    const src=s.materials.owned.at(-1);src.producing=false;s.materials.sites[src.id].stock.stone32=200;
+    if(E.buyMaterialFacility('warehouse','PO'))throw Error('warehouse');
+    const dest=s.materials.owned.at(-1);dest.readyAt=0;return {src:src.id,dest:dest.id};
+  })()`);
+  await ev("document.querySelector('[data-a=command-mode][data-v=network]').click();document.querySelector('#mapHost [data-z=reset]').click()");
+  await ev("document.querySelector('#mapHost').scrollIntoView({block:'center'})");
+  await until(()=>ev(`!!document.querySelector('.net-node[data-id="${net.src}"]')`));
+  await clickMap(`.net-node[data-id="${net.src}"] rect`);
+  await until(()=>ev(`document.querySelector('#net-source').value==='${net.src}'`));
+  // The target may be close to a project marker at this zoom; the accessible selector works too.
+  await ev(`(()=>{const t=document.querySelector('#net-dest');t.value='facility:${net.dest}';t.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await until(()=>ev("!!document.querySelector('.m-route.net-preview') && !!document.querySelector('#net-mode')"));
+  await ev("(()=>{const t=document.querySelector('#net-mode');t.value='external';t.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await ev("document.querySelector('[data-a=net-save]').click()");
+  await until(()=>ev("ENGINE.industrialLinks().length===1 && !!document.querySelector('.m-route.net-flow') && !!document.querySelector('.net-link-card')"));
+  await ev("(()=>{for(let i=0;i<15;i++)ENGINE.step();document.querySelector('[data-a=net-edit]').click()})()");
+  assert.ok(await ev("ENGINE.industrialLinks()[0].sent>0 && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=net-toggle]').click()");
+  assert.ok(await ev("!ENGINE.industrialLinks()[0].enabled && !!document.querySelector('.net-paused')"));
   await ev("document.querySelector('[data-a=command-toggle]').click()");
   assert.ok(await ev("!!document.querySelector('#mapF') && !document.querySelector('.command-full')"));
 
