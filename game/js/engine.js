@@ -3469,7 +3469,7 @@ function dispatchUtilization(days=30){
   return {days:days===7?7:30,rows,total,limited:(S.economy?.rows||[]).length>=1000};
 }
 const winterBound = v => (S.winter || []).some(w => w.status === 'active' && w.vids.includes(v.id));
-const autoList = () => S.vehicles.filter(v => !model(v).special && !(S.auto.off || []).includes(v.id) && !winterBound(v) && !logisticsVehicle(v) && !mkdVehicle(v)).sort((a, b) => { const pr = S.auto.pri || [], ia = pr.indexOf(a.id), ib = pr.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || a.id - b.id; }).slice(0, autoCap()).map(v => v.id);
+const autoList = () => S.vehicles.filter(v => !model(v).special && !(S.auto.off || []).includes(v.id) && !winterBound(v) && !logisticsVehicle(v) && !mkdVehicle(v) && !industrialVehicleReserved(v)).sort((a, b) => { const pr = S.auto.pri || [], ia = pr.indexOf(a.id), ib = pr.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || a.id - b.id; }).slice(0, autoCap()).map(v => v.id);
 const isAuto = v => !!(S.auto && S.auto.on && autoList().includes(v.id));
 function setAuto(patch) { S.auto = Object.assign({ on: false, minProfit: 80, maxEmpty: 150, intl: true, maint: true, off: [], strategy: 'profit' }, S.auto || {}, patch); S.auto.strategy=S.auto.strategy==='utilization'?'utilization':'profit'; return ''; }
 function autoPick(vid) {
@@ -5752,7 +5752,7 @@ function industryDelivered(j){
     const a=siteData(f);a.income+=x.revenue;post('trzby-materialy','Predaj s vlastnou dopravou – '+f.name,x.revenue);j.ecoRevenue=x.revenue;
     siteRecord(f,'Predaj s dopravou '+D.MATERIAL_PRODUCTS[o.grade].n,o.w,x.revenue);
   }
-  const q=ecoData(j);siteData(f).expense+=money2(q.fuel+q.toll+q.other);
+  const q=ecoData(j);if(j.networkLinkId)industrialRecord(j.networkLinkId,o.w,ecoTotal(q));siteData(f).expense+=money2(q.fuel+q.toll+q.other);
   emit('ok',V(j.vid).plate+': '+o.title+' – dodané '+o.w+' t.');
 }
 function industrySaleQuote(id,key,city,qty,vid,did){
@@ -5805,7 +5805,7 @@ function industryOrder(id,key,sid,qty,mode='external',vid=null,did=null){
 function tickIndustryDeliveries(){
   const m=materialsState();
   for(const o of m.inbound.slice())if(!o.jobId&&o.eta<=S.t){
-    const f=materialSite(o.id);if(f){const a=siteData(f);a.stock[o.key]=(a.stock[o.key]||0)+o.qty;a.received+=o.qty;siteRecord(f,'Dodané '+D.MATERIAL_PRODUCTS[o.key].n,o.qty,0);}
+    const f=materialSite(o.id);if(f){const a=siteData(f);a.stock[o.key]=(a.stock[o.key]||0)+o.qty;a.received+=o.qty;siteRecord(f,'Dodané '+D.MATERIAL_PRODUCTS[o.key].n,o.qty,0);if(o.networkLinkId)industrialRecord(o.networkLinkId,o.qty,o.networkCost);}
     m.inbound=m.inbound.filter(x=>x!==o);
   }
 }
@@ -5865,12 +5865,149 @@ function industryRule(id,key,sid,threshold,batch,mode='own',options={}){
   const rule={id,key,sid:+sid,threshold:n,batch:b,mode,limit:money2(limit),contractOnly:options?.contractOnly===true,status:'Čaká na kontrolu'};
   if(old)Object.assign(old,rule);else m.rules.push(rule);return '';
 }
+/* Industrial Network – persistent, explicit material links; existing jobs and accounting remain authoritative. */
+const INDUSTRIAL_LINK_LIMIT=32;
+function industrialLinks(){return materialsState().links||(materialsState().links=[]);}
+function industrialVehicleReserved(v){return (S.materials?.links||[]).some(l=>l.enabled&&l.mode==='own'&&l.vids.includes(v.id));}
+function industrialNodes(){
+  return allMaterialSites().filter(f=>!f.readyAt||f.readyAt<=S.t).map(f=>({
+    kind:'facility',id:f.id,name:f.name,city:f.city,node:f.node,own:!!f.own,
+    source:facilityProducts(f).some(k=>k!=='readymix'),
+    receiver:!!(f.own&&(f.type==='warehouse'||D.FACILITY_TYPES[f.type]?.recipe))
+  })).concat(S.projects.filter(p=>p.status==='active'&&p.phases.some(ph=>ph.k==='material'&&ph.done<ph.qty)).map(p=>({kind:'project',id:p.id,name:p.n,city:p.city,node:p.city,own:true,source:false,receiver:true})));
+}
+function industrialOptions(sid,kind,id){
+  const src=materialSite(sid);if(!src||src.readyAt>S.t)return [];
+  const products=facilityProducts(src).filter(k=>k!=='readymix');
+  if(kind==='facility'){
+    const f=materialSite(id);
+    if(!f?.own||f.id===src.id||f.readyAt>S.t)return [];
+    return products.filter(k=>f.type==='warehouse'&&STORAGE_KEYS.includes(k)||D.FACILITY_TYPES[f.type]?.recipe?.[k]).map(key=>({key,phase:null,name:D.MATERIAL_PRODUCTS[key].n,eq:industryEquip(key)}));
+  }
+  if(kind!=='project')return [];
+  const p=P_(id);if(p?.status!=='active'||p.localBuild&&(countryOf(src.city)!==countryOf(p.city)||facilityDistance(src,p.city)>120))return [];
+  return p.phases.filter(ph=>ph.k==='material'&&ph.done<ph.qty&&(!ph.mode&&!ph.done&&!ph.transit&&!ph.queued&&!ph.subQty||ph.sourceId===src.id)).flatMap(ph=>products.filter(key=>(SOURCE_PRODUCTS[ph.mat]||[]).includes(key)&&(!ph.mode&&!ph.done&&!ph.transit&&!ph.queued&&!ph.subQty||ph.grade===key)).map(key=>({key,phase:ph.i,name:D.MATERIAL_PRODUCTS[key].n+' · fáza '+(ph.i+1),eq:ph.eq,weight:ph.w})));
+}
+function industrialMode(sid,kind,id,mode){
+  return kind==='project'?'own':materialSite(sid)?.own&&materialSite(sid)?.city===materialSite(id)?.city?'internal':mode;
+}
+function industrialSave(c,edit=null){
+  const links=industrialLinks(),old=edit==null?null:links.find(l=>l.id===edit);
+  if(!c||edit!=null&&!old||!old&&links.length>=INDUSTRIAL_LINK_LIMIT)return 'Linka už neexistuje alebo je dosiahnutý limit '+INDUSTRIAL_LINK_LIMIT+'.';
+  const sid=Number(c.sid),dest=Number(c.dest),kind=c.kind,key=c.key,phase=c.phase==null?null:Number(c.phase);
+  const option=industrialOptions(sid,kind,dest).find(o=>o.key===key&&o.phase===phase);
+  if(!option)return 'Zdroj a cieľ nemajú kompatibilný materiál alebo fáza už nie je dostupná.';
+  if(old&&(old.sid!==sid||old.dest!==dest||old.kind!==kind||old.key!==key||old.phase!==phase))return 'Koncové body existujúcej linky sa nemenia. Vytvorte novú linku.';
+  if(links.some(l=>l!==old&&l.kind===kind&&l.dest===dest&&(kind==='project'?l.phase===phase:l.key===key)))return 'Tento cieľ už má pre daný materiál alebo fázu vlastnú linku.';
+  const mode=industrialMode(sid,kind,dest,c.mode),target=kind==='project'?0:Number(c.target),reserve=Number(c.reserve),batch=kind==='project'?option.weight:Number(c.batch),daily=Number(c.daily),priority=Number(c.priority);
+  const valid=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max&&Math.abs(n*10-Math.round(n*10))<1e-6;
+  if(!['own','external','internal'].includes(mode)||mode==='internal'&&industrialMode(sid,kind,dest,'external')!=='internal'||!valid(target,kind==='project'?0:1,kind==='project'?0:facilityCapacity(materialSite(dest)))||!valid(reserve,0,1000000)||!valid(batch,1,500)||!valid(daily,batch,100000)||![1,2,3].includes(priority))return 'Skontrolujte cieľovú zásobu, rezervu, dávku, denný limit a prioritu.';
+  const vids=mode==='own'?c.vids:[];
+  if(mode==='own'&&(!commandIds(vids)||!vids.every(id=>{const v=V(id),eq=v&&equipOf(v);return eq&&eq.eq.includes(option.eq)&&eq.pay>=(option.weight||1); })))return 'Vyberte 1 až 12 vhodných vozidiel pre túto komoditu.';
+  if(kind==='project'){
+    const p=P_(dest),ph=p.phases[phase];
+    if(ph.sourceId!==sid||ph.grade!==key){const err=setProjectSupplier(dest,phase,sid,key);if(err)return err;}
+  }
+  const settings={sid,dest,kind,key,phase,mode,target,reserve,batch,daily,priority,vids:[...vids]};
+  if(old)Object.assign(old,settings);
+  else links.push({id:nid(),...settings,enabled:true,sent:0,delivered:0,loads:0,cost:0,day:-1,today:0,lastDispatch:-1,status:'Čaká na kontrolu.'});
+  return '';
+}
+function industrialInTransit(l){
+  return materialsState().inbound.filter(o=>o.networkLinkId===l.id).reduce((n,o)=>n+o.qty,0)+S.jobs.filter(j=>j.networkLinkId===l.id&&j.order?.projectId&&j.order.phase===l.phase&&!j.networkDelivered).reduce((n,j)=>n+j.order.w,0);
+}
+function industrialInfo(l){
+  const src=materialSite(l.sid),f=l.kind==='facility'?materialSite(l.dest):null,p=l.kind==='project'?P_(l.dest):null,ph=p?.phases[l.phase];
+  return {...l,source:src?.name||'Nedostupný zdroj',destination:f?.name||p?.n||'Nedostupný cieľ',stock:f?siteData(f).stock[l.key]||0:(ph?.done||0)*l.batch,goal:f?l.target:(ph?.qty||0)*l.batch,sourceStock:src?availableMaterial(src,l.key):0,inTransit:industrialInTransit(l),today:l.day===Math.floor((S.t+360)/1440)?l.today:0};
+}
+function industrialToggle(id,on){
+  const l=industrialLinks().find(x=>x.id===id);if(!l)return 'Linka neexistuje.';
+  if(on&&!industrialOptions(l.sid,l.kind,l.dest).some(o=>o.key===l.key&&o.phase===l.phase))return 'Cieľ už nie je dostupný.';
+  l.enabled=!!on;l.status=on?'Čaká na kontrolu.':'Pozastavená – objednané dodávky dojazdia.';return '';
+}
+function industrialRemove(id){
+  const l=industrialLinks().find(x=>x.id===id);if(!l)return 'Linka neexistuje.';
+  if(l.enabled||industrialInTransit(l)>1e-7)return 'Najprv pozastavte linku a počkajte na dodanie rozpracovaných jázd.';
+  materialsState().links=industrialLinks().filter(x=>x!==l);return '';
+}
+function industrialRecord(id,qty,cost){
+  const l=(S.materials?.links||[]).find(x=>x.id===id);if(!l)return;
+  l.delivered=money2(l.delivered+qty);l.cost=money2(l.cost+(cost||0));
+}
+function tickIndustrialNetwork(){
+  const m=materialsState();if(!m.links?.length)return;
+  const day=Math.floor((S.t+360)/1440);
+  for(const l of m.links.filter(x=>x.enabled).sort((a,b)=>b.priority-a.priority||a.lastDispatch-b.lastDispatch||a.id-b.id)){
+    const status=msg=>{l.status=msg;};
+    if(l.day!==day){l.day=day;l.today=0;}
+    const src=materialSite(l.sid),f=l.kind==='facility'?materialSite(l.dest):null,p=l.kind==='project'?P_(l.dest):null,ph=p?.phases[l.phase];
+    if(!src||(!f&&!ph)||ph&&(p.status!=='active'||ph.done>=ph.qty)){l.enabled=false;status('Cieľ dokončený alebo nedostupný.');continue;}
+    if(ph&&(ph.sourceId!==l.sid||ph.grade!==l.key)){l.enabled=false;status('Zdroj fázy sa zmenil.');continue;}
+    if(src.readyAt>S.t||f?.readyAt>S.t){status('Prevádzka sa ešte stavia.');continue;}
+    if(f&&f.type!=='warehouse'&&!f.producing){status('Výroba je odstavená.');continue;}
+    if(!facilityOpen(src)||f&&!facilityOpen(f)){status('Čaká na otvorenie brány.');continue;}
+    if(l.daily-l.today<1){status('Denný limit dosiahnutý.');continue;}
+    const free=availableMaterial(src,l.key)-l.reserve;
+    let qty;
+    if(f){
+      const orders=industryIncoming(f.id),incoming=orders.filter(x=>x.key===l.key).reduce((n,x)=>n+x.qty,0);
+      const need=l.target-(siteData(f).stock[l.key]||0)-incoming;
+      if(need<1){status('Cieľová zásoba pokrytá vrátane dodávok.');continue;}
+      const source=industrySources(f.id,l.key).find(x=>x.id===src.id);
+      if(!source){status('Zdroj nie je dostupný.');continue;}
+      qty=Math.floor(Math.min(need,l.batch,l.daily-l.today,free,source.remaining??Infinity,facilityCapacity(f)-totalSiteStock(f)-orders.reduce((n,x)=>n+x.qty,0))*10+1e-7)/10;
+      if(qty<1){status(free<1?'Rezerva zdroja chránená.':'Limit skladu alebo zmluvy.');continue;}
+    }else{
+      if(!phaseAvailable(p,ph)||subcontractLeft(ph)<1){status('Všetky potrebné jazdy sú už zadané.');continue;}
+      qty=ph.w;if(free+1e-7<qty||l.daily-l.today+1e-7<qty){status('Nedostatok zásob nad rezervou alebo denný limit.');continue;}
+    }
+    let selected=null,reason='Čaká na voľnú kompatibilnú súpravu a vodiča.';
+    if(l.mode==='own'){
+      for(const id of l.vids){
+        const v=V(id);if(commandVehicleIssue(v))continue;
+        const n=f?Math.floor(Math.min(qty,equipOf(v).pay)*10+1e-7)/10:qty;if(n<1)continue;
+        for(const d of S.staff.filter(d=>!driverFit(d,v,null)).sort((a,b)=>Number(b.id===v.drv)-Number(a.id===v.drv))){
+          if(f){
+            const q=industryOrderQuote(f.id,l.key,src.id,n,'own',id,d.id);
+            if(q.error){reason=q.error;continue;}
+            const err=industryOrder(f.id,l.key,src.id,n,'own',id,d.id);if(err){reason=err;continue;}
+            const o=m.inbound.at(-1);o.networkLinkId=l.id;J(o.jobId).networkLinkId=l.id;
+          }else{
+            const o={from:ph.from,to:p.city,km:km(ph.from,p.city),eq:ph.eq,w:ph.w,dh:96,pay:0,materialSiteId:src.id,grade:l.key,materialPrice:src.own?0:sitePrice(src,l.key)};
+            if(isForeign(p.city)&&!S.company.euLicense){reason='Vyžaduje sa licencia Spoločenstva.';continue;}
+            const error=orderFit(v,o)||driverFit(d,v,o)||projectMaterialFit(v,d,p,ph);
+            if(error){reason=error;continue;}
+            const est=estimate(v,d,o);
+            if(S.money<est.cost){reason='Nedostatok hotovosti na jazdu.';continue;}
+            const err=materialRun(p.id,ph.i,id,d.id);if(err){reason=err;continue;}
+            const j=J(v.job);if(!j){reason='Jazda čaká na pridelenie.';continue;}j.networkLinkId=l.id;
+          }
+          selected=n;break;
+        }
+        if(selected)break;
+      }
+    }else if(f){
+      const q=industryOrderQuote(f.id,l.key,src.id,qty,'external');
+      if(q.error)reason=q.error;
+      else{
+        const err=industryOrder(f.id,l.key,src.id,qty,'external');
+        if(err)reason=err;
+        else{selected=qty;if(q.local)industrialRecord(l.id,qty,q.total);else Object.assign(m.inbound.at(-1),{networkLinkId:l.id,networkCost:q.total});}
+      }
+    }
+    if(!selected){status(reason);continue;}
+    l.sent=money2(l.sent+selected);l.today=money2(l.today+selected);l.loads++;l.lastDispatch=S.t;
+    status(l.mode==='internal'?'Interný presun dokončený.':'Dodávka vypravená.');
+  }
+}
+
 function tickIndustryRules(){
   const m=materialsState(),cap=officeDuty('zasobovac').length*5;
   let active=m.inbound.filter(o=>o.auto).length;
   for(const r of m.rules){
     const status=msg=>{r.status=msg;};
     const f=materialSite(r.id);
+    if((m.links||[]).some(l=>l.enabled&&l.kind==='facility'&&l.dest===r.id&&l.key===r.key)){status('Riadené priemyselnou sieťou.');continue;}
     if(!f?.own||!(D.FACILITY_TYPES[f.type]?.recipe?.[r.key]||f.type==='warehouse'&&STORAGE_KEYS.includes(r.key))){status('Prevádzka alebo surovina už nie je dostupná.');continue;}
     if(f.readyAt>S.t){status('Prevádzka sa ešte stavia.');continue;}
     if(f.type!=='warehouse'&&!f.producing){status('Výroba je odstavená.');continue;}
@@ -5897,9 +6034,9 @@ function tickIndustryRules(){
       selected={n,vid,did,estimate};return true;
     };
     if(mode==='own'){
-      const loads=[...new Set(S.vehicles.filter(v=>equipOf(v).eq.includes(industryEquip(r.key))).map(v=>Math.floor(Math.min(qty,equipOf(v).pay||0)*10)/10).filter(n=>n>=1))].sort((a,b)=>b-a);
+      const loads=[...new Set(S.vehicles.filter(v=>!industrialVehicleReserved(v)&&equipOf(v).eq.includes(industryEquip(r.key))).map(v=>Math.floor(Math.min(qty,equipOf(v).pay||0)*10)/10).filter(n=>n>=1))].sort((a,b)=>b-a);
       for(const n of loads){
-        for(const q of industryTransportOptions(f.id,r.key,r.sid,n).filter(x=>!x.error)){
+        for(const q of industryTransportOptions(f.id,r.key,r.sid,n).filter(x=>!x.error&&!industrialVehicleReserved(V(x.vid)))){
           if(consider(n,q.vid,q.did))break;
         }
         if(selected)break;
@@ -6539,6 +6676,7 @@ function projectDelivered(o, job) {
   p.cost += job.cost || 0;ecoMerge(ecoData(p),ecoData(job),true);job.ecoMerged=true;
   if (p.status !== 'active') return;
   ph.done = Math.min(ph.qty, ph.done + 1);
+  if(job.networkLinkId&&!job.networkDelivered){job.networkDelivered=true;industrialRecord(job.networkLinkId,o.w,ecoTotal(ecoData(job)));}
   emit('info', `${p.n}: dovezený materiál (${ph.done}/${ph.qty}).`);
   if (ph.done >= ph.qty) phaseDone(p, ph);
 }
@@ -8579,7 +8717,7 @@ function step() {
   S.market.orders = S.market.orders.filter(o => o.exp > S.t);
   simulationStage='Regionálna distribúcia';if(S.t%15===0)tickRegional();
   simulationStage='Kalendár';tickCalendar();simulationStage='Kontrakty';tickContracts();simulationStage='Zamestnanci';tickStaff();simulationStage='Výberové konania';tickRfq();
-  simulationStage='Zásobovanie';if(S.t%15===0)tickIndustryRules();
+  simulationStage='Zásobovanie';if(S.t%15===0){tickIndustrialNetwork();tickIndustryRules();}
   simulationStage='Autodispečer';if (S.t % 30 === 0) autoDispatch();
   if (S.t % 5 === 0 && S.pend && S.pend.length) tickPend();
   simulationStage='Udalosti';tickEvents();
@@ -9430,6 +9568,7 @@ function regionalEcoInvoices(row,ids){
 }
 
 window.ENGINE = {
+  industrialLinks,industrialNodes,industrialOptions,industrialMode,industrialSave,industrialInfo,industrialToggle,industrialRemove,industrialVehicleReserved,
   COMMAND_MAX_UNITS,COMMAND_MAX_STOPS,commandVehicleIssue,commandMoveQuote,commandMove,commandSpotOrders,commandOrderQuote,commandAcceptOrder,
   YARD_TYPES,YARD_CELLS,YARD_COLS,yardInfo,yardQuote,yardEdit,
   STATE_LVL,tenderProfile,tenderScore,tenderEvaluation,
