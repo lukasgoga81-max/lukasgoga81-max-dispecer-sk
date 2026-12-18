@@ -67,3 +67,29 @@ test('prednosť pri nakládke a pozastavenie po cykle sú skutočné príkazy, u
   for(let i=0;i<90;i++)E.step();assert.equal(E.projectLogistics(p).trucks.find(t=>t.id===b.id).trips,1);
   assert.equal(E.siteSetTruck(p.id,b.id,'resume'),'');assert.equal(E.projectLogistics(p).trucks.find(t=>t.id===b.id).held,false);
 });
+test('dodaná odľahčená Three knižnica: 3D značka zodpovedá dotyku a ťahanie kamery príkaz nevyvolá',async()=>{
+  // Používame kompletnú geometriu z hernej knižnice. Nahradíme iba GL renderer
+  // a plátno, pretože unit test môže bežať bez grafického zariadenia.
+  const noop=()=>{},frames=[],hits=[];let scene,cam,canvas;
+  const makeCanvas=()=>({style:{},handlers:{},addEventListener(k,f){this.handlers[k]=f;},setPointerCapture:noop,remove:noop,
+    getBoundingClientRect:()=>({left:0,top:0,width:750,height:390}),
+    getContext(type){if(type.startsWith('webgl'))return {};
+      return new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop}),measureText:()=>({width:100})},{get:(t,k)=>t[k]??noop});}
+  });
+  const ctx=vm.createContext({window:{},console,Intl,Math,Date,JSON,Float64Array,Int32Array,Uint8Array,Infinity,
+    navigator:{hardwareConcurrency:8,userAgent:'Chrome'},document:{createElement:()=>makeCanvas()},
+    requestAnimationFrame:f=>frames.push(f),ResizeObserver:class{observe(){}disconnect(){}},performance:{now:()=>1}});
+  for(const file of ['vendor/three.min.js','models3d.js','site3d.js'])vm.runInContext(readFileSync(new URL('../app/game/js/'+file,import.meta.url),'utf8'),ctx);
+  const T=ctx.window.THREE;
+  T.WebGLRenderer=class{constructor(){this.domElement=makeCanvas();this.shadowMap={};}setPixelRatio(){}setSize(){}render(s,c){scene=s;cam=c;scene.updateMatrixWorld();cam.updateMatrixWorld();}dispose(){}};
+  await ctx.window.M3D.load();
+  const el={isConnected:true,appendChild:o=>canvas=o,clientWidth:750,clientHeight:390};
+  const st={arch:'parking',name:'test',dig:0,haul:0,gravel:0,asphalt:0,build:0,paused:true,wx:'jasno',hour:12,color:'#123456',ini:'X',mats:{},actors:{digs:[],tippers:[],construction:[],concrete:[]},control:{selected:[],zones:['dig','haul','load']}};
+  const app=ctx.window.SITE3D.mount(el,()=>st,x=>hits.push(x));assert.ok(app);
+  frames.shift()(1000);let zone;scene.traverse(o=>{if(o.userData.siteZone==='dig')zone=o;});assert.ok(zone);
+  const point=zone.getWorldPosition(new T.Vector3()).project(cam),x=(point.x+1)*375,y=(1-point.y)*195;
+  const event=(type,clientX=x,clientY=y)=>({type,pointerId:1,clientX,clientY});
+  canvas.handlers.pointerdown(event('pointerdown'));canvas.handlers.pointerup(event('pointerup'));assert.equal(hits[0].zone,'dig');
+  canvas.handlers.pointerdown(event('pointerdown'));canvas.handlers.pointermove(event('pointermove',x+35,y));canvas.handlers.pointerup(event('pointerup',x+35,y));assert.equal(hits.length,1);
+  app.destroy();
+});
