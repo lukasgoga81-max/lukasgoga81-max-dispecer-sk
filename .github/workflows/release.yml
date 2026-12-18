@@ -16,6 +16,7 @@ on:
         default: false
   push:
     tags: ["v*.*.*"]
+    branches: ["release/v0.80.1"]
 
 permissions:
   contents: write
@@ -38,7 +39,9 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - name: Číslo verzie
         shell: bash
-        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+        run: |
+          APP_VERSION="${APP_VERSION##*/}"
+          echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
       - name: Inštalácia
         working-directory: desktop
         run: npm ci --no-audit --no-fund
@@ -73,7 +76,9 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - name: Číslo verzie
         shell: bash
-        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+        run: |
+          APP_VERSION="${APP_VERSION##*/}"
+          echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
       - name: Zostaviť
         working-directory: desktop
         env:
@@ -100,7 +105,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Číslo verzie
-        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+        run: |
+          APP_VERSION="${APP_VERSION##*/}"
+          echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -142,7 +149,9 @@ jobs:
         with:
           node-version: "22"
       - name: Číslo verzie
-        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+        run: |
+          APP_VERSION="${APP_VERSION##*/}"
+          echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
       - name: Zostaviť a podpísať
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -162,7 +171,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Číslo verzie
-        run: echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
+        run: |
+          APP_VERSION="${APP_VERSION##*/}"
+          echo "APP_VERSION=${APP_VERSION#v}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           path: out
