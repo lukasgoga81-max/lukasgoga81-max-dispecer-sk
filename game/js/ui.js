@@ -2563,11 +2563,44 @@ function projectEarthworkCard(p) {
     ${cap ? `<p class="earth-note">${esc(cap)}. Odhad kapacity nezahŕňa prestoje, odpočinok ani príjazd.</p>` : ''}
   </div>`;
 }
+function foremanModal(id){
+  const p=E.P_(id),f=p?.foreman;
+  if(!p||p.status!=='active')return;
+  const staff=S().staff.filter(a=>a.job==='stavbyveduci').map(a=>[a.id,a.n+(a.absent?' · neprítomný':'')]);
+  const policy=E.managementInfo().policy;
+  const scope={own:'Vlastná čata a dovoz materiálu po jednej jazde so stálym vodičom. Výkop a odvoz zeminy riadite osobitne.',mixed:'Vlastná čata na výstavbu, ostatné fázy cez subdodávky.',sub:'Subdodávky pre dostupné fázy.'};
+  openModal({title:'Stavbyvedúci',sub:esc(p.n),
+    body:()=>`<p>${scope[p.costPlan?.scenario||'sub']}</p>
+    <label class="f" for="fm-person">Zodpovedný zamestnanec</label>
+    <select id="fm-person">${calOptions(staff,f?.id,staff.length?'Vyberte stavbyvedúceho':'Najprv prijmite stavbyvedúceho')}</select>
+    <label class="f" for="fm-mode">Riadenie tejto stavby</label>
+    <select id="fm-mode">${calOptions([['approval','Predložiť na schválenie'],['auto','Automaticky do limitu'],['paused','Pozastaviť nové návrhy'],['company','Zrušiť poverenie a použiť pravidlá firmy']],f?.mode||'approval','')}</select>
+    <label class="f" for="fm-limit">Celkový limit automatických rozhodnutí (€)</label>
+    <input id="fm-limit" type="number" min="0" max="1000000000" step="1" value="${f?.limit??0}">
+    <p class="hint">Čerpané ${eur(p.foremanSpent||0)}. Platia aj firemné limity ${eur(policy.maxOrder)} na rozhodnutie, ${eur(policy.monthLimit)} mesačne a rezerva ${eur(policy.reserve)}. Ručne schválené návrhy sa do limitu nerátajú.</p>
+    <p class="hint">Poverenie nahrádza režim vedenia pre túto stavbu. Kontrola prebieha každú hodinu počas zmeny. Uloženie zruší otvorené návrhy. Začaté práce, automatické stroje čaty aj samostatný dispečing asfaltu pokračujú podľa svojich nastavení.</p>`,
+    foot:()=>`<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="fm-save">Uložiť</button>`,
+    act(a){if(a==='fm-save')modalAct(()=>E.setForeman(id,+$('#fm-person').value,$('#fm-mode').value,$('#fm-limit').valueAsNumber));}
+  });
+}
+function foremanPanel(p,econ){
+  if(p.src==='own')return '';
+  const f=p.foreman,requests=(S().management?.requests||[]).filter(r=>r.pid===p.id&&r.status==='pending');
+  const status=f&&(E.foremanStatus(p)||(f.mode==='auto'?'Automaticky':'Na schválenie'));
+  const build=f&&p.phases.find(ph=>ph.crewId),crew=build&&E.constructionCrew(build.crewId);
+  const end=crew?E.projectWorkEnd(p,E.constructionQuote(p,build,crew).minutes):null;
+  return `<div class="bd"><div class="row sp" style="flex-wrap:wrap">
+    <button class="btn sm" data-a="p-foreman" data-id="${p.id}">Stavbyvedúci${f?' · '+esc(E.P(f.id)?.n||'Vyberte náhradu'):''}</button>
+    ${f?`<span class="sub">${esc(status)} · čerpané ${eur(p.foremanSpent||0)} z ${eur(f.limit)} · výsledok po rezerve ${eur(econ.stressProfit)}</span>`:''}</div>
+    ${crew?`<p class="hint">${esc(crew.name)} · automatické stroje ${crew.autoEquipment?'áno':'nie'} · odhad dokončenia výstavby bez prestojov ${E.fmtT(end)}</p>`:''}
+    ${requests.map(r=>`<div class="row sp" style="flex-wrap:wrap"><span>${esc(r.phase)} · ${esc(r.name)} · <b>${eur(r.price)}</b><span class="sub">${esc(r.reason||'Čaká na rozhodnutie')}</span></span><div><button class="btn sm pri" data-a="mg-approve" data-id="${r.id}">Schváliť</button> <button class="btn sm" data-a="mg-decline" data-id="${r.id}">Zamietnuť</button></div></div>`).join('')}</div>`;
+}
 function projectCard(p) {
   const late = E.lateDays(p), prog = projProgress(p), econ=E.projectEconomy(p);
   const head = (p.src === 'own' ? `Uhradené náklady ${eur(p.cost)}` : `Cena ${eur(p.price)} · fakturované ${eur(p.billed)} · uhradené náklady ${eur(p.cost)}`) + (E.projectSubDue(p) ? ` · záväzky ${eur(E.projectSubDue(p))}` : '');
   const publicInfo=p.src==='state'?E.publicProjectFinance(p):null;
   return `<section class="card project-card" style="margin-bottom:14px"><div class="hd"><div class="project-summary"><h2>${esc(p.n)} – ${cn(p.city)}</h2><p class="mute" style="margin:2px 0 0">${SRC[p.src]}${p.no ? ' ' + esc(p.no) : ''} · ${esc(p.client)} · ${head}</p></div><div class="row project-controls"><div class="project-status">${p.deadline ? `<span class="badge ${late ? 'bad' : (p.deadline - S().t) / 1440 < 3 ? 'warn' : ''}">${late ? 'Mešká ' + dni(late) : 'Termín ' + E.fmtT(p.deadline)}</span>` : ''}<span class="badge pri">${Math.round(prog * 100)} %</span></div><button class="btn sm ${p.weekend ? 'pri' : ''}" data-a="p-weekend" data-id="${p.id}" aria-pressed="${!!p.weekend}">Víkend: ${p.weekend ? 'Áno' : 'Nie'}</button><button class="btn sm" data-a="s3d" data-k="proj" data-id="${p.id}">3D stavenisko</button><button class="btn sm ghost" data-a="projfocus" data-id="${p.id}">Na mape</button><button class="btn sm danger" data-a="p-cancel" data-id="${p.id}">${p.src === 'own' ? 'Zastaviť' : 'Odstúpiť'}</button></div></div>
+  ${foremanPanel(p,econ)}
   ${publicInfo?`<div class="bd public-contract"><div class="earth-grid"><div class="earth-kpi"><span>Možno fakturovať</span><b>${eur(publicInfo.available)}</b></div><div class="earth-kpi"><span>Neuhradené faktúry</span><b>${eur(publicInfo.open)}</b></div><div class="earth-kpi"><span>Prijaté platby</span><b>${eur(publicInfo.cash)}</b></div></div><div class="row wrap" style="margin-top:8px"><button class="btn sm pri" data-a="p-bill" data-id="${p.id}">Fakturácia a dodatky</button>${publicInfo.road?'<span class="sub">Po odovzdaní: herný cestný úsek '+esc(cn(publicInfo.road.from)+(publicInfo.road.to?' → '+cn(publicInfo.road.to):''))+' · '+kmf(publicInfo.road.len)+'</span>':''}</div></div>`:''}${projectEarthworkCard(p)}${p.localBuild?localExtraPanel(p):''}<div class="bd row sp"><span class="sub">Odhad celkových nákladov ${eur(econ.forecast)}${p.src!=='own'&&econ.risk==='loss'?' · <b class="bad">Riziko straty</b>':p.src!=='own'&&econ.risk==='low'?' · <b class="warn">Marža pod cieľom</b>':''}</span><button class="btn sm" data-a="eco-detail" data-id="p:${p.id}">Kalkulácia projektu</button></div><div class="bd np">${table([{ h: 'Fáza', k: 'n' }, { h: 'Postup', k: 'q', mobileWide: true }, { h: 'Stav', k: 's', mobileWide: true }, { h: '', k: 'a', act: true }], phaseRows(p))}</div></section>`;
 }
 function vMaterialy(){
@@ -4260,6 +4293,7 @@ document.addEventListener('click', e => {
     case 'crew-clear': confirmModal('Rozpustiť zostavu čaty?', 'Zamestnanci zostanú vo firme a zakúpená výbava zostane čate. Môžete ich neskôr znovu prideliť.', 'Uvoľniť členov',()=>E.clearConstructionCrew(id)); break;
     case 'crew-assign': constructionAssignModal(+b.dataset.p,+b.dataset.i); break;
     case 'crew-stop': confirmModal('Uvoľniť čatu?', 'Vykonané práce a náklady zostanú. Zvyšok môžete dokončiť inou čatou alebo subdodávateľom.', 'Uvoľniť',()=>E.stopConstruction(+b.dataset.p,+b.dataset.i)); break;
+    case 'p-foreman': foremanModal(id); break;
     case 'p-bid': bidModal(id); break;
     case 'road-focus': {const r=E.infrastructureList().find(x=>x.pid===id);if(r){filters.mapF='all';mapSel=null;openMapAt(r.pts[Math.floor(r.pts.length/2)],5);}break;}
     case 'p-bill': {publicProjectModal(id);break;}
