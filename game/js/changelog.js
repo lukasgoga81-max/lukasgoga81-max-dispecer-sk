@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.93.0',d:'2026-12-18',items:[
+    'Living Competition – konkurenčné firmy majú samostatnú hotovosť, vozidlá, vodičov, stavebné čaty, záväzky, pohľadávky a obrat zo skutočných modelových obchodov. Dostupné od začiatku kariéry.',
+    'Voľné bežné náklady môžu prevziať najskôr 90 minút pred koncom ponuky. Konkurencia kontroluje vhodnosť vozidla, dostupnosť vodiča, dojazd, termín a zisk; rezervácie a zmluvy hráča sú chránené.',
+    'Verejné stavby vyhrané konkrétnymi konkurentmi majú rezervované náklady, priebeh, dokončenie a splatné faktúry. Pri dostatočných peniazoch firmy nakupujú techniku, hľadajú vodičov a budujú logistické depá; pri dlhodobej platobnej neschopnosti predávajú majetok.',
+    'Prehľad ekonomiky konkurencie, detail jej jázd, stavieb a investícií, samostatná mapa s depami a pohybujúcimi sa vozidlami. Staršie kariéry zachovajú pôvodných konkurentov a ich historický obrat.'
+  ]},
   {v:'0.92.0',d:'2026-12-18',items:[
     'Industrial Network – prepojte lomy, sklady, výrobu, dodávateľov a aktívne stavby priamo na operačnej mape. Funkcia je dostupná od začiatku kariéry.',
     'Logistické linky majú cieľové zásoby, chránenú rezervu, veľkosť dávky, denný limit a prioritu. Vyberte vlastné vozidlá, externú dopravu alebo interný presun v rovnakom meste.',

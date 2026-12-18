@@ -839,6 +839,23 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=command-toggle]').click()");
   assert.ok(await ev("!!document.querySelector('#mapF') && !document.querySelector('.command-full')"));
 
+  // Living Competition: independently simulated rival accepts a near-expiry order, visible operating detail and map route.
+  const riv=await ev(`(()=>{const E=ENGINE,s=E.S,c=s.competitors[0];s.competitors=[c];c.hq='PO';delete c.living;
+    E.rivalCompany(c.id);s.market.orders=[];
+    const id=s.nid++;s.market.orders.push({id,title:'Konkurent test',from:'PO',to:'KE',eq:'curtain',w:8,km:E.km('PO','KE'),pay:1500,cls:'tractor',dh:18,exp:s.t+110,client:'Test'});
+    const next=Math.floor(s.t/60+1)*60;s.t=next-1;E.step();return {id:c.id,oid:id};
+  })()`);
+  assert.ok(await ev(`ENGINE.rivalCompany(${riv.id}).units.some(u=>u.job?.oid===${riv.oid})`));
+  await go('trh');
+  await until(()=>ev("!!document.querySelector('.rival-card') && !!document.querySelector('[data-a=rival-detail]')"));
+  await ev(`document.querySelector('[data-a=rival-detail][data-id="${riv.id}"]').click()`);
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Konkurent test') && document.querySelector('#modal').innerText.includes('Pohľadávky')"));
+  await ev("document.querySelector('[data-a=rival-show-map]').click()");
+  await until(()=>ev("document.querySelector('#mapF')?.value==='competitors' && !!document.querySelector('.rival-marker.rival-trip') && !!document.querySelector('.m-route.rival-route')"));
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelector('#map-units').innerText.includes('Detail firmy')"));
+  await ev("document.querySelector('[data-a=mapclear]').click()");
+  assert.ok(await ev("!!document.querySelector('.rival-marker.rival-base')"));
+
   // New account: title, visible but unavailable future sectors, responsive founding form,
   // difficulty-dependent net capital, actual industry investment and save.
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/?onboard=1'});
