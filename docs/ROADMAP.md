@@ -150,3 +150,9 @@ Herný engine ostáva spoločný pre Windows a Android. Žiadne vyššie odvetvi
 - Regionálne modelové betonárne a vlastné linky, zásobovanie podľa pripravených úsekov, objednávka dávky, čas výroby podľa priepustnosti linky, rezervácia surovín a školeného vodiča, zmluvná cena tam, kde existuje dostupný kontrakt. Automatika používa iba existujúcu vhodnú flotilu a aktívneho dispečera.
 - Modelová hustota 2,35 t/m³, limit čerstvosti 150 herných minút; nejde o technickú normu. Prebytočný alebo oneskorený betón je odpad. Termíny sú odhady, nie garantované sloty.
 - Viac strojov: až štyri na etapu; individuálna rezervácia, náklady, uvoľnenie, servis a zobrazenie v 3D. V 3D ide o schematické rozmiestnenie reálnych herných aktív, nie fyzikálnu simuláciu čerpania.
+
+## v0.81 – Automatické zásobovanie výroby a skladov
+- Vlastné materiálové sklady v centrále aj na pobočkách používajú pravidlá zásobovania rovnako ako výrobné prevádzky. Každých 15 herných minút zásobovač preverí voľnú zásobu, prichádzajúce dodávky, otvorenie prevádzky, dostupnosť dodávateľa a kapacitu skladu vrátane rozšírenia.
+- Voliteľný limit celkového nákladu jednej objednávky (materiál + doprava). Pri vlastnej doprave ide o odhad, skutočné náklady sa môžu líšiť. Nula zachová pôvodný režim bez limitu.
+- Režim iba platná dodávateľská zmluva alebo vlastná prevádzka; bez automatického nákupu za nezmluvnú cenu. Výber dopravcu sa automaticky nemení. Pravidlá bez nových parametrov zachovávajú pôvodné chovanie.
+- Stav poslednej kontroly a posledný odber sú viditeľné pri materiáli aj v dialógu, bez duplicitnej rezervácie dodávky. Bez servera a platených služieb.
