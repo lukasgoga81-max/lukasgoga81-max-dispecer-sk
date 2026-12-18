@@ -2963,6 +2963,69 @@ function tickCampus() {
     emit('ok', `Areál: ${CAMPUS[b.k].lv[b.to].n} je dokončená a v prevádzke.`);
   }
 }
+// Rozšírenie areálu: 12 modulárnych parciel, jedna spoločná prístupová komunikácia.
+const YARD_TYPES = Object.freeze({
+  road:{n:'Obslužná cesta',price:1200,up:25,icon:'↔',desc:'Predĺži prístup k ďalším parcelám.'},
+  park:{n:'Odstavná plocha',price:3600,up:60,icon:'P',desc:'+3 parkovacie miesta pre stroje a vozidlá.'},
+  stock:{n:'Skladová plocha',price:6800,up:100,icon:'▦',desc:'+180 t kapacity vlastného materiálového skladu v areáli.'},
+  loading:{n:'Nakladacia plocha',price:8200,up:125,icon:'⇄',desc:'O 25 % vyšší výkon obsluhy brány vlastného materiálového skladu; účinok najviac raz.'}
+});
+const YARD_CELLS=12, YARD_COLS=4;
+const yardType=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(YARD_TYPES,k);
+function yardNeighbors(i){return [i-YARD_COLS,i+YARD_COLS,...(i%YARD_COLS?[i-1]:[]),...(i%YARD_COLS<YARD_COLS-1?[i+1]:[])].filter(n=>n>=0&&n<YARD_CELLS);}
+function yardAccess(cells){
+  const roads=new Set(),pending=[];
+  for(let i=0;i<YARD_COLS;i++)if(cells[i]==='road'){roads.add(i);pending.push(i);}
+  while(pending.length)for(const n of yardNeighbors(pending.shift()))if(cells[n]==='road'&&!roads.has(n)){roads.add(n);pending.push(n);}
+  return cells.map((k,i)=>i<YARD_COLS||roads.has(i)|| (k!=='road'&&yardNeighbors(i).some(n=>roads.has(n))));
+}
+function yardLayout(city){
+  const raw=isBase(city)?S.company.yardLayouts?.[city]:null;
+  const cells=Array.from({length:YARD_CELLS},(_,i)=>Array.isArray(raw)&&yardType(raw[i])?raw[i]:null);
+  const access=yardAccess(cells);
+  return cells.map((k,i)=>access[i]?k:null);
+}
+function yardEffects(cells){
+  const count=k=>cells.filter(x=>x===k).length;
+  return {park:count('park')*3,stock:count('stock')*180,loading:count('loading')>0?1.25:1,upkeep:cells.reduce((n,k)=>n+(YARD_TYPES[k]?.up||0),0),value:cells.reduce((n,k)=>n+(YARD_TYPES[k]?.price||0),0)};
+}
+function yardInfo(city){
+  const cells=yardLayout(city),access=yardAccess(cells),warehouse=materialsState().owned.find(f=>f.type==='warehouse'&&f.city===city);
+  return {city,cells,access,...yardEffects(cells),warehouse:!!warehouse,warehouseReady:!!warehouse&&!(warehouse.readyAt>S.t)};
+}
+function yardQuote(city,action,index,type=null,from=null){
+  const bad=error=>({error});
+  const valid=i=>Number.isInteger(i)&&i>=0&&i<YARD_CELLS;
+  if(!isBase(city)||!valid(index)||!['place','move','remove'].includes(action))return bad('Neplatná parcela alebo areál.');
+  const cells=yardLayout(city),before=yardEffects(cells);let price=0,k;
+  if(action==='place'){
+    if(!yardType(type)||cells[index])return bad('Vyberte voľnú parcelu a platný objekt.');
+    k=type;cells[index]=k;price=YARD_TYPES[k].price;
+  }else if(action==='move'){
+    if(!valid(from)||from===index||!cells[from]||cells[index])return bad('Vyberte existujúci objekt a inú voľnú parcelu.');
+    k=cells[from];cells[from]=null;cells[index]=k;price=Math.ceil(YARD_TYPES[k].price*.1);
+  }else{
+    if(!cells[index])return bad('Na parcele nie je objekt.');
+    k=cells[index];cells[index]=null;
+  }
+  const access=yardAccess(cells);
+  if(cells.some((v,i)=>v&&!access[i]))return bad('Každý objekt aj cesta musia mať súvislé napojenie na vjazd. Najprv upravte komunikáciu.');
+  const after=yardEffects(cells);
+  if(after.stock<before.stock){
+    const f=materialsState().owned.find(f=>f.type==='warehouse'&&f.city===city);
+    if(f&&totalSiteStock(f)+industryIncoming(f.id).reduce((n,x)=>n+x.qty,0)>facilityCapacity(f)-before.stock+after.stock+1e-7)return bad('Najprv uvoľnite sklad vrátane rezervovanej kapacity dodávok na ceste.');
+  }
+  if(price>0&&S.money<price)return bad('Nedostatok hotovosti.');
+  return {error:'',cells,price,type:k,...after};
+}
+function yardEdit(city,action,index,type=null,from=null){
+  const q=yardQuote(city,action,index,type,from);if(q.error)return q.error;
+  const all=S.company.yardLayouts||(S.company.yardLayouts={});
+  if(q.cells.some(Boolean))all[city]=q.cells;else delete all[city];
+  if(q.price)post('nakup','Areál '+cn(city)+' – '+(action==='move'?'presun: ':'')+YARD_TYPES[q.type].n,-q.price);
+  return '';
+}
+
 // Local campus additions are independent of the rented branch package.
 function branchCampusBase(city){
   const b=(S.company.branches||[]).find(x=>x.city===city),type=b?.type;
@@ -2973,7 +3036,7 @@ function branchCampusInfo(city){
   if(x)for(const k of Object.keys(base))lv[k]=Math.max(base[k],x.lv[k]||0);
   const build=x?.build||[];
   const upkeep=Object.keys(base).reduce((n,k)=>n+Math.max(0,(CAMPUS[k].lv[lv[k]].up||0)-(CAMPUS[k].lv[base[k]].up||0)),0);
-  return {city,base,lv,build,upkeep,value:x?.value||0,capacity:CAMPUS.park.lv[lv.park].cap};
+  return {city,base,lv,build,upkeep,value:x?.value||0,capacity:CAMPUS.park.lv[lv.park].cap+yardEffects(yardLayout(city)).park};
 }
 function branchCampusQuote(city,k){
   if(city===S.company.hq||!baseCities().includes(city)||!['admin','dielna','park','cerpacia','sklad'].includes(k))return {error:'Vyberte existujúcu pobočku a typ budovy.'};
@@ -3010,17 +3073,18 @@ function branchCampusWash(vid){
   const d=P(v.drv);if(d)d.mor=Math.min(100,(d.mor||70)+2);
   return '';
 }
-function campusValue() { return round((campus().value || 0)+Object.values(S.company.branchCampuses||{}).reduce((n,x)=>n+(x.value||0),0), 100); }
+function campusValue() { return round((campus().value || 0)+Object.values(S.company.branchCampuses||{}).reduce((n,x)=>n+(x.value||0),0)+baseCities().reduce((n,city)=>n+yardEffects(yardLayout(city)).value,0), 100); }
 function campusUpkeep() { return round(campusUpkeep0() * (1 - .2 * Math.min(2, officeN('udrzbar'))), 10); }
 function campusUpkeep0() { let u = 0; for (const k of Object.keys(CAMPUS)) { if (k === 'sklad' || k === 'skola') { const l = cLv(k); if (l >= 2) u += CAMPUS[k].lv[l].up || 0; } else u += CAMPUS[k].lv[cLv(k)].up || 0; } return u; }
 function monthlyCampus() {
+  for(const city of baseCities()){const u=yardEffects(yardLayout(city)).upkeep;if(u)post('ostatne','Rozšírenie areálu – '+cn(city),-u);}
   const u = campusUpkeep(); if (u) post('ostatne', `Areál ${cn(S.company.hq)} – energie, údržba a ostraha`, -u);
   for(const city of Object.keys(S.company.branchCampuses||{})){const x=branchCampusInfo(city);if(x.upkeep)post('ostatne','Areál '+cn(city)+' – energie a údržba',-x.upkeep);const inc=CAMPUS.cerpacia.lv[x.lv.cerpacia].income;if(inc){post('najomne','Predaj paliva – '+cn(city),inc);perfAdd('k','areal',0,inc);}}
   const inc = CAMPUS.cerpacia.lv[cLv('cerpacia')].income; if (inc) { post('najomne', 'Predaj paliva cudzím dopravcom – firemná čerpacia stanica', inc); perfAdd('k', 'areal', 0, inc); }
 }
 const campusPay = () => [0, .03, .06][cLv('admin')] || 0;
 const campusMorale = () => ([0, 3, 6][cLv('admin')] || 0) + (cLv('dielna') >= 3 ? 3 : 0);
-const parkCap = () => CAMPUS.park.lv[cLv('park')].cap;
+const parkCap = () => CAMPUS.park.lv[cLv('park')].cap+yardEffects(yardLayout(S.company.hq)).park;
 const hqSvc = c => c === S.company.hq ? [1, .85, .7, .6][cLv('dielna')] * (1 - .08 * mechF()) : 1;
 const hqSvcTime = c => c === S.company.hq ? [1, 1, .7, .5][cLv('dielna')] * (1 - .1 * mechF()) : [1,1,.7,.5][branchCampusService(c)]||1;
 const hqTyre = c => c === S.company.hq ? [1, 1, .85, .75][cLv('dielna')] : [1,1,.85,.75][branchCampusService(c)]||1;
@@ -3446,6 +3510,7 @@ function closeBranch(id) {
   const b = (S.company.branches || []).find(x => x.id === id); if (!b) return '';
   if(S.regionalDistribution&&(S.regionalDistribution.depots[b.city]||S.regionalDistribution.contracts.some(c=>c.city===b.city&&c.status==='active')||S.regionalDistribution.shipments.some(x=>x.base===b.city&&(['running','loaded'].includes(x.status)||regionalOpen(x)))))return 'Pobočku s regionálnym prekladiskom, zmluvou alebo otvorenou zásielkou nemožno zrušiť.';
   if((S.passenger?.fleet||[]).some(a=>a.city===b.city)||(S.passenger?.drivers||[]).some(a=>a.city===b.city)||(S.passenger?.facilities||[]).some(a=>a.city===b.city))return 'Pobočku s autobusmi alebo vodičmi MHD nemožno zrušiť.';
+  if(yardLayout(b.city).some(Boolean))return 'Najprv odstráňte objekty vlastného rozšírenia areálu.';
   if(S.company.branchCampuses?.[b.city]?.value||S.company.branchCampuses?.[b.city]?.build?.length)return 'Pobočku s vlastnou vybudovanou infraštruktúrou nemožno zrušiť.';
   if(materialsState().owned.some(f=>f.city===b.city&&(D.FACILITY_TYPES[f.type]?.recipe||['terminal','warehouse'].includes(f.type))))return 'Pobočku s výrobnou prevádzkou nemožno zrušiť.';
   if(industryContracts(b.city).some(c=>c.until>S.t&&c.remaining>0))return 'Najprv ukončite platné dodávateľské zmluvy.';
@@ -5344,7 +5409,7 @@ function facilityGate(f,token,minutes){
   u.seen=S.t;
   if(!facilityOpen(f)||q[0]!==u||a.lastGate===S.t)return false;
   u.worked=a.lastGate=S.t;
-  if(--u.left>0)return false;
+  u.left-=f.own&&f.type==='warehouse'?yardEffects(yardLayout(f.city)).loading:1;if(u.left>0)return false;
   q.shift();return true;
 }
 function siteInfo(f){
@@ -7916,7 +7981,7 @@ const CHAIN_MODELS={cement:'hopper',bitumen:'tank',water:'tank',rebar:'covered',
 const CHAIN_TERMINAL_EQUIPMENT={crane:{n:'Portálový žeriav',price:145000,rate:65},stacker:{n:'Reachstacker',price:95000,rate:45}};
 const integratedState=()=>{const p=S.integrated||(S.integrated={});p.chains??=[];p.sales??=[];p.history??=[];return p;};
 const activeChain=x=>!['done','cancelled'].includes(x.stage);
-function facilityCapacity(f){return D.FACILITY_TYPES[f.type]?.capacity*(f.type==='terminal'?(f.level||1):f.type==='warehouse'?1+.5*(f.city===S.company.hq?cLv('sklad'):branchCampusInfo(f.city).lv.sklad):1);}
+function facilityCapacity(f){return D.FACILITY_TYPES[f.type]?.capacity*(f.type==='terminal'?(f.level||1):f.type==='warehouse'?1+.5*(f.city===S.company.hq?cLv('sklad'):branchCampusInfo(f.city).lv.sklad):1)+(f.own&&f.type==='warehouse'?yardEffects(yardLayout(f.city)).stock:0);}
 function chainTerminalReserved(id){
   return (S.integrated?.chains||[]).filter(activeChain).reduce((n,x)=>n+(x.fromId===id&&['pickup','load'].includes(x.stage)?x.qty:0)+(x.toId===id?x.qty:0),0);
 }
@@ -9273,6 +9338,7 @@ function regionalEcoInvoices(row,ids){
 }
 
 window.ENGINE = {
+  YARD_TYPES,YARD_CELLS,YARD_COLS,yardInfo,yardQuote,yardEdit,
   STATE_LVL,tenderProfile,tenderScore,tenderEvaluation,
   REGIONAL_TYPES,REGIONAL_BILLING,REGIONAL_DEPOT,regionalState,regionalContacts,regionalRequest,regionalSign,regionalDepot,regionalDepotBuild,regionalCapacity,regionalQuote,regionalRecommend,regionalDispatch,regionalList,
   localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
