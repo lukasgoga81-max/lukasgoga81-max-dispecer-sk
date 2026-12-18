@@ -2065,6 +2065,98 @@ function relocate(vid, did, to, maintenance=false) {
   emit('info', `${v.plate}: presun do mesta ${cn(to)}.`);
   return '';
 }
+/* ---------- Living Europe: príkazy z operačnej mapy ---------- */
+const COMMAND_MAX_UNITS=12, COMMAND_MAX_STOPS=6;
+const commandCity=id=>typeof id==='string'&&Object.prototype.hasOwnProperty.call(CITY,id);
+const commandIds=ids=>Array.isArray(ids)&&ids.length>0&&ids.length<=COMMAND_MAX_UNITS&&ids.every(Number.isSafeInteger)&&new Set(ids).size===ids.length;
+function commandVehicleIssue(v){
+  if(!v)return 'Vozidlo už neexistuje.';
+  return vehicleIssue(v)|| (serviceFleet(v)||contractBound(v)||pendOf(v.id)?'Zmluvná alebo rezervovaná kapacita.':'');
+}
+function commandMoveQuote(ids,stops){
+  const bad=(error,rows=[])=>({error,rows,km:0,cost:0,minutes:0,signature:''});
+  if(!commandIds(ids))return bad('Vyberte 1 až '+COMMAND_MAX_UNITS+' rôznych vozidiel.');
+  if(!Array.isArray(stops)||!stops.length||stops.length>COMMAND_MAX_STOPS||!stops.every(commandCity)||stops.some((x,i)=>i>0&&x===stops[i-1]))return bad('Pridajte 1 až '+COMMAND_MAX_STOPS+' platných bodov trasy.');
+  if(stops.some(isForeign)&&!S.company.euLicense)return bad('Na medzinárodný presun je potrebná licencia Spoločenstva.');
+  const rows=[],sets=new Map(),errors=new Map(),to=stops.at(-1);
+  for(const id of ids){
+    const v=V(id),base=commandVehicleIssue(v);
+    if(base){errors.set(id,base);rows.push({vid:id,plate:v?.plate||'#'+id,error:base});continue;}
+    const points=[v.city,...stops].filter((c,i,a)=>i===0||c!==a[i-1]);
+    if(points.length<2){const error='Vozidlo už je v cieľovom meste.';errors.set(id,error);rows.push({vid:id,plate:v.plate,error});continue;}
+    const legs=points.slice(1).map((b,i)=>({from:points[i],to:b,r:route(points[i],b)}));
+    const road=legs.reduce((n,x)=>n+roadKm(x.r),0),drive=legs.reduce((n,x)=>n+roadKm(x.r)/(x.r.boost||1)/speedOf(v)*60,0);
+    const sea=legs.reduce((n,x)=>n+ferryPart(x.r).minutes,0),km=legs.reduce((n,x)=>n+x.r.len,0);
+    const direct=road*runCostPerKm(v,false)+legs.reduce((n,x)=>n+tollFor(v,x.r)+ferryCost(v,x.r),0);
+    const candidates=[];let reason='Chýba dostupný vhodný vodič.';
+    for(const d of [...new Set([P(v.drv),...S.staff])]){
+      if(!d||driverFit(d,v)||mkdDriver(d)||logisticsDriver(d))continue;
+      const rest=Math.max(0,Math.ceil(((d.day||0)+drive-540)/540))*660;
+      const breaks=Math.max(0,Math.ceil(((d.cont||0)+drive-270)/270))*45;
+      const minutes=Math.ceil(drive+sea+rest+breaks);
+      const end=S.t+Math.ceil(drive*1.5+sea+rest+breaks)+60;
+      const guard=serviceMoveGuard(calVehicleKeys(id,d.id),calVehicleKeys(id),to,end);
+      if(guard){reason=guard;continue;}
+      const tr=v.trl&&T(v.trl),cost=direct+ecoWage(d,drive)+ecoWear(v,road)+ecoWear(tr,road)+ecoCapital(v,minutes)+ecoCapital(tr,minutes);
+      candidates.push({did:d.id,driver:d.n,minutes,cost,direct,km});
+    }
+    const row={vid:id,plate:v.plate,legs:legs.map(({from,to})=>({from,to})),km};
+    if(!candidates.length){row.error=reason;errors.set(id,reason);}
+    rows.push(row);sets.set(id,candidates);
+  }
+  if(errors.size)return bad('Presun celej skupiny nie je možný. Skontrolujte označené vozidlá.',rows);
+  // Párovanie vodičov. Voľný vodič s vyšším oprávnením nemá zablokovať vhodnosť celej skupiny.
+  const owner=new Map(),chosen=new Map();
+  function assign(id,seen){
+    for(const c of sets.get(id)||[]){
+      if(seen.has(c.did))continue;seen.add(c.did);
+      const other=owner.get(c.did);
+      if(other==null||assign(other,seen)){owner.set(c.did,id);chosen.set(id,c);return true;}
+    }
+    return false;
+  }
+  for(const row of [...rows].sort((a,b)=>sets.get(a.vid).length-sets.get(b.vid).length||a.vid-b.vid)){
+    if(!assign(row.vid,new Set())){row.error='Skupina nemá dostatok rôznych voľných vodičov.';return bad('Každé vozidlo potrebuje vlastného vodiča.',rows);}
+  }
+  for(const row of rows)Object.assign(row,chosen.get(row.vid));
+  return {error:'',rows,km:rows.reduce((n,x)=>n+x.km,0),direct:rows.reduce((n,x)=>n+x.direct,0),cost:rows.reduce((n,x)=>n+x.cost,0),minutes:Math.max(...rows.map(x=>x.minutes)),signature:JSON.stringify([stops,rows.map(x=>[x.vid,x.did,x.legs])])};
+}
+function commandMove(ids,stops,signature){
+  const q=commandMoveQuote(ids,stops);if(q.error)return q.error;
+  if(signature!==q.signature)return 'Situácia sa zmenila, skontrolujte trasu a pridelených vodičov.';
+  // Žiadny čiastočný príkaz: všetky dvojice boli overené ešte pred prvým vypravením.
+  for(const row of q.rows){
+    const v=V(row.vid),job=startJob({kind:'move',vid:row.vid,did:row.did,origin:v.city,command:true,steps:row.legs.map(l=>makeDrive(l.from,l.to,false,'Operačný presun'))});
+    job.ecoPlan={cost:row.cost,revenue:0};
+  }
+  emit('info','Operačné centrum: '+q.rows.length+' vozidiel vypravených · '+stops.map(cn).join(' → ')+'.');
+  return '';
+}
+function commandSpotOrders(city){
+  return S.market.orders.filter(o=>o.exp>S.t&&!o.contractId&&!o.projectId&&!o.dedicated&&!o.regionalRun&&!o.mkdRecurring&&(!o.small||o.small.won)&&commandCity(o.from)&&commandCity(o.to)&&(!city||o.from===city));
+}
+function commandOrderQuote(ids,oid){
+  const o=commandSpotOrders().find(x=>x.id===oid);
+  if(!o)return {error:'Ponuka už nie je dostupná na operačnej mape.'};
+  if(!commandIds(ids))return {error:'Vyberte aspoň jedno cestné vozidlo.'};
+  const rows=[],rejected=[];
+  for(const id of ids){
+    const v=V(id),iss=commandVehicleIssue(v);
+    if(iss){rejected.push({vid:id,reason:iss});continue;}
+    const q=dispatchCandidate(v,o);
+    if(q.code)rejected.push({vid:id,reason:q.reason});else rows.push(q);
+  }
+  rows.sort((a,b)=>b.est.profit-a.est.profit||a.est.empty-b.est.empty||a.vid-b.vid);
+  if(!rows.length)return {error:rejected[0]?.reason||'Žiadne vhodné vozidlo.',rejected};
+  const best=rows[0];return {error:'',...best,plate:V(best.vid).plate,driver:P(best.did).n,from:o.from,to:o.to,pay:o.pay,rejected};
+}
+function commandAcceptOrder(oid,vid,did){
+  const q=commandOrderQuote([vid],oid);
+  if(q.error)return q.error;
+  if(q.did!==did)return 'Dostupný vodič sa zmenil. Skontrolujte nový návrh.';
+  const err=acceptOrder(oid,vid,did);if(!err){const job=J(V(vid).job);if(job)job.command=true;}return err;
+}
+
 /* Preprava stroja: method 'own' (vid + did s podvalníkom alebo 12 t pre minirýpadlo), 'self' (vlastný pojazd), 'external' */
 function machineTransportOptions(m) {
   const mm = model(m), out = [];
@@ -9338,6 +9430,7 @@ function regionalEcoInvoices(row,ids){
 }
 
 window.ENGINE = {
+  COMMAND_MAX_UNITS,COMMAND_MAX_STOPS,commandVehicleIssue,commandMoveQuote,commandMove,commandSpotOrders,commandOrderQuote,commandAcceptOrder,
   YARD_TYPES,YARD_CELLS,YARD_COLS,yardInfo,yardQuote,yardEdit,
   STATE_LVL,tenderProfile,tenderScore,tenderEvaluation,
   REGIONAL_TYPES,REGIONAL_BILLING,REGIONAL_DEPOT,regionalState,regionalContacts,regionalRequest,regionalSign,regionalDepot,regionalDepotBuild,regionalCapacity,regionalQuote,regionalRecommend,regionalDispatch,regionalList,
