@@ -486,7 +486,8 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
     document.querySelector('[data-a=s3d][data-id="'+p.id+'"]').click();window.__liveRestore=()=>{T.WebGLRenderer=orig;};
     return {p:p.id,m:m.id,v:v.id};
   })()`);
-  await until(()=>ev("!!window.__liveScene && !!document.querySelector('#live-canvas canvas')"));
+  assert.ok(await ev("!!document.querySelector('#live-world')"),JSON.stringify(errors));
+  try{await until(()=>ev("!!window.__liveScene && !!document.querySelector('#live-canvas canvas')"));}catch(e){throw Error(e.message+" | "+JSON.stringify(errors)+" | "+await ev("document.querySelector('#live-canvas')?.innerText"));}
   await ev(`document.querySelector('[data-a=live-select][data-key="m:${live.m}"]').click()`);
   const point=await ev(`(()=>{
     const T=M3D.h().T,scene=window.__liveScene,camera=window.__liveCamera;
