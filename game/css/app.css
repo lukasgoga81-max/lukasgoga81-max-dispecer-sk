@@ -1271,3 +1271,33 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .m-route.cmd-loaded{stroke:#0d9488;stroke-width:4;stroke-dasharray:none;opacity:1;pointer-events:none}
 @media(max-width:1023px){.command-full{grid-template-columns:minmax(0,1fr);height:auto}.command-full #mapHost{height:clamp(345px,52dvh,520px)!important;flex:none!important;min-height:345px}.command-scroll{max-height:none;overflow:visible}.cmd-fleet{max-height:220px}.cmd-map-status .btn{white-space:nowrap}.cmd-toolbar{padding:8px}.cmd-task{padding:10px}}
 @media(max-width:1023px) and (orientation:landscape) and (max-height:520px){.command-full{grid-template-columns:minmax(0,1fr) minmax(235px,36%)}.command-full #mapHost{min-height:240px;height:240px!important}}
+
+/* Industrial Network: map-first material logistics */
+.cmd-toolbar{grid-template-columns:repeat(4,minmax(0,1fr))}
+.net-endpoints{display:grid;gap:4px;margin:12px 0}
+.net-label{display:block;font-size:12px;font-weight:650;color:var(--mute);margin:7px 0 3px}
+.net-label input,.net-label+select{display:block;width:100%;margin-top:5px}
+.net-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+.net-fields input{min-width:0}
+.net-config{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.net-transport{padding:9px;border-radius:8px;background:var(--surface2);font-size:13px}
+.net-transport span{display:block;font-size:11px;color:var(--mute);margin-top:3px}
+.net-link-card{padding:10px;margin:8px 0;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
+.net-link-card.selected{border-color:#0d9488;box-shadow:inset 3px 0 #0d9488}
+.net-link-title{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;width:100%;background:none;border:0;text-align:left;color:var(--ink);cursor:pointer;padding:0}
+.net-link-title>span:first-child{min-width:0;overflow-wrap:anywhere;flex:1}
+.net-link-title b{font-size:13px}.net-link-title small{display:block;color:var(--mute);font-size:11px;margin:4px 0}
+.net-arrow{color:#0d9488}.net-stock-line{font-size:11px;margin-top:8px}.net-stock-line>span{display:flex;justify-content:space-between;gap:6px;margin-bottom:4px}
+.net-state{margin:8px 0;font-size:12px;line-height:1.35}.net-state small{display:block;color:var(--mute);margin-top:5px}
+.m-site.net-node rect{fill:#334155;stroke:white;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.m-site.net-node text{fill:white;font-weight:800;pointer-events:none}
+.m-site.net-own rect{fill:#0f766e}.m-site.net-project rect{fill:#2563eb}.m-site.net-supplier rect{fill:#64748b}
+.m-site.net-compatible rect{stroke:#a3e635;stroke-width:2.5}
+.m-site.net-source rect{fill:#f59e0b;stroke:#fff;stroke-width:3}.m-site.net-destination rect{fill:#22c55e;stroke:#fff;stroke-width:3}
+.m-route.net-flow,.mapview.ml-on svg .m-route.net-flow{stroke:#0d9488;stroke-width:4;stroke-dasharray:10 5;opacity:.95;pointer-events:stroke;cursor:pointer}
+.m-route.net-flow.net-paused{stroke:#64748b;opacity:.8}.m-route.net-flow.net-selected{stroke:#f59e0b;stroke-width:6}
+.m-route.net-moving{animation:network-flow 1.8s linear infinite}
+.m-route.net-preview{stroke:#f59e0b;stroke-width:4;stroke-dasharray:4 4;pointer-events:none;opacity:1}
+@keyframes network-flow{to{stroke-dashoffset:-30}}
+@media(prefers-reduced-motion:reduce){.m-route.net-moving{animation:none}}
+@media(max-width:600px){.cmd-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}}
