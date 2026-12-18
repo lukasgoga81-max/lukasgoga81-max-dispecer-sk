@@ -508,6 +508,34 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('#modal [data-a=mclose]').click();window.__liveRestore();");
   // Ostatné testy pracujú s uvoľnenou technikou.
   await ev(`(()=>{const E=ENGINE,p=E.P_(${live.p});for(const id of [${live.m},${live.v}]){const ph=p.phases.find(q=>q.k===(id===${live.m}?'dig':'haul'));E.releaseProjectResource(p.id,ph.i,id);}for(let n=0;n<30;n++)E.step();})()`);
+  // Priamy dotyk skutočnej parcely v 3D, potvrdenie investície a presun v pôdoryse.
+  await go('areal');
+  const yard=await ev(`(()=>{const E=ENGINE,T=M3D.h().T,orig=T.WebGLRenderer;
+    T.WebGLRenderer=class extends orig{constructor(...a){super(...a);const render=this.render.bind(this);this.render=(scene,camera)=>{render(scene,camera);if(this.domElement.parentElement?.id==='yard3d'){window.__yardScene=scene;window.__yardCamera=camera;}};}};
+    window.__yardRestore=()=>{T.WebGLRenderer=orig;};E.S.money=500000;
+    document.querySelector('[data-a=yard-toggle]').click();return {money:E.S.money,cap:E.parkCap(),city:E.S.company.hq};
+  })()`);
+  await until(()=>ev("!!window.__yardScene && !!document.querySelector('#yard3d canvas')"));
+  await ev("document.querySelector('#yard3d').scrollIntoView({block:'center'})");
+  const yp=await ev(`(()=>{const T=M3D.h().T;let tile;window.__yardScene.traverse(o=>{if(o.userData.yardTile===1)tile=o;});
+    const p=tile.getWorldPosition(new T.Vector3()).project(window.__yardCamera),r=document.querySelector('#yard3d canvas').getBoundingClientRect();
+    return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};
+  })()`);
+  await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:yp.x,y:yp.y,button:'left',clickCount:1});
+  await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:yp.x,y:yp.y,button:'left',clickCount:1});
+  await until(()=>ev("document.querySelector('[data-a=yard-cell][data-id=1]').getAttribute('aria-pressed')==='true'"));
+  assert.equal(await ev('ENGINE.S.money'),yard.money);
+  await ev("document.querySelector('[data-a=yard-apply]').click()");
+  assert.equal(await ev(`ENGINE.yardInfo(${JSON.stringify(yard.city)}).cells[1]`),'park');
+  assert.equal(await ev('ENGINE.parkCap()'),yard.cap+3);
+  assert.equal(await ev('ENGINE.S.money'),yard.money-3600);
+  await ev("document.querySelector('[data-a=yard-move]').click();document.querySelector('[data-a=yard-cell][data-id=2]').click();document.querySelector('[data-a=yard-apply]').click()");
+  assert.equal(await ev(`ENGINE.yardInfo(${JSON.stringify(yard.city)}).cells[2]`),'park');
+  assert.equal(await ev('ENGINE.S.money'),yard.money-3960);
+  assert.ok(await ev("document.querySelector('.yard-blueprint').scrollWidth<=document.querySelector('.yard-blueprint').clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=yard-apply]').click();document.querySelector('#modal [data-a=m-ok]').click()");
+  assert.equal(await ev('ENGINE.parkCap()'),yard.cap);
+  await ev("document.querySelector('[data-a=yard-toggle]').click();window.__yardRestore()");
   // Skutočný dialóg predčasnej úhrady, zrušenie a potvrdenie na mobile.
   const leased=await ev(`(()=>{const E=window.ENGINE;E.S.money=500000;
     const err=E.buy('man-tgs-41',null,'lease','d-truck-po');if(err)throw Error(err);
