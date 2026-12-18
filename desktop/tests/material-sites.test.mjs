@@ -202,3 +202,58 @@ test('automatické zásobovanie vyžaduje dispečera, nezdvojuje zásobu na cest
   assert.equal(E.industryRule(f.id,'stone32',-105,10,19,'off'),'');
   assert.equal(E.industryRules(f.id).length,1);
 });
+
+test('0.81: sklad pobočky automaticky rešpektuje zmluvu, rozpočet, čas dodania a migráciu',()=>{
+  let {E,S}=fixture();assert.equal(E.openBranch('KE','parkovisko'),'');
+  assert.equal(E.buyMaterialFacility('warehouse','KE'),'');
+  const f=S.materials.owned[0],fid=f.id,sid=-105;
+  S.t=f.readyAt+59;while(!E.siteInfo(f).open)S.t+=60;
+  assert.equal(E.industryRule(fid,'stone32',sid,40,20,'external',{limit:1,contractOnly:true}),'');
+  const tick=()=>{for(let i=0;i<15;i++)E.step();};
+  tick();assert.match(E.industryRules(fid)[0].status,/zásobovača/);
+  assert.equal(E.advertise('zasobovac'),'');assert.equal(E.hire(S.market.cand.find(x=>x.job==='zasobovac').id),'');
+  tick();assert.match(E.industryRules(fid)[0].status,/zmluva/);assert.equal(S.materials.inbound.length,0);
+  const c=E.industryQuote('KE',sid,'stone32',100,90);assert.equal(c.error,'');
+  assert.equal(E.industrySign('KE',sid,'stone32',100,90,c.min),'');
+  tick();assert.match(E.industryRules(fid)[0].status,/prekračuje limit/);assert.equal(S.materials.inbound.length,0);
+  const q=E.industryOrderQuote(fid,'stone32',sid,20,'external');
+  assert.equal(q.error,'');assert.equal(E.industryRule(fid,'stone32',sid,40,20,'external',{limit:q.total,contractOnly:true}),'');
+  tick();assert.equal(S.materials.inbound.length,1);assert.equal(E.industryRules(fid)[0].last.cost,q.total);
+  assert.equal(E.industryContracts('KE')[0].remaining,80);
+  const eta=S.materials.inbound[0].eta;tick();assert.equal(S.materials.inbound.length,1);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;
+  assert.equal(E.industryRules(fid)[0].contractOnly,true);assert.equal(E.industryRules(fid)[0].limit,q.total);
+  assert.equal(E.industryRule(fid,'stone32',sid,40,20,'off'),'');
+  S.t=eta-1;E.step();assert.equal(S.materials.inbound.length,0);assert.equal(S.materials.sites[fid].stock.stone32,20);
+  assert.equal(E.industryContracts('KE')[0].remaining,80);
+});
+
+test('0.81: vnútroareálový presun využije rozšírený sklad a neúčtuje dopravu',()=>{
+  const {E,S}=fixture();assert.equal(E.buyMaterialFacility('warehouse','PO'),'');assert.equal(E.buyMaterialFacility('quarry','PO','stone32'),'');
+  const [wh,quarry]=S.materials.owned;wh.readyAt=0;S.t=359;while(!E.siteInfo(wh).open)S.t+=60;
+  assert.equal(E.campusUpgrade('sklad',false),'');S.t=E.campus().build.find(x=>x.k==='sklad').end-1;E.step();
+  while(!E.siteInfo(wh).open)S.t+=60;
+  const capacity=E.siteInfo(wh).capacity;assert.ok(capacity>1800);
+  S.materials.sites[wh.id].stock.sand=capacity-10;S.materials.sites[quarry.id].stock.stone32=100;quarry.producing=false;
+  assert.equal(E.advertise('zasobovac'),'');assert.equal(E.hire(S.market.cand.find(x=>x.job==='zasobovac').id),'');
+  assert.equal(E.industryRule(wh.id,'stone32',quarry.id,capacity,20,'own',{limit:1,contractOnly:true}),'');
+  for(let i=0;i<15;i++)E.step();
+  assert.equal(S.materials.sites[wh.id].stock.stone32,10);assert.equal(S.materials.sites[quarry.id].stock.stone32,90);
+  assert.equal(S.materials.inbound.length,0);assert.equal(E.industryRules(wh.id)[0].last.cost,0);assert.equal(E.industryRules(wh.id)[0].last.mode,'internal');
+  for(let i=0;i<15;i++)E.step();assert.match(E.industryRules(wh.id)[0].status,/kapacitu/);
+});
+
+test('0.81: limit vlastnej dopravy zahŕňa celý odhad, zákaz neplatí dvakrát a nevytvorí externú objednávku',()=>{
+  const {E,S}=fixture();assert.equal(E.buyMaterialFacility('warehouse','PO'),'');
+  const f=S.materials.owned[0],sid=-105;f.readyAt=0;S.t=59;while(!E.siteInfo(f).open)S.t+=60;
+  assert.equal(E.advertise('zasobovac'),'');assert.equal(E.hire(S.market.cand.find(x=>x.job==='zasobovac').id),'');
+  const q=E.industryTransportOptions(f.id,'stone32',sid,19).find(x=>!x.error);assert.ok(q);
+  const quote=E.industryOrderQuote(f.id,'stone32',sid,19,'own',q.vid,q.did);assert.equal(quote.error,'');
+  assert.equal(E.industryRule(f.id,'stone32',sid,40,19,'own',{limit:quote.material}),'');
+  for(let i=0;i<15;i++)E.step();assert.equal(S.materials.inbound.length,0);assert.match(E.industryRules(f.id)[0].status,/limit/);
+  assert.notEqual(E.industryRule(f.id,'stone32',sid,40,19,'own',{limit:-1}),'');
+  assert.equal(E.industryRule(f.id,'stone32',sid,40,19,'own',{limit:100000}),'');
+  for(let i=0;i<30;i++)E.step();const list=S.materials.inbound;
+  assert.equal(list.length,1);assert.ok(list[0].jobId&&list[0].auto);assert.equal(S.jobs.filter(j=>j.kind==='industry').length,1);
+  assert.equal(E.industryRules(f.id)[0].last.mode,'own');
+});
