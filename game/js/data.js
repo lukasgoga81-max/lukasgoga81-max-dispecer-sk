@@ -680,6 +680,12 @@ const PHASE = {
 const MATERIALS = { pallets: ['Stavebný materiál na paletách', 'curtain', [8, 22]], gravel: ['Štrk a kamenivo', 'tipper', [14, 24]], asphalt: ['Asfaltová zmes', 'tipper', [18, 24]], steel: ['Výstuž a oceľové nosníky', 'curtain', [12, 24]], concrete: ['Betónové prefabrikáty', 'curtain', [16, 24]], pipes: ['Rúry a šachty', 'curtain', [6, 18]] };
 const MAT_SOURCES = { pallets: ['BA', 'NR', 'ZA', 'KE', 'BB', 'PO', 'TT'], gravel: ['NZ', 'ZV', 'PD', 'LV', 'PP', 'MI', 'TN'], asphalt: ['BA', 'NR', 'ZA', 'BB', 'KE'], steel: ['KE', 'PB', 'ZV'], concrete: ['TT', 'ZA', 'BB', 'PO', 'NR'], pipes: ['BA', 'ZA', 'KE', 'NR'] };
 const PROJECTS = {
+  // Micro-projects are generated only on the regional small-business market.
+  microFoundation:{src:'client',micro:true,n:'Základy rodinného domu – výkop',phases:[['dig',[3,5],'mini'],['haul',[2,4]]],days:[5,7]},
+  microLandscape:{src:'client',micro:true,n:'Úprava pozemku a príjazdu',phases:[['dig',[2,4],'mini'],['haul',[2,3]]],days:[4,7]},
+  microUtility:{src:'client',micro:true,n:'Výkop pre inžiniersku sieť',phases:[['dig',[2,4],'backhoe'],['haul',[2,3]]],days:[4,7]},
+  microDebris:{src:'client',micro:true,n:'Odvoz stavebného odpadu a úprava plochy',phases:[['dig',[2,3],'mini'],['haul',[2,3]]],days:[4,5]},
+
   // malé súkromné projekty (ponuky klientov)
   plocha: { src: 'client', n: 'Spevnená plocha a príjazd k domu', phases: [['dig', [8, 16], 'mini'], ['haul', [6, 12]], ['material', [1, 2], 'gravel'], ['build', [2, 3], 1400]], days: [8, 14] },
   pripojka: { src: 'client', n: 'Prípojka vody a kanalizácie', phases: [['dig', [10, 20], 'backhoe'], ['material', [1, 1], 'pipes'], ['build', [2, 3], 1200], ['haul', [4, 8]]], days: [7, 12] },

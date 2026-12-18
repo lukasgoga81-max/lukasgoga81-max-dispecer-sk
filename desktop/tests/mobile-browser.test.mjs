@@ -839,5 +839,20 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=road-detail]').click()");
   assert.ok(await ev("!!document.querySelector('#road-extend-days') && document.querySelector('[data-a=road-return]').disabled && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('#modal [data-a=mclose]').click()");
+
+  // 0.83: small-business panel, bid and existing project calculator at phone width.
+  await go('prehlad');
+  await ev("document.querySelector('[data-a=tab][data-g=zakazky][data-v=male]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=small-request][data-v=foundation]')"));
+  assert.ok(await ev("!!document.querySelector('#regional-city') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=small-request][data-v=foundation]').click()");
+  await until(()=>ev("!!document.querySelector('#view [data-a=small-bid]')"));
+  await ev("document.querySelector('#view [data-a=small-bid]').click()");
+  assert.ok(await ev("!!document.querySelector('#small-bid-price') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("const b=document.querySelector('#small-bid-price');b.value=b.min;document.querySelector('#modal [data-a=small-submit]').click()");
+  assert.ok(await ev("ENGINE.smallOffers().some(o=>o.small.key==='foundation'&&o.small.won) && document.querySelector('#modal').hidden"));
+  await ev("document.querySelector('#view [data-a=p-accept]').click()");
+  assert.ok(await ev("!document.querySelector('#modal').hidden && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
   assert.deepEqual(errors,[]);
 });
