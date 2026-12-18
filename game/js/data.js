@@ -68,12 +68,16 @@ const MODELS = [
   { id: 'mb-esprinter', cat: 'van', brand: 'Mercedes-Benz', model: 'eSprinter L3H2', spec: 'elektrická, 150 kW, 113 kWh', pay: 1.0, f: 30, ev: 400, price: 72900, bodies: { furgon: 0 } },
   { id: 'iveco-daily', cat: 'van', brand: 'Iveco', model: 'Daily 35S18 Furgon', spec: '132 kW, 16 m³', pay: 1.3, f: 10.5, price: 52900, bodies: { furgon: 0, chladiak: 9500 } },
   { id: 'ford-transit', cat: 'van', brand: 'Ford', model: 'Transit 350 L3H2 2.0 EcoBlue', spec: '125 kW, 11,6 m³', pay: 1.3, f: 9.4, price: 43500, bodies: { furgon: 0 } },
+  // Kompaktná stavebná technika (modelové konfigurácie).
+  {id:'eis-daily-tip',cat:'van',brand:'Iveco',model:'Daily – malý sklápač',spec:'3,5 t, modelová nosnosť 1,1 t',pay:1.1,f:11,price:42000,bodies:{sklapac:0}},
+  {id:'eis-transit-tow',cat:'van',brand:'Ford',model:'Transit – stavebná dodávka',spec:'3,5 t, ťažné zariadenie pre ľahký prepravník',pay:1.2,f:10,price:44000,towLight:2.7,bodies:{furgon:0}},
   // Účelové servisné vozidlá (modelové herné prestavby)
   { id: 'service-sprinter', cat: 'van', brand: 'Mercedes-Benz', model: 'Sprinter – mobilná dielňa', spec: 'Servisná dodávka, náradie a diagnostika', special:'service', pay: 0, f: 11, price: 69000 },
   { id: 'service-transit', cat: 'van', brand: 'Ford', model: 'Transit – výjazdový servis', spec: 'Výjazdová dielňa pre stroje a vozidlá', special:'service', pay: 0, f: 10, price: 57000 },
   { id: 'service-crafter-tyre', cat: 'van', brand: 'Volkswagen', model: 'Crafter – pojazdný pneuservis', spec: 'Kompresor, montážne a servisné vybavenie', special:'tyre', pay: 0, f: 12, price: 74000 },
   { id: 'recovery-daily', cat: 'c75', brand: 'Iveco', model: 'Daily 70C – odťahová plošina', spec: 'Odťah osobných áut a dodávok do 3,5 t', special:'tow', towLimit:3.5, pay:0, f:18, price: 86000 },
   { id: 'recovery-tgs', cat: 'c12', brand: 'MAN', model: 'TGS – ťažké vyslobodzovacie vozidlo', spec: 'Odťah nákladných vozidiel bez návesu', special:'tow', towLimit:40, pay:0, f:32, price: 265000 },
+  {id:'eis-eurocargo-mini-tip',cat:'c75',brand:'Iveco',model:'Eurocargo – kompaktný sklápač',spec:'7,5 t, modelová nosnosť 3,2 t',pay:3.2,f:16,price:66000,bodies:{sklapac:0}},
   // Nákladné 7,5 t
   { id: 'iveco-eurocargo-75', cat: 'c75', brand: 'Iveco', model: 'Eurocargo 75E21', spec: '154 kW, Euro 6', pay: 3.2, f: 16, price: 74000, bodies: { plachta: 0, skrina: 2500, chladiak: 14000 } },
   { id: 'man-tgl-8', cat: 'c75', brand: 'MAN', model: 'TGL 8.190 4x2 BL', spec: '140 kW, Euro 6', pay: 3.6, f: 16.5, price: 82000, bodies: { plachta: 0, skrina: 2500, chladiak: 14000 } },
@@ -135,6 +139,7 @@ const MODELS = [
   {id:'schmitz-scs',cat:'trailer',brand:'Schmitz Cargobull',model:'S.CS',spec:'Plachtový náves',pay:24,eq:['dry','curtain'],price:35000},
   {id:'krone-coolliner',cat:'trailer',brand:'Krone',model:'Cool Liner',spec:'Chladiarenský náves',pay:22,eq:['reefer','dry'],price:64500},
   {id:'kassbohrer-lowbed',cat:'trailer',brand:'Kässbohrer',model:'Nízkoložný náves',spec:'Preprava strojov',pay:39,eq:['lowbed'],price:88500},
+  {id:'eis-light-flat',cat:'trailer',brand:'EIS',model:'Compact 35 – prepravník strojov',spec:'Ojový príves, modelová nosnosť 2,7 t',pay:2.7,eq:['lowbed'],drawbar:true,light:true,price:7600},
   {id:'wielton-drawbar-tipper',cat:'trailer',brand:'Wielton',model:'Príves – sklápací tandem',spec:'Ojový tandemový príves, 12 t',pay:12,eq:['tipper'],drawbar:true,price:32500},
   {id:'bodex-drawbar-tipper',cat:'trailer',brand:'Bodex',model:'Sklápací príves 3 nápravy',spec:'Ojový príves s otočným predným podvozkom, 15 t',pay:15,eq:['tipper'],drawbar:true,axles:3,price:41000},
   {id:'krone-drawbar-curtain',cat:'trailer',brand:'Krone',model:'Príves – plachtový tandem',spec:'Ojový príves, 8 t',pay:8,eq:['dry','curtain'],drawbar:true,price:26000},
@@ -148,6 +153,9 @@ const MODELS = [
   { id: 'cat-330', cat: 'machine', brand: 'CAT', model: '330 Next Gen', spec: 'pásové rýpadlo 30 t', w: 30, fh: 20, rate: 78, cls: 'excavator', price: 312000 },
   { id: 'volvo-ew160', cat: 'machine', brand: 'Volvo', model: 'EW160E', spec: 'kolesové rýpadlo 17 t', w: 17, fh: 10, rate: 58, cls: 'wheeled', drive: 30, price: 185000 },
   { id: 'jcb-3cx', cat: 'machine', brand: 'JCB', model: '3CX Sitemaster', spec: 'rýpadlo-nakladač 8 t', w: 8.3, fh: 6, rate: 45, cls: 'backhoe', drive: 35, price: 98000 },
+  {id:'eis-mini18',cat:'machine',brand:'EIS',model:'Compact EX18',spec:'Minirýpadlo 1,8 t',w:1.8,fh:2,rate:28,cls:'mini',price:25500,output:12},
+  {id:'eis-miniroller',cat:'machine',brand:'EIS',model:'Compact R25',spec:'Tandemový valec 2,4 t',w:2.4,fh:2.6,rate:30,cls:'roller',price:26500},
+  {id:'eis-dumper',cat:'machine',brand:'EIS',model:'Compact D20',spec:'Kĺbový staveniskový dumper 2,1 t',w:2.1,fh:2.8,rate:32,cls:'dumper',price:27500},
   { id: 'kubota-kx057', cat: 'machine', brand: 'Kubota', model: 'KX057-6', spec: 'minirýpadlo 5,5 t', w: 5.5, fh: 4, rate: 40, cls: 'mini', price: 62000 },
   { id: 'volvo-l120h', cat: 'machine', brand: 'Volvo', model: 'L120H', spec: 'kolesový nakladač 20 t', w: 20, fh: 12, rate: 68, cls: 'loader', drive: 35, price: 228000 },
   { id: 'cat-950gc', cat: 'machine', brand: 'CAT', model: '950 GC', spec: 'kolesový nakladač 18 t', w: 18.5, fh: 11, rate: 66, cls: 'loader', drive: 38, price: 214000 },
@@ -215,7 +223,7 @@ const DEALERS = [
   { id:'d-trailer-ke',n:'SteelRoad Návesy Košice',city:'KE',cats:['trailer'],brands:['Schwarzmüller','Faymonville','Goldhofer'],priceFactor:1.02,leadHours:12,txt:'Sklápacie návesy a podvalníky pre nadrozmernú techniku' },
   { id:'d-mach-nr',n:'AgroStav Technik Nitra',city:'NR',cats:['machine'],classes:['mini','backhoe','wheeled','loader','telehandler'],priceFactor:.985,leadHours:22,txt:'Mini- a kolesové rýpadlá, rýpadlo-nakladače a nakladače' },
   { id:'d-mach-ke',n:'Východ Mechanizácia Košice',city:'KE',cats:['machine'],classes:['excavator','dozer','loader','crusher','screen'],priceFactor:1.01,leadHours:12,txt:'Pásové rýpadlá, buldozéry a veľké nakladače' },
-  { id:'d-mach-pp',n:'Tatry Kompakt Technik',city:'PP',cats:['machine'],classes:['mini','backhoe','roller','wheeled'],priceFactor:1.015,leadHours:10,txt:'Kompaktné stavebné stroje a zhutňovacia technika' },
+  { id:'d-mach-pp',n:'Tatry Kompakt Technik',city:'PP',cats:['machine'],classes:['mini','backhoe','roller','wheeled','dumper'],priceFactor:1.015,leadHours:10,txt:'Kompaktné stavebné stroje a zhutňovacia technika' },
   { id:'d-mach-za',n:'Sever Heavy Lift Žilina',city:'ZA',cats:['machine'],classes:['crane','excavator','loader'],priceFactor:1.025,leadHours:36,txt:'Mobilné žeriavy, ťažké rýpadlá a nakladače' },
   { id:'d-mach-lc',n:'Novohrad Zemné Stroje',city:'LC',cats:['machine'],classes:['excavator','roller','dozer','grader','paver','milling'],priceFactor:.97,leadHours:36,txt:'Zemné práce a zhutňovanie, úsporná obstarávacia cena' },
   { id:'d-mach-he',n:'Horný Zemplín StavTech',city:'HE',cats:['machine'],classes:['mini','backhoe','loader','excavator','mixer','pump','sweeper','water'],priceFactor:.99,leadHours:18,txt:'Rýpadlá a nakladače pre regionálne stavby' }
@@ -484,12 +492,12 @@ const MACHINE_FIT = {
   loader: ['loader'],
   dozer: ['dozer'],
   roller: ['roller'],
-  crane: ['crane'],
+  crane: ['crane'], dumper:['dumper'],
   ...Object.fromEntries(['telehandler','grader','paver','milling','crusher','screen','mixer','pump','sweeper','water'].map(k=>[k,[k]]))
 };
 const NEED_N = { excavator: 'Pásové rýpadlo 20 t+', wheeled: 'Kolesové alebo pásové rýpadlo', backhoe: 'Rýpadlo-nakladač', mini: 'Minirýpadlo', loader: 'Kolesový nakladač', dozer: 'Buldozér', roller: 'Zhutňovací valec', crane: 'Mobilný žeriav' };
 const MCLS_N = { excavator: 'Pásové rýpadlá', wheeled: 'Kolesové rýpadlá', backhoe: 'Rýpadlo-nakladače', mini: 'Minirýpadlá', loader: 'Kolesové nakladače', dozer: 'Buldozéry', roller: 'Valce', crane: 'Mobilné žeriavy' };
-const EXTRA_MACHINE_CLASSES={telehandler:'Teleskopické manipulátory',grader:'Grejdre',paver:'Asfaltové finišery',milling:'Cestné frézy',crusher:'Mobilné drviče',screen:'Mobilné triediče',mixer:'Domiešavače betónu',pump:'Čerpadlá betónu',sweeper:'Zametacie stroje',water:'Vodné cisterny'};
+const EXTRA_MACHINE_CLASSES={dumper:'Staveniskové dumpery',telehandler:'Teleskopické manipulátory',grader:'Grejdre',paver:'Asfaltové finišery',milling:'Cestné frézy',crusher:'Mobilné drviče',screen:'Mobilné triediče',mixer:'Domiešavače betónu',pump:'Čerpadlá betónu',sweeper:'Zametacie stroje',water:'Vodné cisterny'};
 Object.assign(MCLS_N,EXTRA_MACHINE_CLASSES);Object.assign(NEED_N,EXTRA_MACHINE_CLASSES);
 const MACHINE_ATTACHMENTS={
   bucket:{n:'Štandardná výkopová lyžica',price:0,classes:['mini','backhoe','wheeled','excavator'],fuel:1},
@@ -645,6 +653,7 @@ const START_PACKS = [
     items: [['renault-trafic', 'furgon'], ['vw-crafter', 'furgon'], ['skoda-octavia']], staff: [['driver', ['B']], ['driver', ['B']], ['driver', ['B', 'C1']]] },
   { id: 'naklad', sector: 'transport', n: 'Nákladná doprava', txt: 'Ťahač s plachtovým návesom, 12 t nákladné, 3 vodiči', money: 160000,
     items: [['daf-xg480'], ['krone-profiliner'], ['iveco-eurocargo-120', 'plachta']], staff: [['driver', ['B', 'C1', 'C', 'CE']], ['driver', ['B', 'C1', 'C']], ['driver', ['B', 'C1', 'C', 'CE']]] },
+  {id:'lokalstav',sector:'construction',n:'Malá stavebná firma',txt:'Minirýpadlo, malý sklápač, strojník a vodič; kompaktné zákazky a čaty',money:85000,items:[['eis-mini18'],['eis-daily-tip','sklapac']],staff:[['operator',['B','STROJ']],['driver',['B']]]},
   { id: 'stavby', sector: 'construction', n: 'Stavebná spoločnosť', txt: 'Rýpadlo-nakladač JCB, sklápač 8x4, strojník a vodič', money: 140000,
     items: [['jcb-3cx'], ['man-tgs-41']], staff: [['operator', ['B', 'STROJ']], ['driver', ['B', 'C1', 'C']]] },
   { id: 'prazdna', sector: 'general', n: 'Univerzálna firma', txt: 'Len kapitál, všetko si nakúpiš sám', money: 420000, items: [], staff: [] },
@@ -686,6 +695,13 @@ const PROJECTS = {
   microUtility:{src:'client',micro:true,n:'Výkop pre inžiniersku sieť',phases:[['dig',[2,4],'backhoe'],['haul',[2,3]]],days:[4,7]},
   microDebris:{src:'client',micro:true,n:'Odvoz stavebného odpadu a úprava plochy',phases:[['dig',[2,3],'mini'],['haul',[2,3]]],days:[4,5]},
 
+  // Kompletné lokálne práce: modelové dávky materiálu a dokončovacie etapy.
+  localDrive:{src:'client',localBuild:true,micro:true,n:'Príjazd a zámková dlažba',phases:[['dig',[2,3],'mini'],['haul',[2,3]],['material',[2,3],'gravel'],['material',[2,3],'pallets'],['build',[2,3],850]],days:[10,13]},
+  localFence:{src:'client',localBuild:true,micro:true,n:'Plot a osadenie brány',phases:[['dig',[1,2],'mini'],['haul',[1,2]],['material',[2,3],'pallets'],['build',[2,3],780]],days:[9,12]},
+  localDrain:{src:'client',localBuild:true,micro:true,n:'Odvodnenie pozemku',phases:[['dig',[2,3],'mini'],['haul',[2,3]],['material',[2,3],'pipes'],['material',[1,2],'gravel'],['build',[2,3],850]],days:[10,13]},
+  localSlab:{src:'client',localBuild:true,micro:true,n:'Základová doska – malá stavba',phases:[['dig',[2,3],'mini'],['haul',[2,3]],['material',[2,3],'gravel'],['material',[2,3],'steel'],['build',[2,3],1100]],days:[12,15]},
+  localGarden:{src:'client',localBuild:true,micro:true,n:'Terénne a záhradné úpravy',phases:[['dig',[1,2],'mini'],['haul',[1,2]],['material',[2,3],'gravel'],['build',[1,2],700]],days:[8,11]},
+  localDemo:{src:'client',localBuild:true,micro:true,n:'Malá demolácia a obnova plochy',phases:[['dig',[2,3],'mini'],['haul',[2,3]],['material',[1,2],'gravel'],['build',[1,2],900]],days:[9,12]},
   // malé súkromné projekty (ponuky klientov)
   plocha: { src: 'client', n: 'Spevnená plocha a príjazd k domu', phases: [['dig', [8, 16], 'mini'], ['haul', [6, 12]], ['material', [1, 2], 'gravel'], ['build', [2, 3], 1400]], days: [8, 14] },
   pripojka: { src: 'client', n: 'Prípojka vody a kanalizácie', phases: [['dig', [10, 20], 'backhoe'], ['material', [1, 1], 'pipes'], ['build', [2, 3], 1200], ['haul', [4, 8]]], days: [7, 12] },
