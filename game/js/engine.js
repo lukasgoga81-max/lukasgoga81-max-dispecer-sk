@@ -7564,23 +7564,36 @@ function projectVehicleReady(v,p){
   if(delivery)return {from:delivery.to,ready:Math.max(S.t,delivery.eta)};
   return v.city?{from:v.city,ready:S.t}:null;
 }
-function projectMaterialFit(v,d,p,ph,forecast=null){
+function projectMaterialFit(v,d,p,ph,forecast=null,conflict=null){
   if(!v)return 'Vyberte vozidlo.';
   const ready=forecast||projectVehicleReady(v,d),home=homeService(v);
   if(!ready)return calendarGuard(calVehicleKeys(v.id,d?.id),Infinity);
   const o={from:ph.from,to:p.city,km:km(ph.from,p.city),eq:ph.eq,w:ph.w,pay:0,dh:96};
   const e=estimate({...v,city:ready.from},d,o);
   const end=ready.ready+Math.ceil(e.time*1.25)+30;
-  const guard=calendarGuard(calVehicleKeys(v.id,d?.id),end);
-  if(guard)return guard;
-  if(home&&end+homeTravel(v,p.city,d,e.tot/speedOf(v)*60)>home.start)return 'Dovoz ohrozuje návrat na servis v '+cn(home.serviceCity)+' ('+fmtT(home.start)+').';
+  const keys=calVehicleKeys(v.id,d?.id),guard=calendarGuard(keys,end);
+  if(guard){
+    if(conflict)conflict.plan=calendarBlockingPlans(keys,end)[0];
+    return guard;
+  }
+  if(home&&end+homeTravel(v,p.city,d,e.tot/speedOf(v)*60,home.serviceCity)>home.start){
+    if(conflict)conflict.plan=home;
+    return 'Dovoz ohrozuje návrat na servis v '+cn(home.serviceCity)+' ('+fmtT(home.start)+').';
+  }
   return '';
 }
-function queueProj(kind, p, ph, vid, did) {
+function materialAfterService(v,d,p,ph){
+  const conflict={};
+  const reason=projectMaterialFit(v,d,p,ph,null,conflict);
+  const plan=conflict.plan;
+  return {reason,service:plan?.kind==='service'&&calPending(plan)?plan:null};
+}
+function queueProj(kind, p, ph, vid, did, afterService=false) {
   S.pend = S.pend || [];
-  S.pend.push({ id: nid(), kind, pid: p.id, i: ph.i, vid, did, wait: null, t: S.t });
+  S.pend.push({ id: nid(), kind, pid: p.id, i: ph.i, vid, did, afterService, wait: null, t: S.t });
   if (kind === 'material') ph.queued = (ph.queued || 0) + 1;
-  emit('info', `${V(vid).plate}: po dokončení jazdy pôjde na stavbu ${p.n} (${cn(p.city)}).`);
+  if(afterService)emit('info',V(vid).plate+': dovoz pre '+p.n+' je v poradí. Ak sa nestihne, počká na servis.');
+  else emit('info', `${V(vid).plate}: po dokončení jazdy pôjde na stavbu ${p.n} (${cn(p.city)}).`);
   return '';
 }
 function cancelPend(id) { const q = (S.pend || []).find(x => x.id === id); if (!q) return ''; const p = P_(q.pid), ph = p && p.phases[q.i]; if (ph && q.kind === 'material') ph.queued = Math.max(0, (ph.queued || 0) - 1); S.pend = S.pend.filter(x => x !== q); if(q.kind==='haul')resetEmptyProjectPhase(p,ph); return ''; }
@@ -7591,8 +7604,19 @@ function tickPend() {
     if (v.status !== 'idle' || !v.city) continue;
     let d = P(q.did); if (!d || d.busy || driverFit(d, v)) { const alt = [v.drv && P(v.drv), ...S.staff].find(x => x && !x.busy && !driverFit(x, v)); if (!alt) continue; d = alt; q.did = d.id; }
     if(q.kind==='material'){
-      const fit=projectMaterialFit(v,d,p,ph);
-      // Ak sa predchádzajúca jazda natiahla, uvoľni vozidlo pre servis/kalendár, nie nekonečné čakanie.
+      const {reason:fit,service}=materialAfterService(v,d,p,ph);
+      if(q.afterService&&service){
+        q.wait=null;
+        if(q.serviceId!==service.id){
+          q.serviceId=service.id;
+          emit('info',v.plate+': dovoz čaká na servis '+fmtT(service.start)+' – '+fmtT(service.end)+'.');
+        }
+        if(service.serviceCity&&v.city!==service.serviceCity){
+          const error=relocate(v.id,d.id,service.serviceCity,true);
+          if(error&&q.moveError!==error){q.moveError=error;emit('warn',v.plate+': presun na servis – '+error);}
+        }
+        continue;
+      }
       if(fit){cancelPend(q.id);emit('warn',v.plate+': čakajúci dovoz zrušený – '+fit);continue;}
     }
     const maySearch=q.kind!=='material'||!projectMaterialFit(v,d,p,ph,{from:v.city,ready:S.t+120});
@@ -7617,17 +7641,18 @@ function tickPend() {
 function plantProjectVehicle(v,p,ph){return v?.plantId!=null&&plantWithVehicle(v,[projectSource(p,ph)?.id],()=>!vehicleIssue(v))===true;}
 function plantProjectFit(v,p,ph,o){return plantWithVehicle(v,[projectSource(p,ph)?.id],()=>orderFit(v,o))??'Vozidlo patrí inému závodu alebo je na ceste.';}
 function plantProjectDriver(p,v,project,ph){return plantWithVehicle(v,[projectSource(project,ph)?.id],()=>driverFit(p,v))??'Vodič patrí výrobnému závodu.';}
-function materialRun(pid,i,vid,did){
+function materialRun(pid,i,vid,did,afterService=false){
   const p=P_(pid),ph=p?.phases[i],v=V(vid);
-  return plantWithVehicle(v,[ph&&projectSource(p,ph)?.id],()=>materialRunCore(pid,i,vid,did))??'Vozidlo patrí inému závodu alebo je na ceste.';
+  return plantWithVehicle(v,[ph&&projectSource(p,ph)?.id],()=>materialRunCore(pid,i,vid,did,afterService))??'Vozidlo patrí inému závodu alebo je na ceste.';
 }
-function materialRunCore(pid, i, vid, did) {
+function materialRunCore(pid, i, vid, did, afterService=false) {
   const p = P_(pid), ph = p && p.phases[i];
   if (!ph || ph.k !== 'material' || !phaseAvailable(p, ph)) return 'Fázu teraz nemožno zadať.';
   if (subcontractLeft(ph) <= 0) return 'Všetky jazdy už sú zadané.';
   const cv=V(vid);if(!cv)return 'Vyberte vozidlo.';if(logisticsVehicle(cv)||logisticsDriver(P(did)))return 'Zdroj je vyhradený zmluvnej flotile.';
-  const cGuard=projectMaterialFit(cv,P(did)||P(cv.drv),p,ph);if(cGuard)return cGuard;
-  { const v = V(vid); if (v && busyForQueue(v)) { if (pendOf(vid)) return `${v.plate} už má naplánovanú stavbu.`; return queueProj('material', p, ph, vid, did); } }
+  const {reason,service}=materialAfterService(cv,P(did)||P(cv.drv),p,ph);
+  if(reason&&!(afterService&&busyForQueue(cv)&&service))return reason;
+  { const v = V(vid); if (v && busyForQueue(v)) { if (pendOf(vid)) return `${v.plate} už má naplánovanú stavbu.`; return queueProj('material', p, ph, vid, did, afterService); } }
   const f=projectSource(p,ph);
   if(f&&availableMaterial(f,ph.grade)<ph.w-1e-7)return 'Prevádzka momentálne nemá dosť voľného materiálu.';
   if(f&&!f.own&&S.money<ph.w*sitePrice(f,ph.grade))return 'Nedostatok prostriedkov na materiál.';
@@ -10565,7 +10590,7 @@ window.ENGINE = {
   serviceFleet,workshopJourney,serviceContract,contractServiceCity,contractServiceFree,supportQuote, dispatchSupport, acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, dealerModels, dealerQuote, buyUsed, usedCategory, usedModel, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   businessState,partnerFreightQuote,partnerFreightAccept,supplyQuote,supplySign,supplyCancel,drawbarTow,trailerFits,driveLicence,
-  LEDGER_CAT, ledgerWindow, pendOf, cancelPend, busyForQueue, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, branchCampusInfo, branchCampusQuote, branchCampusUpgrade, branchCampusFuel, branchCampusWash, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, mkdContractView, mkdTerms, mkdIndexedPay, mkdAllocation, mkdSlot, mkdVehicle, mkdDriver, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, developmentGrantInfo, claimDevelopmentGrant, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
+  LEDGER_CAT, ledgerWindow, pendOf, cancelPend, busyForQueue, materialAfterService, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, branchCampusInfo, branchCampusQuote, branchCampusUpgrade, branchCampusFuel, branchCampusWash, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, mkdContractView, mkdTerms, mkdIndexedPay, mkdAllocation, mkdSlot, mkdVehicle, mkdDriver, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, developmentGrantInfo, claimDevelopmentGrant, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, foremanStatus, setForeman, managementInfo, setManagement, runManagement, managementResolve,
