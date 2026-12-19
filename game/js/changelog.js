@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.0',d:'2026-12-19',items:[
+    'Rozvoj východu vo verejnom obstarávaní – 18 projektov vrátane Sabinova, Humenného, Svidníka, Stropkova a Medzilaboriec.',
+    'Modelové úseky D1 k ukrajinskej hranici a R4 k poľskej hranici sa po odovzdaní zapoja do cestnej siete. Otvoria sa ďalšie súťaže o logistické centrá a automobilku.',
+    'Nové prevádzky na mape vytvárajú prepravy paliet a autodielov. Program je dostupný aj v existujúcich kariérach.'
+  ]},
   {v:'0.98.2',d:'2026-12-19',items:[
     'Dovoz na stavbu možno zaradiť aj počas jazdy so servisom ťahača alebo návesu v kalendári. Po dojazde sa znova preverí čas na dovoz a návrat. Pri kolízii má servis prednosť a dovoz zostane v poradí.'
   ]},
