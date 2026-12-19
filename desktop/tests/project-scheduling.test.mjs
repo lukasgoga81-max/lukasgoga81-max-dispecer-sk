@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function fixture(type = 'plocha', city = 'PO') {
+function fixture(type = 'plocha', city = 'PO', articulated = false) {
   let seed = 123456789;
   const math = Object.create(Math);
   math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -16,6 +16,10 @@ function fixture(type = 'plocha', city = 'PO') {
     items: [['jcb-3cx'], ['jcb-3cx'], ['man-tgs-41'], ['man-tgs-41']],
     staff: [['operator', ['B', 'STROJ']], ['operator', ['B', 'STROJ']], ['driver', ['B', 'C1', 'C']], ['driver', ['B', 'C1', 'C']]]
   };
+  if(articulated){
+    pack.items=[['daf-xg480'],['krone-profiliner']];
+    pack.staff=[['driver',['B','C1','C','CE']]];
+  }
   const S = E.newState({ id: 'test' }, { name: 'Stavby Test', hq: 'PO', ico: '12345678' }, pack, 'normalna', 'free');
   const p = E.buildProject(type, city, {legacy:true});
   p.status = 'active'; p.price = 100000; p.client = 'Testovací klient';
@@ -303,4 +307,36 @@ test('dovoz po jazde sa zamietne pri skutočnom konflikte; oneskorená požiadav
   assert.equal(E.materialRun(p.id,ph.i,w.id,w.drv),'');assert.equal(ph.queued,1);
   assert.equal(E.saveCalendar({kind:'service',resource:'v:'+w.id,task:'brakes',source:'local',serviceCity:S.company.hq,start:S.t+70,end:S.t+500}),'');
   steps(E,600);assert.equal(ph.queued,0);assert.ok(!E.pendOf(w.id));assert.equal(ph.done,0);assert.ok(S.log.some(x=>x.msg.includes('čakajúci dovoz zrušený')));
+});
+
+for(const days of [0,4])test('0.98.2: dovoz po jazde '+(days?'pred servisom o štyri dni':'po blízkom servise bez straty poradia'),()=>{
+  const {E,S,p,tippers}=fixture(),ph=p.phases[2],v=tippers[0];
+  ph.qty=3;ph.w=10;ph.from='KE';S.market.orders=[];
+  assert.equal(E.relocate(v.id,v.drv,'KE'),'');steps(E,2);
+  const start=S.t+(days?days*1440:130);
+  assert.equal(E.saveCalendar({kind:'service',resource:'v:'+v.id,task:'brakes',source:'local',serviceCity:S.company.hq,start,end:start+420}),'');
+  assert.equal(!!E.materialAfterService(v,E.P(v.drv),p,ph).service,!days);
+  assert.equal(E.materialRun(p.id,ph.i,v.id,v.drv,true),'');
+  assert.equal(ph.queued,1);
+  assert.notEqual(E.materialRun(p.id,ph.i,v.id,v.drv,true),'');
+  if(!days){until(E,S,start+5);assert.equal(ph.queued,1);assert.equal(ph.done,0);}
+  steps(E,2000);
+  assert.equal(ph.queued,0);assert.equal(ph.done,1);
+  assert.equal(E.calendarPlans()[0].status,days?'planned':'done');
+});
+
+test('0.98.2: DAF + Krone, servis návesu a následný dovoz 8 t zo Žiliny do Prešova',()=>{
+  const {E,S,p,tippers:[v]}=fixture('plocha','PO',true),ph=p.phases[2];
+  assert.ok(v.trl);
+  Object.assign(ph,{qty:3,w:8,from:'ZA',eq:'curtain',sourceId:null});
+  S.market.orders=[];
+  assert.equal(E.relocate(v.id,v.drv,'KE'),'');steps(E,2);
+  const start=S.t+160;
+  assert.equal(E.saveCalendar({kind:'service',resource:'t:'+v.trl,task:'brakes',source:'local',serviceCity:'PO',start,end:start+420}),'');
+  assert.ok(E.materialAfterService(v,E.P(v.drv),p,ph).service);
+  assert.equal(E.materialRun(p.id,ph.i,v.id,v.drv,true),'');
+  until(E,S,start+5);assert.equal(ph.queued,1);
+  steps(E,2500);
+  assert.equal(E.calendarPlans()[0].status,'done');
+  assert.equal(ph.done,1);assert.equal(ph.queued,0);
 });
