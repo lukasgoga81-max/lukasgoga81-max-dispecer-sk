@@ -175,7 +175,7 @@ test('3D stavby: pokrytie celého katalógu, postup čelby, pruhy a pauza',()=>{
       assert.equal(scene.getObjectByName('motorway-gantry').visible,false);
     }
     Object.assign(st,{dig:1,haul:1,build:1,gravel:1,asphalt:1,done:true});frame(1500);
-    if(arch==='tunnel'){assert.ok(face.position.z<before);assert.ok(!scene.getObjectByName('tunnel-jumbo').visible);}
+    if(arch==='tunnel'){assert.ok(face.position.z<before);assert.equal(face.visible,false);assert.ok(!scene.getObjectByName('tunnel-jumbo').visible);}
     if(arch==='motorway')assert.ok(scene.getObjectByName('motorway-gantry').visible);
     scene.updateMatrixWorld(true);
     scene.traverse(o=>{assert.ok(o.matrixWorld.elements.every(Number.isFinite),type);});
