@@ -69,3 +69,39 @@ test('asphalt production requires own loader and consumes actual inputs; legacy 
   const q=build(E,S,'quarry');delete q.plantFleet;delete q.quarryMix;delete q.quarryLevel;
   E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;assert.equal(E.plantInfo(q.id).mode,'external');assert.equal(E.plantInfo(q.id).rate,120);assert.equal(E.plantInfo(f.id).units.length,1);
 });
+
+test('assigned cement tractor and silo trailer: garage-approved STK, no release, save and resume',()=>{
+  let {E,S}=fixture();const f=build(E,S,'concrete');
+  const v=S.vehicles.find(a=>a.cat==='tractor'),t=S.trailers[0];
+  // Reuse purchased trailer chassis as a cement silo before assignment.
+  t.model='feldbinder-cement';if(v.trl!==t.id)assert.equal(E.couple(v.id,t.id),'');assert.ok(E.equipOf(v).eq.includes('cement'));
+  const did=assign(E,f,'cement',v);
+  t.stk=S.t-1;assert.equal(E.advertise('garazmajster'),'');
+  const g=S.market.cand.find(x=>x.job==='garazmajster');assert.equal(E.hire(g.id),'');
+  S.t=480;assert.equal(E.runGarageMaster(),'');
+  const r=E.garageInfo().requests.find(r=>r.resource==='t:'+t.id&&r.status==='pending');
+  assert.ok(r);const d=E.garageRequestDetails(r.id),start=d.estimate.slot.start;
+  assert.equal(E.approveGarageRequest(r.id,start,d.rows.map(x=>x.task)),'');
+  assert.equal(v.status,'plant');assert.equal(v.plantId,f.id);
+  for(let i=0;i<2000&&t.status!=='service';i++)E.step();
+  assert.equal(t.status,'service');assert.equal(E.plantInfo(f.id).units[0].ready,false);
+  assert.equal(v.plantId,f.id);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;
+  for(let i=0;i<2000&&E.T(t.id).status==='service';i++)E.step();
+  assert.ok(E.T(t.id).stk>S.t);assert.equal(E.V(v.id).status,'plant');
+  assert.equal(E.V(v.id).plantId,f.id);assert.equal(E.P(did).busy,'plant:'+f.id);
+  assert.equal(E.plantInfo(f.id).units[0].ready,true);
+});
+test('loader service and mixer-equivalent road vehicle service preserve assigned plant and actual downtime',()=>{
+  let {E,S}=fixture();const f=build(E,S,'quarry'),exc=S.machines[0],loader=S.machines[1],v=S.vehicles.find(v=>v.cat==='tipper');
+  assign(E,f,'dig',exc);const pid=assign(E,f,'load',loader),did=assign(E,f,'tipper',v);
+  assert.ok(E.plantInfo(f.id).rate>0);
+  assert.equal(E.service('machine',loader.id,'service','local'),'');
+  assert.equal(loader.status,'service');assert.equal(E.plantInfo(f.id).rate,0);
+  assert.equal(E.stk('vehicle',v.id),'');assert.equal(v.status,'service');
+  assert.equal(E.plantInfo(f.id).units.find(u=>u.id===v.id).ready,false);
+  assert.notEqual(E.plantRelease(f.id,loader.id),'');
+  for(let i=0;i<2000&&(loader.status==='service'||v.status==='service');i++)E.step();
+  assert.equal(loader.status,'plant');assert.equal(v.status,'plant');
+  assert.ok(E.plantInfo(f.id).rate>0);assert.equal(E.P(pid).busy,'plant:'+f.id);assert.equal(E.P(did).busy,'plant:'+f.id);
+});
