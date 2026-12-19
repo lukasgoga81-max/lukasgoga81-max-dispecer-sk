@@ -127,6 +127,11 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("[...document.querySelectorAll('#nav a')].filter(a=>a.getClientRects().length).some(a=>a.getAttribute('href')==='#dielna')"));
   assert.ok(await ev("!document.querySelector('#nav a[href=\"#banka\"]').getClientRects().length"));
   await ev("document.querySelector('#nav-close').click()");
+  assert.deepEqual(await ev("[...document.querySelectorAll('#bnav [data-bn]')].map(e=>e.dataset.bn)"),['prehlad','areal','projekty','dielna','vyroba']);
+  assert.ok(await ev("document.querySelector('#bal').getBoundingClientRect().top>=34 && document.querySelector('#bal').getBoundingClientRect().left>=document.querySelector('#clk').getBoundingClientRect().right"));
+  await ev("ENGINE.setSimulationSpeed(60);ENGINE.emit('ok','Test udalosti');ENGINE.emit('warn','Test druhej udalosti')");
+  assert.ok(await ev("document.querySelectorAll('#toasts .toast').length<=1 && document.querySelector('#toasts').getBoundingClientRect().bottom<=document.querySelector('#bnav').getBoundingClientRect().top && document.querySelector('#clk').getBoundingClientRect().bottom<document.querySelector('#toasts').getBoundingClientRect().top"));
+  await ev("ENGINE.setSimulationSpeed(0)");
   await go('zakazky');
   assert.ok(await ev("document.querySelector('[data-tab-picker=zakazky]').getClientRects().length>0"));
   await ev("(()=>{const picker=document.querySelector('[data-tab-picker=zakazky]');picker.value='male';picker.dispatchEvent(new Event('change',{bubbles:true}));})()");
@@ -628,6 +633,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await go('pobocky');
   await ev("document.querySelector('[data-a=ind-campus][data-v=KE]').click()");
   await until(()=>ev("location.hash==='#areal' && document.querySelector('#campus-city')?.value==='KE'"));
+  await ev("document.querySelector('[data-g=areal][data-v=production]').click()");
   assert.ok(await ev("document.querySelector('#view').innerText.includes('Výrobný areál') && document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('[data-a=ind-build]').click()");
   assert.equal(await ev("document.querySelector('#fac-buy-city').value"),'KE');
@@ -641,6 +647,10 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await go('pobocky');
   await ev("document.querySelector('[data-a=ind-campus][data-v=KE]').click()");
   await until(()=>ev("location.hash==='#areal' && document.querySelector('#campus-city')?.value==='KE'"));
+  await ev("document.querySelector('[data-a=plant-campus][data-v=KE]').click()");
+  await go('vyroba');
+  await ev("document.querySelector('[data-a=plant-open]').click()");
+  await ev("document.querySelector('[data-g=plantDetail][data-v=inputs]').click()");
   await ev("document.querySelector('[data-a=ind-order][data-v=stone32]').click()");
   await ev("(()=>{const e=document.querySelector('#ind-mode');e.value='own';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
   assert.ok(await ev("!!document.querySelector('#ind-pair') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
@@ -649,6 +659,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('#ir-threshold').value='35';document.querySelector('#ir-batch').value='19';document.querySelector('#ir-limit').value='500';document.querySelector('#ir-contract').checked=true;document.querySelector('[data-a=ir-save]').click()");
   assert.ok(await ev("ENGINE.industryRules(ENGINE.industryInfo('KE').facilities[0].id).some(r=>r.threshold===35&&r.batch===19&&r.limit===500&&r.contractOnly===true) && document.querySelector('#modal').hidden"));
+  await ev("document.querySelector('[data-g=plantDetail][data-v=stock]').click()");
   await ev("document.querySelector('[data-a=ind-sale][data-v=readymix]').click()");
   assert.ok(await ev("!!document.querySelector('#is-city') && !!document.querySelector('#ind-pair') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('#modal [data-a=mclose]').click()");
@@ -656,12 +667,18 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await go('pobocky');
   await ev("document.querySelector('[data-a=ind-campus][data-v=KE]').click()");
   await until(()=>ev("location.hash==='#areal' && document.querySelector('#campus-city')?.value==='KE'"));
-  await ev("(()=>{const f=ENGINE.industryInfo('KE').facilities.find(f=>f.type==='warehouse');Array.from(document.querySelectorAll('[data-a=ind-rule][data-v=stone32]')).find(b=>+b.dataset.id===f.id).click();})()");
+  await ev("document.querySelector('[data-a=plant-campus][data-v=KE]').click()");
+  await go('vyroba');
+  await ev("(()=>{const f=ENGINE.industryInfo('KE').facilities.find(f=>f.type==='warehouse');document.querySelector('[data-a=plant-open][data-id=\"'+f.id+'\"]').click()})()");
+  await ev("document.querySelector('[data-g=plantDetail][data-v=stock]').click();document.querySelector('[data-a=plant-stock-toggle]').click()");
+  await ev("document.querySelector('[data-a=ind-rule][data-v=stone32]').click()");
+
   assert.ok(await ev("!!document.querySelector('#ir-contract') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('#modal [data-a=mclose]').click()");
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
+  await go('areal');
   await ev("(()=>{const e=document.querySelector('#campus-city');e.value='ZA';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-  assert.ok(await ev("document.querySelector('#campus-city').value==='ZA' && !document.querySelector('.industry-card')"));
+  assert.ok(await ev("document.querySelector('#campus-city').value==='ZA' && !document.querySelector('.industry-summary .plant-compact')"));
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1"));
   // Izolovaný testovací režim: pozastavená kópia, vklad, návrat, opätovné otvorenie.
   await go('nastavenia');
@@ -922,6 +939,27 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#modal').innerText.includes('Voľný materiál') && document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('#modal [data-a=mclose]').click()");
 
+  // Production desk, outgoing transfer and country demand.
+  await go('vyroba');
+  await ev("document.querySelector('#bnav [data-bn=vyroba]').click()");
+  await ev("(()=>{const t=document.querySelector('#plant-city');t.value='all';t.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await ev(`document.querySelector('[data-a=plant-open][data-id="${precast.id}"]').click()`);
+  await ev("document.querySelector('[data-g=plantDetail][data-v=stock]').click()");
+  assert.ok(await ev("!!document.querySelector('[data-a=plant-market][data-v=precast]') && !document.querySelector('[data-a=ind-order]')"));
+  const dist=await ev(`(()=>{const E=ENGINE,s=E.S;s.money+=500000;const err=E.buyMaterialFacility('distribution','PO');if(err)throw Error(err);const f=s.materials.owned.at(-1);f.readyAt=0;return f.id})()`);
+  await ev("document.querySelector('[data-g=plantDetail][data-v=overview]').click();document.querySelector('[data-g=plantDetail][data-v=stock]').click()");
+  await ev("document.querySelector('[data-a=plant-transfer][data-v=precast]').click()");
+  await ev(`(()=>{const d=document.querySelector('#pb-target');d.value='${dist}';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Interný presun') && !!document.querySelector('[data-a=pb-go]')"));
+  await ev("document.querySelector('[data-a=pb-go]').click()");
+  assert.equal(await ev(`ENGINE.S.materials.sites[${dist}].stock.precast`),40);
+  await ev("document.querySelector('[data-a=plant-market][data-v=precast]').click()");
+  assert.ok(await ev("document.querySelector('#pb-target').options.length>=27 && !!document.querySelector('#pb-trucks')"));
+  for(const w of [320,390]){await resize(w,844);await sleep(80);assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelector('#dlg > .bd').scrollWidth<=document.querySelector('#dlg > .bd').clientWidth+1"));}
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  await ev("document.querySelector('[data-a=plant-back]').click()");
+  assert.ok(await ev("document.querySelector('.plant-overview-list').innerText.includes('Distribučný sklad')"));
+
   // Annual state development grant: confirmation, exact balance and disabled duplicate claim.
   await go('banka');
   await until(()=>ev("!!document.querySelector('[data-a=development-grant]')"));
@@ -1118,6 +1156,16 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#bidpct').innerText.includes('15') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('[data-a=vo-10]').click();document.querySelector('[data-a=b-go]').click()");
   assert.ok(await ev("ENGINE.S.market.tenders.some(t=>t.myBid && t.deposit>0 && t.bidScore) && document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
+  // An active material phase can change its source and move an unloaded truck's reservation.
+  const redirect=await ev(`(()=>{const E=ENGINE,s=E.newState({id:'redirect-test'},{name:'Presmerovanie test',hq:'PO',ico:'12345678'},{money:2000000,items:[['man-tgs-41']],staff:[['driver',['B','C1','C']]]},'normalna','free');E.setSimulationSpeed(0);s.tut={done:true};s.settings.evPopup=false;const p=E.buildProject('plocha','PO');p.status='active';s.projects.push(p);const ph=p.phases.find(x=>x.mat==='gravel');ph.w=10;ph.qty=3;let r=E.setProjectSupplier(p.id,ph.i,-105,'stone32');if(r)throw Error(r);const v=s.vehicles[0];r=E.materialRun(p.id,ph.i,v.id,v.drv);if(r)throw Error(r);return {pid:p.id,i:ph.i,vid:v.id}})()`);
+  await go('projekty');await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");
+  await until(()=>ev(`!!document.querySelector('[data-a=p-source][data-p="${redirect.pid}"][data-i="${redirect.i}"]')`));
+  await ev(`document.querySelector('[data-a=p-source][data-p="${redirect.pid}"][data-i="${redirect.i}"]').click()`);
+  assert.ok(await ev("document.querySelector('#source-redirect').checked && document.querySelector('#dlg').innerText.includes('Zmeniť miesto odberu')"));
+  await ev("(()=>{const x=document.querySelector('#source-choice');x.value='-101:stone32';x.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  assert.ok(await ev("document.querySelector('#dlg').innerText.includes('1 presmerovaných') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=src-save]').click()");
+  assert.ok(await ev(`ENGINE.P_(${redirect.pid}).phases[${redirect.i}].sourceId===-101 && ENGINE.S.jobs.find(j=>j.vid===${redirect.vid}).order.materialSiteId===-101 && document.querySelector('#modal').hidden`));
   assert.deepEqual(errors,[]);
 });
 

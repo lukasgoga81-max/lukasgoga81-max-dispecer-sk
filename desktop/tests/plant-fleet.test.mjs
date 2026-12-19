@@ -55,7 +55,7 @@ test('precast factory to existing concrete phase: own source, curtain unit and n
   assert.ok(E.sourceOptions(p,ph).some(x=>x.id===pre.id&&x.grade==='precast'&&x.price===0));
   assert.ok(E.plantProjectOptions(pre.id,'precast').some(x=>x.pid===p.id&&x.i===ph.i));
   assert.equal(E.setProjectSupplier(p.id,ph.i,pre.id,'precast'),'');assert.equal(E.materialRun(p.id,ph.i,v.id,did),'');
-  assert.equal(E.plantProjectOptions(pre.id,'precast').some(x=>x.pid===p.id&&x.i===ph.i),false);
+  assert.equal(E.plantProjectOptions(pre.id,'precast').some(x=>x.pid===p.id&&x.i===ph.i),true); // Further trips may use a changed source.
   for(let i=0;i<1000&&ph.done<1;i++)E.step();
   assert.equal(ph.done,1);close(a.stock.precast,77);assert.equal(v.status,'plant');assert.equal(E.P(did).busy,'plant:'+pre.id);
   assert.ok(E.plantProjectOptions(pre.id,'precast').some(x=>x.pid===p.id&&x.i===ph.i));

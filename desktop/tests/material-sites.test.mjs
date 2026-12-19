@@ -262,3 +262,33 @@ test('0.81: limit vlastnej dopravy zahŕňa celý odhad, zákaz neplatí dvakrá
   assert.equal(E.industryRules(f.id)[0].last.mode,'own');
 });
 
+test('source change after dispatch: reassign empty vehicles without duplicate loads or destroying loaded stock',()=>{
+  let {E,S,p,ph}=fixture();ph.qty=3;ph.w=10;assert.equal(E.setProjectSupplier(p.id,2,-105,'stone32'),'');
+  const f=E.materialSite(-105),next=E.materialSite(-101),v1=S.vehicles[0],v2=S.vehicles[1];
+  assert.equal(E.materialRun(p.id,2,v1.id,v1.drv),'');assert.equal(E.materialRun(p.id,2,v2.id,v2.drv),'');
+  // Wait until one truck is loaded and the second is waiting at the gate.
+  for(let i=0;i<200&&!S.jobs.some(j=>j.order?.projectId===p.id&&j.order.materialLoaded);i++)E.step();
+  const loaded=S.jobs.find(j=>j.order?.projectId===p.id&&j.order.materialLoaded),empty=S.jobs.find(j=>j.order?.projectId===p.id&&!j.order.materialLoaded);
+  assert.ok(loaded&&empty);const oldStock=stock(E,f,'stone32').stock,oldAvail=stock(E,f,'stone32').available,newAvail=stock(E,next,'stone32').available;
+  const quote=E.projectSupplierChangeQuote(p.id,2,next.id,'stone32',true);assert.equal(quote.error,'');assert.equal(quote.loaded,1);assert.equal(quote.redirected,1);
+  assert.equal(E.setProjectSupplier(p.id,2,next.id,'stone32',{allowActive:true,redirect:true}),'');
+  assert.equal(ph.sourceId,next.id);assert.equal(ph.transit,2);assert.equal(loaded.order.materialSiteId,f.id);assert.equal(empty.order.materialSiteId,next.id);
+  close(stock(E,f,'stone32').available,oldAvail+10);close(stock(E,next,'stone32').available,newAvail-10);close(stock(E,f,'stone32').stock,oldStock);
+  assert.ok(!S.materials.sites[f.id].queue.some(x=>x.token==='job:'+empty.id));
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=E.P_(p.id);ph=p.phases[2];
+  for(let i=0;i<1000&&ph.done<2;i++)E.step();assert.equal(ph.done,2);assert.equal(ph.transit,0);
+  assert.equal(S.ledger.filter(x=>x.cat==='materialy'&&x.txt.includes('Nákup')&&x.txt.includes(f.name)).length,1);
+  assert.equal(S.ledger.filter(x=>x.cat==='materialy'&&x.txt.includes('Nákup')&&x.txt.includes(next.name)).length,1);
+});
+test('source change while driving retains actual movement and safely releases old reservation; no phantom loading',()=>{
+  const {E,S,p,ph}=fixture();ph.qty=2;ph.w=10;assert.equal(E.setProjectSupplier(p.id,2,-105,'stone32'),'');
+  const v=S.vehicles[0];assert.equal(E.materialRun(p.id,2,v.id,v.drv),'');E.step();
+  const j=S.jobs.find(j=>j.vid===v.id),step=j.steps[j.si],position=E.jobPos(j),old=E.materialSite(-105),next=E.materialSite(-101);
+  assert.equal(step.k,'drive');assert.ok(step.done>0);const distance=step.done,odo=v.odo;
+  assert.equal(E.setProjectSupplier(p.id,2,next.id,'stone32',{allowActive:true,redirect:true}),'');
+  assert.equal(j.steps[j.si],step);close(step.done,distance);close(v.odo,odo);assert.deepEqual(E.jobPos(j),position);
+  assert.equal(j.order.materialSiteId,next.id);close(stock(E,old,'stone32').available,stock(E,old,'stone32').stock);
+  for(let i=0;i<5000&&ph.done<1;i++)E.step();assert.equal(ph.done,1,JSON.stringify({t:S.t,label:E.jobLabel(j),steps:j.steps.map(x=>[x.k,x.from,x.to,x.done,x.left]),si:j.si,pause:j.pause}));assert.equal(ph.transit,0);
+  assert.equal(S.ledger.filter(x=>x.cat==='materialy'&&x.txt.includes('Nákup')&&x.txt.includes(old.name)).length,0);
+  assert.equal(S.ledger.filter(x=>x.cat==='materialy'&&x.txt.includes('Nákup')&&x.txt.includes(next.name)).length,1);
+});
