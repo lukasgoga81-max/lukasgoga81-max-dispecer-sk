@@ -737,6 +737,7 @@ const PROJECTS = {
 
 // Referenčné lokality; napojenie na cestnú sieť a všetky ceny/kapacity sú herné odhady.
 const MATERIAL_PRODUCTS = {
+  stone04:{n:'Drvené kamenivo 0/4',price:17}, stone48:{n:'Drvené kamenivo 4/8',price:19}, stone816:{n:'Drvené kamenivo 8/16',price:20}, stone1632:{n:'Drvené kamenivo 16/32',price:18}, stone3263:{n:'Drvené kamenivo 32/63',price:14},
   stone32:{n:'Drvené kamenivo 0/32',price:14},
   stone63:{n:'Drvené kamenivo 0/63',price:12},
   gravel:{n:'Prírodné kamenivo',price:15},
@@ -800,7 +801,7 @@ const MATERIAL_SITES = [
 const FACILITY_TYPES={
   warehouse:{n:'Materiálový sklad',price:95000,capacity:1800,rate:0,cost:0,days:9,upkeep:450},
   terminal:{n:'Intermodálny terminál',price:280000,capacity:800,rate:0,cost:0,days:7,upkeep:1600},
-  quarry:{n:'Vlastný kameňolom',price:480000,capacity:8000,rate:60,cost:5.5},
+  quarry:{n:'Vlastný kameňolom',price:480000,capacity:16000,rate:120,cost:5.5},
   recycle:{n:'Vlastný recyklačný dvor',price:220000,capacity:4000,rate:35,cost:4},
   soil:{n:'Vlastné úložisko zeminy',price:95000,capacity:6500,rate:0,cost:1.2},
   concrete:{n:'Betonáreň',price:185000,capacity:1200,rate:32,cost:6,days:10,output:'readymix',recipe:{stone32:.55,sand:.25,cement:.14,water:.06},upkeep:1400},

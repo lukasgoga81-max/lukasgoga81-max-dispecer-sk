@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.97.0',d:'2026-12-19',items:[
+    'Production Fleet – vlastné výrobné závody majú trvalé pridelenie nakladačov, rýpadiel, manipulačnej techniky, sklápačov, cisterien aj autodomiešavačov spolu s pracovníkmi. Vlastná mechanizácia určuje skutočný výkon, spotrebu a motohodiny; pri nedostupnej mechanizácii možno zaplatiť externú výpomoc.',
+    'Kameňolomy – sedem súčasne vyrábaných frakcií, nastaviteľný percentuálny mix, výkon linky 120 / 180 / 240 t/h a sklad 16 000 / 24 000 / 32 000 t. Technológia drvenia a triedenia je súčasťou výstavby; skutočný výkon závisí od nasadených strojov.',
+    'Vlastné prefabrikáty a ďalšie materiály možno vybrať ako zdroj kompatibilnej fázy existujúcej stavby alebo odoslať cez Na stavbu z výrobného závodu. Materiál sa rezervuje, vydá zo skladu a po doprave započíta do postupu stavby bez druhého nákupu.',
+    'Technika vyhradená závodu sa nemôže súčasne prideliť inej zákazke. Vlastné vozidlá používajú prideleného vodiča pri dodávkach a vracajú sa do flotily závodu; staršie závody používajú platenú externú výpomoc, kým nepridelíte vlastné stroje.'
+  ]},
   {v:'0.96.0',d:'2026-12-19',items:[
     'Fleet Operations – hromadné vypravenie až šiestich vnútroštátnych spotových prepráv z výberu dvanástich vozidiel od začiatku kariéry. Príkaz je priamo v operačnej mape, regionálnych operáciách a Zákazkách.',
     'Plán priraďuje unikátne vozidlo, náves a vodiča, kontroluje zásoby, časovú rezervu, servis, kalendár, zmluvy, prázdne kilometre a minimálny odhadovaný zisk. Pred potvrdením ukáže nevypravené ponuky a overí aktuálnu dostupnosť.',
