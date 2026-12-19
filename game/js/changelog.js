@@ -1,5 +1,8 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.98.2',d:'2026-12-19',items:[
+    'Dovoz na stavbu možno zaradiť aj počas jazdy so servisom ťahača alebo návesu v kalendári. Po dojazde sa znova preverí čas na dovoz a návrat. Pri kolízii má servis prednosť a dovoz zostane v poradí.'
+  ]},
   {v:'0.98.1',d:'2026-12-19',items:[
     'Servis výrobných závodov – schvaľovanie garážmajstra, STK/EK, pneuservis a servisné zákazkové listy fungujú aj pri trvalo pridelenej technike vrátane návesov. Odstávka zablokuje nasadenie, pridelenie stroja a pracovníka ostáva zachované; po ukončení sa vrátia do prevádzky.',
     'Betonáž – vlastná pripravená výrobná zásoba betónu sa rezervuje pred novou výrobou. Už zaplatená zmes sa neúčtuje znova; chýbajúce suroviny zastavia iba ďalšiu výrobu. Automatika uprednostňuje pridelené domiešavače. Zobrazenie odlišuje pripravenosť stavby, hotovú zásobu a dostupný objem surovín.',
