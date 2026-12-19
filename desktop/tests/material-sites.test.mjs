@@ -59,10 +59,11 @@ test('vlastné úložisko rešpektuje kapacitu, bilanciu a umožní odvoz po uvo
 test('výroba, predaj a recyklácia v samostatných vlastných areáloch',()=>{
   const {E,S}=fixture();assert.equal(E.buyMaterialFacility('quarry','PO','stone32'),'');assert.equal(E.buyMaterialFacility('recycle','PO'),'');
   const [q,r]=S.materials.owned;
+  assert.equal(E.plantMode(q.id,'external'),'');assert.equal(E.plantMode(r.id,'external'),'');
   assert.equal(E.buyRubble(r.id,100),'');E.step();
-  close(stock(E,q,'stone32').stock,60);close(E.siteInfo(r).raw,65);close(stock(E,r,'recycled').stock,31.5);close(E.siteInfo(r).waste,3.5);
-  assert.equal(E.sellMaterial(q.id,'stone32',20),'');close(stock(E,q,'stone32').stock,40);
-  assert.equal(E.setMaterialFacility(q.id,'producing',false),'');for(let i=0;i<60;i++)E.step();close(stock(E,q,'stone32').stock,40);
+  close(stock(E,q,'stone32').stock,36);close(E.siteInfo(r).raw,65);close(stock(E,r,'recycled').stock,31.5);close(E.siteInfo(r).waste,3.5);
+  assert.equal(E.sellMaterial(q.id,'stone32',20),'');close(stock(E,q,'stone32').stock,16);
+  assert.equal(E.setMaterialFacility(q.id,'producing',false),'');for(let i=0;i<60;i++)E.step();close(stock(E,q,'stone32').stock,16);
   assert.ok(E.siteInfo(r).processed>35);assert.ok(S.materials.entries.length>4);
   const old=E.buildProject('plocha','PO',{legacy:true});old.status='active';const orig=old.phases[2].from;S.projects.push(old);
   E.S=E.migrate(JSON.parse(JSON.stringify(S)));assert.equal(E.P_(old.id).phases[2].from,orig);assert.equal(E.P_(old.id).phases[2].sourceId,undefined);
@@ -114,6 +115,7 @@ test('výroba: spoločná materiálová bilancia, personál, servis, interná do
   assert.equal(E.buyMaterialFacility('precast','PO'),'');
   assert.equal(E.buyMaterialFacility('asphalt','PO'),'');
   const [mix,pre,asp]=S.materials.owned;
+  for(const f of [mix,pre,asp])assert.equal(E.plantMode(f.id,'external'),'');
   const a=S.materials.sites[mix.id],b=S.materials.sites[pre.id],c=S.materials.sites[asp.id];
   assert.equal(E.advertise('vyrobar'),'');const people=S.market.cand.filter(x=>x.job==='vyrobar');
   for(const p of people)assert.equal(E.hire(p.id),'');

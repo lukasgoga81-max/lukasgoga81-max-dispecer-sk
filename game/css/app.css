@@ -1368,3 +1368,16 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .fleet-unassigned{border:1px solid var(--line);border-radius:8px;padding:9px}
 .fleet-panel .world-events{margin-top:0}
 @media(max-width:480px){.fleet-inputs{grid-template-columns:minmax(0,1fr)}.fleet-pick{gap:5px;padding:7px}.fleet-row{flex-wrap:wrap}.fleet-row>div{flex-basis:70%}.fleet-picker{max-height:190px}}
+
+/* Dedicated manufacturing fleets and aggregate grading */
+.plant-summary{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:7px;min-width:0;margin:8px 0}
+.plant-summary .row{flex-wrap:wrap}.plant-modal{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.plant-modal h3{margin:8px 0 0}.plant-modal select{min-width:0;width:100%}
+.plant-unit,.plant-frac{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0}
+.plant-unit>div,.plant-frac>span{min-width:0;flex:1}
+.plant-unit small,.plant-frac small{display:block;color:var(--mute);font-size:.77rem}
+.plant-fracs{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.plant-frac input{width:72px;min-width:0}.plant-unit .btn{flex-shrink:0}
+@media(max-width:540px){.plant-fracs{grid-template-columns:1fr}.plant-unit{align-items:flex-start}.plant-unit .btn{font-size:.77rem}}
+
+.fac-card .fac-list>div{flex-wrap:wrap}.fac-card .fac-list>div>span{min-width:110px}.fac-card .fac-list .btn{flex-shrink:0}

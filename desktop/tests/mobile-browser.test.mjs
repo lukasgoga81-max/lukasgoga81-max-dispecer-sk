@@ -894,6 +894,34 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('.fac-grid').innerText.includes('Výroba pri uzávierke')"));
   await resize(390,844);
 
+  // Production Fleet: quarry configuration and the previously missing precast-source control.
+  await ev("document.querySelector('[data-a=plant-fleet]').click()");
+  await until(()=>ev("!!document.querySelector('#plant-mode') && !!document.querySelector('#plant-role')"));
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Pridelené vozidlá a stroje')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  await ev("document.querySelector('[data-a=quarry-config]').click()");
+  await until(()=>ev("document.querySelectorAll('input[data-frac]').length===7"));
+  for(const w of [320,390]){await resize(w,844);await sleep(80);assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelector('#dlg > .bd').scrollWidth<=document.querySelector('#dlg > .bd').clientWidth+1"));}
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  const precast=await ev(`(()=>{const E=ENGINE,s=E.S;s.money+=1000000;let f=s.materials.owned.find(x=>x.type==='precast'&&x.city==='PO');
+    if(!f){const r=E.buyMaterialFacility('precast','PO');if(r)throw Error(r);f=s.materials.owned.at(-1);}
+    f.readyAt=0;f.producing=false;s.materials.sites[f.id].stock.precast=100;
+    const p=E.buildProject('mur','PO');p.status='active';s.projects.push(p);const ph=p.phases.find(x=>x.mat==='concrete');return {id:f.id,pid:p.id,i:ph.i};
+  })()`);
+  await go('projekty');
+  await until(()=>ev(`!!document.querySelector('[data-a=p-source][data-p="${precast.pid}"][data-i="${precast.i}"]')`));
+  await ev(`document.querySelector('[data-a=p-source][data-p="${precast.pid}"][data-i="${precast.i}"]').click()`);
+  assert.ok(await ev(`!!document.querySelector('#source-choice option[value="${precast.id}:precast"]') && document.querySelector('#modal').innerText.includes('VLASTNÝ MATERIÁL')`));
+  await ev(`(()=>{const t=document.querySelector('#source-choice');t.value='${precast.id}:precast';t.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-a=src-save]').click()})()`);
+  assert.ok(await ev(`ENGINE.P_(${precast.pid}).phases[${precast.i}].sourceId===${precast.id}`));
+  await go('materialy');
+  await ev("(()=>{const t=document.querySelector('#fac-type');t.value='own';t.dispatchEvent(new Event('change',{bubbles:true}));const r=document.querySelector('#fac-region');r.value='all';r.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await until(()=>ev(`!!document.querySelector('[data-a=plant-project][data-id="${precast.id}"][data-v=precast]')`));
+  await ev(`document.querySelector('[data-a=plant-project][data-id="${precast.id}"][data-v=precast]').click()`);
+  await until(()=>ev("!!document.querySelector('#plant-project-target')"));
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Voľný materiál') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
+
   // Annual state development grant: confirmation, exact balance and disabled duplicate claim.
   await go('banka');
   await until(()=>ev("!!document.querySelector('[data-a=development-grant]')"));
