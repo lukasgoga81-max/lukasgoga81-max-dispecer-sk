@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.1',d:'2026-12-19',items:[
+    '3D stavby – skalný portál, razenie, výstuž a ostenie tunela. Diaľnica má dva oddelené jazdné pásy, zvodidlá a značenie.',
+    'Vlastné scény pre železnicu, autobusové zastávky, haly a priemyselné areály, mosty, malé lokálne zákazky a odvodnenie.',
+    'Povrch pribúda podľa vykonanej práce. Pracovné časti strojov a chôdza pracovníkov reagujú na stav prác a pauzu.'
+  ]},
   {v:'0.99.0',d:'2026-12-19',items:[
     'Rozvoj východu vo verejnom obstarávaní – 18 projektov vrátane Sabinova, Humenného, Svidníka, Stropkova a Medzilaboriec.',
     'Modelové úseky D1 k ukrajinskej hranici a R4 k poľskej hranici sa po odovzdaní zapoja do cestnej siete. Otvoria sa ďalšie súťaže o logistické centrá a automobilku.',

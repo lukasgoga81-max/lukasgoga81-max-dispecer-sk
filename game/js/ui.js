@@ -245,8 +245,17 @@ function mount3() {
 }
 let m3raf = 0; new MutationObserver(() => { if (!m3raf) m3raf = requestAnimationFrame(() => { m3raf = 0; mount3(); }); }).observe(document.documentElement, { childList: true, subtree: true });
 // ---- 3D stavenisko (site3d.js) ----
-const SITE_ARCH = ['house', 'block', 'hall', 'trench', 'trench', 'garden', 'road', 'earth', 'road', 'quarry', 'earth', 'grading', 'parking', 'road', 'hall', 'block', 'hall'];
-const PROJ_ARCH = {krizovatka:'road',obecneCesty:'road', plocha: 'parking', pripojka: 'trench', mur: 'wall', parkovisko: 'parking', garaz: 'house', chodnik: 'road', cesta3: 'road', most: 'bridge', obchvat: 'road', dialnica: 'road', rd: 'house', bytovy: 'block', hala: 'hall', dielna: 'hall', depo: 'hall' };
+const SITE_ARCH = ['house','block','hall','trench','trench','garden','road','earth','road','quarry','earth','grading','parking','road','hall','block','hall',
+  'demolition','demolition','trench','cargo','road','road','road','quarry','quarry','slab','slab','road','grading','earth'];
+const PROJ_ARCH = {
+  microFoundation:'earth',microLandscape:'grading',microUtility:'trench',microDebris:'demolition',
+  localDrive:'driveway',localFence:'fence',localDrain:'trench',localSlab:'slab',localGarden:'garden',localDemo:'demolition',
+  plocha:'driveway',pripojka:'trench',mur:'wall',parkovisko:'parking',garaz:'garage',logistickyPark:'hall',priemyselHala:'hall',
+  busStop:'bus',railBed:'rail',railPlatform:'rail',railStation:'rail',chodnik:'sidewalk',cesta3:'road',most:'bridge',
+  obchvat:'road',dialnica:'motorway',novyMost:'bridge',tunel:'tunnel',stanica:'bus',protipovoden:'flood',
+  krizovatka:'road',obecneCesty:'road',rd:'house',bytovy:'block',hala:'hall',dielna:'hall',depo:'hall',
+  eastHub:'hall',eastAuto:'hall',eastParts:'hall'
+};
 const subSpec = (cat, cls) => cat === 'machine' ? { cat, id: 'sub-' + cls, cls, color: '#cfd5db', ini: '' } : { cat, id: 'sub', color: '#e5e7eb', ini: '', body: 'sklapac' };
 function workNow(t) { const mod = E.minOfDay(t); return E.isWorkday(t) && mod >= 420 && mod < 960 && !(mod >= 660 && mod < 690); }
 function s3dBase(city) { const s = S(), c = E.CITY[city || s.company.hq]; return { wx: (s.weather || {})[c ? c.kraj : 'BA'] || 'jasno', hour: E.minOfDay(s.t) / 60, paused: !s.speed, color: s.company.color || '#1d4ed8', ini: coIni(s) }; }
@@ -258,7 +267,7 @@ function siteState(id) {
   const ready = st.need === 'tipper' ? (st.res.tippers || []).every(i => atSite(E.V(i))) : atSite(E.MA(st.res.mid));
   const on = st.status === 'running' && E.isWorkday(s.t) && mod >= 420 && mod < end && !(mod >= 660 && mod < 690 && st.hours > 6) && ready;
   const p = st.status === 'done' ? 1 : Math.min(1, (st.workedDays + (st.dayMin || 0) / (st.hours * 60)) / st.days);
-  const o = Object.assign(s3dBase(st.city), { arch, name: st.kind, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: {}, done: st.status === 'done' });
+  const o = Object.assign(s3dBase(st.city), { arch, type:st.need, name: st.kind, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: {}, done: st.status === 'done' });
   const own = st.need !== 'tipper' && E.MA(st.res.mid) ? { spec: spec3(E.MA(st.res.mid)), on } : null;
   const n = st.need;
   if (['excavator', 'wheeled', 'mini', 'backhoe'].includes(n)) { o.dig = p; o.actors.dig = own; if (arch === 'road') o.oldSurface = true; if (arch === 'garden') o.build = Math.max(0, (p - .6) / .4); }
@@ -276,12 +285,22 @@ function siteState(id) {
     o.build = idx === 14 ? .02 + .58 * p : idx === 16 ? .35 + .3 * p : .15 + .6 * p;
     o.mats = idx === 15 ? { concrete: 1 - p * .8 } : { steel: 1 - p * .8 };
   }
+  if(idx>=17){
+    o.progress=p;
+    if(own&&!o.actors.dig)o.actors.construction=[own];
+    if(['grader','paver','milling','sweeper'].includes(n)){
+      o.dig=n==='milling'?p:1;o.oldSurface=n==='milling';
+      o.gravel=n==='grader'?p:n==='milling'?0:1;
+      o.asphalt=n==='paver'?p:n==='sweeper'?1:0;
+    }else if(!o.actors.dig)o.build=p;
+    if(n==='compactor'){o.dig=1;o.build=p;}
+  }
   return o;
 }
 function projState(id) {
   const s = S(), pr = E.P_(id); if (!pr) return null;
-  const arch = PROJ_ARCH[pr.type] || 'house', w = E.projectWorkNow(pr, s.t);
-  const o = Object.assign(s3dBase(pr.city), { arch, name: pr.n, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: { tippers: [], digs: [], construction: [], concrete: [] }, weekend: !!pr.weekend, done: pr.status === 'done' });
+  const arch = PROJ_ARCH[pr.type] || 'earth', w = E.projectWorkNow(pr, s.t);
+  const o = Object.assign(s3dBase(pr.city), { arch, type:pr.type, name: pr.n, dig: 0, haul: 0, gravel: 0, asphalt: 0, build: 0, mats: {}, actors: { tippers: [], digs: [], construction: [], concrete: [] }, weekend: !!pr.weekend, done: pr.status === 'done' });
   const earth = E.projectLogistics(pr);
   if (earth) { o.earthwork = pr.earthwork; o.soilStock = earth.total ? earth.stock / earth.total : 0; }
   if (pr.type === 'cesta3' || pr.type === 'chodnik') o.oldSurface = pr.type === 'cesta3';
@@ -314,19 +333,30 @@ function projState(id) {
       }
     } else if (ph.k === 'material') {
       const k = ph.mat === 'gravel' ? 'gravel' : ph.mat === 'asphalt' ? 'asphalt' : ph.mat;
-      if ((arch === 'road' || arch === 'parking') && (k === 'gravel' || k === 'asphalt')) o[k] = f;
-      else o.mats[k] = Math.max(o.mats[k] || 0, f);
+      o.mats[k] = Math.max(o.mats[k] || 0, f);
     } else if (ph.k === 'build') {
+      if(o.stages)continue; // Dodatok nesmie vrátiť hotovú hlavnú stavbu na začiatok.
       buildF = f; o.build = f;
+      const stages=E.constructionStages(pr,ph);
+      o.stages=Object.fromEntries(stages.map(t=>[t.key,o.done?1:Math.min(1,t.done/Math.max(.0001,t.qty))]));
+      const current=stages.find(t=>o.stages[t.key]<1);
+      o.stage=current?.key;o.stageName=current?.n;
       if(active){
-        for(const u of E.projectMachines(ph)){const m=E.constructionAsset(u.mid);if(atSite(m))o.actors.construction.push({spec:spec3(m),on:w&&E.phaseAvailable(pr,ph)&&!E.P(u.op)?.absent});}
+        for(const u of E.projectMachines(ph)){const m=E.constructionAsset(u.mid);if(atSite(m))o.actors.construction.push({spec:spec3(m),on:w&&!ph.constructionPause&&E.phaseAvailable(pr,ph)&&!E.P(u.op)?.absent});}
         if(ph.concrete)for(const j of E.concreteInfo(pr,ph)?.jobs||[])if(j.loaded&&j.unloading&&E.V(j.vid))o.actors.concrete.push({spec:spec3(E.V(j.vid)),on:w});
       }
-      if (active && (subOn(ph) || ph.mode === 'own' || ph.k==='build'&&ph.subQty&&ph.subContract?.started!=null)) { const working=w&&E.phaseAvailable(pr,ph)&&(ph.mode!=='own'||!ph.constructionPause); o.actors.workers = arch === 'block' ? 8 : 5; o.actors.workOn = working; if (arch === 'hall' || arch === 'bridge') o.actors.crane = { spec: subSpec('machine', 'crane'), on: working }; if ((arch === 'road' || arch === 'parking') && working) o.actors.roller = { spec: subSpec('machine', 'roller'), on: true }; }
+      if (active && (subOn(ph) || ph.mode === 'own' || ph.k==='build'&&ph.subQty&&ph.subContract?.started!=null)) { const working=w&&E.phaseAvailable(pr,ph)&&(ph.mode!=='own'||!ph.constructionPause); o.actors.workers = arch === 'block' ? 8 : 5; o.actors.workOn = working; if (arch === 'hall' || arch === 'bridge') o.actors.crane = { spec: subSpec('machine', 'crane'), on: working }; if(working&&subOn(ph)&&['road','parking','motorway','tunnel','bridge','sidewalk'].includes(arch)){
+          const cls=({grading:'grader',compact:'roller',surfacing:'paver',paving:'paver',rolling:'roller',milling:'milling',cleaning:'sweeper'})[o.stage];
+          if(cls&&!o.actors.construction.some(a=>a.spec?.cls===cls))o.actors.construction.push({spec:subSpec('machine',cls),on:true});
+        } }
     }
   }
   for (const k of ['pallets', 'steel', 'concrete', 'pipes', 'gravel', 'asphalt']) if (o.mats[k]) o.mats[k] *= (1 - buildF * .9);
-  if (o.done) { o.build = 1; o.mats = {}; }
+  const stages=o.stages||{};
+  o.gravel=stages.grading??stages.compact??0;
+  o.asphalt=stages.surfacing??stages.paving??0;
+  if(o.done){o.build=1;o.mats={};if(['motorway','road','parking','bridge','tunnel','sidewalk'].includes(arch))o.asphalt=1;}
+  if(arch==='tunnel'&&o.dig<1)o.stageName='Razenie tunela';
   return o;
 }
 function livingSiteModal(id){
@@ -402,7 +432,10 @@ function livingSiteModal(id){
       ${work?`<div class="live-zone-list">${r.releasing?cmd('retain','Ponechať na stavbe'):((r.kind==='haul'?cmd(r.t.held?'resume':'hold',r.t.held?'Pokračovať':'Pozastaviť po cykle')+(!r.t.held?cmd('priority',r.t.priority?'Zrušiť prednosť':'Prednosť pri nakládke'):''):x.loadingMid===r.id?cmd('dig-role','Vrátiť na výkop'):'')+cmd('release','Uvoľniť techniku'))}</div>`:''}
       ${message?`<p class="${isError?'bad':'ok'}" role="status">${esc(message)}</p>`:''}`);
     const status=E.projectEconomy(p);
-    updateHTML('live-bottom',`<span>Odhad zemných prác <b>${x.eta==null?'–':E.fmtT(x.eta)}</b></span><span>Výsledok po rezerve <b>${status.stressProfit==null?'–':eur(status.stressProfit)}</b></span><span>Čakanie sklápačov <b>${Math.round((x.stats.waiting||0)/60*10)/10} h</b></span>`);
+    const mainBuild=p.phases.find(ph=>ph.k==='build');
+    const stage=mainBuild&&E.constructionStage(p,mainBuild);
+    const operation=p.type==='tunel'&&x.dug<x.total?'Razenie tunela':stage?.n;
+    updateHTML('live-bottom',`${operation?'<span>Etapa <b>'+esc(operation)+'</b></span>':''}<span>Odhad zemných prác <b>${x.eta==null?'–':E.fmtT(x.eta)}</b></span><span>Výsledok po rezerve <b>${status.stressProfit==null?'–':eur(status.stressProfit)}</b></span><span>Čakanie sklápačov <b>${Math.round((x.stats.waiting||0)/60*10)/10} h</b></span>`);
   }
   const initial=project(),title=esc(initial.n);
   const modal={wide:true,full:true,title,sub:'Živé stavenisko · vyberte techniku a zadajte úlohu priamo v scéne',
@@ -451,10 +484,10 @@ function s3dModal(kind, id) {
 }
 function s3dInfo(o) {
   if (!o) return '';
-  const act = o.actors || {}, on = (act.dig && act.dig.on) || (act.digs || []).some(x => x.on) || act.tipOn || (act.loader && act.loader.on) || (act.dozer && act.dozer.on) || (act.roller && act.roller.on) || (act.crane && act.crane.on) || act.workOn;
+  const act = o.actors || {}, on = (act.construction||[]).some(a=>a.on) || (act.dig && act.dig.on) || (act.digs || []).some(x => x.on) || act.tipOn || (act.loader && act.loader.on) || (act.dozer && act.dozer.on) || (act.roller && act.roller.on) || (act.crane && act.crane.on) || act.workOn;
   const pc = v => Math.round(v * 100) + ' %';
   const st = o.done ? 'Dokončené' : on ? 'Práce prebiehajú' : !o.weekend && !E.isWorkday(S().t) ? 'Víkend – na stavbe sa nepracuje' : E.projectWorkNow(o, S().t) ? 'Čaká sa na techniku alebo ďalšiu fázu' : 'Mimo pracovného času' + (o.earthwork ? ' (' + E.PROJECT_SHIFT_OPTIONS[o.earthwork.shift].n + ')' : ' (7:00 – 16:00)');
-  return `<span class="badge ${on ? 'ok' : o.done ? 'pri' : ''}">${st}</span>${(act.digs || []).length ? `<span>Rýpadlá na stavbe: ${act.digs.length}</span>` : ''}${o.dig ? `<span>Výkop ${pc(o.dig)}</span>` : ''}${o.haul ? `<span>Odvoz ${pc(o.haul)}</span>` : ''}${o.gravel && !o.rollerOnly ? `<span>Štrk ${pc(o.gravel)}</span>` : ''}${o.asphalt ? `<span>Asfalt ${pc(o.asphalt)}</span>` : ''}${o.build ? `<span>${o.rollerOnly ? 'Zhutnené' : 'Stavba'} ${pc(o.build)}</span>` : ''}`;
+  return `<span class="badge ${on ? 'ok' : o.done ? 'pri' : ''}">${st}</span>${o.stageName?`<span>${esc(o.stageName)}</span>`:""}${(act.digs || []).length ? `<span>Rýpadlá na stavbe: ${act.digs.length}</span>` : ''}${o.dig ? `<span>Výkop ${pc(o.dig)}</span>` : ''}${o.haul ? `<span>Odvoz ${pc(o.haul)}</span>` : ''}${o.gravel && !o.rollerOnly ? `<span>Štrk ${pc(o.gravel)}</span>` : ''}${o.asphalt ? `<span>Asfalt ${pc(o.asphalt)}</span>` : ''}${o.build ? `<span>${o.rollerOnly ? 'Zhutnené' : 'Stavba'} ${pc(o.build)}</span>` : ''}`;
 }
 const NAVI = {
   zeleznica:'<rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 12h14M8 19l-2 3m10-3 2 3M8 16h1m6 0h1M12 3v9"/>',
