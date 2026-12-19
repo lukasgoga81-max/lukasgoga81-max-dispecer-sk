@@ -315,3 +315,45 @@ test('0.99.2: odber 1 000 t na prevádzku, rozbehnutý deň, uloženie a polnoc'
   assert.equal(E.sellMaterial(id,'stone32',1000),'');
   close(stock(E,q,'stone32').stock,500);
 });
+
+function autoQuarry(){
+  const {E,S,p,ph}=fixture();
+  assert.equal(E.buyMaterialFacility('quarry','PO','stone32'),'');
+  const id=S.materials.owned[0].id;
+  E.setMaterialFacility(id,'producing',false);
+  const q=E.quarrySales(id),stock=S.materials.sites[id].stock;
+  const targets={},reserves={};
+  for(const r of q.rows){stock[r.key]=500;targets[r.key]=r.target;reserves[r.key]=0;}
+  return {E,S,p,ph,id,stock,targets,reserves};
+}
+test('0.99.3: sedem frakcií, pomerné rozdelenie, spoločný strop a obnovenie po polnoci',()=>{
+  const {E,S,id,targets,reserves}=autoQuarry();
+  assert.equal(E.quarrySales(id).enabled,false);
+  E.step();assert.equal(E.quarrySales(id).remaining,1000);
+  assert.equal(E.sellMaterial(id,'stone32',100),'');
+  assert.equal(E.quarrySalesSet(id,true,targets,reserves),'');
+  const income=S.materials.sites[id].income;S.t=119;E.step();
+  const info=E.quarrySales(id);
+  assert.equal(info.rows.length,7);
+  for(const r of info.rows){assert.equal(r.target,150);assert.ok(r.sold>=128.5&&r.sold<=128.6);}
+  close(info.remaining,0);close(S.materials.sites[id].income-income,info.revenue);assert.ok(info.revenue>0);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));
+  E.S.t=179;E.step();close(E.quarrySales(id).revenue,info.revenue);
+  E.S.t=1439;E.step();close(E.quarrySales(id).remaining,0);
+});
+test('0.99.3: rezervácie, zásoba, zmena cieľa a vypnutie bez nového denného limitu',()=>{
+  const {E,S,ph,id,stock,targets,reserves}=autoQuarry();
+  for(const k of Object.keys(targets))targets[k]=0;
+  targets.stone32=150;reserves.stone32=50;
+  ph.subContract={materialSiteId:id,grade:'stone32',materialTonnes:400};
+  assert.ok(E.quarrySalesSet(id,true,{...targets,stone32:-1},reserves));
+  assert.equal(E.quarrySalesSet(id,true,targets,reserves),'');
+  E.step();close(stock.stone32,450);close(stock.stone63,500);
+  delete ph.subContract;
+  S.t=119;E.step();close(stock.stone32,350);
+  assert.equal(E.quarrySalesSet(id,false,targets,reserves),'');
+  targets.stone32=200;S.t=179;E.step();close(stock.stone32,350);
+  assert.equal(E.quarrySalesSet(id,true,targets,reserves),'');
+  S.t=239;E.step();close(stock.stone32,300);
+  S.t=299;E.step();close(stock.stone32,300);
+});
