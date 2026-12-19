@@ -16,13 +16,14 @@ const ARCH = {
   hall:    { pit: [32, 20, .7], fp: [30, 18], heap: [-19, -12] },
   earth:   { pit: [24, 15, 3.2], fp: null, heap: [14, -10] },
   garden:  { pond: 4.2, heap: [9, -9] },
-  road:    { strip: [-70, 70, 7.5] },
+  road:    { strip: [-28, 28, 7.5] },
   parking: { area: [30, 20] },
   trench:  { trench: [-24, 24, 1.3, 2] },
   wall:    { wall: [-20, 20] },
   bridge:  { bridge: [-16, 16] },
   quarry:  {},
-  grading: {}
+  grading: {},motorway:{},tunnel:{heap:[15,12]},rail:{},bus:{},sidewalk:{strip:[-24,24,2.8]},
+  demolition:{},cargo:{},driveway:{},garage:{},slab:{},fence:{},flood:{}
 };
 
 // ---------- pomocné tvary ----------
@@ -148,7 +149,14 @@ function atmosphere(R, st, dt, time) {
 }
 function worker(col) {
   const g = new T.Group();
-  const legs = H.box(.32, .8, .22, H.mat('#2f3b4c', { r: .9 }), 0, .4, 0); g.add(legs);
+  const legs=[];
+  for(const side of [-1,1]){
+    const hip=new T.Group();hip.position.set(side*.108,.82,0);
+    hip.add(H.box(.16,.76,.19,H.mat('#263747'),0,-.38,0),H.box(.17,.11,.29,H.M.dark(),0,-.755,.04));g.add(hip);
+    const arm=new T.Group();arm.position.set(side*.265,1.34,0);arm.add(H.box(.12,.56,.14,H.mat('#374557'),0,-.27,0));g.add(arm);
+    legs.push({hip,arm,side});
+  }
+  g.add(H.box(.44,.07,.28,H.mat('#fcf6bb'),0,1.06,0));
   g.add(H.box(.42, .62, .26, H.mat(col || '#f97316', { r: .7 }), 0, 1.11, 0));
   const head = new T.Mesh(new T.SphereGeometry(.14, 10, 8), H.mat('#e0b48f', { r: .8 })); head.position.y = 1.58; head.castShadow = true; g.add(head);
   const hat = new T.Mesh(new T.SphereGeometry(.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), H.mat('#facc15', { r: .5 })); hat.position.y = 1.62; g.add(hat);
@@ -156,6 +164,297 @@ function worker(col) {
 }
 
 // ---------- scéna ----------
+// Scéna sa vytvorí iba raz. V snímke meníme transformácie a viditeľnosť podľa simulácie.
+function buildWorks(R,st){
+  const {S,arch,m}=R,kind=st.type;
+  const steel=H.mat('#788797',{m:.42}),black=H.mat('#23313b'),white=H.mat('#f4f3df'),amber=H.mat('#f7ac21'),blue=H.mat('#136785'),green=H.mat('#156046'),red=H.mat('#cf4530');
+  const box=(g,w,h,d,mat,x,y,z)=>{const o=H.box(w,h,d,mat,x,y,z);g.add(o);return o;};
+  const group=(name,x=0,y=0,z=0,parent=S)=>{const g=new T.Group();g.name=name;g.position.set(x,y,z);parent.add(g);return g;};
+  const updates=[];
+  const gate=(g,key,start)=>updates.push(s=>{g.visible=(s[key]||0)>=start;});
+  const span=(o,L,left,f)=>{const a=clamp(f);o.visible=a>.001;o.scale.x=Math.max(.001,L*a);o.position.x=left+L*a/2;};
+  const panel=(g,label,w,h,x,y,z,color='#125576')=>box(g,w,h,.12,roofSign(label,color,w,h),x,y,z);
+  const road=['road','motorway','sidewalk'].includes(arch);
+  if(arch==='tunnel'){
+    // Pieskovcový masív s otvorom. Čelba postupuje smerom od portálu do hory.
+    const rock=terrainMat('#71695f'),cut=terrainMat('#49413c'),lining=H.mat('#a6adb0',{r:.9});
+    const arc=(r,reverse=false)=>Array.from({length:21},(_,i)=>{
+      const a=(reverse?20-i:i)*Math.PI/20;return [r*Math.cos(a),3.1+r*Math.sin(a)];
+    });
+    const ring=(r,t,d,mat,z)=>{
+      const o=H.prof([[r+t,0],...arc(r+t),[-r-t,0],[-r,0],...arc(r,true),[r,0]],d,mat,0);
+      o.position.z=z;S.add(o);return o;
+    };
+    const mountain=H.prof([[5.7,0],[32,0],[28,6],[24,9],[19,10],[14,15],[9,16],[4,19],[-6,17],[-12,14],[-16,14],[-23,9],[-30,4],[-33,0],[-5.7,0],...arc(5.7,true)],11,rock,0);
+    mountain.position.z=-6.5;S.add(mountain);
+    for(let i=0;i<20;i++){
+      const side=i%2?1:-1,x=side*(8.7+Math.floor(i/2)*2.1),h=(32-Math.abs(x))*(.36+terrainRand(i)*.27);
+      const b=new T.Mesh(new T.SphereGeometry(1,6,5),i%3?rock:terrainMat('#82786c'));
+      b.scale.set(2.8,h,2+terrainRand(i)*2);b.position.set(x,0,-1);b.castShadow=true;S.add(b);
+      if(i%2===0){const grove=group('ridge',x,Math.max(2,17-Math.abs(x)*.53),-6);tree(grove,0,0,.64);}
+    }
+    const face=H.prof([[5.68,0],...arc(5.68),[-5.68,0]],.28,cut,0);face.name='tunnel-face';S.add(face);
+    const portal=ring(5.05,.95,1.3,m.conc,-.4);portal.name='tunnel-portal';gate(portal,'build',.025);
+    for(let i=0;i<9;i++){
+      const rib=ring(5.38,.29,.26,steel,-1.2-i*1.2);
+      const shell=ring(5.08,.38,1.2,lining,-1.6-i*1.2);
+      gate(rib,'dig',(i+1)/10);gate(shell,'build',.045*(i+1));
+      if(i%2===0)gate(box(S,1.5,.1,.4,lampMat(),0,8.05,-1.6-i*1.2),'build',.66+i*.015);
+    }
+    const rig=group('tunnel-jumbo');
+    for(const x of [-1,1])box(rig,.6,.75,3.8,black,x,.42,0);
+    box(rig,2.4,1.1,3.5,amber,0,1.15,0);box(rig,1.95,1.42,1.4,black,0,2.35,.72);
+    box(rig,2.32,.16,1.75,amber,0,3.1,.72);
+    const feeds=[];
+    for(const side of [-1,1]){
+      const arm=group('drill-boom',side*.92,1.55,-1.3,rig);
+      box(arm,.29,.38,3.45,amber,0,0,-1.6);
+      const feed=group('drill-feed',0,0,-3.18,arm);
+      box(feed,.2,.26,2,steel,0,0,0);box(feed,.14,.12,1.1,black,0,0,-1.39);
+      feeds.push({arm,feed,side});
+    }
+    const deck=box(S,9.95,.16,1,m.asph,0,.1,0);
+    const signs=group('portal-signals');gate(signs,'build',.92);
+    panel(signs,'TUNEL',5,1,0,9.6,.4);
+    for(const x of [-3.1,3.1]){
+      box(signs,1,.85,.25,black,x,6.42,.5);
+      box(signs,.48,.42,.3,H.mat('#48ef96',{e:'#32e885'}),x,6.42,.54);
+      for(let i=0;i<5;i++)box(signs,.15,.02,2,white,x<0?0:4.54,.2,16-i*5);
+    }
+    updates.push((s,t)=>{
+      face.position.z=-.8-11.35*s.dig;
+      rig.visible=s.dig<1&&!!s.actors?.digs?.some(x=>x.on);
+      rig.position.z=face.position.z+6.22;
+      for(const {arm,feed,side} of feeds){
+        arm.rotation.y=side*.19;arm.rotation.x=.45+.11*Math.sin(t*.58+side);
+        feed.rotation.x=-arm.rotation.x;feed.position.z=-3.18+.09*Math.sin(t*18);
+      }
+      const len=30*s.asphalt;deck.visible=len>0;deck.scale.z=Math.max(.01,len);deck.position.z=18-len/2;
+    });
+  }
+  if(arch==='motorway'){
+    const L=54,left=-L/2,divider=group('motorway-median');
+    box(divider,L,.18,2.9,m.grass,0,.08,2);
+    for(const side of [-1,1]){
+      const z=2+side*5.9,lane=group('motorway-carriageway',0,0,z);
+      box(lane,L,.09,9.3,m.dirtD,0,.048,0);
+      const gravel=box(lane,1,.07,8.9,m.grav,0,.125,0),surface=box(lane,1,.09,8.6,m.asph,0,.173,0);
+      const markings=group('lane-markings',0,0,0,lane);
+      for(const dz of [-3.78,3.78])box(markings,L,.015,.15,white,0,.23,dz);
+      for(let x=-24;x<27;x+=7)box(markings,3.1,.018,.14,white,x,.23,0);
+      const rail=group('guardrail',0,0,side*4.44,lane);
+      box(rail,L,.31,.16,steel,0,.86,0);
+      for(let x=-24;x<=24;x+=6)box(rail,.11,.84,.12,steel,x,.45,0);
+      box(rail,L,.76,.36,m.conc,0,.48,-side*8.92);
+      updates.push(s=>{
+        span(gravel,L,left,Math.max(s.gravel,s.asphalt));
+        span(surface,L,left,s.asphalt);
+        rail.visible=s.build>=.95;markings.visible=s.build>=.98;
+      });
+    }
+    const gantry=group('motorway-gantry',-16,0,2);gate(gantry,'build',.95);
+    for(const z of [-10.8,10.8])box(gantry,.42,7,.42,steel,0,3.5,z);
+    box(gantry,.48,.5,22,steel,0,7,0);
+    const sign=group('direction',0,0,0,gantry);sign.rotation.y=Math.PI/2;
+    const north=/^R4/.test(st.name);
+    panel(sign,north?'R4   PL   ↑':/^D1/.test(st.name)?'D1   UA   ↑':'DIAĽNICA   ↑',7,1.9,5.6,7.5,.32,'#156046');
+    updates.push(s=>{R.front=left+L*(s.stage==='surfacing'?s.asphalt:s.stage==='grading'?s.gravel:s.asphalt||s.gravel||s.dig);});
+  }
+  if(road){
+    const safety=group('road-safety'),edge=arch==='motorway'?13:7;
+    for(let x=-28;x<=28;x+=4){
+      box(safety,.48,.09,.48,black,x,.08,edge);
+      safety.add(H.cyl(.06,.22,.69,red,x,.46,edge,8),H.cyl(.115,.145,.12,white,x,.5,edge,8));
+    }
+    updates.push(s=>{safety.visible=!s.done;});
+    if(kind==='krizovatka'||kind==='obecneCesty'){
+      const cross=group('junction');gate(cross,'build',.46);
+      box(cross,7,.1,38,m.asph,0,.05,2);
+      for(const side of [-1,1]){
+        const mast=group('signal',side*4.4,0,2+side*5.1);gate(mast,'build',.94);
+        box(mast,.15,3,.15,steel,0,1.5,0);box(mast,.52,1.24,.39,black,0,2.9,0);
+        box(mast,.29,.29,.43,red,0,3.25,0);
+        for(let i=0;i<7;i++)box(mast,.46,.02,2,white,-side*(1.4+i),.13,side*1.4);
+      }
+    }
+    if(arch==='sidewalk'){
+      box(S,76,.1,6,m.asph,0,.05,-2.8);
+      const curb=box(S,1,.25,.24,m.conc,0,.13,.4);
+      updates.push(s=>span(curb,48,-24,s.build));
+      for(let i=-16;i<=16;i+=8){const pole=group('streetlight',i,0,4);gate(pole,'build',.88);box(pole,.12,5,.12,steel,0,2.5,0);box(pole,.6,.14,.4,lampMat(),0,5,0);}
+    }
+  }
+
+  if(arch==='bridge'){
+    const finish=group('bridge-finish');gate(finish,'build',.94);
+    for(const side of [-1,1]){
+      box(S,25,.2,7,m.asph,28.5*side,-.04,4);
+      box(S,1.3,2.4,9,m.conc,side*15.65,-1.2,4);
+      for(let x=-15;x<=15;x+=3)box(finish,.1,1.15,.1,steel,x,.64,4+4.22*side);
+      box(finish,32,.12,.17,steel,0,1.23,4+4.22*side);
+      box(finish,32,.015,.15,white,0,.13,4+side*3.2);
+      const girder=box(S,1,.6,.35,steel,0,-.96,4+side*2.7);
+      updates.push(s=>span(girder,32,-16,seg(s.build,.26,.61)));
+    }
+    for(let i=0;i<6;i++)box(finish,2.4,.02,.13,white,-13+i*5.2,.13,4);
+  }
+  if(arch==='rail'||arch==='bus'){
+    const rail=arch==='rail',station=['railStation','stanica'].includes(kind),bed=kind==='railBed';
+    if(rail){
+      const base=box(S,1,.34,5,m.grav,0,.15,1);
+      updates.push(s=>span(base,76,-38,bed?seg(s.build,.12,.7):1));
+      for(let i=0;i<76;i++){
+        const sleeper=box(S,.24,.14,2.7,m.conc,i-37.5,.37,1);
+        if(bed)gate(sleeper,'build',.5+i*.0057);
+      }
+      for(const z of [.28,1.72]){
+        const track=box(S,1,.17,.12,steel,0,.52,z);
+        updates.push(s=>span(track,76,-38,bed?seg(s.build,.54,.97):1));
+      }
+      for(const x of [-30,-10,10,30]){
+        const mast=group('catenary',x,0,-1.8);
+        if(bed)gate(mast,'build',.94);
+        box(mast,.2,7,.2,steel,0,3.5,0);box(mast,.1,.13,3.55,steel,0,6.6,1.7);
+        box(mast,20,.04,.04,black,0,6.5,2.8);
+      }
+    }else{
+      const bay=box(S,1,.15,8,m.asph,0,.08,-1);
+      updates.push(s=>span(bay,46,-23,station?seg(s.build,.04,.52):1));
+    }
+    if(!bed){
+      const h=rail?1:.28;
+      const curb=box(S,1,h,5,m.conc,0,h/2,6),edge=box(S,1,.03,.24,amber,0,h+.02,4);
+      updates.push(s=>{for(const a of [curb,edge])span(a,36,-18,seg(s.build,.04,.54));});
+      for(let i=0;i<(station?3:1);i++){
+        const g=group('shelter',station?i*11-11:0,h,6.7);gate(g,'build',.56+i*.095);
+        for(const x of [-3,3])box(g,.14,3.1,.14,blue,x,1.54,.6);
+        box(g,7.8,.24,3.8,blue,0,3.12,0);box(g,6,1.6,.12,steel,0,1.62,.65);
+        box(g,4,.46,.58,amber,0,.24,-.1);panel(g,rail?'NÁSTUPIŠTE '+(i+1):'BUS  '+(i+1),3.7,.76,0,2.8,1.9);
+      }
+      if(station){
+        const depot=group('terminal',0,0,-7.4);gate(depot,'build',.24);
+        box(depot,24,5.6,6,m.conc,0,2.8,0);box(depot,25,.38,7,blue,0,5.7,0);
+        for(let x=-10;x<=10;x+=4)box(depot,3.3,2.9,.12,black,x,1.7,3);
+        panel(depot,rail?'ŽELEZNIČNÁ STANICA':'AUTOBUSOVÁ STANICA',13,1.05,0,4.52,3.1);
+        updates.push(s=>{depot.scale.y=Math.max(.01,seg(s.build,.23,.74));});
+      }
+    }
+  }
+  if(arch==='hall'){
+    const factory=['eastAuto','eastParts','priemyselHala'].includes(kind);
+    const count=factory?2:kind==='dielna'?3:5;
+    for(let i=0;i<count;i++){
+      const bay=group('loading-dock',(i-(count-1)/2)*(factory?10:5.45),0,11.22);
+      gate(bay,'build',.81+i*.031);
+      box(bay,4.4,4.9,.36,black,0,2.5,0);box(bay,3.7,4.25,.25,steel,0,2.3,.19);
+      for(let j=1;j<=4;j++)box(bay,3.65,.05,.06,black,0,j,.33);
+      for(const x of [-2,2])box(bay,.18,.96,.18,amber,x,.5,.75);
+      panel(bay,String(i+1).padStart(2,'0'),1,.68,0,5.48,.06);
+      box(bay,4.5,.13,1.4,blue,0,5.05,.42);
+    }
+    const label=group('plant-name');gate(label,'build',.95);
+    panel(label,({eastAuto:'AUTO  /  KOŠICE',eastParts:'AUTODIELY',dielna:'SERVIS',depo:'DEPO',hala:'SKLAD',priemyselHala:'VÝROBA'})[kind]||'LOGISTIKA',11,1.22,0,6.51,11.23);
+    if(factory){
+      for(const x of [-11,-4,4,11]){
+        const unit=group('ventilation',x,8.35,0);gate(unit,'build',.97);
+        box(unit,4,1.6,2.4,steel,0,0,0);
+        for(const dx of [-1,1])unit.add(H.cyl(.78,.78,.28,black,dx,.9,0,12));
+      }
+      for(const x of [16.4,18.3]){
+        const stack=group('extraction',x,0,-3);gate(stack,'build',.64);
+        stack.add(H.cyl(.64,.82,14,steel,0,7,0,14),H.cyl(.68,.68,1,red,0,13,0,14));
+      }
+    }
+    if(kind==='depo'){
+      const pump=group('fuel-island',-12,0,16);gate(pump,'build',.92);
+      box(pump,7,.3,4,blue,0,5,0);for(const x of [-2,2]){box(pump,.3,5,.3,steel,x,2.5,0);box(pump,1.1,2,.8,white,x,1,0);}
+    }
+  }
+  if(arch==='slab'||arch==='driveway'||arch==='garage'){
+    const garage=arch==='garage',drive=arch==='driveway';
+    const width=garage?10:drive?7:16,depth=drive?22:12;
+    const sub=box(S,1,.12,depth+.6,m.grav,0,.07,2),pad=box(S,1,.19,depth,m.conc,0,.155,2);
+    updates.push(s=>{span(sub,width+.6,-width/2-.3,Math.max(s.dig,s.build));span(pad,width,-width/2,seg(s.build,drive?.42:0,garage?.4:.96));});
+    if(drive)for(let i=0;i<22;i++)gate(box(S,width,.012,.035,steel,0,.26,i-8.5),'build',.97);
+    if(garage){
+      const walls=group('garage');gate(walls,'build',.4);
+      box(walls,10,4,12,white,0,2,2);box(walls,10.5,.25,12.6,blue,0,4,2);
+      for(const x of [-2.4,2.4])box(walls,4,3.25,.14,steel,x,1.7,8);
+      updates.push(s=>{walls.scale.y=Math.max(.01,seg(s.build,.4,.96));});
+    }
+  }
+  if(arch==='fence'||arch==='flood'){
+    const flood=arch==='flood';
+    if(flood)box(S,56,.15,8,H.mat('#3a8796'),0,.06,-3);
+    for(let i=0;i<14;i++){
+      const unit=group(flood?'levee':'fence-panel',-16.25+2.5*i,0,3);
+      gate(unit,'build',(i+1)/15);
+      box(unit,2.5,.42,flood?3:.55,m.conc,0,.22,0);
+      if(flood){box(unit,2.49,2.65,.8,m.conc,0,1.45,0);box(unit,2.5,.22,1.2,steel,0,2.8,0);}
+      else{box(unit,.16,2.2,.16,black,-1.24,1.1,0);for(let j=0;j<5;j++)box(unit,2.38,.26,.11,i===6||i===7?blue:steel,0,.65+.31*j,0);}
+    }
+  }
+  if(arch==='demolition'||arch==='cargo'){
+    for(let i=0;i<18;i++){
+      const unit=group('stock',i%6*2.4-6.1,0,2);
+      box(unit,2.3,1.15,2.2,arch==='cargo'?amber:m.conc,0,Math.floor(i/6)*1.2+.63,0);
+      box(unit,2.34,.1,2.28,steel,0,Math.floor(i/6)*1.2+.06,0);
+      updates.push(s=>{unit.visible=(s.progress??Math.max(s.dig,s.haul,s.build))<(18-i)/18;});
+    }
+  }
+  R.advanceWorks=(s,dt)=>{
+    const moving=R.workOn||R.digs?.some(a=>a.on)||R.construction?.some(a=>a.on);
+    R.workClock=(R.workClock||0)+(moving?dt:0);
+    for(const update of updates)update(s,R.workClock);
+  };
+}
+
+function moveEquipment(R,st,dt){
+  const arch=R.arch;
+  for(const a of R.construction||[]){
+    const k=a.cls, i=a.index,rig=a.rig;
+    if(a.on)a.elapsed=(a.elapsed||0)+dt;
+    const phase=a.elapsed||0,pass=.5-.5*Math.cos(phase*.38);
+    let x=-18+i*11,z=15,y=0,yaw=0;
+    const linear=['motorway','road','sidewalk','parking','bridge','rail'].includes(arch);
+    if(a.on&&k==='pump'){x=-8;z=10;yaw=Math.PI/2;}
+    else if(a.on&&linear&&['grader','milling','paver','roller','dozer','sweeper','water','loader'].includes(k)){
+      const radius=arch==='parking'?12:arch==='bridge'?11:arch==='sidewalk'?20:24;
+      const front=arch==='bridge'?32*st.asphalt-16:R.front??0;
+      const wave=k==='paver'?0:(pass-.5)*8;
+      x=clamp(front+wave+(k==='paver'?2.65:k==='roller'?-5:0),-radius,radius);
+      z=arch==='motorway'?2+(i%2?1:-1)*5.9:arch==='bridge'?4:arch==='rail'?1:2;
+      if(arch==='motorway'&&i>=2)z+=i===2?2:-2;
+      y=arch==='motorway'?.2:arch==='rail'?.36:.105;
+    }else if(a.on&&arch==='tunnel'&&['paver','roller','sweeper'].includes(k)){
+      x=i%2?-2:2;z=clamp(16-30*st.asphalt+(k==='roller'?pass*4:0),-8,16);yaw=Math.PI/2;y=.2;
+    }else if(a.on&&['telehandler','dumper','water','loader','dozer'].includes(k)){
+      x=-13+26*pass;z=arch==='cargo'?6:12;
+    }else if(a.on&&['crusher','screen'].includes(k)){
+      x=0;z=5;y=.012*Math.sin(phase*34);
+    }else if(a.on&&k==='mixer'){x=-10;z=11;}
+    place(a.obj,x,z,yaw);a.obj.position.y=y;
+    if(a.on&&rig.drum)rig.drum.rotateX(dt*.6);
+    if(a.on&&rig.bed){
+      const tilt=ease(seg(pass,.84,1));rig.bed.rotation.z=-.93*tilt;
+      rig.setLoad?.(Math.sin(phase*.38)>=0?1-tilt:1-seg(pass,0,.1));
+    }
+    if(a.on&&rig.fork){rig.lift.rotation.z=-.23+.82*pass;rig.fork.rotation.z=-rig.lift.rotation.z;}
+    if(a.on&&rig.elbow){
+      rig.lift.rotation.z=1.05+.14*Math.sin(phase*.43);
+      rig.elbow.rotation.z=1.38+.14*Math.sin(phase*.43);
+      rig.hose.rotation.z=-rig.lift.rotation.z-rig.elbow.rotation.z;
+    }
+    if(a.on&&rig.blade)rig.blade.rotation.y=.27+.16*Math.cos(phase*.52);
+    if(a.on&&rig.screed)rig.screed.position.y=.17+.012*Math.sin(phase*36);
+    if(a.on&&rig.roll)rig.roll.rotation.y=-x/.78;
+  }
+  for(const a of R.concrete||[]){
+    place(a.obj,-16+a.index*10,19,Math.PI/2);
+    if(a.on&&a.rig.drum)a.rig.drum.rotateX(dt*1.5);
+  }
+}
+
 function buildScene(st) {
   const S = new T.Scene();
   const A = ARCH[st.arch] || ARCH.earth;
@@ -170,6 +469,7 @@ function buildScene(st) {
   R.m = { grass, dirt, dirtD, conc, asph, grav };
   const site = [-30, -20, 30, 22];
   // tráva okolo staveniska, verejná cesta
+  const linear=['motorway','road','sidewalk','bridge','rail','tunnel','flood'].includes(st.arch);
   const isB = st.arch === 'bridge';
   if (isB) { for (const s2 of [-1, 1]) { const g = groundBox(253, .02, 520, grass, s2 * 133.5, -.01, 0); g.castShadow = false; S.add(g); } }
   else rectRing(S, [-260, -260, 260, 260], site, 0, grass);
@@ -183,20 +483,20 @@ function buildScene(st) {
   // oplotenie s bránami
   const fm = H.mat('#c7ccd2', { r: .4, m: .4 }), fp = H.mat('#8b9098', { r: .5, m: .5 });
   const fence = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 3.5)); for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), z = lerp(z0, z1, i / n); S.add(H.box(.08, 2, .08, fp, x, 1, z)); } const p = H.box(L, 1.8, .03, fm, (x0 + x1) / 2, 1, (z0 + z1) / 2); p.rotation.y = -Math.atan2(z1 - z0, x1 - x0); p.material = H.mat('#d6dade', { r: .6 }); p.material.transparent = true; p.material.opacity = .55; p.castShadow = false; S.add(p); };
-  fence(-30, -20, 30, -20); fence(-30, -20, -30, 22); fence(30, -20, 30, 22); fence(-30, 22, -25, 22); fence(-19, 22, 19, 22); fence(25, 22, 30, 22);
+  fence(-30, -20, 30, -20); if(!linear){fence(-30, -20, -30, 22); fence(30, -20, 30, 22);} fence(-30, 22, -25, 22); fence(-19, 22, 19, 22); fence(25, 22, 30, 22);
   // bunka, WC, tabuľa so stavbou
   const cab = new T.Group(); cab.position.set(-26, 0, 14);
   cab.add(H.box(6, 2.6, 2.5, H.mat('#f2f3f5', { r: .6 }), 0, 1.45, 0)); cab.add(H.box(6.02, .35, 2.52, H.mat(st.color, { r: .5 }), 0, 2.1, 0)); cab.add(H.box(1.2, .8, .05, H.M.glass(), 1.2, 1.6, 1.26)); cab.add(H.box(.9, 1.9, .05, H.mat('#5b6470'), -1.6, 1.1, 1.26));
   for (const x of [-2.6, 2.6]) cab.add(H.box(.3, .2, 2.3, H.M.dark(), x, .1, 0));
   cab.rotation.y = Math.PI / 2; S.add(cab);
-  S.add(H.box(1.2, 2.3, 1.2, H.mat('#2563eb', { r: .5 }), -27, 1.15, 7));
+  if(!linear)S.add(H.box(1.2, 2.3, 1.2, H.mat('#2563eb', { r: .5 }), -27, 1.15, 7));
   const sign = H.box(4.2, 2.2, .1, new T.MeshStandardMaterial({ map: canvasTex(256, 134, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = st.color; x.fillRect(0, 0, w, 30); x.fillStyle = '#fff'; x.font = '800 20px Inter,Arial'; x.fillText('STAVENISKO', 10, 22); x.fillStyle = '#111'; x.font = '800 40px Inter,Arial'; x.fillText(st.ini || '', 10, 76); x.font = '600 13px Inter,Arial'; x.fillStyle = '#333'; const n = (st.name || '').slice(0, 34); x.fillText(n, 10, 104); x.fillText('Vstup na stavenisko zakázaný', 10, 124); }), roughness: .6 }), -10, 2.4, 22.3);
-  S.add(sign); S.add(H.box(.12, 1.4, .12, fp, -11.8, .7, 22.3)); S.add(H.box(.12, 1.4, .12, fp, -8.2, .7, 22.3));
+  sign.material.userData.sceneLocal=true; S.add(sign); S.add(H.box(.12, 1.4, .12, fp, -11.8, .7, 22.3)); S.add(H.box(.12, 1.4, .12, fp, -8.2, .7, 22.3));
   // osvetľovacie stožiare
   for (const [x, z] of [[-28, -18], [28, -18], [28, 20]]) { S.add(H.cyl(.12, .16, 10, H.mat('#6b7280', { m: .5 }), x, 5, z, 6)); const l = H.box(1.6, .5, .8, lampMat(), x - Math.sign(x) * .6, 10, z - Math.sign(z) * .4); l.castShadow = false; S.add(l); }
   // stromy a domy v okolí
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-  for (let i = 0; i < 46; i++) { const a = rnd(i) * Math.PI * 2, r = 42 + rnd(i + 99) * 70; const x = Math.cos(a) * r, z = Math.sin(a) * r * .8; if (Math.abs(z - 31) < 7) continue; tree(S, x, z, .8 + rnd(i + 7) * .6); }
+  for (let i = 0; i < 46; i++) { const a = rnd(i) * Math.PI * 2, r = 42 + rnd(i + 99) * 70; const x = Math.cos(a) * r, z = Math.sin(a) * r * .8; if ((linear&&Math.abs(z)<14)||Math.abs(z - 31) < 7) continue; tree(S, x, z, .8 + rnd(i + 7) * .6); }
   for (let i = 0; i < 7; i++) { const x = -90 + i * 30, z = 48 + rnd(i + 3) * 12, w = 9 + rnd(i) * 5; S.add(H.box(w, 6, 8, H.mat(['#e9e1d3', '#dfe4e8', '#efe7d6'][i % 3], { r: .8 }), x, 3, z)); const rf = H.prof([[-w / 2 - .4, 0], [w / 2 + .4, 0], [0, 3]], 8.6, H.mat('#9b4d3a', { r: .8 }), .02); rf.position.set(x, 6, z); S.add(rf); }
 
   // ---------- stavba podľa typu ----------
@@ -258,7 +558,7 @@ function buildScene(st) {
   }
   if (arch === 'garden') {
     P.pond = new T.Group(); const r = A.pond;
-    const wall = new T.Mesh(new T.CylinderGeometry(r, r * .8, 1, 24, 1, true), new T.MeshStandardMaterial({ color: 0x7a5c3e, roughness: .95, side: T.BackSide })); P.pond.add(wall); P.pondWall = wall;
+    const wall = new T.Mesh(new T.CylinderGeometry(r, r * .8, 1, 24, 1, true), new T.MeshStandardMaterial({ color: 0x7a5c3e, roughness: .95, side: T.DoubleSide })); P.pond.add(wall); P.pondWall = wall;
     const fl = new T.Mesh(new T.CircleGeometry(r * .8, 24), dirtD); fl.rotation.x = -Math.PI / 2; P.pond.add(fl); P.pondFloor = fl;
     const wt = new T.Mesh(new T.CircleGeometry(r * .95, 24), H.mat('#3b82a6', { r: .15, m: .2 })); wt.rotation.x = -Math.PI / 2; P.pond.add(wt); P.water = wt;
     P.pond.position.set(0, 0, 2); S.add(P.pond);
@@ -266,8 +566,8 @@ function buildScene(st) {
     P.bushes = []; for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const b = new T.Mesh(new T.SphereGeometry(.8, 8, 6), H.mat('#4d7c3a', { r: .9 })); b.position.set(Math.cos(a) * 7.5, .5, 2 + Math.sin(a) * 6); b.castShadow = true; S.add(b); P.bushes.push(b); }
     P.lawn = new T.Group(); rectRing(P.lawn, [-12, -7, 12, 11], [-r - .3, 2 - r - .3, r + .3, 2 + r + .3], .035, H.mat('#86a865', { r: .95 })); S.add(P.lawn);
   }
-  if (arch === 'road' || arch === 'parking') {
-    const isR = arch === 'road';
+  if (A.strip || arch === 'parking') {
+    const isR = !!A.strip;
     const [x0, x1, w] = isR ? A.strip : [-A.area[0] / 2, A.area[0] / 2, A.area[1]];
     const z = 2, L = x1 - x0;
     P.strip = { x0, x1, w, z, L };
@@ -304,6 +604,7 @@ function buildScene(st) {
   }
   if (arch === 'grading') { P.mounds = []; for (let i = 0; i < 7; i++) { const m = heapMesh('#8b6b46'); S.add(m); P.mounds.push([m, -16 + i * 5.3, -4 + (i % 3) * 5, 4 + (i % 2) * 1.5]); } }
   if (arch === 'quarry') { P.qh = [['#a8a29e', -14, -11, 5.5], ['#d6c7a1', -2, -13, 4.5], ['#8b8f94', 12, -11, 5]].map(([c, x, z, r]) => { const m = heapMesh(c); setHeap(m, 1, x, z, r); S.add(m); return m; }); }
+  buildWorks(R,st);
   if(st.control){
     R.zones=[];
     for(const [id,label,x,z] of [['dig','VÝKOP',-18,15],['haul','ODVOZ',18,15],['load','NAKLÁDKA 2',12,-10]]){
@@ -372,7 +673,7 @@ function syncActors(R, st) {
       R[name]=ws.map((w,index)=>{const obj=window.M3D.build(w.spec);if(!obj)return null;S.add(obj);return {obj,rig:obj.userData.rig||{},index};}).filter(Boolean);
       R[name+'Key']=sig;
     }
-    for(const a of R[name]||[])a.on=!!ws[a.index]?.on;
+    for(const a of R[name]||[]){a.on=!!ws[a.index]?.on;a.cls=ws[a.index]?.spec?.cls||st.type;}
   }
   // sklápače
   const tw = want.tippers || [];
@@ -439,7 +740,7 @@ function update(R, st, dt, time) {
       P.roof.visible = !!(build > .78); const rg = seg(build, .78, .9);
       if (arch === 'block') { P.roof.position.y = top + .2; } else { P.roof.position.y = top; P.roof.scale.y = Math.max(.01, rg); }
       P.scaf.visible = !!(build > .15 && build < .97); P.scaf.position.y = top0 - .5 * 0;
-      if (P.tcJib) { if (R.workOn && build > 0 && build < 1) P.tcJib.rotation.y = Math.sin(time * .12) * 1.4; P.tcHook.position.x = 10 + Math.sin(time * .3) * 6; }
+      if (P.tcJib) { if (R.workOn && build > 0 && build < 1) P.tcJib.rotation.y = Math.sin(time * .12) * 1.4; if(R.workOn)P.tcHook.position.x = 10 + Math.sin((R.workClock||0) * .3) * 6; }
     }
   }
   if (P.pond) {
@@ -455,10 +756,11 @@ function update(R, st, dt, time) {
     if (old) band(P.old, 1, .04, dig); else P.old.visible = !!(false);
     band(P.cut, Math.min(dig, 1), .03, gravel); band(P.gr, gravel, .05, asphalt); band(P.as, asphalt, .08);
     if (st.rollerOnly) { P.old.visible = !!(false); band(P.gr, 1, .05, 0); P.gr.material = R.m.grav; band(P.cut, 0, 0); }
-    P.lines.visible = !!(asphalt >= 1 || (old && dig === 0));
+    P.lines.visible = arch!=='sidewalk'&&!!(asphalt >= 1 || (old && dig === 0));
     if (P.cars) P.cars.visible = !!(!!st.done);
     R.front = x0 + L * (asphalt > 0 ? asphalt : gravel > 0 ? gravel : dig);
     if (st.rollerOnly) R.front = x0 + L * build;
+    if(st.stage==='surfacing'||st.stage==='paving')R.front=x0+L*asphalt;
   }
   if (P.tr) {
     const { x0, x1, w, d, z } = P.tr, L = x1 - x0, open1 = x0 + L * dig, pipe1 = x0 + L * Math.max(0, dig - .12), fill1 = x0 + L * Math.max(0, dig - .25) + (st.done ? L : 0);
@@ -468,20 +770,24 @@ function update(R, st, dt, time) {
   }
   if (P.wallSegs) { const n = Math.ceil(build * P.wallSegs.length); P.wallSegs.forEach((s, i) => { s.visible = !!(i < n); }); P.toe.scale.y = Math.max(.01, 1 - dig); P.toe.position.y = .4 * (1 - dig); P.toe.visible = !!(dig < 1); R.front = A.wall[0] + (A.wall[1] - A.wall[0]) * (build > 0 ? build : dig); }
   if (P.oldDeck) {
-    P.oldDeck.visible = !!(dig < 1); P.oldDeck.scale.x = Math.max(.01, 1 - dig);
+    P.oldDeck.visible = st.type!=='novyMost'&&dig < 1; P.oldDeck.scale.x = Math.max(.01, 1 - dig);
     P.piers.forEach(p => { const g = seg(build, 0, .3); p.visible = !!(g > 0); p.scale.y = Math.max(.01, g); p.position.y = -2.5 + 2.6 * g / 2; });
     const nd = Math.ceil(seg(build, .3, .8) * P.deck.length); P.deck.forEach((d, i) => { d.visible = !!(i < nd); });
-    P.bAs.visible = !!(asphalt > 0 || build >= 1); P.bAs.scale.x = Math.max(.01, asphalt || 1); P.rail.visible = !!(build > .85);
+    P.bAs.visible = !!(asphalt > 0 || build >= 1);P.bAs.position.x=-16*(1-(asphalt||1)); P.bAs.scale.x = Math.max(.01, asphalt || 1); P.rail.visible = !!(build > .85);
   }
   if (P.mounds) P.mounds.forEach(([m, x, z, r]) => setHeap(m, Math.max(.04, 1 - (st.done ? 1 : Math.max(dig, build))) * .5, x, z, r));
+  R.advanceWorks(st,dt);
+  if(arch==='motorway'||arch==='tunnel'){
+    P.mat.gravel.position.z=16;P.mat.gravel.position.x=9;
+    P.heap.position.z=16;P.heap.position.x=-16;
+  }
   animateActors(R, st, dt, time);
 }
 
 function animateActors(R, st, dt, time) {
   const A = R.actors, P = R.parts, arch = R.arch;
   const lay = R.A;
-  for(const a of R.construction||[]){place(a.obj,-23+a.index*13,12,Math.PI/2);if(a.on&&a.rig.drum)a.rig.drum.rotateX(dt*.6);}
-  for(const a of R.concrete||[]){place(a.obj,-23+a.index*13,22,Math.PI/2);if(a.on&&a.rig.drum)a.rig.drum.rotateX(dt*1.5);}
+  moveEquipment(R,st,dt);
   // bager / rýpadlo-nakladač
   for (const a of R.digs || []) {
     const o = a.obj, rig = a.rig;
@@ -497,7 +803,9 @@ function animateActors(R, st, dt, time) {
       bx = clamp(bx + offset, -26, 26);
       bz += a.index >= 3 ? 8 : 3;
     }
-    if(a.loading){bx=12;bz=-8;yaw=-Math.PI/2;}
+    if(arch==='motorway'){bx=clamp(-22+st.dig*44-a.index*9,-30,26);bz=a.index%2?7:-4;yaw=0;}
+    if(arch==='tunnel'){bx=(a.index%2?-1:1)*6.6;bz=6+Math.floor(a.index/2)*8;yaw=bx>0?Math.PI:0;}
+    if(a.loading&&arch!=='tunnel'){bx=12;bz=-8;yaw=-Math.PI/2;}
     place(o, bx, bz, yaw);
     const truckHere = R.trucks.some(t => t.st === 'loading'&&(a.loading?t.sim?.bay===2:t.sim?.bay!==2));
     if (a.on) a.t += dt;
@@ -580,12 +888,17 @@ function animateActors(R, st, dt, time) {
   // robotníci
   const fp = R.A.fp, cz = (R.parts.cz || 2);
   for (const w of R.workers) {
-    const box = fp ? [-(fp[0] / 2 + 1.5), fp[0] / 2 + 1.5, cz - fp[1] / 2 - 1.5, cz + fp[1] / 2 + 1.5] : [-14, 14, -6, 10];
+    const box = arch==='tunnel'?[-8,8,9,16]:arch==='motorway'?[-18,18,13.8,15.2]:arch==='bridge'?[-14,14,7,8]:fp ? [-(fp[0] / 2 + 1.5), fp[0] / 2 + 1.5, cz - fp[1] / 2 - 1.5, cz + fp[1] / 2 + 1.5] : [-14, 14, -6, 10];
     if (!w.p) { w.p = [lerp(box[0], box[1], Math.random()), lerp(box[2], box[3], Math.random())]; w.q = w.p.slice(); }
+    let walking=false;
     if (R.workOn) {
       const dx = w.q[0] - w.p[0], dz = w.q[1] - w.p[1], d = Math.hypot(dx, dz);
       if (d < .2) { w.t -= dt; if (w.t <= 0) { const side = Math.floor(Math.random() * 4); w.q = side < 2 ? [lerp(box[0], box[1], Math.random()), side ? box[2] : box[3]] : [side === 2 ? box[0] : box[1], lerp(box[2], box[3], Math.random())]; w.t = 2 + Math.random() * 4; } }
-      else { const st2 = Math.min(d, w.sp * dt); w.p[0] += dx / d * st2; w.p[1] += dz / d * st2; w.obj.rotation.y = Math.atan2(-dz, dx) + Math.PI / 2; w.obj.position.y = Math.abs(Math.sin(time * 9 * w.sp)) * .05; }
+      else { walking=true;const st2 = Math.min(d, w.sp * dt); w.p[0] += dx / d * st2; w.p[1] += dz / d * st2; w.obj.rotation.y = Math.atan2(-dz, dx) + Math.PI / 2; w.obj.position.y = Math.abs(Math.sin(time * 9 * w.sp)) * .05; }
+    }
+    for(const {hip,arm,side} of w.obj.userData.legs){
+      const swing=walking?Math.sin(time*5.2*w.sp)*.43*side:0;
+      hip.rotation.x=swing;arm.rotation.x=-swing*.8;
     }
     w.obj.position.x = w.p[0]; w.obj.position.z = w.p[1];
   }
@@ -650,8 +963,11 @@ function viewer(el, getState, imp) {
   let st = getState(); let R = imp.build(st);if(imp.choose)R.truckLimit=/Android|iPhone|iPad/i.test(navigator.userAgent)||el.clientWidth<600?4:8; imp.sync(R, st); let key = imp.key ? imp.key(st) : st.arch;
   if (lowEnd) R.sun.shadow.mapSize.set(1024, 1024);
   const cam = new T.PerspectiveCamera(42, 1.6, .5, 700);
-  let yaw = imp.yaw ?? .75, pitch = imp.pitch ?? .5, dist = (imp.dist ?? 44)*(imp.ambName==='yard'&&el.clientWidth<600?1.32:1), auto = !imp.choose, idle = 0, alive = true, last = 0, poll = 0, time = 0;
+  let yaw = imp.yaw ?? .75, pitch = imp.pitch ?? .5, dist = (imp.dist ?? 44)*(imp.ambName==='yard'&&el.clientWidth<600?1.32:1), auto = !imp.choose&&st.arch!=='tunnel', idle = 0, alive = true, last = 0, poll = 0, time = 0;
+  if(st.arch==='tunnel'){yaw=1.36;pitch=.31;dist=imp.choose?70:49;}
+  if(st.arch==='motorway'){yaw=.58;pitch=.61;dist=imp.choose?78:60;}
   const tgt = new T.Vector3(...(imp.target || [0, 0, 2]));
+  if(st.arch==='tunnel')tgt.set(0,4,0);
   const size = () => { const w = el.clientWidth || 600, h = el.clientHeight || 360; rr.setSize(w, h, false); cv.style.width = '100%'; cv.style.height = '100%'; cam.aspect = w / h; cam.updateProjectionMatrix(); };
   size(); const ro = new ResizeObserver(size); ro.observe(el);
   const ptr = new Map(); let pinch = 0, drag = null,tap=null;
@@ -677,7 +993,7 @@ function viewer(el, getState, imp) {
     const dt = last ? Math.min(.1, (t - last) / 1000) : 0; last = t;
     poll -= dt; if (poll <= 0) { poll = .5; const ns = getState(); if (ns) { const nk = imp.key ? imp.key(ns) : ns.arch; if (nk !== key) { dispose(); R = imp.build(ns);if(imp.choose)R.truckLimit=/Android|iPhone|iPad/i.test(navigator.userAgent)||el.clientWidth<600?4:8; if(lowEnd)R.sun.shadow.mapSize.set(1024,1024); key = nk; } st = ns; imp.sync(R, st); } if (imp.amb && window.AUDIO) { const lv = st.paused ? 0 : imp.amb(R, st); AUDIO.ambient(imp.ambName, lv * clamp(70 / dist, .25, 1)); } }
     const sdt = st.paused ? 0 : dt; time += sdt;
-    if (!imp.choose && !auto && !ptr.size && idle && t - idle > 6000) auto = true;
+    if (st.arch!=='tunnel'&&!imp.choose && !auto && !ptr.size && idle && t - idle > 6000) auto = true;
     if (auto && !reduce) yaw += dt * .05;
     imp.update(R, st, sdt, time);
     cam.position.set(tgt.x + Math.cos(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.sin(yaw) * Math.cos(pitch) * dist); cam.lookAt(tgt);
