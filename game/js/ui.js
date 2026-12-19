@@ -3771,20 +3771,50 @@ function phaseModal(pid, i) {
   const s = S(), p = E.P_(pid), ph = p && p.phases[i];
   if (!ph || !E.phaseAvailable(p, ph)) return;
   if (ph.k === 'material') {
-    const st = { vid: null, did: null };
-    const o = { eq: ph.eq, w: ph.w, from: ph.from, to: p.city, km: E.km(ph.from, p.city), pay: 0, dh: 96 };
-    // len vozidlá vhodného typu; obsadené sa dajú zadať „po dokončení jazdy“
-    const vs = s.vehicles.filter(v => E.equipOf(v).eq.includes(ph.eq)&&(E.projectVehicleAvailable(v)||E.plantProjectVehicle(v,p,ph))).map(v => { if(v.plantId!=null)return {v,q:false,fit:E.plantProjectFit(v,p,ph,o)};const tf0 = E.orderFit(Object.assign({}, v, { status: 'idle', city: v.city || s.company.hq }), o), bq = E.busyForQueue(v); return { v, q: bq && !tf0 && !E.pendOf(v.id), fit: tf0 || (bq ? (E.pendOf(v.id) ? 'Už má naplánovanú stavbu' : '') : E.orderFit(v, o)) }; }).sort((a, b) => (a.fit ? 2 : a.q ? 1 : 0) - (b.fit ? 2 : b.q ? 1 : 0));
-    const pickD = v => { const d = E.P(v.drv); if(v.plantId!=null)return d?.id||null; if (E.busyForQueue(v)) return d ? d.id : null; return d && !E.driverFit(d, v) ? d.id : ((s.staff.find(q => !E.driverFit(q, v)) || {}).id || null); };
-    const first = vs.find(x => !x.fit); if (first) { st.vid = first.v.id; st.did = pickD(first.v); }
-    const queuedService=()=>{const v=E.V(st.vid);return v&&E.busyForQueue(v)?E.materialAfterService(v,E.P(st.did)||E.P(v.drv),p,ph).service:null;};
-    openModal({ wide: true, title: `Dovoz materiálu – ${esc(p.n)}`, sub: `${esc(ph.n)} → ${cn(p.city)} · ${tf(ph.w)} · ${kmf(o.km)}`,
-      body: () => `<div class="opts">${vs.map(({ v, fit, q }) => `<label class="opt ${fit ? 'dis' : ''}"><input type="radio" name="pveh" value="${v.id}" ${fit ? 'disabled' : ''} ${v.id === st.vid ? 'checked' : ''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${fit ? badge(fit, 'bad') : q ? badge('Na trase – možno zaradiť dovoz', 'warn') : badge(kmf(E.km(v.city, ph.from)) + ' na nakládku', 'ok')}</div></div></label>`).join('') || '<div class="empty">Nemáte vozidlo tohto typu (' + esc(D.EQUIP[ph.eq].split(' (')[0].toLowerCase()) + ').</div>'}</div>
-       ${st.vid && E.busyForQueue(E.V(st.vid)) ? `<p class="hint" style="margin-top:12px">${queuedService()?esc(E.materialAfterService(E.V(st.vid),E.P(st.did)||E.P(E.V(st.vid).drv),p,ph).reason)+' ':''}Po dojazde dispečer overí čas na dovoz aj návrat. Ak sa jazda nestihne, súpravu pošle na servis a dovoz zostane v poradí. Po servise dostupnosť znovu overí.</p>` : st.vid ? `<h3 style="margin:14px 0 8px">Vodič</h3><select id="pdrv">${s.staff.map(q => { const f = E.plantProjectDriver(q,E.V(st.vid),p,ph); return `<option value="${q.id}" ${q.id === st.did ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(q.n)}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>` : ''}
-       <p class="hint" style="margin-top:10px">Subdodávka jednej jazdy stojí ${eur(ph.unitSub)}. Vlastným vozidlom zaplatíte palivo, mýto, mzdu${E.projectSource(p,ph)&&!E.projectSource(p,ph).own?' a nákup materiálu pri nakládke':''}.</p>`,
-      foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="pm-go" ${st.vid && (st.did || E.busyForQueue(E.V(st.vid))) ? '' : 'disabled'}>${st.vid && E.busyForQueue(E.V(st.vid)) ? (queuedService()?'Zaradiť aj so servisom':'Zaradiť po jazde') : 'Vypraviť'}</button>`,
-      change(t) { if (t.name === 'pveh') { st.vid = +t.value; st.did = pickD(E.V(st.vid)); } if (t.id === 'pdrv') st.did = +t.value; drawModal(); },
-      act(a) { if (a === 'pm-go') modalAct(() => E.materialRun(pid, i, st.vid, st.did, true)); } });
+    const plan=selection=>E.materialDispatchPlan(pid,i,selection);
+    let picked=plan(null).units.slice(0,1),view;
+    function refresh(selection){
+      MOD.err='';
+      picked=plan(selection).units;
+      drawModal();
+    }
+    function vehicleRow(row){
+      const {v,fit,queue,selected,did,service}=row;
+      const status=fit?badge(fit,'bad'):queue?badge(service?'Po jazde · kontrola servisu':'Po dokončení jazdy','warn'):badge(kmf(E.km(v.city,ph.from))+' na nakládku','ok');
+      const drivers=selected&&!queue?s.staff.filter(d=>!view.units.some(u=>u.vid!==v.id&&u.did===d.id)&&!E.plantProjectDriver(d,v,p,ph)):[];
+      return `<div><label class="opt ${fit?'dis':''}"><input type="checkbox" name="pveh" id="pm-v-${v.id}" value="${v.id}" ${fit?'disabled':''} ${selected?'checked':''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${status}</div></div></label>
+        ${selected&&service?'<p class="hint">'+esc(service)+' Dovoz zostane v poradí aj pri servise.</p>':''}
+        ${drivers.length?`<label class="f">Vodič · ${esc(v.plate)}<select id="pm-d-${v.id}" data-pdriver="${v.id}">${drivers.map(d=>`<option value="${d.id}" ${d.id===did?'selected':''}>${esc(d.n)}</option>`).join('')}</select></label>`:''}</div>`;
+    }
+    openModal({wide:true,title:'Dovoz materiálu – '+esc(p.n),sub:esc(ph.n)+' → '+cn(p.city)+' · '+tf(ph.w)+' na jazdu · '+kmf(E.km(ph.from,p.city)),
+      body(){
+        view=plan(picked);
+        const count=view.units.length,later=view.units.filter(u=>u.queue).length;
+        return `<div class="row wrap"><button class="btn sm pri" data-a="pm-all">Označiť všetky dostupné</button><button class="btn sm" data-a="pm-none">Zrušiť výber</button></div>
+          <p class="hint">Vybrané jazdy <b>${count} / ${view.left}</b> · ${tf(count*ph.w)} · hneď ${count-later} · po jazde ${later}</p>
+          <div class="opts">${view.rows.map(vehicleRow).join('')||'<div class="empty">Žiadne dostupné vozidlo pre tento materiál.</div>'}</div>
+          <p class="hint">Každé vozidlo dostane jednu jazdu. Pri vozidlách na trase sa zásoba a servis preveria znova po dojazde. Subdodávka jednej jazdy stojí ${eur(ph.unitSub)}. Pri vlastnej doprave platíte palivo, mýto, mzdu${E.projectSource(p,ph)&&!E.projectSource(p,ph).own?' a nákup materiálu pri nakládke':''}.</p>`;
+      },
+      foot:()=>`<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="pm-go" ${view.units.length?'':'disabled'}>${view.units.length&&view.units.every(u=>u.queue)?'Zaradiť po jazde':'Vyslať'} (${view.units.length})</button>`,
+      change(t){
+        if(t.name==='pveh')refresh(t.checked?[...view.units,{vid:+t.value}]:view.units.filter(u=>u.vid!==+t.value));
+        else if(t.dataset.pdriver)refresh(view.units.map(u=>u.vid===+t.dataset.pdriver?{...u,did:+t.value}:u));
+      },
+      act(a){
+        if(a==='pm-all')return refresh(null);
+        if(a==='pm-none')return refresh([]);
+        if(a!=='pm-go')return;
+        const result=E.dispatchMaterials(pid,i,view.units),sent=result.sent||[];
+        const later=sent.filter(u=>u.queue).length;
+        const summary='Vyslané hneď · '+(sent.length-later)+' / po jazde · '+later;
+        if(sent.length){saveGame();render();}
+        if(result.error){
+          picked=view.units.filter(u=>!sent.some(x=>x.vid===u.vid));
+          MOD.err=(sent.length?summary+'. ':'')+result.error;drawModal();return;
+        }
+        closeModal();toast(summary,'ok');
+      }
+    });
     return;
   }
   if (ph.k === 'haul') {
