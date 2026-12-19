@@ -292,3 +292,26 @@ test('source change while driving retains actual movement and safely releases ol
   assert.equal(S.ledger.filter(x=>x.cat==='materialy'&&x.txt.includes('Nákup')&&x.txt.includes(old.name)).length,0);
   assert.equal(S.ledger.filter(x=>x.cat==='materialy'&&x.txt.includes('Nákup')&&x.txt.includes(next.name)).length,1);
 });
+
+test('0.99.2: odber 1 000 t na prevádzku, rozbehnutý deň, uloženie a polnoc',()=>{
+  const {E,S}=fixture();
+  assert.equal(E.buyMaterialFacility('quarry','PO','stone32'),'');
+  const f=S.materials.owned[0],id=f.id;
+  E.siteInfo(f);
+  S.materials.sites[id].stock.stone32=2500;
+  assert.equal(E.sellMaterial(id,'stone32',500),'');
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));
+  const q=E.materialSite(id);
+  assert.equal(E.saleRemaining(q),500);
+  assert.equal(E.sellMaterial(id,'stone32',499.9),'');
+  assert.equal(E.sellMaterial(id,'stone32',.1),'');
+  assert.equal(E.saleRemaining(q),0);
+  const cash=E.S.money;
+  assert.match(E.sellMaterial(id,'stone32',.1),/limit/);
+  assert.equal(E.S.money,cash);close(stock(E,q,'stone32').stock,1500);
+  E.S.t=1080;
+  assert.equal(E.saleRemaining(q),1000);
+  assert.notEqual(E.sellMaterial(id,'stone32',1000.1),'');
+  assert.equal(E.sellMaterial(id,'stone32',1000),'');
+  close(stock(E,q,'stone32').stock,500);
+});
