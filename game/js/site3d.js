@@ -190,10 +190,17 @@ function buildWorks(R,st){
     for(let i=0;i<20;i++){
       const side=i%2?1:-1,x=side*(8.7+Math.floor(i/2)*2.1),h=(32-Math.abs(x))*(.36+terrainRand(i)*.27);
       const b=new T.Mesh(new T.SphereGeometry(1,6,5),i%3?rock:terrainMat('#82786c'));
-      b.scale.set(2.8,h,2+terrainRand(i)*2);b.position.set(x,0,-1);b.castShadow=true;S.add(b);
+      b.scale.set(3.1,h*.83,2+terrainRand(i)*2);b.position.set(x,0,-1);b.rotation.z=-side*(.04+terrainRand(i+11)*.19);b.castShadow=true;S.add(b);
       if(i%2===0){const grove=group('ridge',x,Math.max(2,17-Math.abs(x)*.53),-6);tree(grove,0,0,.64);}
     }
     const face=H.prof([[5.68,0],...arc(5.68),[-5.68,0]],.28,cut,0);face.name='tunnel-face';S.add(face);
+    // Za prerazenou čelbou pokračuje osvetlená rúra v zadnej časti svahu.
+    const extension=ring(5.08,.7,36,H.mat('#343b40'),-30);
+    gate(extension,'dig',1);
+    const rear=H.prof([[5.15,0],...arc(5.15),[-5.15,0]],.12,H.mat('#090e14'),0);
+    rear.position.z=-48;S.add(rear);
+    const hill=H.prof([[5.7,0],[45,0],[34,6],[24,12],[10,18],[2,21],[-9,19],[-21,12],[-32,8],[-46,0],[-5.7,0],...arc(5.7,true)],36,terrainMat('#657054'),0);
+    hill.position.z=-30;S.add(hill);
     const portal=ring(5.05,.95,1.3,m.conc,-.4);portal.name='tunnel-portal';gate(portal,'build',.025);
     for(let i=0;i<9;i++){
       const rib=ring(5.38,.29,.26,steel,-1.2-i*1.2);
@@ -219,10 +226,16 @@ function buildWorks(R,st){
     for(const x of [-3.1,3.1]){
       box(signs,1,.85,.25,black,x,6.42,.5);
       box(signs,.48,.42,.3,H.mat('#48ef96',{e:'#32e885'}),x,6.42,.54);
-      for(let i=0;i<5;i++)box(signs,.15,.02,2,white,x<0?0:4.54,.2,16-i*5);
+      box(signs,.15,.02,73,white,Math.sign(x)*4.54,.20,-11.5);
     }
+    for(let i=0;i<15;i++){
+      box(signs,.15,.02,2,white,0,.2,23-i*5);
+      if(i>7)box(signs,1.1,.08,.56,lampMat(),0,8,23-i*5);
+    }
+    box(signs,9.95,.16,36,m.asph,0,.1,-30);
+    box(signs,9.95,.16,9,m.asph,0,.1,22.5);
     updates.push((s,t)=>{
-      face.position.z=-.8-11.35*s.dig;
+      face.position.z=-.8-11.35*s.dig;face.visible=s.dig<1;
       rig.visible=s.dig<1&&!!s.actors?.digs?.some(x=>x.on);
       rig.position.z=face.position.z+6.22;
       for(const {arm,feed,side} of feeds){
@@ -239,6 +252,15 @@ function buildWorks(R,st){
       const z=2+side*5.9,lane=group('motorway-carriageway',0,0,z);
       box(lane,L,.09,9.3,m.dirtD,0,.048,0);
       const gravel=box(lane,1,.07,8.9,m.grav,0,.125,0),surface=box(lane,1,.09,8.6,m.asph,0,.173,0);
+      for(const end of [-1,1]){
+        const approach=group('motorway-approach',end*57,0,0,lane);
+        box(approach,60,.13,8.6,m.asph,0,.153,0);
+        for(const dz of [-3.78,3.78])box(approach,60,.015,.15,white,0,.23,dz);
+        for(let x=-26;x<=28;x+=7)box(approach,3.1,.018,.14,white,x,.23,0);
+        box(approach,60,.31,.16,steel,0,.86,side*4.44);
+        box(approach,60,.76,.36,m.conc,0,.48,-side*8.92);
+        gate(approach,'build',.98);
+      }
       const markings=group('lane-markings',0,0,0,lane);
       for(const dz of [-3.78,3.78])box(markings,L,.015,.15,white,0,.23,dz);
       for(let x=-24;x<27;x+=7)box(markings,3.1,.018,.14,white,x,.23,0);
@@ -479,11 +501,11 @@ function buildScene(st) {
   if (A.pit) { const [w, d] = A.pit; hole = [-w / 2, -d / 2 + 2, w / 2, d / 2 + 2]; }
   if (hole) rectRing(S, site, hole, .01, dirt); else if (isB) { for (const s2 of [-1, 1]) { const g = groundBox(23, .02, 42, dirt, s2 * 18.5, .005, 1); g.castShadow = false; S.add(g); } } else { const g = groundBox(60, .02, 42, dirt, 0, 0, 1); g.castShadow = false; S.add(g); }
   // vnútorná cesta pre sklápače (U-slučka)
-  for (const [x0, z0, x1, z1] of [[-24, -16, -20, 26], [-24, -16, 24, -12], [20, -16, 24, 26]]) { const o = groundBox(x1 - x0, .03, z1 - z0, dirtD, (x0 + x1) / 2, .015, (z0 + z1) / 2); o.castShadow = false; S.add(o); }
+  for (const [x0, z0, x1, z1] of st.arch==='tunnel'?[[-24,11,-20,26],[-23,9,23,13],[20,11,24,26]]:[[-24, -16, -20, 26], [-24, -16, 24, -12], [20, -16, 24, 26]]) { const o = groundBox(x1 - x0, .03, z1 - z0, dirtD, (x0 + x1) / 2, .015, (z0 + z1) / 2); o.castShadow = false; S.add(o); }
   // oplotenie s bránami
   const fm = H.mat('#c7ccd2', { r: .4, m: .4 }), fp = H.mat('#8b9098', { r: .5, m: .5 });
   const fence = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 3.5)); for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), z = lerp(z0, z1, i / n); S.add(H.box(.08, 2, .08, fp, x, 1, z)); } const p = H.box(L, 1.8, .03, fm, (x0 + x1) / 2, 1, (z0 + z1) / 2); p.rotation.y = -Math.atan2(z1 - z0, x1 - x0); p.material = H.mat('#d6dade', { r: .6 }); p.material.transparent = true; p.material.opacity = .55; p.castShadow = false; S.add(p); };
-  fence(-30, -20, 30, -20); if(!linear){fence(-30, -20, -30, 22); fence(30, -20, 30, 22);} fence(-30, 22, -25, 22); fence(-19, 22, 19, 22); fence(25, 22, 30, 22);
+  if(st.arch!=='tunnel')fence(-30, -20, 30, -20); if(!linear){fence(-30, -20, -30, 22); fence(30, -20, 30, 22);} fence(-30, 22, -25, 22); if(st.arch==='tunnel'){fence(-19,22,-6,22);fence(6,22,19,22);}else fence(-19, 22, 19, 22); fence(25, 22, 30, 22);
   // bunka, WC, tabuľa so stavbou
   const cab = new T.Group(); cab.position.set(-26, 0, 14);
   cab.add(H.box(6, 2.6, 2.5, H.mat('#f2f3f5', { r: .6 }), 0, 1.45, 0)); cab.add(H.box(6.02, .35, 2.52, H.mat(st.color, { r: .5 }), 0, 2.1, 0)); cab.add(H.box(1.2, .8, .05, H.M.glass(), 1.2, 1.6, 1.26)); cab.add(H.box(.9, 1.9, .05, H.mat('#5b6470'), -1.6, 1.1, 1.26));
@@ -614,7 +636,7 @@ function buildScene(st) {
       });
       const mat=new T.MeshBasicMaterial({map:texture,depthTest:false,transparent:true,side:T.DoubleSide});
       mat.userData.sceneLocal=true;
-      const sprite=new T.Mesh(new T.PlaneGeometry(12,3),mat);sprite.position.set(x,5,z);sprite.renderOrder=10;sprite.userData.siteZone=id;S.add(sprite);
+      const sprite=new T.Mesh(new T.PlaneGeometry(12,3),mat);sprite.position.set(x,5,arch==='tunnel'&&id==='load'?11:z);sprite.renderOrder=10;sprite.userData.siteZone=id;S.add(sprite);
       R.zones.push({id,obj:sprite});
     }
     const rings=new T.Group();S.add(rings);R.controlRings=rings;
@@ -632,9 +654,11 @@ function place(o, x, z, yaw) { o.position.set(x, 0, z); o.rotation.y = yaw; retu
 const TPATH = [[-200, 29], [-26, 29], [-22, 24], [-22, -10], [-18, -14], [18, -14], [22, -10], [22, 24], [26, 29], [200, 29]];
 function pathInfo(P) { const c = [0]; for (let i = 1; i < P.length; i++) c.push(c[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return c; }
 const TCUM = pathInfo(TPATH), TLEN = TCUM[TCUM.length - 1];
-function atPath(s) {
+const PORTAL_PATH=[[-200,29],[-26,29],[-22,24],[-22,16],[-18,11],[18,11],[22,16],[22,24],[26,29],[200,29]];
+function atPath(s,portal=false) {
+  const route=portal?PORTAL_PATH:TPATH;
   s = clamp(s, 0, TLEN); let i = 1; while (i < TCUM.length - 1 && TCUM[i] < s) i++;
-  const a = TPATH[i - 1], b = TPATH[i], f = (s - TCUM[i - 1]) / ((TCUM[i] - TCUM[i - 1]) || 1);
+  const a = route[i - 1], b = route[i], f = (s - TCUM[i - 1]) / ((TCUM[i] - TCUM[i - 1]) || 1);
   return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), Math.atan2(-(b[1] - a[1]), b[0] - a[0])];
 }
 const S_LOAD = TCUM[4] + 18; // miesto nakládky (x ≈ 0, z = -14)
@@ -805,6 +829,7 @@ function animateActors(R, st, dt, time) {
     }
     if(arch==='motorway'){bx=clamp(-22+st.dig*44-a.index*9,-30,26);bz=a.index%2?7:-4;yaw=0;}
     if(arch==='tunnel'){bx=(a.index%2?-1:1)*6.6;bz=6+Math.floor(a.index/2)*8;yaw=bx>0?Math.PI:0;}
+    if(a.loading&&arch==='tunnel'){bx=12;bz=5;yaw=-Math.PI/2;}
     if(a.loading&&arch!=='tunnel'){bx=12;bz=-8;yaw=-Math.PI/2;}
     place(o, bx, bz, yaw);
     const truckHere = R.trucks.some(t => t.st === 'loading'&&(a.loading?t.sim?.bay===2:t.sim?.bay!==2));
@@ -825,7 +850,7 @@ function animateActors(R, st, dt, time) {
   if (A.loader) {
     const a = A.loader, o = a.obj, rig = a.rig; if (a.on) a.t += dt;
     const f = (a.t / 10) % 1, hx = arch === 'quarry' ? -8 : (lay.heap ? lay.heap[0] : 12), hz = arch === 'quarry' ? -8 : (lay.heap ? lay.heap[1] : -10);
-    const tx = 0, tz = -10.5;
+    const tx = 0, tz = arch==='tunnel'?7:-10.5;
     let x, z, yaw, arm = -.35, bk = 0;
     if (!a.on) { x = hx + 6; z = hz + 4; yaw = Math.PI; }
     else if (f < .3) { const g = ease(f / .3); x = lerp(tx, hx + 4, g); z = lerp(tz, hz, g); yaw = Math.atan2(-(hz - tz), (hx + 4) - tx) + Math.PI; arm = -.4; bk = g > .8 ? -.5 : 0; }
@@ -858,12 +883,12 @@ function animateActors(R, st, dt, time) {
       if(c.stage==='out' && c.routeKm-c.remaining < 1.0)t.obj.visible=true;
       if(c.stage==='return' && c.remaining < 1.0)t.obj.visible=true;
       const s=c.stage==='loading'?S_LOAD+(c.bay===2?12:0):c.stage==='out'?S_LOAD+(TLEN-S_LOAD)*clamp((c.routeKm-c.remaining)):c.stage==='return'?TCUM[3]*clamp(1-c.remaining):Math.max(0,S_LOAD-13*(i+1));
-      const [x,z,yw]=atPath(s);place(t.obj,x,z,yw);
+      const [x,z,yw]=atPath(s,arch==='tunnel');place(t.obj,x,z,yw);
       if(rig.setLoad)rig.setLoad(c.stage==='loading'?clamp((8-c.remaining)/8)*c.load/c.capacity:c.load/c.capacity);
       if(rig.bed)rig.bed.rotation.z=0;
       continue;
     }
-    if (!R.truckOn) { const [x, z, yw] = atPath(TCUM[3] + 6 + R.trucks.indexOf(t) * 11); place(t.obj, x, z, yw); if (rig.setLoad) rig.setLoad(t.load); if (rig.bed) rig.bed.rotation.z = 0; continue; }
+    if (!R.truckOn) { const [x, z, yw] = atPath(TCUM[3] + 6 + R.trucks.indexOf(t) * 11,arch==='tunnel'); place(t.obj, x, z, yw); if (rig.setLoad) rig.setLoad(t.load); if (rig.bed) rig.bed.rotation.z = 0; continue; }
     if (t.st === 'away') { t.wait -= dt; t.obj.visible = !!(false); if (t.wait <= 0) { t.st = 'in'; t.s = 0; t.obj.visible = !!(true); t.load = t.mode === 'deliver' ? 1 : 0; } continue; }
     t.obj.visible = !!(true);
     const v = 9; // m/s
@@ -882,13 +907,13 @@ function animateActors(R, st, dt, time) {
     } else if (t.st === 'out') {
       t.s += v * dt * (t.s < S_LOAD + 25 ? .5 : 1); if (t.s >= TLEN) { t.st = 'away'; t.wait = 4 + Math.random() * 6; }
     }
-    const [x, z, yw] = atPath(t.s); place(t.obj, x, z, yw);
+    const [x, z, yw] = atPath(t.s,arch==='tunnel'); place(t.obj, x, z, yw);
     if (rig.setLoad) rig.setLoad(t.load);
   }
   // robotníci
   const fp = R.A.fp, cz = (R.parts.cz || 2);
   for (const w of R.workers) {
-    const box = arch==='tunnel'?[-8,8,9,16]:arch==='motorway'?[-18,18,13.8,15.2]:arch==='bridge'?[-14,14,7,8]:fp ? [-(fp[0] / 2 + 1.5), fp[0] / 2 + 1.5, cz - fp[1] / 2 - 1.5, cz + fp[1] / 2 + 1.5] : [-14, 14, -6, 10];
+    const box = arch==='rail'||arch==='bus'?[-15,15,10,12]:arch==='tunnel'?[-8,8,9,16]:arch==='motorway'?[-18,18,13.8,15.2]:arch==='bridge'?[-14,14,7,8]:fp ? [-(fp[0] / 2 + 1.5), fp[0] / 2 + 1.5, cz - fp[1] / 2 - 1.5, cz + fp[1] / 2 + 1.5] : [-14, 14, -6, 10];
     if (!w.p) { w.p = [lerp(box[0], box[1], Math.random()), lerp(box[2], box[3], Math.random())]; w.q = w.p.slice(); }
     let walking=false;
     if (R.workOn) {
