@@ -1,5 +1,8 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.2',d:'2026-12-20',items:[
+    'Denný limit odberu externých zákazníkov sa zvýšil z 500 na 1 000 t na prevádzku. Pri priamom predaji vidíte, koľko ešte môžete dnes predať.'
+  ]},
   {v:'0.99.1',d:'2026-12-19',items:[
     '3D stavby – skalný portál, razenie, výstuž a ostenie tunela. Diaľnica má dva oddelené jazdné pásy, zvodidlá a značenie.',
     'Vlastné scény pre železnicu, autobusové zastávky, haly a priemyselné areály, mosty, malé lokálne zákazky a odvodnenie.',
