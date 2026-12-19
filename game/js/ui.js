@@ -1358,6 +1358,7 @@ function commandCargoPanel(){
   return `<div class="cmd-task"><h3>${command.city?'Nakládky · '+esc(cn(command.city)):'Burza na mape'}</h3>
     ${command.city?'':'<p class="hint">Ťukni na mestský bod s počtom ponúk. Vyber konkrétny náklad.</p>'}
     ${command.city&&!orders.length?'<p class="hint">V meste nie sú aktuálne voľné ponuky.</p>':''}
+    ${command.city&&E.fleetOrders({city:command.city}).length?'<button class="btn pri" data-a="fleet-plan" data-v="city">Hromadné vypravenie</button>':''}
     <div class="cmd-orders">${orders.slice(0,20).map(x=>`<button class="cmd-order ${o?.id===x.id?'sel':''}" data-a="command-order" data-id="${x.id}" aria-pressed="${o?.id===x.id}"><span><b>${esc(x.title)}</b><small>→ ${esc(cn(x.to))} · ${x.w} t</small></span><strong>${eur(x.pay)}</strong></button>`).join('')}</div>
     ${orders.length>20?`<p class="hint">Zobrazených 20 z ${orders.length} ponúk. Všetky nájdeš v Zákazkách.</p>`:''}
     ${q?q.error?`<p class="cmd-msg" role="status">${esc(q.error)}</p>`:`<div class="cmd-chosen"><b>${esc(q.plate)} · ${esc(q.driver)}</b><span>${kmf(q.est.empty)} naprázdno · ${kmf(q.est.tot-q.est.empty)} s nákladom</span></div><div class="cmd-metrics"><span><small>Tržba</small><b>${eur(q.pay)}</b></span><span><small>Náklady*</small><b>${eur(q.est.cost)}</b></span><span><small>Zisk*</small><b class="${q.est.profit<0?'bad':'ok'}">${eur(q.est.profit)}</b></span></div><p class="hint">* Odhad. Výber najziskovejšieho vhodného vozidla z označenej skupiny.</p><button class="btn pri cmd-execute" data-a="command-cargo-run" data-id="${o.id}" data-vid="${q.vid}" data-did="${q.did}">Prijať a vypraviť</button>`:''}</div>`;
@@ -1869,6 +1870,7 @@ function vZakazky() {
     body = head + controls + pager + table([{ h: 'Náklad', k: 'w' }, { h: 'Trasa', k: 'r' }, { h: 'Výbava a hmotnosť', k: 'eq' }, { h: 'Doručiť do', k: 'dh' }, { h: 'Platnosť', k: 'ex' }, { h: 'Cena', k: 'p', num: true }, { h: '', k: 'a', act: true }], rows, { empty: 'Filtru nevyhovuje žiadna zákazka.' }) + (pages>1?pager:'');
   }
   return `<div class="vh"><div><h1>Zákazky</h1><p>Burza prepráv, prevozov techniky a hodinových prác na stavbách. Ponuky sa priebežne obmieňajú.</p></div></div>
+  ${t==='prepravy'?fleetGroupPanel():''}
   <section class="card">${sectionTabs('zakazky',tb,t)}${body}</section>`;
 }
 function filterBar(withEq) {
@@ -3410,6 +3412,52 @@ function rivalMapOverlay(routes,sites){
   }
 }
 
+function fleetGroupPanel(){
+  const groups=E.fleetGroups().slice().reverse(),active=groups.filter(g=>g.end==null),closed=groups.filter(g=>g.end!=null);
+  const card=g=>{
+    const completed=g.rows.filter(r=>r.status==='done').length,finished=g.rows.filter(r=>r.status!=='running'),rev=finished.reduce((a,r)=>a+r.revenue,0),cost=finished.reduce((a,r)=>a+r.cost,0);
+    return `<article class="world-event fleet-group"><div class="row sp wrap"><b>Skupina #${g.id}</b>${badge(g.end==null?'Na ceste':completed===g.rows.length?'Dokončená':'S nedokončenými jazdami',g.end==null?'pri':completed===g.rows.length?'ok':'warn')}</div><span class="sub">${E.fmtT(g.start)} · ${completed}/${g.rows.length} doručených · ${tf(g.rows.reduce((a,r)=>a+r.w,0))}</span>${bar(finished.length/g.rows.length*100,g.end==null?'pri':'ok')}
+    <div class="world-stats"><span>Plánovaný zisk <b>${eur(g.rows.reduce((a,r)=>a+r.planProfit,0))}</b></span><span>Zisk dokončených jázd* <b class="${rev-cost<0?'bad':'ok'}">${eur(rev-cost)}</b></span></div>
+    ${g.rows.map(r=>{const job=r.status==='running'?E.J(r.job):null;return `<div class="fleet-row"><div><b>${esc(r.plate)} · ${esc(r.driver)}</b><span class="sub">${esc(cn(r.from))} → ${esc(cn(r.to))} · ${tf(r.w)}</span><span class="sub">${job?esc(E.jobLabel(job))+' · termín '+E.fmtT(r.due):r.status==='done'?('Vyfakturované '+eur(r.revenue)+(r.late?' · meškanie':'')):'Nedokončené'}</span>${job?bar(E.jobProgress(job)*100,'pri'):''}</div>${job?badge('Na ceste','pri'):badge(r.status==='done'?(r.late?'Neskoro':'Doručené'):'Nedokončené',r.status==='done'&&!r.late?'ok':'warn')}</div>`;}).join('')}</article>`;
+  };
+  return `<section class="card world-panel fleet-panel"><div class="hd"><div><h2>Flotilové operácie</h2><span class="sub">${active.length} aktívnych skupín</span></div><button class="btn pri" data-a="fleet-plan" data-v="all">Naplánovať skupinu</button></div><div class="bd"><div class="world-events">${active.map(card).join('')||'<p class="hint">Vyberte viac zákaziek a vozidiel. Plán pridelenia skontroluje vodičov, kapacitu, termíny a maržu.</p>'}</div>${closed.length?`<details class="world-history"><summary>História skupín (${closed.length})</summary><div class="world-events">${closed.slice(0,30).map(card).join('')}</div></details>`:''}<p class="hint">* Výnos mínus skutočné priradené prevádzkové a alokované náklady, pred finančnými poplatkami; faktúry a platby sú vedené štandardne.</p></div></section>`;
+}
+function fleetPlanModal(scope={},preset=[]){
+  const list=()=>E.fleetOrders(scope).sort((a,b)=>a.exp-b.exp||b.pay-a.pay||a.id-b.id);
+  const initial=list(),vehicles=()=>S().vehicles.filter(v=>!E.commandVehicleIssue(v));
+  const eligible=vs=>vs.filter(v=>initial.some(o=>!E.orderFit(v,o)));
+  const options=eligible(vehicles()).sort((a,b)=>Math.min(...initial.filter(o=>!E.orderFit(a,o)).map(o=>E.km(a.city,o.from)))-Math.min(...initial.filter(o=>!E.orderFit(b,o)).map(o=>E.km(b.city,o.from)))||a.id-b.id);
+  const defaultV=(preset.length?preset.filter(id=>options.some(v=>v.id===id)):options.map(v=>v.id)).slice(0,E.COMMAND_MAX_UNITS);
+  const candidate=initial.filter(o=>defaultV.some(id=>!E.orderFit(E.V(id),o)));
+  const st={oids:(candidate.length?candidate:initial).slice(0,E.FLEET_MAX_ORDERS).map(o=>o.id),vids:defaultV,policy:{minProfit:0,maxEmpty:200}};
+  let q=null;
+  openModal({wide:true,title:'Hromadné vypravenie flotily',sub:scope.world?'Regionálne zásobovanie':scope.city?'Nakládky · '+esc(cn(scope.city)):'Vnútroštátne spotové prepravy',
+    body:()=>{
+      const current=list(),vs=vehicles().filter(v=>current.some(o=>!E.orderFit(v,o))).sort((a,b)=>Number(st.vids.includes(b.id))-Number(st.vids.includes(a.id))||a.id-b.id);
+      q=E.fleetQuote(st.oids,st.vids,st.policy);
+      return `<div class="fleet-form"><div class="fleet-inputs"><label>Min. odhadovaný zisk / jazdu (€)<input id="fleet-min" type="number" min="0" max="100000" step="10" value="${st.policy.minProfit}"></label><label>Max. prázdne km / jazdu<input id="fleet-empty" type="number" min="0" max="2000" step="10" value="${st.policy.maxEmpty}"></label></div>
+      <h3>1. Náklady (${st.oids.length}/6)</h3><div class="fleet-picker">${current.map(o=>`<label class="fleet-pick"><input type="checkbox" id="fleet-o-${o.id}" data-fleet-order="${o.id}" ${st.oids.includes(o.id)?'checked':st.oids.length>=6?'disabled':''}><span><b>${esc(o.title)}</b><small>${esc(cn(o.from))} → ${esc(cn(o.to))} · ${tf(o.w)} · do ${E.fmtT(o.exp)}</small></span><strong>${eur(o.pay)}</strong></label>`).join('')||'<p class="hint">Žiadne vhodné spotové ponuky.</p>'}</div>
+      <h3>2. Vozidlá (${st.vids.length}/12)</h3><div class="fleet-picker">${vs.map(v=>`<label class="fleet-pick"><input type="checkbox" id="fleet-v-${v.id}" data-fleet-vehicle="${v.id}" ${st.vids.includes(v.id)?'checked':st.vids.length>=12?'disabled':''}><span><b>${esc(v.plate)} · ${esc(E.assetName(v))}</b><small>${esc(cn(v.city))} · do ${tf(E.equipOf(v).pay)}</small></span></label>`).join('')||'<p class="hint">Žiadne vhodné voľné vozidlo.</p>'}</div>
+      <button class="btn sm" data-a="fleet-refresh">Obnoviť ponuky a plán</button>
+      <h3>3. Odporúčaný plán</h3>${q.error?`<p class="cmd-msg" role="status">${esc(q.error)}</p>`:`<div class="cmd-metrics"><span><small>Vypravenie</small><b>${q.rows.length}/${st.oids.length}</b></span><span><small>Tržba</small><b>${eur(q.pay)}</b></span><span><small>Odhad zisku</small><b class="ok">${eur(q.profit)}</b></span></div><p class="hint">Náklady ${eur(q.cost)} · ${tf(q.tonnes)} · ${kmf(q.empty)} naprázdno.</p>
+      ${q.rows.map(r=>`<div class="fleet-row"><div><b>${esc(r.plate)} · ${esc(r.driver)}</b><span class="sub">${esc(r.title)} · ${esc(cn(r.from))} → ${esc(cn(r.to))}</span><span class="sub">${tf(r.w)} · ${kmf(r.empty)} naprázdno · ${dur(r.minutes)} s rezervou</span></div><b class="ok">${eur(r.profit)}</b></div>`).join('')}`}
+      ${q.unassigned?.length?`<div class="fleet-unassigned"><b>Nevypravené ponuky (${q.unassigned.length})</b>${q.unassigned.map(r=>`<span class="sub">${esc(r.title)}: ${esc(r.reason)}</span>`).join('')}</div>`:''}
+      <p class="hint">Návrh uprednostňuje počet pokrytých ponúk a následne odhad zisku. Jedna jazda na vozidlo a vodiča; odhad zahŕňa aj rezervu na bránu prevádzky. Skutočné počasie, čakanie a poruchy sa môžu líšiť. Nevybrané ponuky ostanú na trhu.</p></div>`;
+    },
+    foot:()=>`<button class="btn pri" data-a="fleet-execute" ${q?.rows.length?'':'disabled'}>Vypraviť ${q?.rows.length||0} z ${st.oids.length} zákaziek</button>`,
+    change(t){
+      if(t.dataset.fleetOrder!=null){const id=+t.dataset.fleetOrder;st.oids=t.checked?[...st.oids,id]:st.oids.filter(x=>x!==id);}
+      else if(t.dataset.fleetVehicle!=null){const id=+t.dataset.fleetVehicle;st.vids=t.checked?[...st.vids,id]:st.vids.filter(x=>x!==id);}
+      else if(t.id==='fleet-min')st.policy.minProfit=Math.max(0,Math.min(100000,Number(t.value)||0));
+      else if(t.id==='fleet-empty')st.policy.maxEmpty=Math.max(0,Math.min(2000,Number(t.value)||0));
+      MOD.err='';drawModal();
+    },
+    act(a){
+      if(a==='fleet-refresh'){const avail=new Set(list().map(o=>o.id)),free=new Set(vehicles().map(v=>v.id));st.oids=st.oids.filter(id=>avail.has(id));st.vids=st.vids.filter(id=>free.has(id));MOD.err='';drawModal();}
+      if(a==='fleet-execute'){const err=E.fleetDispatch(st.oids,st.vids,st.policy,q?.signature);if(err){MOD.err=err;drawModal();}else{closeModal();saveGame();render();toast('Skupina bola vypravená.','ok');}}
+    }
+  });
+}
 function worldOperationCard(e,compact=false){
   const tone=e.status==='resolved'?'ok':e.status==='expired'?'warn':'pri',label=e.status==='resolved'?'Dokončená':e.status==='expired'?'Ukončená po lehote':'Prebieha';
   const impact=e.kind==='access'?'Výrobná kapacita dotknutej prevádzky je znížená o 55 %.': 'Mimoriadny odber materiálu zvyšuje regionálny dopyt.';
@@ -3420,6 +3468,7 @@ function worldOperationCard(e,compact=false){
   <div class="world-stats"><span>Na ceste <b>${tf(e.inTransit)}</b></span><span>Vyfakturované <b>${eur(e.invoiced)}</b></span></div>
   ${e.status==='active'?`<div class="world-loads">${e.orders.map(o=>`<div class="world-load"><div><b>${esc(o.source)}</b><span class="sub">${cn(o.from)} → ${cn(o.to)} · ${kmf(o.km)} · ${tf(o.w)}</span><span class="sub">Platí do ${E.fmtT(o.exp)}</span></div><div class="world-load-action"><b>${eur(o.pay)}</b><button class="btn sm pri" data-a="order" data-id="${o.id}">Vypraviť</button></div></div>`).join('')||'<p class="hint">Žiadna voľná dodávka – sledujte zásoby a čas operácie.</p>'}
   ${e.trips.map(j=>`<div class="world-load"><div><b>${esc(j.plate||'Vozidlo')}</b><span class="sub">${cn(j.from)} → ${cn(j.to)} · ${tf(j.w)} · ${j.loaded?'naložené':'na nakládku'}</span></div>${badge('Na ceste','pri')}</div>`).join('')}</div>
+  ${e.orders.length?`<button class="btn pri" data-a="fleet-plan" data-v="world" data-id="${e.id}">Hromadné vypravenie</button>`:''}
   ${compact?'':`<button class="btn sm" data-a="world-map" data-id="${e.id}" data-v="${e.region}">Operácia na mape</button>`}`:''}</article>`;
 }
 function worldOperationsPanel(){
@@ -3450,6 +3499,7 @@ function vTrh() {
   return `<div class="vh"><div><h1>Trh a konkurencia</h1><p>Nezávislé spoločnosti s vlastnými zákazkami, rozpočtom, flotilou a investíciami.</p></div></div>
   <div class="kpis"><div class="kpi"><span>Vaše poradie</span><b>${me.pos}. z ${rk.length}</b></div><div class="kpi"><span>Podiel na trhu</span><b>${(me.share * 100).toFixed(1).replace('.', ',')} %</b></div><div class="kpi"><span>Tržby 30 dní</span><b>${eur(me.rev)}</b></div><div class="kpi"><span>Na ďalšie miesto</span><b>${me.pos > 1 ? eur(rk[me.pos - 2].rev - me.rev) : '–'}</b><small>${me.pos > 1 ? esc(rk[me.pos - 2].n) : 'ste jednotka na trhu'}</small></div></div>
   ${worldOperationsPanel()}
+  ${fleetGroupPanel()}
   ${livingMarketPanel()}
   <section class="card"><div class="hd"><div><h2>Živá konkurencia</h2><span class="sub">${firms.filter(x=>x.status==='active').length} aktívnych firiem · ${firms.reduce((n,x)=>n+x.deployed,0)} jázd na cestách</span></div><button class="btn sm" data-a="rival-map-all">Mapa konkurencie</button></div><div class="bd"><div class="rival-grid">${firms.map(rivalCard).join('')||'<p class="hint">Žiadna samostatná konkurenčná firma.</p>'}</div><p class="hint">Konkurenti môžu prevziať nerezervované bežné náklady najskôr 90 minút pred vypršaním ponuky. Tvoje rezervácie, kontrakty a rozpracované zákazky zostávajú chránené.</p></div></section>
   <section class="card"><div class="hd"><h2>Rebríček</h2></div><div class="bd np">${table([{ h: '#', k: 'p' }, { h: 'Firma', k: 'n' }, { h: 'Sídlo', k: 'c' }, { h: 'Vozidlá', k: 'f', num: true }, { h: 'Spoľahlivosť', k: 'r', num: true }, { h: 'Tržby 30 dní', k: 'v', num: true }, { h: 'Podiel', k: 's' }, { h: '', k: 'a', act: true }],
@@ -4779,6 +4829,7 @@ document.addEventListener('click', e => {
     case 'fac-buy': facilityBuyModal();break;
     case 'fac-toggle': {const f=E.materialSite(id),key=b.dataset.v;if(f){const r=E.setMaterialFacility(id,key,!f[key]);if(r)toast(r,'warn');saveGame();render();}break;}
     case 'fac-rubble': facilityStockModal(id,'rubble');break;
+    case 'fleet-plan': fleetPlanModal(b.dataset.v==='world'?{world:id}:b.dataset.v==='city'?{city:command.city}: {},b.dataset.v==='city'?command.vids:[]);break;
     case 'world-map': {const e=E.worldOperations().active.find(x=>x.id===id);if(!e)break;filters.mapF='market';filters.livingRegion=e.region;filters.livingProduct=e.key;mapSel={k:'market-region',id:E.SK_KRAJE.indexOf(e.region)};command.on=false;const c=E.CITY[e.region];openMapAt([c.lon,c.lat],3.7);break;}
     case 'living-map': {filters.mapF='market';mapSel=null;command.on=false;const c=E.CITY.BB;openMapAt([c.lon,c.lat],3);break;}
     case 'living-open': filters.livingRegion=b.dataset.v;mapSel=null;location.hash='trh';break;

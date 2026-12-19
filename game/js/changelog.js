@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.96.0',d:'2026-12-19',items:[
+    'Fleet Operations – hromadné vypravenie až šiestich vnútroštátnych spotových prepráv z výberu dvanástich vozidiel od začiatku kariéry. Príkaz je priamo v operačnej mape, regionálnych operáciách a Zákazkách.',
+    'Plán priraďuje unikátne vozidlo, náves a vodiča, kontroluje zásoby, časovú rezervu, servis, kalendár, zmluvy, prázdne kilometre a minimálny odhadovaný zisk. Pred potvrdením ukáže nevypravené ponuky a overí aktuálnu dostupnosť.',
+    'Prehľad skupín, priebeh každej skutočnej jazdy, odhadovaný zisk, fakturácia a výsledok dokončených jázd. Uložené kariéry zachovajú aktívne skupiny; štandardná ekonomika sa nemení.'
+  ]},
   {v:'0.95.0',d:'2026-12-19',items:[
     'Living World – fiktívne regionálne operácie každých sedem herných dní. Obnova prístupu k lomu alebo štrkovni dočasne zníži jeho skutočnú výrobnú kapacitu, mobilizácia stavby zvýši mimoriadny dopyt.',
     'Regionálne zásobovacie centrum ponúka platené prepravy zo skutočných externých zásob. Vyberte vozidlo a vodiča priamo na mape alebo v prehľade operácie; dodávky po vyložení znižujú mimoriadny dopyt a môžu ukončiť operáciu pred termínom.',
