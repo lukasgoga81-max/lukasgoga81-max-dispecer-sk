@@ -985,6 +985,12 @@ function mapData() {
   }
   for (const st of s.sites) if (st.status === 'accepted' || st.status === 'running') { const c = E.CITY[st.city]; sites.push({ id: st.id, p: [c.lon + 0.03, c.lat - 0.02], title: `${st.kind} – ${cn(st.city)}`, cls: '' }); }
   for (const pr of s.projects || []) if (pr.status === 'active') { const c = E.CITY[pr.city]; sites.push({ id: pr.id, p: [c.lon - 0.03, c.lat - 0.025], title: `${pr.n} – ${cn(pr.city)}`, cls: 'proj' }); }
+  if(view==='mapa'&&!command.on&&['all','facilities'].includes(filters.mapF)){
+    for(const x of E.eastBoard())if(x.built&&x.dest){
+      const c=E.CITY[x.city],hub=x.type==='eastHub';
+      sites.push({id:x.built.pid,kind:'east',p:[c.lon+(hub ? .058 : -.058),c.lat+.042],cls:'facility external',label:hub?'L':x.type==='eastAuto'?'A':'D',title:x.n});
+    }
+  }
   if(view==='mapa'&&(filters.mapF==='facilities'||sel.k==='facility')){
     const fs=E.materialSites(),groups={};
     for(const f of fs){const c=E.CITY[f.city];const g=(groups[f.city]||=[]);g.push(f);}
@@ -1418,6 +1424,11 @@ function selDetail() {
     return `<div class="rival-heading"><b>${esc(x.name)}</b>${rivalStatus(x)}</div><p class="hint">${x.deployed} jázd · ${x.projects.filter(p=>p.status==='active').length} stavieb · ${x.bases.length} depá. D – depo, S – stavba, J – jazda.</p><div class="row wrap"><button class="btn pri sm" data-a="rival-detail" data-id="${x.id}">Detail firmy</button><button class="btn sm" data-a="mapclear">Všetky firmy</button></div>`;
   }
   if(k==='railterminal'){return '<b>'+esc(cn(mapSel.id))+'</b><p class="hint">Modelová železničná stanica · '+E.railwayNetwork().filter(r=>r.from===mapSel.id||r.to===mapSel.id).length+' napojení.</p><div class="row wrap"><button class="btn sm" data-a="rail-terminal-market" data-v="'+esc(mapSel.id)+'">Burza terminálu</button><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>';}
+  if(k==='east'){
+    const x=E.eastBoard().find(q=>q.built?.pid===Number(mapSel.id));
+    if(!x)return '';
+    return '<b>'+esc(x.n)+'</b><p class="hint">V prevádzke od '+E.fmtT(x.built.opened)+' · '+(x.type==='eastAuto'?'Diely prichádzajú z miest ':'Odberatelia · ')+esc(x.dest.map(c=>cn(c)).join(', '))+'</p><button class="btn sm ghost" data-a="mapclear">Zavrieť</button>';
+  }
   if(k==='port'){return '<b>'+esc(cn(mapSel.id))+'</b><p class="hint">Modelový prístav v európskej dopravnej sieti. Trajekty sú zobrazené prerušovanou čiarou.</p><button class="btn sm ghost" data-a="mapclear">Zavrieť</button>';}
   if(k==='facility'){
     const f=E.materialSite(mapSel.id);if(!f)return '';
@@ -2971,11 +2982,35 @@ function subPartnerModal(pid,index){
     act(a){if(a==='sub-negotiate'){const err=E.negotiateSub(pid,index,st.id,st.bid);MOD.err=err;if(!err){st.bid=Math.floor((selected()?.price||0)*.94);saveGame();}drawModal();}else if(a==='sub-order')modalAct(()=>E.subcontract(pid,index,st.id,st.quoted));}
   });
 }
+function eastPanel(){
+  const rows=E.eastBoard(),groups=[...new Set(rows.map(x=>x.group))];
+  const selected=groups.includes(filters.eastGroup)?filters.eastGroup:groups[0];
+  const listing=rows.filter(x=>x.group===selected).sort((a,b)=>Number(!!b.offer)-Number(!!a.offer));
+  return '<section class="bd" style="border-top:1px solid var(--line);border-bottom:1px solid var(--line)">'+
+    '<div class="row sp wrap"><h3>Rozvoj východu</h3>'+badge(rows.filter(x=>x.built).length+' / '+rows.length+' hotových','ok')+'</div>'+
+    '<p class="hint">Herný plán investícií · Po odovzdaní úseku sa otvoria ďalšie súťaže. Hotové areály pridávajú náklady na burzu prepráv.</p>'+
+    '<div class="row wrap" style="margin:10px 0">'+groups.map((g,i)=>'<button class="btn sm '+(selected===g?'pri':'')+'" data-a="east-group" data-id="'+i+'">'+esc(g)+' · '+rows.filter(x=>x.group===g&&x.offer).length+'</button>').join('')+'</div>'+
+    listing.map(x=>{
+      const o=x.offer,level=E.STATE_LVL[x.type],locked=level&&!E.unlocked(level);
+      const needs=[locked?'Úroveň '+E.FEATURES[level][0]:'',o?.minRep?'Spoľahlivosť '+o.minRep+' %':'',o?.minMachines?'Vlastné stroje · '+o.minMachines:''].filter(Boolean);
+      const ok=o&&!locked&&S().rep>=o.minRep&&S().machines.filter(m=>!m.hire).length>=o.minMachines;
+      const next=rows.filter(y=>y.needs?.includes(x.id)).map(y=>y.n);
+      const action=o?(o.myBid?badge('Podané · '+eur(o.myBid),'pri'):'<button class="btn sm '+(ok?'pri':'')+'" data-a="p-bid" data-id="'+o.id+'" '+(ok?'':'disabled')+'>'+(ok?'Podať ponuku':'Nesplnené podmienky')+'</button>'):
+        x.built?badge('V prevádzke','ok'):x.active?badge('Staviame','pri'):x.rival?badge('Stavia konkurencia','warn'):badge('Plán','');
+      const detail=o?'<b>'+eur(o.budget)+'</b> · '+dni(o.days)+' · ponuky do '+E.fmtT(o.bidUntil)+'<br>'+needs.join('  /  '):
+        x.rival?esc(x.rival.company)+' · dokončenie '+E.fmtT(x.rival.end):x.active?'Termín '+E.fmtT(x.active.deadline):
+        x.built?esc(x.built.company||S().company.name)+' · '+E.fmtT(x.built.opened):
+        'Čaká na dokončenie · '+esc(x.missing.join(' + '));
+      const link=x.dest?(x.type==='eastAuto'?'Dovoz dielov z miest ':'Prepravy do miest ')+x.dest.map(c=>cn(c)).join(', '):'';
+      return '<div style="padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere"><div class="row sp wrap"><b>'+esc(x.n)+'</b>'+action+'</div><div class="hint" style="margin-top:5px">'+detail+
+        (link?'<br>'+esc(link):'')+(next.length&&!x.built?'<br>Nadväzuje · '+esc(next.join(' / ')):'')+'</div></div>';
+    }).join('')+'</section><h3 style="padding:14px 16px 0">Celoslovenské súťaže</h3>';
+}
 function vProjekty() {
   const s = S(), t = tabs.projekty;
   const act = (s.projects || []).filter(p => p.status === 'active');
-  const mine = s.market.tenders.filter(x => x.myBid);
-  const tb = [['aktivne', 'Rozbehnuté', act.length], ['divizia','Stavebná divízia',E.constructionCrews().length], ['partneri','Subdodávatelia',E.subPartnerList().length],['infrastruktura','Cestná sieť',E.infrastructureList().length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
+  const mine = s.market.tenders.concat(s.east.offers).filter(x => x.myBid);
+  const tb = [['aktivne', 'Rozbehnuté', act.length], ['divizia','Stavebná divízia',E.constructionCrews().length], ['partneri','Subdodávatelia',E.subPartnerList().length],['infrastruktura','Cestná sieť',E.infrastructureList().length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length+s.east.offers.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
   let body;
   if (t === 'aktivne') {
     body = act.length ? `<div class="project-list">${act.map(projectCard).join('')}</div>` : '<div class="empty">Nemáte rozbehnutý žiadny projekt. Vyberte si ponuku klienta, prihláste sa do verejnej súťaže alebo začnite vlastnú stavbu.</div>';
@@ -2992,6 +3027,7 @@ function vProjekty() {
   } else if (t === 'sutaze') {
     body = table([{ h: 'Zákazka', k: 'n' }, { h: 'Obstarávateľ', k: 'o' }, { h: 'Podmienky', k: 'r' }, { h: 'Lehota výstavby', k: 'd' }, { h: 'Predpokladaná hodnota', k: 'b', num: true }, { h: 'Ponuky do', k: 'u' }, { h: '', k: 'a', act: true }],
       s.market.tenders.map(x => { const lk = E.STATE_LVL[x.type], locked = lk && !E.unlocked(lk); const ok = !locked && s.rep >= x.minRep && s.machines.filter(m=>!m.hire).length >= x.minMachines; return { n: `<b>${esc(x.n)}</b><span class="sub">${esc(x.no)} · ${cn(x.city)}</span>`, o: esc(x.client), r: `${x.minRep ? 'spoľahlivosť ' + x.minRep + ' %' : 'bez podmienok'}${x.minMachines ? `<br>${x.minMachines} vlastné stroje` : ''}`, d: dni(x.days), b: `<b>${eur(x.budget)}</b>`, u: E.fmtT(x.bidUntil), a: x.myBid ? badge('Podané: ' + eur(x.myBid), 'pri')+'<span class="sub">Viazané '+eur(x.deposit||0)+' · '+(x.bidScore||E.tenderScore(x,x.myBid)).total+' b.</span>' : `<button class="btn sm ${ok ? 'pri' : ''}" data-a="p-bid" data-id="${x.id}" ${ok ? '' : 'disabled'}>${ok ? 'Podať ponuku' : locked ? '🔒 Úroveň ' + E.FEATURES[lk][0] : 'Nespĺňate podmienky'}</button>` }; }), { empty: 'Momentálne nie je vypísaná žiadna súťaž.' });
+    body=eastPanel()+body;
     const res = (s.tenderResults || []);
     const held=mine.reduce((a,x)=>a+(x.deposit||0),0);
     const returned=res.reduce((a,x)=>a+(x.refund||0),0);
@@ -3124,7 +3160,7 @@ function tenderPreview(p,st){
   <p class="hint">Od zľavy 15 % má cena plný počet bodov. Pri rovnosti rozhodujú referencie, potom spoľahlivosť a cena. Zábezpeku dostanete späť aj pri prehre.</p></div>`;
 }
 function bidModal(id) {
-  const x = S().market.tenders.find(q => q.id === id); if (!x) return;
+  const x = S().market.tenders.concat(S().east.offers).find(q => q.id === id); if (!x) return;
   const st = { price: round100(x.budget * 0.90),scenario: "sub",margin:15,reserve:10 };
   openModal({ wide: true, title: `Ponuka do súťaže ${esc(x.no)}`, sub: `${esc(x.n)} · ${cn(x.city)} · ${esc(x.client)}`,
     body: () => `<div class="sum"><div><span>Predpokladaná hodnota</span><b>${eur(x.budget)}</b></div><div><span>Odhad subdodávok</span><b>${eur(x.est)}</b></div><div><span>Lehota výstavby</span><b>${dni(x.days)}</b></div><div><span>Vyhodnotenie</span><b>${E.fmtT(x.bidUntil)}</b></div></div>
@@ -4927,6 +4963,7 @@ document.addEventListener('click', e => {
     case 'crew-assign': constructionAssignModal(+b.dataset.p,+b.dataset.i); break;
     case 'crew-stop': confirmModal('Uvoľniť čatu?', 'Vykonané práce a náklady zostanú. Zvyšok môžete dokončiť inou čatou alebo subdodávateľom.', 'Uvoľniť',()=>E.stopConstruction(+b.dataset.p,+b.dataset.i)); break;
     case 'p-foreman': foremanModal(id); break;
+    case 'east-group': filters.eastGroup=[...new Set(E.eastBoard().map(x=>x.group))][id];render();break;
     case 'p-bid': bidModal(id); break;
     case 'road-focus': {const r=E.infrastructureList().find(x=>x.pid===id);if(r){filters.mapF='all';mapSel=null;openMapAt(r.pts[Math.floor(r.pts.length/2)],5);}break;}
     case 'p-bill': {publicProjectModal(id);break;}
