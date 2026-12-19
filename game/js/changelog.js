@@ -1,5 +1,8 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.3',d:'2026-12-20',items:[
+    'Kameňolom – voliteľný automatický predaj s denným cieľom a rezervou pre každú frakciu. Predvolených 150 t na frakciu. Spoločný limit 1 000 t denne sa pri nedostatku rozdelí pomerne.'
+  ]},
   {v:'0.99.2',d:'2026-12-20',items:[
     'Denný limit odberu externých zákazníkov sa zvýšil z 500 na 1 000 t na prevádzku. Pri priamom predaji vidíte, koľko ešte môžete dnes predať.'
   ]},

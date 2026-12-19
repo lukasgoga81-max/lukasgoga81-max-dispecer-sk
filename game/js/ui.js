@@ -3259,7 +3259,7 @@ function plantSummary(id){
   const q=E.plantInfo(id);if(!q)return '';
   return `<div class="plant-summary"><div class="row sp wrap"><b>Technika závodu · ${q.units.length}</b>${badge(q.mode==='own'?'Vlastná':'Externá výpomoc',q.missing.length?'warn':'pri')}</div>
   ${q.base>0?`<div class="row sp"><span>Kapacita techniky</span><b>${tf(q.rate)} / ${tf(q.base)}/h</b></div>${bar(q.rate/q.base*100,q.missing.length?'warn':'pri')}${q.missing.length?`<p class="warn sub">Chýba: ${esc(q.missing.join(', '))}</p>`:''}`:''}
-  <div class="row wrap"><button class="btn sm pri" data-a="plant-fleet" data-id="${id}">Priradiť techniku</button>${q.mix?`<button class="btn sm" data-a="quarry-config" data-id="${id}">Frakcie a kapacita</button>`:''}</div></div>`;
+  <div class="row wrap"><button class="btn sm pri" data-a="plant-fleet" data-id="${id}">Priradiť techniku</button>${q.mix?`<button class="btn sm" data-a="quarry-config" data-id="${id}">Frakcie a kapacita</button>${quarrySalesButton(id)}`:''}</div></div>`;
 }
 function plantFleetModal(id){
   const f=E.materialSite(id);if(!f?.own)return;
@@ -3289,6 +3289,36 @@ function plantProjectModal(id,key){
     foot:()=>'<button class="btn pri" data-a="plant-project-go">Vybrať a otvoriť dovoz</button>',
     change(t){if(t.id==='plant-project-target'){st.target=t.value;drawModal();}},
     act(a){if(a==='plant-project-go'){const [pid,i]=st.target.split(':').map(Number),err=E.setProjectSupplier(pid,i,id,key,{allowActive:true});if(err){MOD.err=err;drawModal();return;}closeModal();saveGame();render();if(E.phaseAvailable(E.P_(pid),E.P_(pid).phases[i]))phaseModal(pid,i);else toast('Vlastný zdroj bol nastavený.','ok');}}
+  });
+}
+function quarrySalesButton(id){
+  const q=E.quarrySales(id);
+  if(!q)return '';
+  return '<button class="btn sm '+(q.enabled?'pri':'')+'" data-a="quarry-sales" data-id="'+id+'">Automatický predaj · '+(q.enabled?'zapnutý':'vypnutý')+'</button>';
+}
+function quarrySalesModal(id){
+  const f=E.materialSite(id),q=E.quarrySales(id);if(!q)return;
+  const draft=q.rows.map(r=>({...r}));
+  let enabled=q.enabled;
+  const field=(k,name,label,value,max)=>`<label class="f" style="min-width:0">${label}<input type="number" inputmode="numeric" min="0" max="${max}" step="1" style="width:100%;min-width:0" id="qs-${name}-${k}" value="${esc(value)}"></label>`;
+  openModal({wide:true,title:'Automatický predaj',sub:esc(f.name),body:()=>`
+    <label class="check"><input type="checkbox" id="qs-on" ${enabled?'checked':''}> Predávať priamo v kameňolome</label>
+    <p class="hint">Zákazník si odvezie materiál za cenu priameho odberu. Predaj prebieha každú celú hodinu od 06:00 do 17:00 počas otvorenia lomu, aj pri zastavenej výrobe. Denný cieľ 0 vypne frakciu. Rezerva zostáva voľná navyše k rezerváciám.</p>
+    <div class="plant-kpis"><div><span>Automaticky dnes</span><b>${tf(q.rows.reduce((a,r)=>a+r.sold,0))}</b></div><div><span>Tržby dnes</span><b>${eur(q.revenue)}</b></div><div><span>Voľný limit</span><b>${tf(q.remaining)}</b></div></div>
+    <p class="hint">Všetky predaje spolu najviac ${tf(E.DAILY_SALE_LIMIT)} denne. Ak dostupné množstvo presiahne zvyšok limitu, rozdelí sa pomerne.</p>
+    <div class="plant-stock-list">${draft.map(r=>`<article style="padding:10px 0;border-top:1px solid var(--line)"><b>${esc(D.MATERIAL_PRODUCTS[r.key].n)}</b><div class="sub">Voľné ${tf(r.available)} · automaticky predané ${tf(r.sold)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${field(r.key,'target','Cieľ (t/deň)',r.target,E.DAILY_SALE_LIMIT)}${field(r.key,'reserve','Rezerva (t)',r.reserve,1000000)}</div></article>`).join('')}</div>`,
+    foot:()=>'<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="qs-save">Uložiť</button>',
+    act(a){
+      if(a!=='qs-save')return;
+      enabled=$('#qs-on').checked;
+      const targets={},reserves={};
+      for(const r of draft){
+        r.target=$('#qs-target-'+r.key).value;r.reserve=$('#qs-reserve-'+r.key).value;
+        targets[r.key]=r.target===''?NaN:Number(r.target);
+        reserves[r.key]=r.reserve===''?NaN:Number(r.reserve);
+      }
+      modalAct(()=>E.quarrySalesSet(id,enabled,targets,reserves));
+    }
   });
 }
 function quarryConfigModal(id){
@@ -3344,12 +3374,12 @@ function plantShipmentList(jobs,history=[]){
 function plantDetail(f){
   const ready=!(f.readyAt>S().t),storage=E.storageFacility(f),tab=tabs.plantDetail||'overview',q=E.plantInfo(f.id),recipe=f.recipe;
   const rawRows=()=>recipe?Object.entries(recipe).map(([k,r])=>`<article class="plant-stock-row"><div><b>${esc(D.MATERIAL_PRODUCTS[k].n)}</b><small>${tf(f.stock[k]||0)} · ${Math.round(r*100)} % receptúry</small></div><div class="plant-row-actions"><button class="btn sm pri" data-a="ind-order" data-id="${f.id}" data-v="${k}" ${ready?'':'disabled'}>Objednať</button><button class="btn sm" data-a="ind-rule" data-id="${f.id}" data-v="${k}">${E.industryRules(f.id).some(r=>r.key===k)?'Auto ✓':'Auto'}</button></div><details><summary>Stav zásobovania</summary>${industryRuleSummary(f.id,k)||'<span class="sub">Bez pravidla.</span>'}</details></article>`).join(''):storage?'<p class="sub">Príjem a doplnenie materiálu nájdeš v záložke Zásoby.</p>':f.type==='recycle'?`<button class="btn" data-a="fac-rubble" data-id="${f.id}">Prijať suť</button>`:'<p class="sub">Bez receptúry externých surovín.</p>';
-  const content=tab==='inputs'?rawRows():tab==='stock'?plantStockRows(f):tab==='fleet'?plantSummary(f.id):tab==='logistics'?plantShipmentList(S().jobs.filter(j=>j.order?.materialSiteId===f.id||j.order?.industry?.dest===f.id)): `<div class="plant-kpis"><div><span>Technika</span><b>${q.units.length}</b></div><div><span>Výkon</span><b>${tf(q.rate)}/h</b></div><div><span>Vyrobené</span><b>${tf(f.processed)}</b></div></div><div class="plant-kpis"><div><span>Obsluha</span><b class="plant-person">${esc(f.operator||'–')}</b></div><div><span>Opotrebenie</span><b>${Math.round(f.wear||0)} %</b></div><div><span>Príjmy</span><b>${eur(f.income)}</b></div></div><div class="row wrap">${recipe?`<button class="btn sm" data-a="ind-assign" data-id="${f.id}">Obsluha</button><button class="btn sm" data-a="ind-service" data-id="${f.id}" ${ready&&f.wear>0&&!(f.maintenanceUntil>S().t)?'':'disabled'}>Servis linky</button>`:''}${!storage&&!['soil','terminal'].includes(f.type)?`<button class="btn sm pri" data-a="fac-toggle" data-id="${f.id}" data-v="producing" ${ready?'':'disabled'}>${f.producing?'Zastaviť':'Spustiť'}</button>`:''}<button class="btn sm" data-a="fac-toggle" data-id="${f.id}" data-v="weekend">Víkend: ${f.weekend?'Áno':'Nie'}</button>${q.mix?`<button class="btn sm" data-a="quarry-config" data-id="${f.id}">Frakcie a kapacita</button>`:''}${f.type==='terminal'?`<button class="btn sm" data-a="chain-terminal-detail" data-id="${f.id}">Spravovať terminál</button>`:''}</div><p class="sub">Výrobné výdavky ${eur(f.expense)} · investície ${eur(f.investment)}</p>`;
+  const content=tab==='inputs'?rawRows():tab==='stock'?plantStockRows(f):tab==='fleet'?plantSummary(f.id):tab==='logistics'?plantShipmentList(S().jobs.filter(j=>j.order?.materialSiteId===f.id||j.order?.industry?.dest===f.id)): `<div class="plant-kpis"><div><span>Technika</span><b>${q.units.length}</b></div><div><span>Výkon</span><b>${tf(q.rate)}/h</b></div><div><span>Vyrobené</span><b>${tf(f.processed)}</b></div></div><div class="plant-kpis"><div><span>Obsluha</span><b class="plant-person">${esc(f.operator||'–')}</b></div><div><span>Opotrebenie</span><b>${Math.round(f.wear||0)} %</b></div><div><span>Príjmy</span><b>${eur(f.income)}</b></div></div><div class="row wrap">${recipe?`<button class="btn sm" data-a="ind-assign" data-id="${f.id}">Obsluha</button><button class="btn sm" data-a="ind-service" data-id="${f.id}" ${ready&&f.wear>0&&!(f.maintenanceUntil>S().t)?'':'disabled'}>Servis linky</button>`:''}${!storage&&!['soil','terminal'].includes(f.type)?`<button class="btn sm pri" data-a="fac-toggle" data-id="${f.id}" data-v="producing" ${ready?'':'disabled'}>${f.producing?'Zastaviť':'Spustiť'}</button>`:''}<button class="btn sm" data-a="fac-toggle" data-id="${f.id}" data-v="weekend">Víkend: ${f.weekend?'Áno':'Nie'}</button>${q.mix?`<button class="btn sm" data-a="quarry-config" data-id="${f.id}">Frakcie a kapacita</button>${quarrySalesButton(f.id)}`:''}${f.type==='terminal'?`<button class="btn sm" data-a="chain-terminal-detail" data-id="${f.id}">Spravovať terminál</button>`:''}</div><p class="sub">Výrobné výdavky ${eur(f.expense)} · investície ${eur(f.investment)}</p>`;
   return `<div class="plant-detail-head"><button class="btn sm" data-a="plant-back">‹ Všetky závody</button><div class="plant-detail-title"><div><h1>${esc(D.FACILITY_TYPES[f.type].n)}</h1><span class="sub">${cn(f.city)}</span></div>${badge(f.status,f.status==='V prevádzke'||f.status==='Otvorený sklad'?'ok':'warn')}</div><div class="row sp"><span>Obsadenosť skladu</span><b>${tf(f.total)} / ${tf(f.capacity)}</b></div>${bar(f.total/f.capacity*100)}${!ready?`<small>Dokončenie ${E.fmtT(f.readyAt)}</small>`:''}</div>${sectionTabs('plantDetail',plantTabs,tab)}<div class="plant-detail-body ${tab==='logistics'?'':'card bd'}">${content}</div>`;
 }
 function plantStockRows(f){
   const storage=E.storageFacility(f),all=!!filters.plantStockAll,products=storage&&!all?f.products.filter(p=>p.stock>0||E.industryRules(f.id).some(r=>r.key===p.key)||E.plantExportRules(f.id).some(r=>r.key===p.key)):f.products;
-  return `${storage?`<div class="row sp"><span class="sub">${products.length} z ${f.products.length} materiálov</span><button class="btn sm" data-a="plant-stock-toggle">${all?'Len používané':'Všetky materiály / doplniť'}</button></div>`:''}<div class="plant-stock-list">${products.map(p=>{
+  return `${f.type==='quarry'?quarrySalesButton(f.id):''}${storage?`<div class="row sp"><span class="sub">${products.length} z ${f.products.length} materiálov</span><button class="btn sm" data-a="plant-stock-toggle">${all?'Len používané':'Všetky materiály / doplniť'}</button></div>`:''}<div class="plant-stock-list">${products.map(p=>{
     const ownProject=p.key==='readymix'?E.plantConcreteProjects(f.id).length:E.plantProjectOptions(f.id,p.key).length,canTransfer=E.plantTransferDestinations(f.id,p.key).length,market=!['soil','rubble','readymix','asphalt','bitumen'].includes(p.key),rival=E.plantRivalOffers(f.id,p.key).some(o=>o.remaining>=1),ex=E.plantExportRules(f.id).find(r=>r.key===p.key);
     return `<article class="plant-stock-row"><div><b>${esc(p.name)}</b><small>Voľné ${tf(p.available)} · fyzicky ${tf(p.stock)}</small></div><div class="plant-row-actions">${p.available>0?`<button class="btn sm" data-a="fac-sell" data-id="${f.id}" data-v="${p.key}">Odber</button>`:''}${canTransfer?`<button class="btn sm" data-a="plant-transfer" data-id="${f.id}" data-v="${p.key}" ${p.available<1?'disabled':''}>Presunúť</button>`:''}${market||rival?`<button class="btn sm pri" data-a="plant-market" data-id="${f.id}" data-v="${p.key}" ${p.available<1?'disabled':''}>Odberatelia</button>`:p.available>0?`<button class="btn sm" data-a="ind-sale" data-id="${f.id}" data-v="${p.key}">S dopravou</button>`:''}${ownProject?`<button class="btn sm pri" data-a="${p.key==='readymix'?'plant-concrete':'plant-project'}" data-id="${f.id}" data-v="${p.key}">Na stavbu</button>`:''}${storage?`<button class="btn sm" data-a="ind-order" data-id="${f.id}" data-v="${p.key}">Doplniť</button><button class="btn sm" data-a="ind-rule" data-id="${f.id}" data-v="${p.key}">${E.industryRules(f.id).some(r=>r.key===p.key)?'Príjem auto ✓':'Príjem auto'}</button>`:''}${market?`<button class="btn sm" data-a="plant-export-rule" data-id="${f.id}" data-v="${p.key}">${ex?'Export auto ✓':'Export auto'}</button>`:''}</div>${storage?industryRuleSummary(f.id,p.key):''}${ex?`<small>Export: ${esc(ex.status)} · rezerva ${tf(ex.reserve)}</small>`:''}</article>`;
   }).join('')||(storage?'<p class="sub">Sklad je prázdny. Zvoľte Všetky materiály a doplňte zásoby alebo presuňte výrobky zo závodu.</p>':'<p class="sub">Príjem zeminy.</p>')}</div>`;
@@ -5006,6 +5036,7 @@ document.addEventListener('click', e => {
     case 'p-source': sourceModal(+b.dataset.p,+b.dataset.i);break;
     case 'plant-project': plantProjectModal(id,b.dataset.v);break;
     case 'plant-fleet': plantFleetModal(id);break;
+    case 'quarry-sales': quarrySalesModal(id);break;
     case 'quarry-config': quarryConfigModal(id);break;
     case 'fac-focus': {const f=E.materialSite(id);if(f){filters.mapF='facilities';mapSel={k:'facility',id};openMapAt([E.CITY[f.city].lon,E.CITY[f.city].lat],4);}break;}
     case 'ind-campus': filters.campusCity=b.dataset.v;location.hash='areal';break;

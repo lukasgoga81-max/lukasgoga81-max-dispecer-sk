@@ -6303,7 +6303,55 @@ const DAILY_SALE_LIMIT=1000;
 function saleRemaining(f){
   const a=siteData(f);
   const used=a.saleDay===ledgerDay(S.t)?a.saleToday||0:0;
-  return Math.max(0,DAILY_SALE_LIMIT-Math.round(used*10)/10);
+  return Math.max(0,(DAILY_SALE_LIMIT*10-Math.round(used*10))/10);
+}
+// Automatický odber priamo v lome. Rozpočet rozdeľujeme v desatinách tony.
+function quarrySales(id){
+  const f=materialSite(id);
+  if(!f?.own||f.type!=='quarry')return null;
+  const cfg=f.autoSales,day=ledgerDay(S.t),today=cfg?.day===day;
+  const rows=QUARRY_GRADES.map(key=>({
+    key,target:cfg?.targets[key]??150,reserve:cfg?.reserves[key]??0,
+    sold:today?cfg.sold[key]||0:0,available:availableMaterial(f,key)
+  }));
+  return {enabled:!!cfg?.enabled,rows,remaining:saleRemaining(f),revenue:today?cfg.revenue:0};
+}
+function quarrySalesSet(id,enabled,targets,reserves){
+  const f=materialSite(id),info=quarrySales(id);
+  if(!info||typeof enabled!=='boolean')return 'Vyberte vlastný kameňolom.';
+  const valid=(n,max)=>Number.isFinite(n)&&n>=0&&n<=max&&Number.isInteger(n);
+  if(QUARRY_GRADES.some(k=>!valid(targets?.[k],DAILY_SALE_LIMIT)||!valid(reserves?.[k],1000000)))
+    return 'Zadajte celé tony. Denný cieľ je 0 až '+DAILY_SALE_LIMIT+' t, rezerva nesmie byť záporná.';
+  const copy=obj=>Object.fromEntries(QUARRY_GRADES.map(k=>[k,obj[k]]));
+  f.autoSales={enabled,targets:copy(targets),reserves:copy(reserves),day:ledgerDay(S.t),
+    sold:Object.fromEntries(info.rows.map(r=>[r.key,r.sold])),revenue:info.revenue};
+  return '';
+}
+function tickQuarrySales(){
+  if(S.t%60!==0)return;
+  for(const f of S.materials?.owned||[]){
+    const cfg=f.autoSales;
+    if(f.type!=='quarry'||!cfg?.enabled||!facilityOpen(f))continue;
+    const day=ledgerDay(S.t);
+    if(cfg.day!==day){cfg.day=day;cfg.sold={};cfg.revenue=0;}
+    const {rows,remaining}=quarrySales(f.id);
+    if(remaining<.1)continue;
+    const wants=rows.map(r=>Math.max(0,Math.floor(Math.min(r.target-r.sold,r.available-r.reserve)*10+1e-7)));
+    const total=wants.reduce((a,b)=>a+b,0);
+    if(!total)continue;
+    const budget=Math.min(total,Math.round(remaining*10));
+    const shares=wants.map((n,i)=>({i,amount:Math.floor(n*budget/total),rest:n*budget%total}));
+    let extra=budget-shares.reduce((a,b)=>a+b.amount,0);
+    shares.sort((a,b)=>b.rest-a.rest||(a.i+day)%rows.length-(b.i+day)%rows.length);
+    for(const share of shares){
+      if(extra>0){share.amount++;extra--;}
+      if(!share.amount)continue;
+      const key=rows[share.i].key,qty=share.amount/10,before=siteData(f).income;
+      if(sellMaterial(f.id,key,qty))continue;
+      cfg.sold[key]=money2((cfg.sold[key]||0)+qty);
+      cfg.revenue=money2(cfg.revenue+siteData(f).income-before);
+    }
+  }
 }
 function sellMaterial(id,k,amount,expectedUnit=null){
   const f=materialSite(id),n=Number(amount);if(!f?.own||f.readyAt>S.t||!facilityProducts(f).includes(k)||!Number.isFinite(n)||n<=0||n>DAILY_SALE_LIMIT)return 'Neplatný predaj (najviac '+DAILY_SALE_LIMIT+' t).';
@@ -9814,7 +9862,7 @@ let simulationStage=null;
 function step() {
   simulationStage="Čas";S.t++;
   const mod = minOfDay(S.t);
-  simulationStage='Živý svet';if(S.t%1440===0)worldStartDay();simulationStage='Živá ekonomika';if(S.t%1440===0)tickLivingEconomy();simulationStage='Materiály';tickMaterials();simulationStage='Dielňa';tickWorkshop();simulationStage='Autobusy';tickPassenger();simulationStage='Obchod';tickBusiness();simulationStage='Železnica';tickRailway();simulationStage='Intermodálna doprava';tickIntegrated();
+  simulationStage='Živý svet';if(S.t%1440===0)worldStartDay();simulationStage='Živá ekonomika';if(S.t%1440===0)tickLivingEconomy();simulationStage='Materiály';tickMaterials();simulationStage='Dielňa';tickWorkshop();simulationStage='Autobusy';tickPassenger();simulationStage='Obchod';tickBusiness();tickQuarrySales();simulationStage='Železnica';tickRailway();simulationStage='Intermodálna doprava';tickIntegrated();
   simulationStage='Jazdy';for (const job of S.jobs.slice()) tickJob(job);
   simulationStage='Dodávky techniky';tickDeliveries();simulationStage='Servis';tickService();simulationStage='Servisná sieť';tickNetwork();simulationStage='Hodinové stavby';tickSites();
   simulationStage='Odpočinok vodičov';// odpočinok vodičov mimo jazdy
@@ -10708,6 +10756,6 @@ window.ENGINE = {
   CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, localBuildQuote, localExtraQuote, localExtraAccept, tempConstructionHire, tempConstructionExtend, tempConstructionList, constructionDepot, constructionDepotBuild, constructionStages, constructionStage, constructionReadiness, roadSections, setRoadSupply, concreteInfo, concreteSources, setConcretePlan, clearConcretePlan, concreteDispatchQuote, concreteDispatch, CONSTRUCTION_MAX_UNITS, constructionUnits, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   plantInfo,plantOptions,plantAssign,plantRelease,plantMode,quarryMix,quarryUpgrade,plantProjectVehicle,plantProjectFit,plantProjectDriver,projectSupplierEditable,plantProjectOptions,QUARRY_GRADES,
-  DAILY_SALE_LIMIT, saleRemaining, materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
+  DAILY_SALE_LIMIT, saleRemaining, quarrySales, quarrySalesSet, materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();
