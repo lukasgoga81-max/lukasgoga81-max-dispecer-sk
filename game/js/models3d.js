@@ -765,7 +765,9 @@ function dumper(o){
   const G=new T.Group(),cm=mat(mcolor(o),{r:.55,m:.2}),r=.47,W=1.49;
   G.add(box(3.2,.35,1.12,M.dark(),0,.55,0));axle(G,-1.05,r,W,.30);axle(G,1.18,r,W,.30);
   G.add(box(1.45,.41,1.18,cm,-.97,.94,0));opCab(G,-1.05,1.14,0,1.10,1.10,1.45,mcolor(o),true);
-  tipBox(G,o,1.62,.65,1.56,.06,.98,'#e1a62a',false);
+  const bed=new T.Group();bed.position.set(1.68,.98,0);G.add(bed);
+  const skip=tipBox(bed,o,1.62,.65,1.56,-1.62,0,'#e1a62a',false);
+  G.userData.rig={kind:'dumper',bed,setLoad:skip.set};
   G.add(box(.52,.38,.8,M.dark(),-1.49,.77,0));G.add(box(.18,.18,.38,M.steel(),0,.54,0));
   return G;
 }
@@ -781,6 +783,7 @@ function roller(o) {
   G.add(pos(prof([[-2.6, 0], [.6, 0], [.9, .5], [.6, 1.2], [-2.6, 1.2]], 1.8, cm, .1), 0, .9, 0));
   opCab(G, -.9, 2.1, 0, 1.6, 1.5, 1.6, col, false);
   G.add(box(.3, .4, 1.4, mat('#3a3e44'), -2.6, 1.6, 0));
+  G.userData.rig={kind:'roller',roll:d};
   if(o.id==='eis-miniroller')G.scale.set(.60,.68,.59);
   return G;
 }
@@ -819,20 +822,34 @@ function specialMachine(o,k){
   if(['mixer','pump','sweeper','water'].includes(k)){
     for(const x of [-2.4,-.9,2.4])axle(g,x,.55,2.5,.45);
     g.add(box(7.5,.5,2.4,M.frame(),0,.9,0));opCab(g,2.65,1.9,0,1.7,1.65,2.3,col);
-    if(k==='mixer'){drum(1.05,4,-.65,2);g.add(box(.8,.3,1.1,steel,-3.0,1.4,0));}
+    if(k==='mixer'){
+      const barrel=new T.Group();barrel.position.set(-.65,2,0);g.add(barrel);
+      const shell=cyl(1.05,1.05,4,steel,0,0,0,24);shell.rotation.z=Math.PI/2;barrel.add(shell);
+      for(const y of [-1,1])barrel.add(box(3,.09,.38,cm,0,y,0));
+      g.userData.rig={kind:k,drum:barrel};g.add(box(.8,.3,1.1,steel,-3.0,1.4,0));}
     if(k==='water'){drum(.95,4.6,-.6,1.95);g.add(box(.3,.3,2.4,steel,-3.3,.7,0));}
-    if(k==='pump'){g.add(box(4.5,.8,2.1,cm,-.7,1.5,0));for(let i=0;i<3;i++){const a=box(4.5,.25,.35,cm,-.4,2.2+i*.34,0);a.rotation.z=(i%2?.13:-.13);g.add(a);}g.add(box(1.2,.25,2.6,steel,-2.5,1.0,0));}
+    if(k==='pump'){
+      g.add(box(4.5,.8,2.1,cm,-.7,1.5,0),box(1.2,.25,2.6,steel,-2.5,1.0,0));
+      const lift=new T.Group(),elbow=new T.Group(),hose=new T.Group();
+      lift.position.set(-2.6,2.25,0);g.add(lift);lift.add(box(4.6,.24,.44,cm,2.3,0,0));
+      elbow.position.set(4.6,.32,0);lift.add(elbow);elbow.add(box(4.4,.23,.36,cm,-2.2,0,0));
+      hose.position.x=-4.4;elbow.add(hose);hose.add(cyl(.09,.1,2.2,dark,0,-1.1,0,8));
+      g.userData.rig={kind:k,lift,elbow,hose};
+    }
     if(k==='sweeper'){g.add(box(4,1.6,2.1,cm,-.7,1.95,0));for(const sign of [-1,1])g.add(cyl(.55,.55,.13,dark,.8,.2,sign*1.1,16));}
   }else if(k==='telehandler'){
     axle(g,1.55,.65,2.35,.53);axle(g,-1.55,.65,2.35,.53);g.add(box(4.2,.8,1.95,cm,0,1.05,0));opCab(g,-.45,2,-.55,1.3,1.5,1.0,col);
-    const arm=box(4.0,.38,.55,cm,.4,2.1,.4);arm.rotation.z=.25;g.add(arm);g.add(box(.18,1.0,.85,steel,2.5,2.25,.4));for(const z of [.12,.68])g.add(box(1.2,.08,.15,steel,3.0,1.8,z));
+    const lift=new T.Group(),fork=new T.Group();lift.position.set(-1.6,1.6,.4);g.add(lift);
+    lift.add(box(4,.38,.55,cm,2,0,0));fork.position.x=4;lift.add(fork);
+    fork.add(box(.18,1,.85,steel,0,0,0));for(const z of [-.28,.28])fork.add(box(1.2,.08,.15,steel,.55,-.45,z));
+    lift.rotation.z=.25;fork.rotation.z=-.25;g.userData.rig={kind:k,lift,fork};
   }else if(k==='grader'){
     for(const x of [-2.4,-1.0,3.15])axle(g,x,.65,2.6,.53);
     g.add(box(7.2,.55,.95,cm,0,1.05,0));g.add(box(2.4,1.2,1.7,cm,-1.8,1.65,0));opCab(g,-.45,2.35,0,1.4,1.4,1.6,col);
-    const b=box(.22,.65,3.4,steel,.95,.55,0);b.rotation.y=.35;g.add(b);
+    const b=box(.22,.65,3.4,steel,.95,.55,0);b.rotation.y=.35;g.add(b);g.userData.rig={kind:k,blade:b};
   }else{
     tracks(g,4.4,.95,.65,2.5);g.add(box(5.2,.7,2.4,cm,0,1.15,0));
-    if(k==='paver'){g.add(box(2.0,.7,3.2,steel,2.3,1.7,0));g.add(box(1.6,.3,3.6,steel,-2.7,.45,0));opCab(g,-.65,2.2,0,1.2,1.4,1.7,col,false);}
+    if(k==='paver'){g.add(box(2.0,.7,3.2,steel,2.3,1.7,0));const screed=box(1.6,.3,3.6,steel,-2.7,.26,0);g.add(screed);g.userData.rig={kind:k,screed};opCab(g,-.65,2.2,0,1.2,1.4,1.7,col,false);}
     else if(k==='milling'){g.add(box(4.4,1.4,2.4,cm,-.1,2.05,0));const a=box(4,.25,.8,steel,3.2,2.8,0);a.rotation.z=.3;g.add(a);opCab(g,-1.25,3,0,1.15,1.1,1.3,col,false);}
     else{g.add(box(3.0,1.55,2.3,cm,-.3,2.05,0));g.add(box(2.0,.35,2.6,steel,-2.4,2.8,0));const a=box(5,.25,.85,dark,2.8,2.4,0);a.rotation.z=.35;g.add(a);if(k==='screen'){const b=box(4,.22,1.0,steel,-3.0,2.4,1.35);b.rotation.z=-.25;g.add(b);}}
   }
