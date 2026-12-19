@@ -2837,7 +2837,7 @@ function phaseRows(p) {
     if(avail&&['dig','haul','material'].includes(ph.k)&&(!ph.mode||ph.mode==='own'||ph.k==='material')&&(ph.k!=='material'||left>0))act+=` <button class="btn sm ghost" data-a="cal-project" data-v="${ph.k}" data-p="${p.id}" data-i="${ph.i}">Naplánovať</button>`;
     const src=ph.k==='material'?E.projectSource(p,ph):null;
     const sourceInfo=src?E.siteInfo(src):null;
-    if(E.projectSupplierEditable(p,ph)&&E.sourceOptions(p,ph).length)act+=` <button class="btn sm ghost" data-a="p-source" data-p="${p.id}" data-i="${ph.i}">Zdroj materiálu</button>`;
+    if(E.projectSupplierEditable(p,ph)&&E.sourceOptions(p,ph).length)act+=` <button class="btn sm ghost" data-a="p-source" data-p="${p.id}" data-i="${ph.i}">Zmeniť miesto odberu</button>`;
     const productInfo=sourceInfo?.products.find(k=>k.key===ph.grade);
     const sourceTxt=productInfo?`<span class="sub">${sourceInfo.own?'Vlastná zásoba':eur(productInfo.price)+'/t'} · voľné ${tf(productInfo.available)} · ${sourceInfo.open?'otvorené':'zatvorené'} · front ${sourceInfo.queue}</span>`:'';
     const due = (ph.subDue || 0) + (ph.subContract ? ph.subContract.price : 0);
@@ -3219,7 +3219,7 @@ function plantProjectModal(id,key){
     body:()=>{const rows=options(),x=rows.find(x=>x.pid+':'+x.i===st.target);return `<label class="f">Stavba a materiálová fáza</label><select id="plant-project-target">${rows.map(r=>`<option value="${r.pid}:${r.i}" ${st.target===r.pid+':'+r.i?'selected':''}>${esc(r.name+' · '+cn(r.city)+' · '+r.phase)}</option>`).join('')}</select>${x?`<div class="cmd-metrics"><span><small>Voľný materiál</small><b>${tf(x.stock)}</b></span><span><small>Na jednu jazdu</small><b>${tf(x.w)}</b></span><span><small>Zostáva</small><b>${x.remaining} jázd</b></span></div>`:''}<p class="hint">Zmeníte zdroj tejto materiálovej fázy na vlastný závod. Cena materiálu sa neúčtuje druhýkrát. Ak už je dostupná jazda, môžete ihneď vybrať aj vozidlo závodu.</p>`;},
     foot:()=>'<button class="btn pri" data-a="plant-project-go">Vybrať a otvoriť dovoz</button>',
     change(t){if(t.id==='plant-project-target'){st.target=t.value;drawModal();}},
-    act(a){if(a==='plant-project-go'){const [pid,i]=st.target.split(':').map(Number),err=E.setProjectSupplier(pid,i,id,key);if(err){MOD.err=err;drawModal();return;}closeModal();saveGame();render();if(E.phaseAvailable(E.P_(pid),E.P_(pid).phases[i]))phaseModal(pid,i);else toast('Vlastný zdroj bol nastavený.','ok');}}
+    act(a){if(a==='plant-project-go'){const [pid,i]=st.target.split(':').map(Number),err=E.setProjectSupplier(pid,i,id,key,{allowActive:true});if(err){MOD.err=err;drawModal();return;}closeModal();saveGame();render();if(E.phaseAvailable(E.P_(pid),E.P_(pid).phases[i]))phaseModal(pid,i);else toast('Vlastný zdroj bol nastavený.','ok');}}
   });
 }
 function quarryConfigModal(id){
@@ -3658,13 +3658,14 @@ function projectSettingsModal(pid) {
 }
 function sourceModal(pid,i){
   const p=E.P_(pid),ph=p?.phases[i];if(!ph)return;
-  const choices=E.sourceOptions(p,ph).sort((a,b)=>Number(b.own)-Number(a.own)||a.distance-b.distance);if(!choices.length)return toast('Nie je dostupný vhodný zdroj.','warn');
+  const choices=E.sourceOptions(p,ph).sort((a,b)=>Number(b.stock>=ph.w)-Number(a.stock>=ph.w)||Number(b.own)-Number(a.own)||a.distance-b.distance);if(!choices.length)return toast('Nie je dostupný vhodný zdroj.','warn');
   const old=choices.find(x=>x.id===ph.sourceId&&x.grade===ph.grade)||choices[0];
-  const st={v:old.id+':'+old.grade};
-  openModal({title:'Zdroj materiálu',sub:esc(p.n),
-    body:()=>`<label class="f" for="source-choice">Prevádzka a materiál</label><select id="source-choice">${choices.map(x=>`<option value="${x.id}:${x.grade}" ${st.v===x.id+':'+x.grade?'selected':''}>${esc(x.name)} · ${esc(x.product)} · ${kmf(x.distance)} · ${x.own?'VLASTNÝ MATERIÁL':eur(x.price)+'/t'}</option>`).join('')}</select>${(()=>{const x=choices.find(x=>x.id+':'+x.grade===st.v);return x?`<div class="earth-grid" style="margin-top:12px"><div class="earth-kpi"><span>Materiál za jazdu</span><b>${eur(x.price*ph.w)}</b><small>${tf(ph.w)}</small></div><div class="earth-kpi"><span>Voľná zásoba</span><b>${tf(x.stock)}</b><small>Front ${x.queue}</small></div><div class="earth-kpi"><span>Trasa na stavbu</span><b>${kmf(x.distance)}</b></div></div>`:'';})()}<p class="hint">Herné ceny za tonu. Vlastný materiál neplatíte druhýkrát, výroba je už účtovaná. Pri subdodávke cena zahŕňa dopravu a materiál, platba až pri odovzdaní projektu.</p>`,
-    foot:()=>'<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="src-save">Vybrať zdroj</button>',
-    change(t){if(t.id==='source-choice'){st.v=t.value;drawModal();}},act(a){if(a==='src-save'){const [id,k]=st.v.split(':');modalAct(()=>E.setProjectSupplier(pid,i,+id,k));}}
+  const st={v:old.id+':'+old.grade,redirect:true},quote=()=>{const [id,k]=st.v.split(':');return E.projectSupplierChangeQuote(pid,i,+id,k,st.redirect);};
+  openModal({title:'Zmeniť miesto odberu',sub:esc(p.n),
+    body:()=>{const x=choices.find(x=>x.id+':'+x.grade===st.v),q=quote();return `<label class="f" for="source-choice">Prevádzka a materiál</label><select id="source-choice">${choices.map(x=>`<option value="${x.id}:${x.grade}" ${st.v===x.id+':'+x.grade?'selected':''}>${esc(x.name)} · ${esc(x.product)} · ${kmf(x.distance)} · ${x.own?'VLASTNÝ MATERIÁL':eur(x.price)+'/t'} · ${tf(x.stock)} voľné</option>`).join('')}</select>${x?`<div class="earth-grid" style="margin-top:12px"><div class="earth-kpi"><span>Materiál za jazdu</span><b>${eur(x.price*ph.w)}</b><small>${tf(ph.w)}</small></div><div class="earth-kpi"><span>Voľná zásoba</span><b>${tf(x.stock)}</b><small>Front ${x.queue}</small></div><div class="earth-kpi"><span>Trasa na stavbu</span><b>${kmf(x.distance)}</b></div></div>`:''}
+    ${q.waiting||q.loaded?`<label class="check" style="margin-top:12px"><input id="source-redirect" type="checkbox" ${st.redirect?'checked':''}> Presmerovať aj nenaložené vozidlá</label><p class="sub">${q.loaded} už naložených pokračuje na stavbu · ${q.redirected||0} presmerovaných</p><div class="plant-ships">${q.rows.map(r=>`<div class="plant-ship"><b>${esc(r.plate)} · ${tf(r.qty)}</b><small>${r.move?(r.keep?'Po dojazde aktuálneho úseku pokračuje na nový zdroj.':'Ihneď začne presun na nový zdroj.'):esc(r.reason)}</small></div>`).join('')}</div>`:''}${q.error?`<p class="warn">${esc(q.error)}</p>`:''}<p class="hint">Nový zdroj platí pre ďalšie jazdy. Naložené vozidlá a vyhradené jazdy dokončia pôvodný rozvoz. Pri presmerovaní sa rezervácia materiálu presunie na novú prevádzku; odjazdené kilometre zostanú zaúčtované.</p>`;},
+    foot:()=>`<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="src-save" ${quote().error?'disabled':''}>Potvrdiť zmenu</button>`,
+    change(t){if(t.id==='source-choice')st.v=t.value;if(t.id==='source-redirect')st.redirect=t.checked;drawModal();},act(a){if(a==='src-save'){const [id,k]=st.v.split(':');modalAct(()=>E.setProjectSupplier(pid,i,+id,k,{allowActive:true,redirect:st.redirect}));}}
   });
 }
 function phaseModal(pid, i) {

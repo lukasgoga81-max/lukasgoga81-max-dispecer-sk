@@ -1156,6 +1156,16 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#bidpct').innerText.includes('15') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('[data-a=vo-10]').click();document.querySelector('[data-a=b-go]').click()");
   assert.ok(await ev("ENGINE.S.market.tenders.some(t=>t.myBid && t.deposit>0 && t.bidScore) && document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
+  // An active material phase can change its source and move an unloaded truck's reservation.
+  const redirect=await ev(`(()=>{const E=ENGINE,s=E.newState({id:'redirect-test'},{name:'Presmerovanie test',hq:'PO',ico:'12345678'},{money:2000000,items:[['man-tgs-41']],staff:[['driver',['B','C1','C']]]},'normalna','free');E.setSimulationSpeed(0);s.tut={done:true};s.settings.evPopup=false;const p=E.buildProject('plocha','PO');p.status='active';s.projects.push(p);const ph=p.phases.find(x=>x.mat==='gravel');ph.w=10;ph.qty=3;let r=E.setProjectSupplier(p.id,ph.i,-105,'stone32');if(r)throw Error(r);const v=s.vehicles[0];r=E.materialRun(p.id,ph.i,v.id,v.drv);if(r)throw Error(r);return {pid:p.id,i:ph.i,vid:v.id}})()`);
+  await go('projekty');await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");
+  await until(()=>ev(`!!document.querySelector('[data-a=p-source][data-p="${redirect.pid}"][data-i="${redirect.i}"]')`));
+  await ev(`document.querySelector('[data-a=p-source][data-p="${redirect.pid}"][data-i="${redirect.i}"]').click()`);
+  assert.ok(await ev("document.querySelector('#source-redirect').checked && document.querySelector('#dlg').innerText.includes('Zmeniť miesto odberu')"));
+  await ev("(()=>{const x=document.querySelector('#source-choice');x.value='-101:stone32';x.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  assert.ok(await ev("document.querySelector('#dlg').innerText.includes('1 presmerovaných') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=src-save]').click()");
+  assert.ok(await ev(`ENGINE.P_(${redirect.pid}).phases[${redirect.i}].sourceId===-101 && ENGINE.S.jobs.find(j=>j.vid===${redirect.vid}).order.materialSiteId===-101 && document.querySelector('#modal').hidden`));
   assert.deepEqual(errors,[]);
 });
 

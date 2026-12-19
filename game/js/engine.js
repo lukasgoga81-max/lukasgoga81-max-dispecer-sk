@@ -1849,6 +1849,7 @@ function tickJob(job) {
       if(job.order.smallSupply&&S.money<smallSupplyCost(job.order)){s.label='Čaká na hotovosť na materiál';return;}
       const f=materialSite(job.order.materialSiteId);
       if(f){
+        if(!job.order.concreteBatch&&(siteData(f).stock[job.order.grade]||0)+1e-7<job.order.w){s.label='Nedostatok materiálu – zmeňte zdroj';return;}
         if(!facilityGate(f,'job:'+job.id,s.total)){
           const q=siteData(f).queue,u=q.find(x=>x.token==='job:'+job.id);
           s.left=u?.left||s.left;s.label=!facilityOpen(f)?'Prevádzka zatvorená':q[0]===u?'Nakládka / váženie':'Čaká na váhu / nakládku';return;
@@ -6947,18 +6948,69 @@ function sourceOptions(p,ph){
 }
 function projectSource(p,ph){const f=ph.sourceId&&materialSite(ph.sourceId);return f&&ph.from===f.node?f:null;}
 function projectSupplierEditable(p,ph){
-  return !!p&&p.status==='active'&&ph?.k==='material'&&ph.done<ph.qty&&(!ph.mode||ph.mode==='own')&&!ph.transit&&!ph.queued&&!ph.subQty&&!ph.subContract&&!S.jobs.some(j=>j.order?.projectId===p.id&&j.order.phase===ph.i)&&!calList().some(x=>calLive(x)&&x.kind==='material'&&x.pid===p.id&&x.phase===ph.i);
+  return !!p&&p.status==='active'&&ph?.k==='material'&&ph.done<ph.qty&&(!ph.mode||ph.mode==='own')&&!ph.queued&&!ph.subQty&&!ph.subContract&&!calList().some(x=>calPending(x)&&x.kind==='material'&&x.pid===p.id&&x.phase===ph.i);
+}
+function projectSupplierJobs(p,ph){
+  return S.jobs.filter(j=>j.order?.projectId===p.id&&j.order.phase===ph.i&&!j.order.concreteBatch);
+}
+function projectSupplierChangeQuote(pid,i,id,grade,redirect=true){
+  const p=P_(pid),ph=p?.phases[i],f=materialSite(id),bad=error=>({error,rows:[],loaded:0,waiting:0});
+  if(!projectSupplierEditable(p,ph))return bad('Najprv zrušte čakajúce rezervácie alebo dokončite dohodnutú subdodávku.');
+  if(!f||p.localBuild&&(countryOf(f.city)!==countryOf(p.city)||!f.own&&facilityDistance(f,p.city)>120)||f.readyAt>S.t||!facilityProducts(f).includes(grade)||!(SOURCE_PRODUCTS[ph.mat]||[]).includes(grade)||isForeign(f.city))return bad('Nevhodný materiál alebo prevádzka.');
+  const jobs=projectSupplierJobs(p,ph),rows=[];
+  let stock=availableMaterial(f,grade),funds=S.money,loaded=0;
+  // Waiting vehicles first. Preserve the current road leg if it is already underway.
+  for(const j of jobs.slice().sort((a,b)=>Number(b.steps[b.si]?.k==='wait')-Number(a.steps[a.si]?.k==='wait')||a.id-b.id)){
+    const o=j.order,at=j.steps.findIndex(x=>x.ev==='loaded'),step=j.steps[j.si],v=V(j.vid),d=P(j.did);
+    if(o.materialLoaded||at<0||j.si>at){loaded++;continue;}
+    const row={jid:j.id,plate:v?.plate||'',qty:o.w,reason:''};
+    if(o.materialSiteId===f.id&&o.grade===grade){row.reason='Už smeruje na zvolený zdroj.';rows.push(row);continue;}
+    if(!redirect){row.reason='Ponechaná pôvodná jazda.';rows.push(row);continue;}
+    if(!v||!d||!step||j.networkLinkId||v.plantId!=null&&v.plantId!==f.id||calList().some(x=>x.status==='running'&&x.jobs?.includes(j.id))){row.reason='Vyhradená jazda závodu, siete alebo kalendára.';rows.push(row);continue;}
+    if(stock+1e-7<o.w){row.reason='Na novom zdroji nie je voľná zásoba pre túto jazdu.';rows.push(row);continue;}
+    const price=f.own?0:o.w*sitePrice(f,grade);
+    if(funds<price){row.reason='Nedostatok hotovosti na nový materiál.';rows.push(row);continue;}
+    const keep=step.k==='drive'&&step.done>1e-7,from=keep?step.to:v.city||step.from||o.from;
+    if(!CITY[from]){row.reason='Poloha vozidla nie je dostupná.';rows.push(row);continue;}
+    const extra=route(from,f.node),loadedRoute=route(f.node,p.city);
+    const remaining=keep?travelTime(step.r||route(step.from,step.to),speedOf(v),step.done):0;
+    const drive=remaining+travelTime(extra,speedOf(v))+travelTime(loadedRoute,speedOf(v));
+    const time=(j.pause?.left||0)+Math.ceil(drive*1.35)+12+loadMin(v)+Math.ceil(Math.max(0,(d.day||0)+drive-540)/540)*660+Math.ceil(Math.max(0,(d.cont||0)+drive-270)/270)*45;
+    // Include a conservative gate-opening allowance rather than risk a scheduled service or contract.
+    let gate=S.t+time;for(let n=0;n<8*1440&&!facilityOpen(f,gate);n++)gate++;
+    const end=gate+60,o2={...o,from:f.node,to:p.city,km:Math.round(loadedRoute.len)};
+    const guard=calendarGuard(calVehicleKeys(v.id,d.id,j.did2),end)||homeOrderFit(v,d,o2,{time:end-S.t,tot:roadKm(extra)+roadKm(loadedRoute)})||contractSlots(v).find(({c,t})=>end+homeTravel(v,p.city,d,drive,c.from)>t+60)&&'Jazda ohrozuje rámcovú zmluvu.';
+    if(guard){row.reason=typeof guard==='string'?guard:'Jazda ohrozuje rámcovú zmluvu.';rows.push(row);continue;}
+    stock-=o.w;funds-=price;rows.push({...row,move:true,keep,from,price});
+  }
+  return {error:'',rows,loaded,redirected:rows.filter(r=>r.move).length,waiting:rows.length,stock};
 }
 function plantProjectOptions(id,key){
   const f=materialSite(id);if(!f?.own||!facilityProducts(f).includes(key)||f.readyAt>S.t)return [];
   return S.projects.filter(p=>p.status==='active').flatMap(p=>p.phases.filter(ph=>projectSupplierEditable(p,ph)&&(SOURCE_PRODUCTS[ph.mat]||[]).includes(key)&&(!p.localBuild||countryOf(f.city)===countryOf(p.city))).map(ph=>({pid:p.id,i:ph.i,name:p.n,city:p.city,phase:ph.n,remaining:Math.max(0,subcontractLeft(ph)),w:ph.w,stock:availableMaterial(f,key)})));
 }
-function setProjectSupplier(pid,i,id,grade){
+function setProjectSupplier(pid,i,id,grade,options={}){
   const p=P_(pid),ph=p?.phases[i],f=materialSite(id);
-  if(!projectSupplierEditable(p,ph))return 'Najprv dokončite alebo zrušte rozpracované jazdy, rezervácie a subdodávky.';
-  if(!f||p.localBuild&&(countryOf(f.city)!==countryOf(p.city)||!f.own&&facilityDistance(f,p.city)>120)||f.readyAt>S.t||!facilityProducts(f).includes(grade)||!(SOURCE_PRODUCTS[ph.mat]||[]).includes(grade))return 'Nevhodný materiál alebo prevádzka.';
+  if(!projectSupplierEditable(p,ph))return 'Najprv dokončite alebo zrušte rezervácie a subdodávky.';
+  if(!options.allowActive&&projectSupplierJobs(p,ph).length)return 'Potvrďte zmenu zdroja pri rozpracovaných jazdách.';
+  const q=projectSupplierChangeQuote(pid,i,id,grade,options.redirect===true);
+  if(q.error)return q.error;
+  // Every retained job has its own source, price, route and grade. Changing the phase does not rewrite it.
+  for(const row of q.rows.filter(x=>x.move)){
+    const j=J(row.jid),o=j.order,old=materialSite(o.materialSiteId),step=j.steps[j.si];
+    if(old)siteData(old).queue=siteData(old).queue.filter(x=>x.token!=='job:'+j.id);
+    o.from=f.node;o.materialSiteId=f.id;o.grade=grade;o.materialPrice=sitePrice(f,grade);delete o.localPurchase;
+    o.title=D.MATERIAL_PRODUCTS[grade].n+' – '+p.n;o.km=Math.round(km(f.node,p.city));delete o.materialLoaded;
+    const next=[makeDrive(row.from,f.node,false,'Presmerovanie na nový zdroj'),makeWait(12,'Nakládka a váženie','loaded'),makeDrive(f.node,p.city,true),makeWait(loadMin(V(j.vid)),'Vykládka','delivered')];
+    if(row.keep){
+      // Finish the in-progress road segment (never teleport or charge distance twice), then continue without loading at the previous source.
+      j.steps.splice(j.si+1,j.steps.length,next[0],...next.slice(1));step.label='Presmerovanie – dojazd aktuálneho úseku';
+    }else{
+      j.steps.splice(j.si,j.steps.length,...next);enterStep(j);
+    }
+    emit('info',row.plate+': zmena odberu na '+f.name+' pre '+p.n+'.');
+  }
   ph.sourceId=f.id;ph.grade=grade;ph.from=f.node;delete ph.localPurchase;ph.n=D.MATERIAL_PRODUCTS[grade].n+' – '+f.name;
-  // Dodávateľská cena je vrátane materiálu a prepravy. Vlastný materiál je už vyrobený.
   ph.unitSub=round((p.localBuild?50:190)+facilityDistance(f,p.city)*2.7+ph.w*(f.own?0:sitePrice(f,grade)),10);
   return '';
 }
@@ -10487,6 +10539,6 @@ window.ENGINE = {
   CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, localBuildQuote, localExtraQuote, localExtraAccept, tempConstructionHire, tempConstructionExtend, tempConstructionList, constructionDepot, constructionDepotBuild, constructionStages, constructionStage, constructionReadiness, roadSections, setRoadSupply, concreteInfo, concreteSources, setConcretePlan, clearConcretePlan, concreteDispatchQuote, concreteDispatch, CONSTRUCTION_MAX_UNITS, constructionUnits, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   plantInfo,plantOptions,plantAssign,plantRelease,plantMode,quarryMix,quarryUpgrade,plantProjectVehicle,plantProjectFit,plantProjectDriver,projectSupplierEditable,plantProjectOptions,QUARRY_GRADES,
-  materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
+  materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();
