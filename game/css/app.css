@@ -1380,4 +1380,4 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .plant-frac input{width:72px;min-width:0}.plant-unit .btn{flex-shrink:0}
 @media(max-width:540px){.plant-fracs{grid-template-columns:1fr}.plant-unit{align-items:flex-start}.plant-unit .btn{font-size:.77rem}}
 
-.fac-own .fac-list>div{flex-wrap:wrap}.fac-own .fac-list>div>span{min-width:110px}.fac-own .fac-list .btn{flex-shrink:0}
+.fac-card .fac-list>div{flex-wrap:wrap}.fac-card .fac-list>div>span{min-width:110px}.fac-card .fac-list .btn{flex-shrink:0}

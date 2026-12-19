@@ -915,6 +915,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev(`(()=>{const t=document.querySelector('#source-choice');t.value='${precast.id}:precast';t.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-a=src-save]').click()})()`);
   assert.ok(await ev(`ENGINE.P_(${precast.pid}).phases[${precast.i}].sourceId===${precast.id}`));
   await go('materialy');
+  await ev("(()=>{const t=document.querySelector('#fac-type');t.value='own';t.dispatchEvent(new Event('change',{bubbles:true}));const r=document.querySelector('#fac-region');r.value='all';r.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await until(()=>ev(`!!document.querySelector('[data-a=plant-project][data-id="${precast.id}"][data-v=precast]')`));
   await ev(`document.querySelector('[data-a=plant-project][data-id="${precast.id}"][data-v=precast]').click()`);
   await until(()=>ev("!!document.querySelector('#plant-project-target')"));
