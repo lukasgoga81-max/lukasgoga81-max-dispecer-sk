@@ -459,6 +459,7 @@ function s3dInfo(o) {
 const NAVI = {
   zeleznica:'<rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 12h14M8 19l-2 3m10-3 2 3M8 16h1m6 0h1M12 3v9"/>',
   autobusy: '<rect x="4" y="3" width="16" height="16" rx="3"/><path d="M4 13h16M8 19v2M16 19v2M8 16h.01M16 16h.01M12 3v10"/>',
+  vyroba:'<path d="M3 20V10l6-4v7l6-4v4l6-4v11H3zM6 17h2m4 0h2m4 0h1M5 8V3h3v3"/>',
   upozornenia:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
   ekonomika:'<path d="M3 19h18M5 15l4-4 4 3 6-8M15 6h4v4"/>',
   online: '<path d="M3 7h17l-4-4M20 7l-4 4M21 17H4l4 4M4 17l4-4"/>',
@@ -506,7 +507,7 @@ function table(cols, rows, opts = {}) {
   return `<div class="tw"><table class="t stack"><thead><tr>${cols.map(c => `<th class="${c.num ? 'num' : ''}">${c.h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr class="${r._click ? 'click' : ''}" ${r._click ? `tabindex="0" data-a="${r._click}" data-id="${r._id}"` : ''}>${cols.map((c, i) => `<td data-l="${esc(c.h)}" class="${c.num ? 'num' : ''}${i === 0 ? ' first' : ''}${c.act ? ' act' : ''}${c.mobileWide ? ' mobile-wide' : ''}">${r[c.k] == null || r[c.k] === '' ? '' : `<div class="cv">${r[c.k]}</div>`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function toast(msg, tone = 'info') {
-  const box = $('#toasts'); while (box.children.length >= 4) box.firstChild.remove();
+  const box = $('#toasts'); if(!box)return; while (box.children.length >= (window.matchMedia('(max-width: 1023px)').matches?1:4)) box.firstChild.remove();
   const el = document.createElement('div'); el.className = 'toast ' + tone; el.textContent = msg; box.append(el);
   setTimeout(() => el.remove(), 5000);
 }
@@ -776,7 +777,7 @@ function rnd8() { return 50000000 + Math.floor(Math.random() * 49999999); }
 
 /* ---------- aplikácia ---------- */
 const ROUTES = [
-  ['Prevádzka', [['prehlad', 'Prehľad'], ['upozornenia', 'Upozornenia'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['kalendar', 'Dispečerský kalendár'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty'], ['materialy', 'Kameňolomy a materiál']]],
+  ['Prevádzka', [['prehlad', 'Prehľad'], ['upozornenia', 'Upozornenia'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['kalendar', 'Dispečerský kalendár'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty'], ['vyroba', 'Výrobné závody'], ['materialy', 'Kameňolomy a materiál']]],
   ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci'], ['pobocky', 'Pobočky']]],
   ['Osobná doprava', [['autobusy', 'Autobusová doprava']]],
   ['Železničná doprava', [['zeleznica', 'Nákladná železnica']]],
@@ -784,7 +785,7 @@ const ROUTES = [
   ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
   ['Firma', [['kampan', 'Kampaň'], ['areal', 'Areál firmy'], ['kariera', 'Kariéra'], ['financie', 'Financie'], ['ekonomika','Ekonomika zákaziek'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['prirucka', 'Príručka'], ['nastavenia', 'Nastavenia']]]
 ];
-const MOBILE_NAV = [['prehlad', 'Prehľad'], ['zakazky', 'Zákazky'], ['dispecing', 'Dispečing'], ['flotila', 'Flotila'], ['areal', 'Areál']];
+const MOBILE_NAV = [['prehlad', 'Prehľad'], ['areal', 'Areál'], ['projekty', 'Stavby'], ['dielna', 'Servis'], ['vyroba', 'Výroba']];
 const routeIcon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg>`;
 const compactNav = window.matchMedia('(max-width: 1023px)');
 const navCount = n => n > 99 ? '99+' : n || '';
@@ -835,6 +836,7 @@ let dealerSel = null, mapSel = null, mapPendingFocus = null, userMenu = false;
 let mapView = null;
 function startApp() {
   command=newCommand();
+  filters.plantId=null;filters.plantCity='all';tabs.vyroba='plants';tabs.plantDetail='overview';
   railCity=null;
   renderedView = null;
   marketState = newMarketState();
@@ -895,7 +897,7 @@ function header(full=true) {
   $('#more-nav').classList.toggle('on', !MOBILE_NAV.some(([k]) => k === view));
   const al=alerts(), decisions=(s.events||[]).length, urgent=al.filter(a=>a[0]==='bad').length;
   const note=$('#header-alert-count'); if(note){const count=al.length+decisions;note.hidden=!count;note.textContent=navCount(count);note.classList.toggle('critical',urgent>0||decisions>0);$('#header-alert').setAttribute('aria-label',count?'Upozornenia ('+count+')':'Upozornenia – bez nových');}
-  const bc = { zakazky: '', dispecing: s.jobs.filter(j=>!E.workshopJourney(j)).length || '', flotila:E.garageInfo().pending||'', prehlad: urgent+decisions||'' };
+  const bc = { zakazky: '', dispecing: s.jobs.filter(j=>!E.workshopJourney(j)).length || '', dielna:E.garageInfo().pending||'', projekty:s.projects.filter(p=>p.status==='active').length||'', vyroba:'', prehlad:'' };
   document.querySelectorAll('#bnav [data-bnb]').forEach(i => { const v = navCount(bc[i.dataset.bnb]); if (i.textContent !== String(v)) i.textContent = v; });
 }
 function route() {
@@ -1178,7 +1180,7 @@ function mobileCommand(s,al,onRoad,act){
 }
 function vUpozornenia(){
   const s=S(), al=alerts(), sorted=[...al].sort((a,b)=>({bad:0,warn:1,info:2}[a[0]]??3)-({bad:0,warn:1,info:2}[b[0]]??3));
-  return `<div class="vh"><div><h1>Upozornenia</h1><p>Rozhodnutia a aktuálny stav prevádzky.</p></div><a class="btn" href="#prehlad">Prehľad</a></div>${eventsCard()}<section class="card"><div class="hd"><h2>Prevádzkové upozornenia</h2>${badge(al.length,al.some(a=>a[0]==='bad')?'bad':al.length?'warn':'ok')}</div><div class="bd np">${sorted.length?`<ul class="alerts notification-list">${sorted.map(([tone,msg])=>`<li><span class="dot ${tone}"></span><div><b class="${tone}">${tone==='bad'?'Kritické':tone==='warn'?'Pozor':'Informácia'}</b><span>${esc(msg)}</span></div></li>`).join('')}</ul>`:'<div class="empty">Všetko je v poriadku.</div>'}</div></section>`;
+  return `<div class="vh"><div><h1>Upozornenia</h1><p>Rozhodnutia a aktuálny stav prevádzky.</p></div><a class="btn" href="#prehlad">Prehľad</a></div>${eventsCard()}<section class="card"><div class="hd"><h2>Prevádzkové upozornenia</h2>${badge(al.length,al.some(a=>a[0]==='bad')?'bad':al.length?'warn':'ok')}</div><div class="bd np">${sorted.length?`<ul class="alerts notification-list">${sorted.map(([tone,msg])=>`<li><span class="dot ${tone}"></span><div><b class="${tone}">${tone==='bad'?'Kritické':tone==='warn'?'Pozor':'Informácia'}</b><span>${esc(msg)}</span></div></li>`).join('')}</ul>`:'<div class="empty">Všetko je v poriadku.</div>'}</div></section><section class="card"><div class="hd"><h2>História udalostí</h2></div><div class="bd np"><ul class="alerts notification-list">${(s.log||[]).filter(x=>['ok','warn','bad'].includes(x.type)).slice(0,40).map(x=>`<li><span class="dot ${esc(x.type)}"></span><div><b>${E.fmtT(x.t)}</b><span>${esc(x.msg)}</span></div></li>`).join('')||'<li>Bez udalostí.</li>'}</ul></div></section>`;
 }
 function vPrehlad() {
   const s = S(), al = alerts();
@@ -2922,7 +2924,7 @@ function vMaterialy(){
   ${f.market?`<p class="sub">Výroba pri uzávierke ${tf(f.market.produced)} / ${tf(f.market.capacity)} · externý odber ${tf(Object.values(f.market.offtake||{}).reduce((a,b)=>a+b,0))}${f.market.inputMissing?' · <b class="warn">Nedostatok surovín</b>':''}</p>`:''}
   <div class="fac-list">${f.products.map(k=>`<div><span>${esc(k.name)}<small>Voľné ${tf(k.available)}</small></span><b>${f.own?'Vlastné':eur(k.price)+'/t'}</b>${f.own?`<button class="btn sm" data-a="fac-sell" data-id="${f.id}" data-v="${k.key}" ${k.available<=0?'disabled':''}>Predať</button> <button class="btn sm" data-a="supply-contract" data-id="${f.id}" data-v="${k.key}">Zmluvný odber</button>${E.plantProjectOptions(f.id,k.key).length?` <button class="btn sm" data-a="plant-project" data-id="${f.id}" data-v="${k.key}">Na stavbu</button>`:''}`:''}</div>`).join('')}
   ${f.soil?`<div><span>Príjem čistej zeminy<small>Prijaté ${tf(f.received)}${f.free==null?'':' · voľné '+tf(f.free)}</small></span><b>${eur(f.fee)}/t</b></div>`:''}</div>
-  ${f.own?`<div class="fac-own">${bar(f.total/f.capacity*100)}<span class="sub">Obsadené ${tf(f.total)} z ${tf(f.capacity)}</span>${f.type==='recycle'?`<span class="sub">Suť ${tf(f.raw)} · zvyšok z recyklácie ${tf(f.waste)} (náklad likvidácie zahrnutý)</span><button class="btn sm" data-a="fac-rubble" data-id="${f.id}">Prijať suť od dodávateľa</button>`:''}<span class="sub">Prevádzkové náklady ${eur(f.expense)} · predaj ${eur(f.income)}</span>${plantSummary(f.id)}<div class="row">${!['soil','warehouse'].includes(f.type)?`<button class="btn sm ${f.producing?'pri':''}" data-a="fac-toggle" data-id="${f.id}" data-v="producing">Výroba: ${f.producing?'Áno':'Nie'}</button>`:''}<button class="btn sm ${f.weekend?'pri':''}" data-a="fac-toggle" data-id="${f.id}" data-v="weekend">Víkend: ${f.weekend?'Áno':'Nie'}</button></div></div>`:''}
+  ${f.own?`<div class="fac-own">${bar(f.total/f.capacity*100)}<span class="sub">Obsadené ${tf(f.total)} z ${tf(f.capacity)}</span>${f.type==='recycle'?`<span class="sub">Suť ${tf(f.raw)} · zvyšok z recyklácie ${tf(f.waste)} (náklad likvidácie zahrnutý)</span><button class="btn sm" data-a="fac-rubble" data-id="${f.id}">Prijať suť od dodávateľa</button>`:''}<span class="sub">Prevádzkové náklady ${eur(f.expense)} · predaj ${eur(f.income)}</span>${plantSummary(f.id)}<button class="btn sm pri" data-a="plant-open" data-id="${f.id}">Otvoriť závod</button><div class="row">${!['soil','warehouse','distribution'].includes(f.type)?`<button class="btn sm ${f.producing?'pri':''}" data-a="fac-toggle" data-id="${f.id}" data-v="producing">Výroba: ${f.producing?'Áno':'Nie'}</button>`:''}<button class="btn sm ${f.weekend?'pri':''}" data-a="fac-toggle" data-id="${f.id}" data-v="weekend">Víkend: ${f.weekend?'Áno':'Nie'}</button></div></div>`:''}
   <div class="row sp"><span class="sub">Front ${f.queue} · ${f.wait} min obsluhy</span>${f.own&&E.industryCampuses().includes(f.city)?`<button class="btn sm" data-a="ind-campus" data-v="${f.city}">Areál</button>`:''}<button class="btn sm" data-a="fac-focus" data-id="${f.id}">Na mape</button></div></article>`).join('')||'<div class="empty">Žiadne prevádzky pre tento filter.</div>'}</div></div></section>
   <section class="card" style="margin-top:14px"><div class="hd"><h2>Pohyby materiálu</h2></div><div class="bd np">${table([{h:'Dátum',k:'t'},{h:'Prevádzka',k:'f'},{h:'Pohyb',k:'n'},{h:'Množstvo',k:'q',num:true},{h:'Platba',k:'a',num:true}],(S().materials?.entries||[]).slice(0,20).map(x=>({t:E.fmtT(x.t),f:esc(E.materialSite(x.id)?.name||'Prevádzka'),n:esc(x.txt),q:tf(x.tonnes),a:x.amount?eur(x.amount):'–'})),{empty:'Zatiaľ bez pohybov.'})}</div></section>
   <p class="hint" style="margin-top:10px">Reálne názvy lokalít, orientačné napojenie na cestnú sieť. Sortiment, ceny, zásoby, prevádzkový čas (06:00 – 18:00), kapacity a investície sú herné, nie aktuálny cenník ani povolenia. Zdroj a cieľ vyberiete v stavebnom projekte pred nasadením techniky.</p>`;
@@ -2931,11 +2933,11 @@ function facilityBuyModal(city=null,type=null){
   const st={type:type||'soil',city:city||S().company.hq,product:'stone32'};
   openModal({title:'Zriadiť vlastnú materiálovú prevádzku',
   body:()=>`<label class="f" for="fac-buy-type">Typ</label><select id="fac-buy-type">${Object.entries(D.FACILITY_TYPES).map(([k,x])=>`<option value="${k}" ${st.type===k?'selected':''}>${esc(x.n)} · ${eur(x.price)}</option>`).join('')}</select>
-  <label class="f" for="fac-buy-city" style="margin-top:12px">Mesto</label><select id="fac-buy-city">${(city?[city]:(D.FACILITY_TYPES[st.type].recipe||st.type==='warehouse')?E.industryCampuses().filter(c=>!E.isForeign(c)):E.CITY_IDS.filter(c=>!E.isForeign(c))).map(c=>`<option value="${c}" ${c===st.city?'selected':''}>${esc(cn(c))}</option>`).join('')}</select>
+  <label class="f" for="fac-buy-city" style="margin-top:12px">Mesto</label><select id="fac-buy-city">${(city?[city]:(D.FACILITY_TYPES[st.type].recipe||['warehouse','distribution'].includes(st.type))?E.industryCampuses().filter(c=>!E.isForeign(c)):E.CITY_IDS.filter(c=>!E.isForeign(c))).map(c=>`<option value="${c}" ${c===st.city?'selected':''}>${esc(cn(c))}</option>`).join('')}</select>
   ${st.type==='quarry'?'<p class="hint">Drviaca a triediaca linka – sedem frakcií súčasne, nastaviteľný pomer a rozšírenie kapacity.</p>':''}
-  <p class="hint">Kapacita ${tf(D.FACILITY_TYPES[st.type].capacity)}. ${st.type==='warehouse'?'Výstavba '+D.FACILITY_TYPES[st.type].days+' dní · príjem a výdaj materiálu':D.FACILITY_TYPES[st.type].recipe?'Výstavba '+D.FACILITY_TYPES[st.type].days+' dní · vyžaduje obsluhu a dodávané suroviny':st.type==='quarry'?'Výroba z vlastného ložiska':st.type==='recycle'?'Výroba z dodanej triedenej sute, 90 % recyklát, 10 % zvyšok na likvidáciu':'Príjem čistej výkopovej zeminy'}. Herná investícia zahŕňa areál aj pevnú technológiu. Mobilné stroje a vozidlá prideľte zvlášť alebo zvoľte platenú externú obsluhu.</p>`,
+  <p class="hint">Kapacita ${tf(D.FACILITY_TYPES[st.type].capacity)}. ${['warehouse','distribution'].includes(st.type)?'Výstavba '+D.FACILITY_TYPES[st.type].days+' dní · príjem a výdaj materiálu':D.FACILITY_TYPES[st.type].recipe?'Výstavba '+D.FACILITY_TYPES[st.type].days+' dní · vyžaduje obsluhu a dodávané suroviny':st.type==='quarry'?'Výroba z vlastného ložiska':st.type==='recycle'?'Výroba z dodanej triedenej sute, 90 % recyklát, 10 % zvyšok na likvidáciu':'Príjem čistej výkopovej zeminy'}. Herná investícia zahŕňa areál aj pevnú technológiu. Mobilné stroje a vozidlá prideľte zvlášť alebo zvoľte platenú externú obsluhu.</p>`,
   foot:()=>`<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="fac-do-buy">Investovať ${eur(D.FACILITY_TYPES[st.type].price)}</button>`,
-  change(t){if(t.id==='fac-buy-type'){st.type=t.value;if((D.FACILITY_TYPES[st.type].recipe||st.type==='warehouse')&&!E.industryCampuses().includes(st.city))st.city=S().company.hq;drawModal();}if(t.id==='fac-buy-city')st.city=t.value;if(t.id==='fac-product')st.product=t.value;},act(a){if(a==='fac-do-buy')modalAct(()=>E.buyMaterialFacility(st.type,st.city,st.product));}});
+  change(t){if(t.id==='fac-buy-type'){st.type=t.value;if((D.FACILITY_TYPES[st.type].recipe||['warehouse','distribution'].includes(st.type))&&!E.industryCampuses().includes(st.city))st.city=S().company.hq;drawModal();}if(t.id==='fac-buy-city')st.city=t.value;if(t.id==='fac-product')st.product=t.value;},act(a){if(a==='fac-do-buy')modalAct(()=>E.buyMaterialFacility(st.type,st.city,st.product));}});
 }
 function facilityStockModal(id,k){
   const f=E.materialSite(id);if(!f?.own)return;const x=E.siteInfo(f),buy=k==='rubble',prod=x.products.find(p=>p.key===k),st={amount:Math.min(50,buy?500:prod?.available||0)};
@@ -3070,13 +3072,13 @@ function constructionStagesModal(pid,i){
     body:()=>`<div class="opts">${E.constructionStages(p,ph).map(stage=>`<div class="opt"><div class="grow"><div class="row sp"><b>${esc(stage.n)}</b>${badge(stage.qty-stage.done<1e-7?'Hotovo':stage.start<=ph.done+1e-7?'Aktuálna':'Neskôr',stage.qty-stage.done<1e-7?'ok':stage.start<=ph.done+1e-7?'pri':'')}</div>${bar(stage.done/stage.qty*100,stage.done>=stage.qty-1e-7?'ok':'')}<span class="sub">${nf1.format(stage.done)} / ${nf1.format(stage.qty)} modelových pracovných dní · ${esc(E.CONSTRUCTION_SPECIALITIES[stage.group])}</span><span class="sub">Vhodná technika: ${esc(stage.classes.map(k=>D.MCLS_N[k]||k).join(', '))}</span></div></div>`).join('')}</div><p class="hint">Etapy zachovávajú pôvodný rozsah, rozpočet a rozpracovanosť. Stavebný výkon nesmie prekročiť podiel pripravených úsekov. Čata používa balík výbavy alebo nasadený skutočný stroj.</p>`,
     foot:()=>'<button class="btn" data-a="mclose">Zavrieť</button>'});
 }
-function concreteModal(pid,i){
+function concreteModal(pid,i,sourceId=null){
   const p=E.P_(pid),ph=p?.phases[i],info=ph&&E.concreteInfo(p,ph);
   if(!info)return;
-  const sites=E.concreteSources(p),st={sid:ph.concrete?.sid??sites[0]?.id,n:info.total,auto:!!ph.concrete?.auto,vid:null,did:null};
+  const sites=E.concreteSources(p),st={sid:sourceId??ph.concrete?.sid??sites[0]?.id,n:info.total,auto:!!ph.concrete?.auto,vid:null,did:null};
   const vehicles=S().vehicles.filter(v=>!v.trl&&E.equipOf(v).eq.includes('mixer'));
   const drivers=()=>S().staff.filter(d=>['driver','operator'].includes(d.role));
-  const select=()=>{if(!st.vid){const v=vehicles.find(v=>v.status==='idle')||vehicles[0];st.vid=v?.id;st.did=v?.drv||drivers()[0]?.id;}};
+  const select=()=>{if(!st.vid){const v=vehicles.find(v=>v.status==='plant'&&v.plantId===st.sid)||vehicles.find(v=>v.status==='idle')||vehicles[0];st.vid=v?.id;st.did=v?.drv||drivers()[0]?.id;}};
   select();
   const quote=()=>E.concreteDispatchQuote(p,ph,E.V(st.vid),E.P(st.did));
   openModal({wide:true,title:'Zásobovanie čerstvým betónom',sub:esc(p.n),
@@ -3232,23 +3234,78 @@ function quarryConfigModal(id){
   act(a){if(a==='quarry-save'||a==='quarry-upgrade'){const r=a==='quarry-save'?E.quarryMix(id,st.mix):E.quarryUpgrade(id);MOD.err=r||'';if(!r){saveGame();render();}drawModal();}}
   });
 }
-function industryCard(f){
-  const opt=D.FACILITY_TYPES[f.type],ready=!f.readyAt||f.readyAt<=S().t,recipe=f.recipe,output=f.products[0];
-  return `<article class="card industry-card"><div class="hd"><div><h2>${esc(opt.n)}</h2><span class="sub">${f.type==='warehouse'?'Kapacita':tf(f.rate)+'/h ·'} ${tf(f.capacity)} sklad</span></div>${badge(f.status,f.status==='V prevádzke'?'ok':ready?'warn':'pri')}</div><div class="bd">
-  ${!ready?`<div class="industry-progress">${bar((S().t-f.buildStart)/Math.max(1,f.readyAt-f.buildStart)*100)}<span class="sub">Dokončenie ${E.fmtT(f.readyAt)}</span></div>`:''}
-  ${recipe?`<div class="industry-mini"><div><span>Vyrobené</span><b>${tf(f.processed)}</b></div><div><span>Opotrebenie</span><b>${Math.round(f.wear||0)} %</b></div><div><span>Obsluha</span><b>${esc(f.operator||'Nepridelená')}</b></div></div><div class="industry-stock"><h3>Suroviny</h3>${Object.entries(recipe).map(([k,q])=>`<div class="industry-item"><span>${esc(D.MATERIAL_PRODUCTS[k].n)}<small>${tf(f.stock[k]||0)} · ${Math.round(q*100)} % receptúry</small>${industryRuleSummary(f.id,k)}</span><button class="btn sm" data-a="ind-order" data-id="${f.id}" data-v="${k}" ${ready?'':'disabled'}>Objednať</button><button class="btn sm" data-a="ind-rule" data-id="${f.id}" data-v="${k}">${E.industryRules(f.id).some(r=>r.key===k)?'Auto ✓':'Auto'}</button></div>`).join('')}</div>` :f.type==='recycle'?`<button class="btn sm" data-a="fac-rubble" data-id="${f.id}">Prijať suť</button>`:''}
-  <div class="industry-stock"><h3>${f.type==='warehouse'?'Skladovaný materiál':'Hotové výrobky'}</h3>${f.products.map(p=>`<div class="industry-item"><span>${esc(p.name)}<small>${tf(p.available)} voľné</small>${f.type==='warehouse'?industryRuleSummary(f.id,p.key):''}</span><button class="btn sm" data-a="fac-sell" data-id="${f.id}" data-v="${p.key}" ${p.available>0?'':'disabled'}>Predať</button><button class="btn sm" data-a="ind-sale" data-id="${f.id}" data-v="${p.key}" ${p.available>0?'':'disabled'}>S dopravou</button>${E.plantProjectOptions(f.id,p.key).length?`<button class="btn sm pri" data-a="plant-project" data-id="${f.id}" data-v="${p.key}">Na stavbu</button>`:''}${f.type==='warehouse'?`<button class="btn sm pri" data-a="ind-order" data-id="${f.id}" data-v="${p.key}" ${ready?'':'disabled'}>Doplniť</button><button class="btn sm" data-a="ind-rule" data-id="${f.id}" data-v="${p.key}">${E.industryRules(f.id).some(r=>r.key===p.key)?'Auto ✓':'Auto'}</button>`:''}</div>`).join('')||'<span class="sub">Príjem zeminy</span>'}</div>
-  ${bar(f.total/f.capacity*100)}<span class="sub">${tf(f.total)} / ${tf(f.capacity)} · na ceste ${tf(f.incoming.reduce((a,x)=>a+x.qty,0))}</span>
-  ${f.incoming.length?`<div class="sub">${f.incoming.map(x=>esc(D.MATERIAL_PRODUCTS[x.key].n)+' · '+tf(x.qty)+' · '+E.fmtT(x.eta)+(x.plate?' · '+esc(x.plate)+' · '+esc(x.stage):' · externá doprava')).join('<br>')}</div>`:''}
-  ${plantSummary(f.id)}
-  <div class="industry-mini"><div><span>Príjmy</span><b>${eur(f.income)}</b></div><div><span>Prevádzkové výdavky</span><b>${eur(f.expense)}</b></div></div>
-  <div class="row industry-actions">${recipe?`<button class="btn sm" data-a="ind-assign" data-id="${f.id}">Obsluha</button><button class="btn sm" data-a="ind-service" data-id="${f.id}" ${ready&&f.wear>0&&!(f.maintenanceUntil>S().t)?'':'disabled'}>Servis</button>`:''}${!['soil','warehouse'].includes(f.type)?`<button class="btn sm ${f.producing?'pri':''}" data-a="fac-toggle" data-id="${f.id}" data-v="producing" ${ready?'':'disabled'}>${f.producing?'Zastaviť':'Spustiť'}</button>`:''}<button class="btn sm" data-a="fac-toggle" data-id="${f.id}" data-v="weekend">Víkend: ${f.weekend?'Áno':'Nie'}</button></div></div></article>`;
-}
 function industryPanel(city){
-  const info=E.industryInfo(city),active=info.contracts.filter(c=>c.until>S().t&&c.remaining>0);
-  return `<section class="card industry-summary"><div class="hd"><h2>Výrobný areál · ${cn(city)}</h2><button class="btn pri" data-a="ind-build">Nová prevádzka</button></div><div class="bd"><div class="kpis"><div class="kpi"><span>Investície do výroby</span><b>${eur(info.investment)}</b></div><div class="kpi"><span>Príjmy z predaja</span><b>${eur(info.income)}</b></div><div class="kpi"><span>Prevádzkové výdavky</span><b>${eur(info.expense)}</b></div><div class="kpi"><span>Dodávateľské zmluvy</span><b>${active.length}</b></div></div><p class="hint">Mesačné mzdy pridelenej obsluhy: <b>${eur(info.monthlyPayroll)}</b> · Výdavky výroby vyššie nezahŕňajú odpisy a mzdy, ktoré sa účtujú v spoločných financiách firmy.</p></div></section>
-  <div class="industry-grid">${info.facilities.filter(f=>f.type!=='terminal').map(industryCard).join('')||'<div class="empty">V tomto areáli zatiaľ nemáte výrobnú prevádzku.</div>'}</div>
-  <section class="card"><div class="hd"><h2>Dodávateľské zmluvy</h2><button class="btn pri" data-a="ind-contract">Vyjednať cenu</button></div><div class="bd">${active.map(c=>`<div class="industry-contract"><div><b>${esc(E.materialSite(c.sid)?.name||'Dodávateľ')}</b><span class="sub">${esc(D.MATERIAL_PRODUCTS[c.key].n)} · platnosť do ${E.fmtDate(c.until)}</span></div><div><b>${eur(c.price)}/t</b><span class="sub">Zostáva ${tf(c.remaining)} z ${tf(c.volume)}</span>${bar((1-c.remaining/c.volume)*100)}</div><button class="btn sm danger" data-a="ind-cancel" data-id="${c.id}">Ukončiť</button></div>`).join('')||'<div class="empty">Žiadne aktívne rámcové zmluvy. Vyjednajte cenu podľa objemu a doby platnosti.</div>'}<p class="hint">Rámcová cena platí pre objednávky surovín do tohto areálu do zmluvného limitu. Odber nie je povinný; doprava sa účtuje samostatne.</p></div></section>`;
+  const info=E.industryInfo(city),active=info.contracts.filter(c=>c.until>S().t&&c.remaining>0),rows=info.facilities.filter(f=>f.type!=='terminal');
+  return `<section class="card industry-summary"><div class="hd"><div><h2>Výrobný areál · ${cn(city)}</h2><span class="sub">${rows.length} prevádzok · ${active.length} zmlúv</span></div><button class="btn pri" data-a="plant-campus" data-v="${city}">Spravovať výrobu</button></div><div class="bd"><div class="plant-overview-list">${rows.map(f=>plantCompactCard(f)).join('')||'<p class="sub">V areáli zatiaľ nie je výrobný závod.</p>'}</div><div class="row wrap"><button class="btn sm" data-a="ind-build">Nová prevádzka</button><button class="btn sm" data-a="ind-contract">Vyjednať cenu</button></div></div></section>`;
+}
+function plantCompactCard(f){
+  const q=E.plantInfo(f.id),ready=!(f.readyAt>S().t),storage=E.storageFacility(f);
+  return `<button type="button" class="plant-compact" data-a="plant-open" data-id="${f.id}"><span class="plant-label"><b>${esc(D.FACILITY_TYPES[f.type].n)}</b><small>${esc(cn(f.city))} · ${esc(f.status)}</small></span><span class="plant-compact-stock"><b>${tf(f.total)}</b><small>z ${tf(f.capacity)}</small></span>${bar(f.capacity?f.total/f.capacity*100:0,f.total>=f.capacity*.9?'warn':'pri')}<span class="plant-compact-meta">${ready?(storage?'Sklad':q?.base>0?tf(q.rate)+'/h · '+(q.units.length)+' jednotiek':'Prevádzka'):'Dokončenie '+E.fmtT(f.readyAt)}</span><span aria-hidden="true" class="plant-arrow">›</span></button>`;
+}
+const plantTabs=[['overview','Prevádzka'],['inputs','Suroviny'],['stock','Zásoby'],['fleet','Technika'],['logistics','Expedícia']];
+function plantOwnRows(city='all'){
+  const cities=[...new Set((S().materials?.owned||[]).map(f=>f.city))];
+  return cities.filter(c=>city==='all'||c===city).flatMap(c=>E.industryInfo(c).facilities).sort((a,b)=>a.city.localeCompare(b.city)||a.type.localeCompare(b.type));
+}
+function plantCity(){const c=filters.plantCity||'all';return c==='all'||E.industryCampuses().includes(c)||(S().materials?.owned||[]).some(f=>f.city===c)?c:'all';}
+function plantSelected(){const f=E.materialSite(filters.plantId);return f?.own?E.industryInfo(f.city).facilities.find(x=>x.id===f.id):null;}
+function vProduction(){
+  const f=plantSelected();if(f)return plantDetail(f);
+  const c=plantCity(),rows=plantOwnRows(c);
+  const cityList=[...new Set([...E.industryCampuses(),...(S().materials?.owned||[]).map(f=>f.city)])].filter(c=>!E.isForeign(c));
+  const history=E.plantDemandHistory(),jobs=S().jobs.filter(j=>j.order?.industry),demand=()=>rows.flatMap(f=>f.products.flatMap(p=>E.plantRivalOffers(f.id,p.key).filter(o=>o.remaining>=1).map(o=>({...o,fid:f.id,facility:f.name,available:p.available}))));
+  const tab=tabs.vyroba||'plants';
+  return `<div class="vh"><div><h1>Výrobné závody</h1><p>Vlastné prevádzky a zásobovanie</p></div><button class="btn pri" data-a="plant-build">Nový závod</button></div>
+    <div class="plant-kpis"><div><span>Prevádzky</span><b>${rows.length}</b></div><div><span>Na ceste</span><b>${jobs.length}</b></div><div><span>Zásoby</span><b>${tf(rows.reduce((n,f)=>n+f.total,0))}</b></div></div>
+    ${sectionTabs('vyroba',[['plants','Závody'],['delivery','Expedície',jobs.length||''],['demand','Dopyt stavieb'],['contracts','Zmluvy']],tab)}
+    ${tab==='delivery'?plantShipmentList(jobs,history):tab==='contracts'?plantContracts(c,cityList):tab==='demand'?plantRivalList(demand()):`<label class="f" for="plant-city">Lokalita</label><select id="plant-city">${calOptions([['all','Všetky areály'],...cityList.map(c=>[c,cn(c)])],c,'')}</select><div class="plant-overview-list">${rows.map(plantCompactCard).join('')||'<div class="empty">Nemáte žiadne výrobné závody v tomto výbere.</div>'}</div>`}
+  `;
+}
+function plantRivalList(rows){
+  return `<section class="card"><div class="hd"><h2>Odbery na stavby konkurencie</h2></div><div class="bd plant-ships">${rows.map(o=>`<article class="plant-ship"><b>${esc(o.customer)}</b><span>${cn(o.city)} · ${esc(D.MATERIAL_PRODUCTS[o.key].n)} · ${tf(o.remaining)} dopyt</span><small>${esc(o.facility)} · ${tf(o.available)} voľné · ${Math.round(o.distance)} km · do ${E.fmtT(o.until)}</small><div class="row wrap"><span>${eur2(o.pickupUnit)}/t odber · ${eur2(o.unit)}/t s dopravou</span><button class="btn pri sm" data-a="plant-market" data-id="${o.fid}" data-v="${o.key}" data-offer="${esc(o.id)}" ${o.available<1?'disabled':''}>Ponúknuť materiál</button></div></article>`).join('')||'<p class="sub">Momentálne nie sú v dosahu vašich prevádzok žiadne aktívne konkurenčné stavby s dopytom po vašich výrobkoch.</p>'}</div></section>`;
+}
+function plantContracts(city,cities){
+  const c=city==='all'?S().company.hq:city;
+  return `<section class="card"><div class="hd"><h2>Dodávateľské zmluvy</h2><button class="btn sm pri" data-a="plant-contract" data-v="${c}">Vyjednať cenu</button></div><div class="bd"><label class="f">Areál</label><select id="plant-city">${calOptions([['all','Všetky areály'],...cities.map(c=>[c,cn(c)])],city,'')}</select>${cities.filter(c=>city==='all'||c===city).flatMap(c=>E.industryContracts(c).filter(x=>x.until>S().t&&x.remaining>0).map(x=>`<div class="industry-contract"><div><b>${esc(E.materialSite(x.sid)?.name||'Dodávateľ')}</b><span class="sub">${cn(c)} · ${esc(D.MATERIAL_PRODUCTS[x.key].n)} · ${tf(x.remaining)}</span></div><b>${eur(x.price)}/t</b><button class="btn sm danger" data-a="ind-cancel" data-id="${x.id}">Ukončiť</button></div>`)).join('')||'<p class="sub">Bez aktívnej zmluvy.</p>'}</div></section>`;
+}
+function plantShipmentList(jobs,history=[]){
+  return `<section class="card"><div class="hd"><h2>Prebiehajúce jazdy</h2><a href="#dispecing" class="btn sm">Dispečing</a></div><div class="bd"><div class="plant-ships">${jobs.map(j=>{const o=j.order;return `<div class="plant-ship"><b>${esc(D.MATERIAL_PRODUCTS[o.grade]?.n||o.title)} · ${tf(o.w)}</b><span>${esc(E.V(j.vid)?.plate||'')} · ${esc(o.client)} · ${cn(o.to)}</span>${bar(E.jobProgress(j)*100)}<small>${esc(E.jobLabel(j))} · ${E.fmtT(E.jobEta(j))}</small></div>`;}).join('')||'<p class="sub">Žiadne aktívne expedície.</p>'}</div></div></section>
+  ${history.length?`<section class="card"><div class="hd"><h2>Zákaznícke odbery</h2></div><div class="bd plant-ships">${history.map(x=>`<div class="plant-ship"><b>${esc(x.customer)} · ${esc(D.MATERIAL_PRODUCTS[x.key].n)}</b><span>Dodané ${tf(x.delivered)} z ${tf(x.sent)} vypravených · dopyt ${tf(x.total)}</span>${bar(x.sent?x.delivered/x.sent*100:0)}<small>Uhradené ${eur(x.revenue)}</small></div>`).join('')}</div></section>`:''}`;
+}
+function plantDetail(f){
+  const ready=!(f.readyAt>S().t),storage=E.storageFacility(f),tab=tabs.plantDetail||'overview',q=E.plantInfo(f.id),recipe=f.recipe;
+  const rawRows=()=>recipe?Object.entries(recipe).map(([k,r])=>`<article class="plant-stock-row"><div><b>${esc(D.MATERIAL_PRODUCTS[k].n)}</b><small>${tf(f.stock[k]||0)} · ${Math.round(r*100)} % receptúry</small></div><div class="plant-row-actions"><button class="btn sm pri" data-a="ind-order" data-id="${f.id}" data-v="${k}" ${ready?'':'disabled'}>Objednať</button><button class="btn sm" data-a="ind-rule" data-id="${f.id}" data-v="${k}">${E.industryRules(f.id).some(r=>r.key===k)?'Auto ✓':'Auto'}</button></div><details><summary>Stav zásobovania</summary>${industryRuleSummary(f.id,k)||'<span class="sub">Bez pravidla.</span>'}</details></article>`).join(''):storage?'<p class="sub">Príjem a doplnenie materiálu nájdeš v záložke Zásoby.</p>':f.type==='recycle'?`<button class="btn" data-a="fac-rubble" data-id="${f.id}">Prijať suť</button>`:'<p class="sub">Bez receptúry externých surovín.</p>';
+  const content=tab==='inputs'?rawRows():tab==='stock'?plantStockRows(f):tab==='fleet'?plantSummary(f.id):tab==='logistics'?plantShipmentList(S().jobs.filter(j=>j.order?.materialSiteId===f.id||j.order?.industry?.dest===f.id)): `<div class="plant-kpis"><div><span>Technika</span><b>${q.units.length}</b></div><div><span>Výkon</span><b>${tf(q.rate)}/h</b></div><div><span>Vyrobené</span><b>${tf(f.processed)}</b></div></div><div class="plant-kpis"><div><span>Obsluha</span><b class="plant-person">${esc(f.operator||'–')}</b></div><div><span>Opotrebenie</span><b>${Math.round(f.wear||0)} %</b></div><div><span>Príjmy</span><b>${eur(f.income)}</b></div></div><div class="row wrap">${recipe?`<button class="btn sm" data-a="ind-assign" data-id="${f.id}">Obsluha</button><button class="btn sm" data-a="ind-service" data-id="${f.id}" ${ready&&f.wear>0&&!(f.maintenanceUntil>S().t)?'':'disabled'}>Servis linky</button>`:''}${!storage&&!['soil','terminal'].includes(f.type)?`<button class="btn sm pri" data-a="fac-toggle" data-id="${f.id}" data-v="producing" ${ready?'':'disabled'}>${f.producing?'Zastaviť':'Spustiť'}</button>`:''}<button class="btn sm" data-a="fac-toggle" data-id="${f.id}" data-v="weekend">Víkend: ${f.weekend?'Áno':'Nie'}</button>${q.mix?`<button class="btn sm" data-a="quarry-config" data-id="${f.id}">Frakcie a kapacita</button>`:''}${f.type==='terminal'?`<button class="btn sm" data-a="chain-terminal-detail" data-id="${f.id}">Spravovať terminál</button>`:''}</div><p class="sub">Výrobné výdavky ${eur(f.expense)} · investície ${eur(f.investment)}</p>`;
+  return `<div class="plant-detail-head"><button class="btn sm" data-a="plant-back">‹ Všetky závody</button><div class="plant-detail-title"><div><h1>${esc(D.FACILITY_TYPES[f.type].n)}</h1><span class="sub">${cn(f.city)}</span></div>${badge(f.status,f.status==='V prevádzke'||f.status==='Otvorený sklad'?'ok':'warn')}</div><div class="row sp"><span>Obsadenosť skladu</span><b>${tf(f.total)} / ${tf(f.capacity)}</b></div>${bar(f.total/f.capacity*100)}${!ready?`<small>Dokončenie ${E.fmtT(f.readyAt)}</small>`:''}</div>${sectionTabs('plantDetail',plantTabs,tab)}<div class="plant-detail-body ${tab==='logistics'?'':'card bd'}">${content}</div>`;
+}
+function plantStockRows(f){
+  const storage=E.storageFacility(f),all=!!filters.plantStockAll,products=storage&&!all?f.products.filter(p=>p.stock>0||E.industryRules(f.id).some(r=>r.key===p.key)||E.plantExportRules(f.id).some(r=>r.key===p.key)):f.products;
+  return `${storage?`<div class="row sp"><span class="sub">${products.length} z ${f.products.length} materiálov</span><button class="btn sm" data-a="plant-stock-toggle">${all?'Len používané':'Všetky materiály / doplniť'}</button></div>`:''}<div class="plant-stock-list">${products.map(p=>{
+    const ownProject=p.key==='readymix'?E.plantConcreteProjects(f.id).length:E.plantProjectOptions(f.id,p.key).length,canTransfer=E.plantTransferDestinations(f.id,p.key).length,market=!['soil','rubble','readymix','asphalt','bitumen'].includes(p.key),rival=E.plantRivalOffers(f.id,p.key).some(o=>o.remaining>=1),ex=E.plantExportRules(f.id).find(r=>r.key===p.key);
+    return `<article class="plant-stock-row"><div><b>${esc(p.name)}</b><small>Voľné ${tf(p.available)} · fyzicky ${tf(p.stock)}</small></div><div class="plant-row-actions">${p.available>0?`<button class="btn sm" data-a="fac-sell" data-id="${f.id}" data-v="${p.key}">Odber</button>`:''}${canTransfer?`<button class="btn sm" data-a="plant-transfer" data-id="${f.id}" data-v="${p.key}" ${p.available<1?'disabled':''}>Presunúť</button>`:''}${market||rival?`<button class="btn sm pri" data-a="plant-market" data-id="${f.id}" data-v="${p.key}" ${p.available<1?'disabled':''}>Odberatelia</button>`:p.available>0?`<button class="btn sm" data-a="ind-sale" data-id="${f.id}" data-v="${p.key}">S dopravou</button>`:''}${ownProject?`<button class="btn sm pri" data-a="${p.key==='readymix'?'plant-concrete':'plant-project'}" data-id="${f.id}" data-v="${p.key}">Na stavbu</button>`:''}${storage?`<button class="btn sm" data-a="ind-order" data-id="${f.id}" data-v="${p.key}">Doplniť</button><button class="btn sm" data-a="ind-rule" data-id="${f.id}" data-v="${p.key}">${E.industryRules(f.id).some(r=>r.key===p.key)?'Príjem auto ✓':'Príjem auto'}</button>`:''}${market?`<button class="btn sm" data-a="plant-export-rule" data-id="${f.id}" data-v="${p.key}">${ex?'Export auto ✓':'Export auto'}</button>`:''}</div>${storage?industryRuleSummary(f.id,p.key):''}${ex?`<small>Export: ${esc(ex.status)} · rezerva ${tf(ex.reserve)}</small>`:''}</article>`;
+  }).join('')||(storage?'<p class="sub">Sklad je prázdny. Zvoľte Všetky materiály a doplňte zásoby alebo presuňte výrobky zo závodu.</p>':'<p class="sub">Príjem zeminy.</p>')}</div>`;
+}
+function plantConcreteModal(id){
+  const rows=E.plantConcreteProjects(id);if(!rows.length)return toast('Nie je pripravená betonáž s vlastnou čatou.','warn');
+  openModal({title:'Zásobiť betonáž',sub:esc(E.materialSite(id).name),body:()=>`<label class="f">Stavba</label><select id="plant-concrete-target">${calOptions(rows.map(r=>[r.pid+':'+r.i,r.name+' · '+cn(r.city)]),rows[0].pid+':'+rows[0].i,'')}</select><p class="hint">Čerstvý betón sa namieša na objednávku. Vyberieš autodomiešavač a objem v technologickom pláne.</p>`,foot:()=>'<button class="btn pri" data-a="plant-concrete-go">Otvoriť betonáž</button>',act(a){if(a==='plant-concrete-go'){const [pid,i]=$('#plant-concrete-target').value.split(':').map(Number);closeModal();concreteModal(pid,i,id);}}});
+}
+function plantBatchModal(id,key,kind,preferred=null){
+  const f=E.materialSite(id),sale=kind==='sale',dest=()=>sale?E.plantDemandOffers(id,key):E.plantTransferDestinations(id,key),first=dest().find(x=>x.id===preferred)||dest().find(x=>sale?x.remaining>0&&x.licensed:x.free>=1)||dest()[0];if(!first)return toast('Nie je dostupný vhodný cieľ.','warn');
+  const available=()=>E.siteInfo(f).products.find(p=>p.key===key)?.available||0;
+  const st={target:String(first.id),qty:Math.max(1,Math.floor(Math.min(available(),sale?first.remaining:first.free,40)*10)/10),trucks:2,mode:'own'};
+  let plan=null;
+  function calc(){const x=dest().find(x=>String(x.id)===st.target);if(!x)return {error:'Cieľ už nie je dostupný.',rows:[]};if(sale&&st.mode==='pickup'&&x.rival)return E.plantPickupQuote(id,key,x.id,st.qty);if(!sale&&st.mode==='external'&&!x.local){return E.industryOrderQuote(x.id,key,id,st.qty,'external');}return E.plantBatchPlan(id,key,kind,sale?x.city:x.id,st.qty,st.trucks,sale?x.id:null);}
+  openModal({wide:true,title:sale?'Expedícia podľa dopytu':'Presun vlastného materiálu',sub:esc(f.name)+' · '+esc(D.MATERIAL_PRODUCTS[key].n),
+    body:()=>{const x=dest().find(x=>String(x.id)===st.target);plan=calc();return `<label class="f">${sale?'Odberateľ a krajina':'Cieľový závod / sklad'}</label><select id="pb-target">${calOptions(dest().map(d=>[String(d.id),sale?(d.rival?d.customer:d.country)+' · '+cn(d.city)+' · '+tf(d.remaining)+' · '+eur2(d.unit)+'/t'+(!d.licensed?' · licencia MKD':''):d.name+' · '+tf(d.free)+' voľné'+(d.local?' · interný presun':'')]),st.target,'')}</select>
+    <div class="plant-kpis"><div><span>Voľné na sklade</span><b>${tf(available())}</b></div><div><span>${sale?'Zostávajúci dopyt':'Voľná kapacita'}</span><b>${tf(sale?x?.remaining||0:x?.free||0)}</b></div></div>
+    <label class="f">Celkový objem (t)</label><input id="pb-qty" type="number" min="1" max="500" step=".1" value="${esc(st.qty)}">
+    ${sale&&x?.rival?`<label class="f">Spôsob odberu</label><select id="pb-mode">${calOptions([['own','Naša doprava'],['pickup','Odber zákazníkom']],st.mode,'')}</select>`:''}${!sale&&!x?.local?`<label class="f">Doprava</label><select id="pb-mode">${calOptions([['own','Vlastné vozidlá'],['external','Externý dopravca']],st.mode,'')}</select>`:''}${!x?.local&&((sale&&st.mode!=='pickup')||st.mode==='own')?`<label class="f">Počet vozidiel (rovnomerný náklad)</label><select id="pb-trucks">${calOptions([1,2,3,4,5,6].map(n=>[n,n+'× vozidlo']),st.trucks,'')}</select>`:''}
+    ${plan.error?`<p class="warn">${esc(plan.error)}</p>`:`<div class="plant-ships">${(plan.rows||[]).map(r=>`<div class="plant-ship"><b>${esc(r.plate)} · ${tf(r.qty)}</b><span>${esc(r.driver)} · ${E.fmtT(r.eta)}</span><small>Odhad dopravy ${eur(r.freight)}</small></div>`).join('')}</div><dl class="dl"><dt>${plan.local?'Interný presun':'Odhad dopravy'}</dt><dd>${eur(plan.freight||0)}</dd>${sale?`<dt>Tržba po dodaní</dt><dd>${eur(plan.revenue)}</dd><dt>Tržba mínus doprava (bez výroby)</dt><dd>${eur(plan.margin)}</dd>`:''}<dt>Najneskoršie dodanie (odhad)</dt><dd>${E.fmtT(plan.eta)}</dd></dl>`}
+    ${sale?'<p class="hint">Modelové odbery sú časovo a množstevne obmedzené; tržba až po vykládke. Na zahraničnú dopravu je potrebná licencia Spoločenstva.</p>':'<p class="hint">Vlastný materiál neplatíš druhýkrát. Objem sa rezervuje pred naložením a príjem sa pripíše až po vykládke.</p>'}`;},
+    foot:()=>`<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="pb-go" ${plan?.error?'disabled':''}>${plan?.local?'Presunúť':plan?.pickup?'Potvrdiť odber':'Vypraviť'}</button>`,
+    change(t){if(t.id==='pb-target'){st.target=t.value;if(st.mode==='pickup'&&!dest().find(x=>String(x.id)===st.target)?.rival)st.mode='own';}if(t.id==='pb-qty')st.qty=t.value;if(t.id==='pb-trucks')st.trucks=+t.value;if(t.id==='pb-mode')st.mode=t.value;MOD.err='';drawModal();},
+    act(a){if(a!=='pb-go')return;const x=dest().find(x=>String(x.id)===st.target);if(!x||!plan||plan.error)return;const qty=$('#pb-qty').value;if(Number(qty)!==Number(st.qty)){st.qty=qty;drawModal();return;}modalAct(()=>sale&&st.mode==='pickup'&&x.rival?E.plantPickup(id,key,x.id,qty,plan.revenue):!sale&&st.mode==='external'&&!x.local?E.industryOrder(x.id,key,id,qty):E.plantBatchDispatch(id,key,kind,sale?x.city:x.id,qty,st.trucks,sale?x.id:null,plan.rows));}
+  });
 }
 function industryContractModal(city,sid=null,key=null){
   const sites=E.materialSites().filter(f=>!f.own&&f.products.length),st={sid:sites.some(x=>x.id===sid)?sid:sites[0]?.id,key:sites.find(x=>x.id===sid)?.products.some(x=>x.key===key)?key:sites[0]?.products[0]?.key,volume:1000,days:90,price:null};
@@ -3274,8 +3331,15 @@ function industryOrderModal(id,key){
     change(t){if(t.id==='ind-order-sid')st.sid=+t.value;if(t.id==='ind-qty')st.qty=t.value;if(t.id==='ind-mode')st.mode=t.value;if(t.id==='ind-pair')[st.vid,st.did]=t.value.split(':').map(Number);MOD.err='';drawModal();},act(a){if(a==='ind-order-ok')modalAct(()=>E.industryOrder(id,key,st.sid,$('#ind-qty').value,st.mode,st.vid,st.did));}});
 }
 function industryRuleModal(id,key){
-  const f=E.materialSite(id),src=E.industrySources(id,key),old=E.industryRules(id).find(x=>x.key===key),st={sid:old?.sid??src[0]?.id,mode:old?.mode||'own',threshold:old?.threshold??40,batch:old?.batch??20};
-  openModal({title:'Pravidelné zásobovanie',sub:esc(f.name)+' · '+esc(D.MATERIAL_PRODUCTS[key].n),body:()=>`<label class="f" for="ir-sid">Dodávateľ</label><select id="ir-sid">${calOptions(src.map(x=>[x.id,x.name+' · '+(x.own?'vlastný materiál':eur(x.price)+'/t')+(x.contractId!=null?' · ZMLUVA':'')]),st.sid)}</select><label class="f" for="ir-mode">Režim</label><select id="ir-mode">${calOptions([['own','Vlastná doprava'],['external','Externá doprava / interný presun'],['off','Vypnuté']],st.mode,'')}</select><label class="f" for="ir-threshold">Objednávať pri voľnej zásobe najviac (t)</label><input id="ir-threshold" type="number" min="0" max="${E.siteInfo(f).capacity}" value="${esc(st.threshold)}"><label class="f" for="ir-batch">Objem objednávky (t)</label><input id="ir-batch" type="number" min="1" max="500" value="${esc(st.batch)}"><label class="f" for="ir-limit">Limit celkovej ceny objednávky (€; 0 = bez limitu)</label><input id="ir-limit" type="number" min="0" max="1000000" step=".01" value="${esc(old?.limit??0)}"><label class="check" style="margin-top:12px"><input id="ir-contract" type="checkbox" ${old?.contractOnly?'checked':''}> Iba zmluvná cena alebo vlastná prevádzka</label>${old?.status?`<p class="hint">Stav: <b>${esc(old.status)}</b>${old.last?' · posledný odber '+tf(old.last.qty)+' · odhad '+eur(old.last.cost):''}</p>`:''}${!src.length?'<p class="warn">Nie je k dispozícii žiadny dodávateľ tohto materiálu.</p>':''}<p class="hint">Zásobovači na zmene: ${E.officeDuty('zasobovac').length}. Kontrola každých 15 herných minút. Limit zahŕňa materiál a dopravu; pri vlastnej doprave ide o odhad. Automatika neprepína na externého dopravcu bez vášho súhlasu.</p>`,foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="ir-save">Uložiť</button>',act(a){if(a==='ir-save')modalAct(()=>E.industryRule(id,key,+$('#ir-sid').value,$('#ir-threshold').value,$('#ir-batch').value,$('#ir-mode').value,{limit:$('#ir-limit').value,contractOnly:$('#ir-contract').checked}));}});
+  const f=E.materialSite(id),src=E.industrySources(id,key),old=E.industryRules(id).find(x=>x.key===key),st={sid:old?.sid??(E.storageFacility(f)?0:src[0]?.id),mode:old?.mode||(E.storageFacility(f)?'dispatch':'own'),threshold:old?.threshold??40,batch:old?.batch??20};
+  openModal({title:'Pravidelné zásobovanie',sub:esc(f.name)+' · '+esc(D.MATERIAL_PRODUCTS[key].n),body:()=>`<label class="f" for="ir-sid">Dodávateľ</label><select id="ir-sid">${calOptions([[0,'Automaticky – najbližší k voľnému kamiónu'],...src.map(x=>[x.id,x.name+' · '+(x.own?'vlastný materiál':eur(x.price)+'/t')+(x.contractId!=null?' · ZMLUVA':'')])],st.sid)}</select><label class="f" for="ir-mode">Režim</label><select id="ir-mode">${calOptions([['dispatch','Autodispečer – vyťaženie po vykládke'],['own','Zásobovač – vlastná doprava'],['external','Externá doprava / interný presun'],['off','Vypnuté']],st.mode,'')}</select><label class="f" for="ir-threshold">Objednávať pri voľnej zásobe najviac (t)</label><input id="ir-threshold" type="number" min="0" max="${E.siteInfo(f).capacity}" value="${esc(st.threshold)}"><label class="f" for="ir-batch">Objem objednávky (t)</label><input id="ir-batch" type="number" min="1" max="500" value="${esc(st.batch)}"><label class="f" for="ir-limit">Limit celkovej ceny objednávky (€; 0 = bez limitu)</label><input id="ir-limit" type="number" min="0" max="1000000" step=".01" value="${esc(old?.limit??0)}"><label class="check" style="margin-top:12px"><input id="ir-contract" type="checkbox" ${old?.contractOnly?'checked':''}> Iba zmluvná cena alebo vlastná prevádzka</label>${old?.status?`<p class="hint">Stav: <b>${esc(old.status)}</b>${old.last?' · posledný odber '+tf(old.last.qty)+' · odhad '+eur(old.last.cost):''}</p>`:''}${!src.length?'<p class="warn">Nie je k dispozícii žiadny dodávateľ tohto materiálu.</p>':''}<p class="hint">Autodispečer musí byť zapnutý a mať dispečera v službe. Kontrola každých 15 herných minút pred bežnými zákazkami. Rešpektuje limit prázdnych km, licenciu, rezervácie a cenu. Bez súhlasu neobjedná externú dopravu. Režimy zásobovača vyžadujú pevného dodávateľa a zásobovača v službe.</p>`,foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="ir-save">Uložiť</button>',act(a){if(a==='ir-save')modalAct(()=>E.industryRule(id,key,+$('#ir-sid').value,$('#ir-threshold').value,$('#ir-batch').value,$('#ir-mode').value,{limit:$('#ir-limit').value,contractOnly:$('#ir-contract').checked}));}});
+}
+function plantExportModal(id,key){
+  const f=E.materialSite(id),old=E.plantExportRules(id).find(r=>r.key===key);
+  openModal({title:'Automatický export',sub:esc(f.name)+' · '+esc(D.MATERIAL_PRODUCTS[key].n),
+    body:()=>`<label class="check"><input type="checkbox" id="pe-enabled" checked> Automaticky vyhľadávať odberateľov</label><label class="f">Chránená voľná zásoba (t)</label><input id="pe-reserve" type="number" min="0" max="${E.siteInfo(f).capacity}" value="${old?.reserve??100}"><label class="f">Najviac na jednu expedíciu (t)</label><input id="pe-batch" type="number" min="1" max="500" value="${old?.batch??24}"><label class="f">Minimálny výnos nad odhadovanou dopravou a referenčnou cenou materiálu (€)</label><input id="pe-min" type="number" min="0" value="${old?.minimum??80}"><p class="hint">Autodispečer využije voľný kamión pri sklade. Najprv dopĺňa nízke zásoby; export neprekročí bezpečnostnú rezervu ani hranicu dopĺňania s jedným odberom navyše. Rešpektuje medzinárodnú licenciu a nastavenia prázdnych kilometrov.</p>${old?`<p class="sub">${esc(old.status)}</p>`:''}`,
+    foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="pe-save">Uložiť</button>',
+    act(a){if(a==='pe-save')modalAct(()=>E.plantExportRule(id,key,$('#pe-reserve').value,$('#pe-batch').value,$('#pe-min').value,$('#pe-enabled').checked));}});
 }
 function industrySaleModal(id,key){
   const f=E.materialSite(id),st={city:f.city,qty:Math.min(19,f.products?.find(p=>p.key===key)?.available||E.siteInfo(f).products.find(p=>p.key===key)?.available||19),vid:null,did:null,equip:E.industryEquip(key)};
@@ -3361,17 +3425,18 @@ function vAreal() {
         : '<p class="hint">Najvyššia úroveň.</p>'}
     </div></section>`;
   }).join('');
-  const br = s.company.branches || [];
+  const br = s.company.branches || [],ct=tabs.areal||'yard';
   return `<div class="vh"><div><h1>Areál firmy</h1><p>${esc(s.company.name)} · ${cn(city)} · ${isHq?'Sídlo firmy':'Pobočka'}</p></div><a class="btn" href="#pobocky">Správa pobočiek</a></div>
   <div class="campus-switch"><label for="campus-city">Firemný areál</label><select id="campus-city">${calOptions(E.industryCampuses().map(c=>[c,cn(c)+(c===hq?' – centrála':'')]),city,'')}</select></div>
   <div class="campus-mobile-tools"><div class="command-stats"><div><b>${s.vehicles.filter(v=>v.city===city&&v.status==='idle').length}</b><span>Voľné vozidlá</span></div><div><b>${s.machines.filter(m=>m.city===city&&m.status==='idle').length}</b><span>Voľné stroje</span></div><div><b>${E.industryCampuses().length}</b><span>Areály firmy</span></div></div><div class="campus-jumps"><button class="btn" data-a="campus-jump" data-v="campus-production">Výroba a sklady</button><button class="btn" data-a="campus-jump" data-v="campus-buildings">Budovy a technika</button></div></div>
-  ${yardPanel(city)}
-  <div id="campus-production" class="campus-section">${toolDepotPanel(city)}
+  <div class="campus-tabbar">${sectionTabs('areal',[['yard','Areál'],['production','Výroba'],['buildings','Budovy a technika'],['extra','Logistika']],ct)}</div>
+  <div class="campus-tab-pane ${ct==='yard'?'selected':''}">${yardPanel(city)}</div>
+  <div id="campus-production" class="campus-section campus-tab-pane ${ct==='production'?'selected':''}">${toolDepotPanel(city)}
   ${regionalDepotPanel(city)}
   ${!E.isForeign(city)?industryPanel(city):''}</div>
-  ${busInfraPanel(city)}
-  ${E.chainTerminalInfo().filter(t=>t.city===city).map(t=>'<section class="card"><div class="hd"><h2>Intermodálny terminál</h2><button class="btn" data-a="chain-terminal-detail" data-id="'+t.id+'">Spravovať</button></div><div class="bd">'+tf(t.total)+' / '+tf(t.capacity)+' · rezervované '+tf(t.reserved)+'</div></section>').join('')}
-  <div id="campus-buildings" class="campus-section">${isHq?`<div class="kpis"><div class="kpi"><span>Úroveň areálu</span><b>${lvSum} / ${lvMax}</b><small>${c.build.length ? `stavia sa ${c.build.length}` : 'nič sa nestavia'}</small></div><div class="kpi"><span>Investície do všetkých areálov</span><b>${eur(E.campusValue())}</b></div><div class="kpi"><span>Prevádzka mesačne</span><b>${eur(E.campusUpkeep())}</b></div><div class="kpi"><span>Parkovisko v sídle</span><b class="${atHq > cap ? 'bad' : ''}">${atHq} / ${cap}</b><small>${atHq > cap ? 'nad kapacitu sa platí parkovné' : 'voľné vozidlá a stroje'}</small></div></div>
+  <div class="campus-tab-pane ${ct==='extra'?'selected':''}">${busInfraPanel(city)}
+  ${E.chainTerminalInfo().filter(t=>t.city===city).map(t=>'<section class="card"><div class="hd"><h2>Intermodálny terminál</h2><button class="btn" data-a="chain-terminal-detail" data-id="'+t.id+'">Spravovať</button></div><div class="bd">'+tf(t.total)+' / '+tf(t.capacity)+' · rezervované '+tf(t.reserved)+'</div></section>').join('')}</div>
+  <div id="campus-buildings" class="campus-section campus-tab-pane ${ct==='buildings'?'selected':''}">${isHq?`<div class="kpis"><div class="kpi"><span>Úroveň areálu</span><b>${lvSum} / ${lvMax}</b><small>${c.build.length ? `stavia sa ${c.build.length}` : 'nič sa nestavia'}</small></div><div class="kpi"><span>Investície do všetkých areálov</span><b>${eur(E.campusValue())}</b></div><div class="kpi"><span>Prevádzka mesačne</span><b>${eur(E.campusUpkeep())}</b></div><div class="kpi"><span>Parkovisko v sídle</span><b class="${atHq > cap ? 'bad' : ''}">${atHq} / ${cap}</b><small>${atHq > cap ? 'nad kapacitu sa platí parkovné' : 'voľné vozidlá a stroje'}</small></div></div>
   ${tankCard()}
   <div class="bgrid">${cards}</div>`:`<div class="kpis"><div class="kpi"><span>Investície pobočky</span><b>${eur(E.branchCampusInfo(city).value)}</b></div><div class="kpi"><span>Príplatok za prevádzku mesačne</span><b>${eur(E.branchCampusInfo(city).upkeep)}</b></div><div class="kpi"><span>Parkovacia kapacita</span><b>${E.branchCampusInfo(city).capacity}</b></div></div><div class="bgrid">${cards}</div>`}<section class="card"><div class="hd"><h2>Vozidlá v areáli</h2></div><div class="bd">${s.vehicles.filter(v=>v.city===city&&v.status==='idle').map(v=>`<div class="row sp"><span>${esc(v.plate)} · ${esc(E.assetName(v))}</span><div><button class="btn sm" data-a="relocate" data-id="${v.id}">Presun</button> ${campusLevels(city).dielna>=3?`<button class="btn sm" data-a="camp-wash" data-id="${v.id}">Umyť · 15 €</button>`:''}</div></div>`).join('')||'<span class="sub">Žiadne voľné vozidlá.</span>'}</div></section></div>`;
 }
@@ -4283,7 +4348,7 @@ function vOnline(){
     section('História obchodov',table([{k:'m',h:'Materiál'},{k:'a',h:'Operácia'},{k:'p',h:'Partner'},{k:'q',h:'Množstvo',num:true},{k:'t',h:'Suma',num:true},{k:'d',h:'Dátum'}],d.history.map(l=>({m:esc(marketLabels[l.material]||l.material),a:l.status==='cancelled'?'Stiahnutá ponuka':l.direction==='sale'?'Predaj':'Nákup',p:esc(l.partner||'—'),q:nf0.format(l.tonnes)+' t',t:l.status==='cancelled'?'—':moneyCents(l.unit_cents*l.tonnes),d:esc(new Date(l.closed_at).toLocaleString('sk-SK'))})),{empty:'Zatiaľ bez transakcií.'}));
 }
 
-const VIEWS = { upozornenia:vUpozornenia, zeleznica:vRailway, autobusy:vBus, online:vOnline,  ekonomika:vEkonomika, kalendar:vCalendar, materialy: vMaterialy, kampan: vKampan, areal: vAreal, prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
+const VIEWS = { vyroba:vProduction, upozornenia:vUpozornenia, zeleznica:vRailway, autobusy:vBus, online:vOnline,  ekonomika:vEkonomika, kalendar:vCalendar, materialy: vMaterialy, kampan: vKampan, areal: vAreal, prirucka: vPrirucka, kariera: vKariera, statistiky: vStatistiky, pobocky: vPobocky, poistenie: vPoistenie, trh: vTrh, projekty: vProjekty, banka: vBanka, dielna: vDielna, naklady: vNaklady, uspechy: vUspechy, prehlad: vPrehlad, mapa: vMapa, dispecing: vDispecing, zakazky: vZakazky, stavby: vStavby, flotila: vFlotila, zamestnanci: vZamestnanci, predajcovia: vPredajcovia, bazar: vBazar, financie: vFinancie, nastavenia: vNastavenia };
 /* Prekresľovanie bez výmeny prvkov: zachová tlačidlá pod kurzorom, fokus aj posun stránky,
    aby klik fungoval vždy na prvý raz. Prvky s data-keep sa nemenia (mapa, graf). */
 function morph(el, html) {
@@ -4298,7 +4363,7 @@ function patchChildren(a, b) {
 function patchNode(x, y) {
   if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.id !== y.id)) { x.replaceWith(y); return; }
   if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; return; }
-  for (const at of Array.from(x.attributes)) if (!y.hasAttribute(at.name) && !(at.name==='open'&&x.matches('.dispatch-reject'))) x.removeAttribute(at.name);
+  for (const at of Array.from(x.attributes)) if (!y.hasAttribute(at.name) && !(at.name==='open'&&x.matches('.dispatch-reject,.plant-stock-row details'))) x.removeAttribute(at.name);
   for (const at of Array.from(y.attributes)) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
   if (x.hasAttribute('data-keep')) return;
   const focused = x === document.activeElement;
@@ -4581,6 +4646,7 @@ function confirmModal(title, text, btn, fn) {
 
 /* ---------- udalosti ---------- */
 document.addEventListener('click', e => {
+  if(e.target.closest('#bnav a[href="#vyroba"],#nav a[href="#vyroba"]')){filters.plantId=null;tabs.vyroba='plants';if(view==='vyroba')render();}
   if (e.target.closest('#nav a[href^="#"]')) setNavOpen(false, true);
   if (userMenu && !e.target.closest('.user')) setUserMenu(false);
   const b = e.target.closest('[data-a]');
@@ -4696,7 +4762,7 @@ document.addEventListener('click', e => {
     case 'yard-move': if(E.yardInfo(campusCity()).cells[yardMode.tile]){yardMode.from=yardMode.tile;render();}break;
     case 'yard-unmove': yardMode.from=null;render();break;
     case 'yard-apply': yardApply();break;
-    case 'campus-jump': if(['campus-production','campus-buildings'].includes(b.dataset.v))document.getElementById(b.dataset.v)?.scrollIntoView({block:'start',behavior:'instant'});break;
+    case 'campus-jump': if(['campus-production','campus-buildings'].includes(b.dataset.v)){tabs.areal=b.dataset.v==='campus-production'?'production':'buildings';render();document.getElementById(b.dataset.v)?.scrollIntoView({block:'start',behavior:'instant'});}break;
     case 'umenu': setUserMenu(!userMenu); break;
     case 'go': setUserMenu(false); location.hash = b.dataset.v; break;
     case 'speed': if(E.setSimulationSpeed(b.dataset.v)){simClock?.reset();header(false);saveGame();} break;
@@ -4870,6 +4936,16 @@ document.addEventListener('click', e => {
     case 'quarry-config': quarryConfigModal(id);break;
     case 'fac-focus': {const f=E.materialSite(id);if(f){filters.mapF='facilities';mapSel={k:'facility',id};openMapAt([E.CITY[f.city].lon,E.CITY[f.city].lat],4);}break;}
     case 'ind-campus': filters.campusCity=b.dataset.v;location.hash='areal';break;
+    case 'plant-campus': filters.plantCity=b.dataset.v;filters.plantId=null;tabs.vyroba='plants';location.hash='vyroba';render();break;
+    case 'plant-open': filters.plantId=id;filters.plantStockAll=false;tabs.plantDetail='overview';if(view!=='vyroba')location.hash='vyroba';else{render();window.scrollTo(0,0);}break;
+    case 'plant-stock-toggle': filters.plantStockAll=!filters.plantStockAll;render();break;
+    case 'plant-back': filters.plantId=null;render();window.scrollTo(0,0);break;
+    case 'plant-build': facilityBuyModal(plantCity()==='all'?null:plantCity(),'concrete');break;
+    case 'plant-contract': industryContractModal(b.dataset.v);break;
+    case 'plant-transfer': plantBatchModal(id,b.dataset.v,'transfer');break;
+    case 'plant-market': plantBatchModal(id,b.dataset.v,'sale',b.dataset.offer);break;
+    case 'plant-export-rule': plantExportModal(id,b.dataset.v);break;
+    case 'plant-concrete': plantConcreteModal(id);break;
     case 'ind-build': facilityBuyModal(campusCity(),'concrete');break;
     case 'ind-contract': industryContractModal(campusCity());break;
     case 'ind-order': industryOrderModal(id,b.dataset.v);break;
@@ -4972,6 +5048,7 @@ document.addEventListener('change', e => {
   if(t.id==='rail-market-city'){railCity=t.value;render();return;}
   if(t.id.startsWith('rail-filter-')){if(t.id==='rail-filter-city')railFilterCity=t.value;if(t.id==='rail-filter-model')railFilterModel=t.value;if(t.id==='rail-filter-status')railFilterStatus=t.value;render();return;}
   if (t.id === 'mapF') { filters.mapF = t.value;mapSel=null; render(); }
+  if(t.id==='plant-city'){filters.plantCity=t.value;filters.plantId=null;render();}
   if(t.id==='fac-type'){filters.facType=t.value;render();}if(t.id==='fac-region'){filters.facRegion=t.value;render();}if(t.id==='fac-order'){filters.facOrder=t.value;render();}
   if(t.id==='regional-city'){filters.regionalCity=t.value;render();return;}
   if(t.id==='small-machine-type'){filters.smallClass=t.value;return;}
@@ -5098,10 +5175,13 @@ function startLoop() {
   }, 40);
 }
 function stopLoop() { if (timer!==null) clearInterval(timer); timer=null;simClock=null; }
-let quiet = false;
+let quiet = false, lastSimulationToast=0;
 function simulationFeedback(type,msg){
   if(quiet)return;
-  for(const action of [()=>{if(['ok','warn','bad'].includes(type))toast(msg,type);},()=>sysNotify(type,msg),()=>soundFor(type,msg)]){
+  for(const action of [()=>{if(['ok','warn','bad'].includes(type)){
+    const fast=S()?.speed>=20&&compactNav.matches,now=Date.now();
+    if(!fast||now-lastSimulationToast>=3500){lastSimulationToast=now;toast(msg,type);}
+  }},()=>sysNotify(type,msg),()=>soundFor(type,msg)]){
     try{action();}catch(err){console.warn('Chyba prezentácie udalosti',err);}
   }
 }

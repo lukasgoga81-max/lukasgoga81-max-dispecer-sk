@@ -749,7 +749,7 @@ const MATERIAL_PRODUCTS = {
   cement:{n:'Cement',price:120}, bitumen:{n:'Bitúmen',price:510}, water:{n:'Technologická voda',price:2}, rebar:{n:'Výstuž',price:760},
   readymix:{n:'Betónová zmes',price:64}, precast:{n:'Betónové prefabrikáty',price:148}
 };
-const SITE_TYPES={warehouse:'Materiálový sklad',terminal:'Intermodálny terminál',quarry:'Kameňolom',gravel:'Štrkovňa',recycle:'Recyklačný dvor',soil:'Úložisko zeminy',asphalt:'Obaľovňa',concrete:'Betonáreň',precast:'Prefabrikáty',industrial:'Priemyselné suroviny'};
+const SITE_TYPES={distribution:'Distribučný sklad',warehouse:'Materiálový sklad',terminal:'Intermodálny terminál',quarry:'Kameňolom',gravel:'Štrkovňa',recycle:'Recyklačný dvor',soil:'Úložisko zeminy',asphalt:'Obaľovňa',concrete:'Betonáreň',precast:'Prefabrikáty',industrial:'Priemyselné suroviny'};
 const MATERIAL_SITES = [
   // id, názov, druh, cestný uzol, modelový miestny príjazd v km, herná odchýlka ceny
   [-101,'Dubná Skala (Vrútky)','quarry','MT',8,1.04],
@@ -799,6 +799,7 @@ const MATERIAL_SITES = [
   [-145,'Betonáreň – Lučenec','concrete','LC',4,.97]
 ].map(([id,name,type,city,local,m])=>({id,name,type,city,local,m,node:'mat'+id,own:false}));
 const FACILITY_TYPES={
+  distribution:{n:'Distribučný sklad',price:220000,capacity:6000,rate:0,cost:0,days:12,upkeep:1250},
   warehouse:{n:'Materiálový sklad',price:95000,capacity:1800,rate:0,cost:0,days:9,upkeep:450},
   terminal:{n:'Intermodálny terminál',price:280000,capacity:800,rate:0,cost:0,days:7,upkeep:1600},
   quarry:{n:'Vlastný kameňolom',price:480000,capacity:16000,rate:120,cost:5.5},

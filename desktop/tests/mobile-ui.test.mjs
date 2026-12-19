@@ -21,10 +21,10 @@ function setup() {
   vm.runInContext(slice('const MOBILE_NAV =', 'const TITLES ='), ctx);
   return { ctx, mobile, el: id => elements.get('#' + id) };
 }
-test('mobilná navigácia má šesť dostupných vstupov vrátane flotily, areálu a celého menu', () => {
+test('mobilná navigácia má šesť dostupných vstupov vrátane areálu, stavieb, servisu, výroby a celého menu', () => {
   const { ctx } = setup();
   const html = vm.runInContext('mobileNavHtml()', ctx);
-  assert.deepEqual([...html.matchAll(/data-bn="([^"]+)"/g)].map(m => m[1]), ['prehlad','zakazky','dispecing','flotila','areal']);
+  assert.deepEqual([...html.matchAll(/data-bn="([^"]+)"/g)].map(m => m[1]), ['prehlad','areal','projekty','dielna','vyroba']);
   assert.match(html, /id="more-nav"[^>]+aria-controls="side"[^>]+aria-expanded="false"/);
   assert.equal(vm.runInContext('navCount(1000)', ctx), '99+');
 });

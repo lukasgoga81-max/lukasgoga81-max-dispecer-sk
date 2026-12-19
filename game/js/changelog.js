@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.98.0',d:'2026-12-19',items:[
+    'Mobilné rozhranie – samostatný riadok času a zostatku mimo priestoru selfie kamery, stabilné ovládanie času a jeden oznam nad spodnou navigáciou. Prehľad, Areál, Stavby, Servis, Výroba a Viac sú vždy dostupné.',
+    'Výrobné závody – samostatná obrazovka s filtrovaním podľa pobočky a záložkami pre techniku, zásoby, suroviny a expedície. Distribučný sklad 6 000 t, interné presuny a skutočné dodávky až šiestimi vozidlami. Zásoby je možné využívať aj na vlastných stavbách vrátane výstuže.',
+    'Autodispečer – pravidlá minimálnych zásob, automatický výber dodávateľa v dosahu práve voľného kamióna, import aj zo zahraničia. Dodávky majú prednosť pred spotovým trhom. Export rešpektuje rezervu a minimálny odhadovaný výnos; neohrozí rezervované vozidlá ani zmluvy.',
+    'Odbyt materiálov – modelový odber v 27 krajinách EÚ a konkrétny dopyt konkurenčných firiem z reálne vyhraných verejných stavieb v okolí. Zákazník môže prevziať materiál bez našej dopravy alebo objednať expedíciu. Množstvo, rezervácie, tržby po dodaní a história sú spoločné pre obe možnosti.'
+  ]},
   {v:'0.97.0',d:'2026-12-19',items:[
     'Production Fleet – vlastné výrobné závody majú trvalé pridelenie nakladačov, rýpadiel, manipulačnej techniky, sklápačov, cisterien aj autodomiešavačov spolu s pracovníkmi. Vlastná mechanizácia určuje skutočný výkon, spotrebu a motohodiny; pri nedostupnej mechanizácii možno zaplatiť externú výpomoc.',
     'Kameňolomy – sedem súčasne vyrábaných frakcií, nastaviteľný percentuálny mix, výkon linky 120 / 180 / 240 t/h a sklad 16 000 / 24 000 / 32 000 t. Technológia drvenia a triedenia je súčasťou výstavby; skutočný výkon závisí od nasadených strojov.',
