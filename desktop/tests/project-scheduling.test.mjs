@@ -19,8 +19,10 @@ function fixture(type = 'plocha', city = 'PO', articulated = false) {
   if(articulated){
     pack.items=[['daf-xg480'],['krone-profiliner']];
     pack.staff=[['driver',['B','C1','C','CE']]];
+    if(articulated===2){pack.items.push(['scania-r450'],['krone-profiliner']);pack.staff.push(['driver',['B','C1','C','CE']]);}
   }
   const S = E.newState({ id: 'test' }, { name: 'Stavby Test', hq: 'PO', ico: '12345678' }, pack, 'normalna', 'free');
+  if(articulated===2)assert.equal(E.couple(S.vehicles[1].id,S.trailers[1].id),'');
   const p = E.buildProject(type, city, {legacy:true});
   p.status = 'active'; p.price = 100000; p.client = 'Testovací klient';
   S.projects.push(p);
@@ -339,4 +341,38 @@ test('0.98.2: DAF + Krone, servis návesu a následný dovoz 8 t zo Žiliny do P
   steps(E,2500);
   assert.equal(E.calendarPlans()[0].status,'done');
   assert.equal(ph.done,1);assert.equal(ph.queued,0);
+});
+
+for(const mat of ['gravel','asphalt','steel'])test('0.99.4: viac vozidiel na dovoz – '+mat,()=>{
+  const curtain=mat==='steel';
+  const {E,S,p,tippers:[v,w]}=fixture('plocha','PO',curtain?2:false),ph=p.phases[2];
+  Object.assign(ph,{qty:4,w:curtain?8:19.5,from:'KE',eq:curtain?'curtain':'tipper',mat,sourceId:null});
+  S.market.orders=[];
+  assert.equal(E.relocate(v.id,v.drv,'KE'),'');steps(E,2);
+  const plan=()=>E.materialDispatchPlan(p.id,ph.i);
+  const q=plan();assert.equal(q.units.length,2,JSON.stringify(q.rows.map(r=>r.fit)));
+  assert.equal(q.units[0].vid,w.id);assert.equal(q.units[1].queue,true);
+  const result=E.dispatchMaterials(p.id,ph.i,q.units);
+  assert.equal(result.error,'');assert.equal(result.sent.length,2);
+  assert.equal(ph.transit,1);assert.equal(ph.queued,1);
+  assert.ok(E.dispatchMaterials(p.id,ph.i,q.units).error);
+  assert.equal(ph.transit,1);assert.equal(ph.queued,1);
+  steps(E,1800);assert.equal(ph.done,2);assert.equal(ph.queued,0);
+});
+test('0.99.4: výber podľa zostávajúcich jázd, vodiča a zmeny dostupnosti',()=>{
+  const {E,p,tippers:[v,w]}=fixture(),ph=p.phases[2];
+  Object.assign(ph,{qty:1,w:10,from:'KE'});
+  const all=()=>E.materialDispatchPlan(p.id,ph.i).units;
+  assert.equal(all().length,1);
+  assert.equal(E.materialDispatchPlan(p.id,ph.i,[{vid:w.id}]).units[0].vid,w.id);
+  ph.qty=2;const units=all();assert.equal(units.length,2);
+  assert.ok(E.dispatchMaterials(p.id,ph.i,[units[0],units[0]]).error);
+  assert.ok(E.dispatchMaterials(p.id,ph.i,units.map(u=>({...u,did:v.drv}))).error);
+  assert.equal(E.relocate(w.id,w.drv,'KE'),'');
+  assert.ok(E.dispatchMaterials(p.id,ph.i,units).error);
+  assert.equal(v.status,'idle');assert.equal(ph.transit,0);
+  assert.equal(E.relocate(v.id,v.drv,'KE'),'');
+  const queue=all();assert.equal(queue.length,2);assert.ok(queue.every(u=>u.queue));
+  assert.equal(E.dispatchMaterials(p.id,ph.i,queue).error,'');assert.equal(ph.queued,2);
+  assert.equal(all().length,0);
 });
