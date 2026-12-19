@@ -255,6 +255,7 @@ function newState(user, company, pack, difficulty, career) {
   }
   if(pack.railway){const err=railLicense()||railBuy('loco','diesel',company.hq)||railBuy('wagon','bulk',company.hq,4)||railHire(company.hq);if(err)throw new Error(err);}
   fillMkdContracts();
+  eastRefresh();
   S.hist.push({ t: 0, bal: S.money });
   emit('ok', `Firma ${company.name} bola založená so sídlom v meste ${cn(company.hq)}.`);
   return S;
@@ -2789,6 +2790,7 @@ function migrate(st) {
   for(const a of [...st.vehicles,...st.trailers,...st.machines])ensureComponents(a);
   installFreightPack();installLogistics();fillMkdContracts();
   if(!st.publicMarketV2)fillPublicMarket();
+  eastRefresh();
   for(const f of materialsState().owned){const fleet=plantFleet(f);for(const u of fleet?.units||[]){const a=u.kind==='machine'?MA(u.id):V(u.id);if(a?.plantId===f.id&&a.status==='idle')a.status='plant';}}
   S = prev;
   return st;
@@ -3352,7 +3354,7 @@ const FEATURES = {
   state4: [4, 'Štátne zákazky – mosty a obchvaty'], centrum: [4, 'Regionálne centrá'], akvizicie: [4, 'Kúpa konkurenčných firiem'], zimna: [4, 'Zimná údržba ciest'], crane: [4, 'Mobilné žeriavy'],
   state5: [5, 'Štátne zákazky – diaľnice']
 };
-const STATE_LVL = {railBed:'state3',railStation:'state4',krizovatka:'state3',stanica:'state3',protipovoden:'state4',obecneCesty:'state3', chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5', tunel:'state5', novyMost:'state4' };
+const STATE_LVL = {eastAuto:'state5',eastHub:'state3',eastParts:'state4',railBed:'state3',railStation:'state4',krizovatka:'state3',stanica:'state3',protipovoden:'state4',obecneCesty:'state3', chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5', tunel:'state5', novyMost:'state4' };
 const level = () => (S.career && S.career.level) || 1;
 const unlocked = f => !S.career || S.career.free || !FEATURES[f] || level() >= FEATURES[f][0];
 const lockMsg = f => `Odomkne sa na úrovni ${FEATURES[f][0]} – ${LEVELS[FEATURES[f][0] - 1].n}. Pozrite si Kariéru.`;
@@ -5362,8 +5364,8 @@ const constructionCrews=()=>S.construction||(S.construction=[]);
 const constructionCrew=id=>id==null?null:constructionCrews().find(c=>c.id===id);
 function constructionNeed(p,ph){
   if(D.PROJECTS[p.type]?.localBuild)return CONSTRUCTION_KITS.compact;
-  const level=['tunel','dialnica','novyMost','most','bytovy','obchvat'].includes(p.type)?3:
-    ['chodnik','cesta3','parkovisko','hala','dielna','depo','rd','krizovatka','obecneCesty'].includes(p.type)?2:1;
+  const level=['eastAuto','eastParts','tunel','dialnica','novyMost','most','bytovy','obchvat'].includes(p.type)?3:
+    ['eastHub','chodnik','cesta3','parkovisko','hala','dielna','depo','rd','krizovatka','obecneCesty'].includes(p.type)?2:1;
   return Object.values(CONSTRUCTION_KITS).find(k=>k.level===level);
 }
 function crewPeople(c){return c.members.map(P).filter(Boolean);}
@@ -5618,7 +5620,7 @@ function projectBudgetWarning(p){
   if(r.risk==='loss'||r.risk==='low')emit('warn',p.n+': '+(r.risk==='loss'?'riziko straty':'marža pod cieľom')+' · odhad výsledku '+Math.round(r.forecastProfit)+' €, cieľ '+r.target+' %.');
 }
 function buildProject(type, city, opt = {}) {
-  let T0 = D.PROJECTS[type];
+  let T0 = eastIndustry[type]?{...eastIndustry[type],src:"state",n:opt.eastName}:D.PROJECTS[type];
   const roadV2=!opt.legacy&&['parkovisko','chodnik','cesta3','obchvat','dialnica','most','novyMost','tunel','obecneCesty','krizovatka','depo'].includes(type);
   if(roadV2&&['dialnica','obchvat'].includes(type))T0={...T0,n:type==='dialnica'?'Výstavba diaľničného úseku':'Výstavba obchvatu obce',phases:T0.phases.flatMap(x=>x[0]==='build'?[['material',type==='dialnica'?[20,30]:[10,16],'asphalt'],x]:[x])};
   if(roadV2&&type==='most')T0={...T0,phases:[...T0.phases.filter(x=>x[0]!=='build'),...T0.phases.filter(x=>x[0]==='build')]};
@@ -5660,24 +5662,124 @@ function fillPublicMarket(){
   for(const key of PUBLIC_TRANSIT)if(!list.some(p=>p.type===key)&&list.length<15)genTender(key);
   while(list.length<12)genTender();
 }
-function genTender(requested) {
+// Modelový investičný program. Trvalé identifikátory sú súčasťou uložených kariér.
+const EAST = [
+  {id:'d1mi',group:'D1 · Ukrajina',city:'KE',to:'MI',via:[21.655,48.705],type:'dialnica',n:'D1 Košice – Michalovce'},
+  {id:'d1so',group:'D1 · Ukrajina',city:'MI',to:'SO',type:'dialnica',n:'D1 Michalovce – Sobrance',needs:['d1mi']},
+  {id:'d1ua',group:'D1 · Ukrajina',city:'SO',border:[22.3853,48.6797],type:'dialnica',n:'D1 Sobrance – hranica UA pri Vyšnom Nemeckom',needs:['d1so']},
+  {id:'mi',group:'D1 · Ukrajina',city:'MI',type:'eastHub',n:'Logistické centrum Zemplín pri D1',needs:['d1ua'],dest:['KE','PO','SO']},
+  {id:'ke',group:'D1 · Ukrajina',city:'KE',type:'eastAuto',n:'Výstavba automobilky Košice-východ',needs:['mi'],dest:['MI','HE']},
+  {id:'r4sk',group:'R4 · Poľsko',city:'PO',to:'SK',via:[21.487,49.116],type:'dialnica',n:'R4 Prešov – Svidník cez Giraltovce'},
+  {id:'r4pl',group:'R4 · Poľsko',city:'SK',border:[21.7106,49.4011],type:'dialnica',n:'R4 Svidník – hranica PL pri Vyšnom Komárniku',needs:['r4sk']},
+  {id:'sk',group:'R4 · Poľsko',city:'SK',type:'eastHub',n:'Prekladisko Dukla pri R4',needs:['r4pl','skWater'],dest:['RZE','PO','SP']},
+  {id:'sbRoad',group:'Okolie Prešova',city:'SB',type:'obecneCesty',n:'Sabinov – prístup do priemyselnej zóny'},
+  {id:'heRoad',group:'Okolie Prešova',city:'HE',type:'krizovatka',n:'Humenné – križovatka pri priemyselnom parku'},
+  {id:'skWater',group:'Okolie Prešova',city:'SK',type:'protipovoden',n:'Svidník – odvodnenie plôch pri budúcom prekladisku'},
+  {id:'spRoad',group:'Okolie Prešova',city:'SP',type:'cesta3',n:'Stropkov – obnova privádzača k Svidníku'},
+  {id:'mlRoad',group:'Okolie Prešova',city:'ML',type:'most',n:'Medzilaborce – most na prístupe k nákladisku'},
+  {id:'sb',group:'Okolie Prešova',city:'SB',type:'eastHub',n:'Distribučný sklad Šariš',needs:['sbRoad'],dest:['PO','KE','BJ']},
+  {id:'he',group:'Okolie Prešova',city:'HE',type:'eastHub',n:'Logistický park Humenné',needs:['heRoad','d1mi'],dest:['MI','KE','ML']},
+  {id:'sp',group:'Okolie Prešova',city:'SP',type:'eastHub',n:'Stropkov – sklad pre severný koridor',needs:['spRoad','sk'],dest:['SK','PO','RZE']},
+  {id:'ml',group:'Okolie Prešova',city:'ML',type:'eastHub',n:'Medzilaborce – regionálne prekladisko',needs:['mlRoad','sp'],dest:['SP','HE','SK']},
+  {id:'parts',group:'Priemysel',city:'HE',type:'eastParts',n:'Humenné – výroba dielov pre automobilku',needs:['he','ke'],dest:['KE']}
+];
+const eastById=new Map(EAST.map(x=>[x.id,x]));
+const eastIndustry={
+  eastHub:{days:[65,95],minRep:65,minMachines:1,phases:[['dig',[65,90],'excavator'],['haul',[55,80]],['material',[10,15],'gravel'],['material',[8,12],'concrete'],['material',[8,12],'steel'],['build',[18,25],6700]]},
+  eastAuto:{days:[160,220],minRep:85,minMachines:2,phases:[['dig',[340,470],'excavator'],['haul',[310,450]],['material',[38,55],'gravel'],['material',[35,50],'concrete'],['material',[40,60],'steel'],['material',[18,26],'pallets'],['build',[65,85],24500]]},
+  eastParts:{days:[90,130],minRep:75,minMachines:1,phases:[['dig',[110,160],'excavator'],['haul',[100,135]],['material',[15,22],'concrete'],['material',[18,26],'steel'],['material',[10,16],'pallets'],['build',[30,45],10500]]}
+};
+function eastRoad(p){
+  const x=eastById.get(p.eastId);
+  if(!x||!x.to&&!x.border)return null;
+  const a=G.cityNode[x.city],b=x.to?G.cityNode[x.to]:G.graph.n.findIndex(pt=>hv(pt,x.border)<.1);
+  if(b==null||b<0)throw new Error('Chýba hraničný uzol '+x.id);
+  const pts=[G.graph.n[a],...(x.via?[x.via]:[]),G.graph.n[b]];
+  const len=pts.slice(1).reduce((sum,pt,i)=>sum+hv(pts[i],pt),0);
+  syncRoadNetwork();
+  const old=spt(a).dist[b];
+  return {kind:'dialnica',from:x.city,to:x.to||null,pts,len,previous:Number.isFinite(old)?old:len,boost:1.24,newEdge:[a,b,len,2,x.n.split(' ')[0],pts,'SK']};
+}
+function eastBoard(){
+  const state=S.east;
+  return EAST.map(x=>{
+    const built=state.built[x.id],rival=state.rivals[x.id],offer=state.offers.find(p=>p.eastId===x.id);
+    const active=S.projects.find(p=>p.eastId===x.id&&p.status==='active');
+    const missing=(x.needs||[]).filter(k=>!state.built[k]).map(k=>eastById.get(k).n);
+    return {...x,built,rival,active,offer,missing};
+  });
+}
+function eastRefresh(){
+  S.east??={built:{},rivals:{},offers:[]};
+  const state=S.east;
+  for(const p of S.projects)if(p.eastId&&p.status==='done'&&!state.built[p.eastId])
+    state.built[p.eastId]={pid:p.id,opened:p.done};
+  for(const x of eastBoard()){
+    if(x.built||x.active||x.rival||x.offer||x.missing.length)continue;
+    genTender(x.type,x);
+  }
+}
+function eastFreight(){
+  for(const x of EAST){
+    if(!x.dest||!S.east.built[x.id])continue;
+    if(S.market.orders.some(o=>o.eastId===x.id&&o.exp>S.t))continue;
+    const inbound=x.type==='eastAuto',parts=inbound||x.type==='eastParts';
+    const target=pick(x.dest),from=inbound?target:x.city,to=inbound?x.city:target;
+    const cargo=D.CARGO.find(c=>c.id===(parts?'auto':'pallets'));
+    if(!publishFreight(cargo,null,from,to,isForeign(to),null))continue;
+    const o=S.market.orders.at(-1);
+    o.eastId=x.id;o.client=x.n;o.title=(parts?'Autodiely':'Paletový tovar')+' · '+cn(x.city)+' – '+(parts?'automobilový priemysel':'logistika');
+  }
+}
+function tickEast(){
+  const state=S.east;
+  if(!state)return;
+  let changed=false;
+  for(const t of state.offers.slice()){
+    if(S.t<t.bidUntil)continue;
+    if(!t.myBid){t.bidUntil=S.t+7*1440;continue;}
+    state.offers=state.offers.filter(o=>o!==t);
+    resolveTender(t);
+    if(!S.tenderResults[0].won){
+      const winner=S.tenderResults[0];
+      const contract=S.competitors?.find(c=>c.id===winner.rivalId)?.living?.projects.find(p=>p.id===t.id);
+      state.rivals[t.eastId]={id:t.id,n:t.n,type:t.type,city:t.city,eastId:t.eastId,company:winner.rivalName,end:contract?.end??(S.t+t.days*1440)};
+    }
+    changed=true;
+  }
+  for(const [key,r] of Object.entries(state.rivals)){
+    if(S.t<r.end)continue;
+    openInfrastructure(r);
+    state.built[key]={pid:r.id,opened:S.t,company:r.company};
+    delete state.rivals[key];changed=true;
+    emit('info',r.company+' odovzdáva stavbu '+r.n+'.');
+  }
+  if(changed||S.t%180===0)eastRefresh();
+  if(changed||S.t%360===0)eastFreight();
+}
+function genTender(requested,east=null) {
   const keys = Object.keys(D.PROJECTS).filter(k => D.PROJECTS[k].src === 'state');
   const open=S.market.tenders.filter(p=>!p.myBid);
   const missing=keys.filter(k=>!open.some(p=>p.type===k));
   const type=requested||PUBLIC_TRANSIT.find(k=>missing.includes(k))||pick(missing.length?missing:keys);
-  const T0=D.PROJECTS[type],city=type.startsWith('rail')?pick(railCities().filter(c=>countryOf(c)==='SK')):wCity();
-  const p = buildProject(type, city);
+  const T0=eastIndustry[type]||D.PROJECTS[type],city=east?east.city:type.startsWith('rail')?pick(railCities().filter(c=>countryOf(c)==='SK')):wCity();
+  const p = buildProject(type, city,{eastName:east?.n});
+  if(east){
+    p.eastId=east.id;p.n=east.n;
+    if(eastIndustry[type])p.phases.at(-1).n=type==='eastHub'?'Základy, montáž skladu a nakladacích rámp':'Výrobné haly, montáž liniek a skúšobná prevádzka';
+  }
   if(type==='railBed')p.phases.at(-1).n='Odvodnenie, profilácia a zhutnenie železničného spodku';
   if(type==='railPlatform')p.phases.at(-1).n='Betonáž a montáž nástupišťa';
   if(type==='busStop')p.phases.at(-1).n='Nástupná plocha a montáž prístreškov';
   if(type==='railStation')p.phases.at(-1).n='Staničná budova a prístupové plochy';
-  p.client = STATE_CLIENTS[type](city);
+  p.client = eastIndustry[type]?'Rozvojový park – '+cn(city):STATE_CLIENTS[type](city);
   p.budget = Math.ceil(p.est * (1.53 + rnd() * .09) / 1000)*1000;
   p.days = rint(T0.days[0], T0.days[1]);
   p.minRep = T0.minRep || 0; p.minMachines = T0.minMachines || 0;
   p.bidUntil = S.t + rint(2, 4) * 1440;
   p.no = 'VO-' + new Date(START).getUTCFullYear() + '/' + String(p.id).padStart(4, '0');
-  S.market.tenders.push(p);
+  if(east){p.bidUntil=S.t+7*1440;S.east.offers.push(p);}
+  else S.market.tenders.push(p);
 }
 function acceptProject(id,options=null) {
   const p = S.market.projects.find(x => x.id === id); if (!p||p.exp<=S.t) return 'Ponuka už nie je k dispozícii.';
@@ -5747,7 +5849,7 @@ function tenderEvaluation(p,settle=false){
   return {won,mine,rival:best.score,best:best.price,rivalName:best.name,rivalId:best.cid??null,bidders:rivals.length+1};
 }
 function bid(id, price,options=null) {
-  const p = S.market.tenders.find(x => x.id === id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
+  const p = S.market.tenders.find(x => x.id === id)||S.east?.offers.find(x=>x.id===id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
   if (p.myBid) return 'Ponuku ste už podali.';
   if (STATE_LVL[p.type] && !unlocked(STATE_LVL[p.type])) return lockMsg(STATE_LVL[p.type]);
   if (S.rep < p.minRep) return `Súťaž vyžaduje spoľahlivosť aspoň ${p.minRep} %.`;
@@ -7751,6 +7853,7 @@ function tickPublicAmendments(p){
   }
 }
 function planInfrastructure(p){
+  if(p.eastId&&p.type==='dialnica')return eastRoad(p);
   if(!['cesta3','most','novyMost','obchvat','dialnica','tunel','krizovatka','obecneCesty'].includes(p.type))return null;
   const c=CITY[p.city],node=G.cityNode[p.city];if(!c||node==null)return null;
   const a=G.graph.n[node],fresh=['novyMost','obchvat','dialnica','tunel'].includes(p.type);
@@ -7822,6 +7925,7 @@ function finishProject(p) {
       if(balance>0)billPublicProject(p.id,balance,true);
       else if(balance<0){post('trzby-projekty','Vyúčtovanie pokuty – '+p.n,balance);p.billed=moneyRound(p.billed+balance);c.refund=-balance;}
       openInfrastructure(p);
+      if(p.eastId){eastRefresh();eastFreight();emit("ok","Východ · "+p.n+" – odovzdané. Skontrolujte nadväzujúce súťaže.");}
     }else{perfAdd('k','projekty',0,rest);post('trzby-projekty','Doplatok – '+p.n,rest);p.billed+=rest;}
     settleProjectSubs(p);
     if(projectEconomy(p).cost>p.billed)emit('warn','Stratový projekt: '+p.n+' – náklady po priradení prevádzky prekročili výnos.');
@@ -7985,6 +8089,7 @@ function tickRoadSupply(p){
   for(const v of vs){const d=[P(v.drv),...S.staff].find(x=>x&&!x.busy&&!driverFit(x,v)&&!mkdDriver(x)&&!logisticsDriver(x));if(d&&!projectMaterialFit(v,d,p,ph)&&!materialRun(p.id,ph.i,v.id,d.id))return;}
 }
 function tickProjects() {
+  tickEast();
   S.market.projects = S.market.projects || []; S.market.tenders = S.market.tenders || [];
   if (S.t % 360 === 0 && S.market.projects.filter(p=>!p.partnerRef&&!p.small).length < 5) genClientProject();
   if(S.t%1440===180)partnerReferrals();
@@ -10573,7 +10678,7 @@ window.ENGINE = {
   FLEET_MAX_ORDERS,fleetOrders,fleetQuote,fleetDispatch,fleetGroups,
   COMMAND_MAX_UNITS,COMMAND_MAX_STOPS,commandVehicleIssue,commandMoveQuote,commandMove,commandSpotOrders,commandOrderQuote,commandAcceptOrder,
   YARD_TYPES,YARD_CELLS,YARD_COLS,yardInfo,yardQuote,yardEdit,
-  STATE_LVL,tenderProfile,tenderScore,tenderEvaluation,
+  STATE_LVL,eastBoard,tenderProfile,tenderScore,tenderEvaluation,
   REGIONAL_TYPES,REGIONAL_BILLING,REGIONAL_DEPOT,regionalState,regionalContacts,regionalRequest,regionalSign,regionalDepot,regionalDepotBuild,regionalCapacity,regionalQuote,regionalRecommend,regionalDispatch,regionalList,
   localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,

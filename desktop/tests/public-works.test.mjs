@@ -41,3 +41,49 @@ test('zdroj v zmluvnej flotile alebo rezervovaný na stavbe sa nezobrazuje',()=>
  const {E,S}=fixture(),v=S.vehicles.find(v=>v.cat==='tipper');assert.ok(v);v.status='job';assert.equal(E.projectVehicleAvailable(v),true);
  S.contracts.push({id:9000,dedicated:true,status:'active',slots:[{vid:v.id,drivers:[]}]});assert.equal(E.projectVehicleAvailable(v),false);S.contracts=[];v.proj=99;assert.equal(E.projectVehicleAvailable(v),false);v.proj=null;assert.equal(E.projectVehicleAvailable(v),true);
 });
+
+test('Rozvoj východu: migrácia, podanie ponuky, zábezpeka a výstavba konkurencie',()=>{
+ const {E,S}=fixture();delete S.east;
+ let s=reload(E,S);
+ assert.equal(s.east.offers.length,7);
+ assert.equal(E.eastBoard().length,18);
+ assert.equal(s.market.tenders.length,12);
+ const p=s.east.offers.find(x=>x.eastId==='sbRoad');
+ s.rep=98;p.bidUntil=s.t+2;
+ assert.equal(E.bid(p.id,p.budget),'');
+ p.rivals=[{name:'Firma',price:p.budget*.85,score:{total:100,references:15,reliability:25}}];
+ s=reload(E,s);step(E,4);
+ assert.equal(s.tenderResults[0].won,false);
+ assert.equal(s.tenderResults[0].refund,p.deposit);
+ assert.ok(!s.east.offers.some(x=>x.eastId==='sb'));
+ s.east.rivals.sbRoad.end=s.t+1;step(E,3);
+ assert.ok(s.east.offers.some(x=>x.eastId==='sb'));
+ assert.equal(s.ledger.filter(x=>x.cat==='zabezpeka').length,2);
+});
+test('Rozvoj východu: postupné otvorenie oboch koridorov, skladov, automobilky a dodávok',()=>{
+ const {E,S}=fixture();S.money=50000000;S.rep=100;
+ const row=id=>E.eastBoard().find(x=>x.id===id);
+ const before=E.route('PO','SK').len;
+ for(const id of ['d1mi','d1so','d1ua','mi','ke','r4sk','r4pl','skWater','sk','sbRoad','heRoad','spRoad','mlRoad','sb','he','sp','ml','parts']){
+   const p=row(id).offer;
+   assert.ok(p,id);assert.ok(p.budget>0&&Number.isFinite(p.est));
+   assert.ok(p.phases.every(ph=>ph.qty>0));
+   if(id==='d1ua')assert.ok(!row('mi').offer);
+   if(id==='r4pl')assert.ok(!row('sk').offer);
+   S.east.offers=S.east.offers.filter(o=>o!==p);
+   Object.assign(p,{status:'active',price:p.budget,accepted:S.t,deadline:S.t+200*1440});
+   p.roadPlan=E.planInfrastructure(p);S.projects.push(p);
+   assert.ok(!row(id).built);
+   complete(E,S,p);assert.ok(row(id).built);
+   if(p.type==='dialnica')assert.ok(p.roadPlan.newEdge);
+ }
+ assert.equal(S.east.offers.length,0);
+ assert.ok(E.route('PO','SK').len<before);
+ assert.ok(E.route('KE','SO').byCls[2]>50);
+ assert.ok(S.market.orders.some(o=>o.eastId==='ke'&&o.cargo==='auto'&&o.to==='KE'));
+ assert.ok(S.market.orders.some(o=>o.eastId==='parts'&&o.from==='HE'&&o.to==='KE'));
+ const s=reload(E,S);assert.equal(s.east.offers.length,0);
+ assert.equal(E.eastBoard().filter(x=>x.built).length,18);
+ assert.equal(E.infrastructureList().filter(x=>x.kind==='dialnica').length,5);
+ assert.equal(new Set(s.market.orders.filter(x=>x.eastId).map(x=>x.eastId)).size,8);
+});
