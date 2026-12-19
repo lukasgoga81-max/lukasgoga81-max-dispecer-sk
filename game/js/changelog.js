@@ -1,5 +1,8 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.4',d:'2026-12-20',items:[
+    'Dovoz materiálu na stavbu – vyberte viac áut alebo označte všetky dostupné. Voľné vozidlá vyrazia hneď, ostatné dostanú dovoz po jazde. Platí pre kamenivo, asfalt aj náklady pod plachtou.'
+  ]},
   {v:'0.99.3',d:'2026-12-20',items:[
     'Kameňolom – voliteľný automatický predaj s denným cieľom a rezervou pre každú frakciu. Predvolených 150 t na frakciu. Spoločný limit 1 000 t denne sa pri nedostatku rozdelí pomerne.'
   ]},
