@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.98.1',d:'2026-12-19',items:[
+    'Servis výrobných závodov – schvaľovanie garážmajstra, STK/EK, pneuservis a servisné zákazkové listy fungujú aj pri trvalo pridelenej technike vrátane návesov. Odstávka zablokuje nasadenie, pridelenie stroja a pracovníka ostáva zachované; po ukončení sa vrátia do prevádzky.',
+    'Betonáž – vlastná pripravená výrobná zásoba betónu sa rezervuje pred novou výrobou. Už zaplatená zmes sa neúčtuje znova; chýbajúce suroviny zastavia iba ďalšiu výrobu. Automatika uprednostňuje pridelené domiešavače. Zobrazenie odlišuje pripravenosť stavby, hotovú zásobu a dostupný objem surovín.',
+    'Spresnené dôvody nedostupnosti techniky a dávky, výber vozidla podľa závodu a zachovanie pridelení v existujúcich kariérach.'
+  ]},
   {v:'0.98.0',d:'2026-12-19',items:[
     'Mobilné rozhranie – samostatný riadok času a zostatku mimo priestoru selfie kamery, stabilné ovládanie času a jeden oznam nad spodnou navigáciou. Prehľad, Areál, Stavby, Servis, Výroba a Viac sú vždy dostupné.',
     'Výrobné závody – samostatná obrazovka s filtrovaním podľa pobočky a záložkami pre techniku, zásoby, suroviny a expedície. Distribučný sklad 6 000 t, interné presuny a skutočné dodávky až šiestimi vozidlami. Zásoby je možné využívať aj na vlastných stavbách vrátane výstuže.',

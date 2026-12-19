@@ -229,3 +229,33 @@ test('0.77 – dva stroje na etape, individuálne uvoľnenie a migrácia',()=>{
   assert.equal(E.MA(ms[0].id).status,'idle');assert.equal(E.MA(ms[1].id).status,'site');
   assert.equal(E.projectMachines(ph).length,1);
 });
+
+
+test('own concrete stock with no raw materials: dispatch reserved paid mix, reload, automatic continuation',()=>{
+  let {E,S,p,ph,ids}=fixture('mur',[['man-tgs-mixer'],['man-tgs-mixer'],['cat-938']],[['driver',['C']],['driver',['C']],['operator',['STROJ']]],3);
+  S.money=5000000;assert.equal(E.buyMaterialFacility('concrete','PO'),'');const f=S.materials.owned.at(-1),a=S.materials.sites[f.id];f.readyAt=0;f.producing=true;f.weekend=true;
+  const loader=E.plantOptions(f.id,'load')[0];assert.ok(loader);assert.equal(E.plantAssign(f.id,'load',loader.id,loader.pid),'');
+  const vs=S.vehicles.slice();const ds=vs.map(v=>{const q=E.plantOptions(f.id,'mixer').find(q=>q.id===v.id);assert.ok(q);assert.equal(E.plantAssign(f.id,'mixer',v.id,q.pid),'');return q.pid;});
+  a.stock.readymix=117.3;a.processed=117.3;
+  assert.equal(E.saveConstructionCrew('Betonári','basic',ids),'');for(const x of p.phases)if(x!==ph)x.done=x.qty;
+  ph.qty=1;assert.equal(E.assignConstruction(p.id,ph.i,E.constructionCrews()[0].id),'');S.t=60;
+  assert.equal(E.setConcretePlan(p.id,ph.i,f.id,40,false),'');
+  const q=E.concreteDispatchQuote(p,ph,vs[0],E.P(ds[0]));
+  assert.equal(q.error,'');assert.equal(q.price,0);assert.equal(q.o.concreteBatch.stockTonnes,q.o.w);
+  assert.equal(E.concreteDispatch(p.id,ph.i,vs[0].id,ds[0]),'');
+  assert.ok(Math.abs(E.siteInfo(f).products.find(x=>x.key==='readymix').available-(117.3-q.o.w))<1e-6);
+  assert.equal(E.concreteDispatch(p.id,ph.i,vs[1].id,ds[1]),'');
+  const pending=E.concreteInfo(p,ph).pending;
+  assert.ok(pending>q.volume);
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=E.P_(p.id);ph=p.phases[ph.i];
+  for(let i=0;i<240&&E.concreteInfo(p,ph).pending;i++)E.step();
+  assert.ok(Math.abs(ph.concrete.placed-pending)<1e-6);
+  assert.ok(Math.abs(S.materials.sites[f.id].stock.readymix-(117.3-pending*2.35))<1e-6);
+  assert.equal(S.materials.sites[f.id].processed,117.3);
+  assert.ok(vs.every(v=>E.V(v.id).status==='plant'));
+  assert.equal(S.ledger.filter(x=>x.cat==='materialy'&&x.txt.includes('Výroba čerstvého')).length,0);
+  assert.equal(E.advertise('dispecer'),'');const dispatcher=S.market.cand.find(x=>x.job==='dispecer');assert.equal(E.hire(dispatcher.id),'');
+  assert.equal(E.setConcretePlan(p.id,ph.i,f.id,40,true),'');
+  for(let i=0;i<600&&ph.concrete.placed<40;i++)E.step();
+  assert.ok(ph.concrete.placed>pending);
+});
