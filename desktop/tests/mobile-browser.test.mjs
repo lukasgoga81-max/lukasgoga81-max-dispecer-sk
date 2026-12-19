@@ -868,6 +868,11 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   const worldRegion=await ev("ENGINE.worldOperations().active[0].region");
   await ev("document.querySelector('.world-event [data-a=world-map]').click()");
   await until(()=>ev("!!document.querySelector('.market-marker.world-incident') && !!document.querySelector('.m-route.world-corridor') && !!document.querySelector('#map-units .world-event [data-a=order]')"));
+  await ev("document.querySelector('#map-units .world-event [data-a=fleet-plan]').click()");
+  await until(()=>ev("!!document.querySelector('#modal .fleet-form')"));
+  assert.ok(await ev("document.querySelector('#modal').innerText.includes('Odporúčaný plán') && !!document.querySelector('#fleet-min') && !!document.querySelector('[data-fleet-order]')"));
+  for(const w of [320,390]){await resize(w,844);await sleep(80);assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && document.querySelector('#dlg > .bd').scrollWidth<=document.querySelector('#dlg > .bd').clientWidth+1"));}
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
   await ev("document.querySelector('#map-units .world-event [data-a=order]').click()");
   await until(()=>ev("!!document.querySelector('#modal [data-a=m-accept]')"));
   assert.ok(await ev("document.querySelector('#modal').innerText.includes('Pevná sadzba regionálnej operácie') && !document.querySelector('#modal [data-a=m-plan-order]') && !document.querySelector('#modal [data-a=m-subcontract]')"));

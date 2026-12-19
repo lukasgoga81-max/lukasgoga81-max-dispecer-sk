@@ -1,0 +1,9 @@
+# Fleet Operations 0.96.0
+
+Available from career level 1 in Contracts → Transport, Market & Competition and the command map (Cargo and regional operations). Choose up to six open domestic ordinary road jobs and twelve vehicles; set nonnegative minimum estimated profit and maximum empty km per job.
+
+An explicitly bounded beam search prioritizes covered shipments, then estimated operating margin. Distinct vehicles, drivers and coupled trailers, calendar conflicts, commitments, home service return, loading stock (including other reservations) and remaining regional tonnage are checked. Material timing includes gate hours, current backlog and a group buffer; real queues, weather and breakdowns can differ. This is a recommended feasible candidate plan, not a proof of globally optimal allocation or guaranteed profit/deadlines.
+
+Before execution, a fresh quote must match the shown assignment and offer terms, and all current constraints must pass. Only previewed assignments are dispatched; remaining offers stay available. Special orders (international, contractual, projects, combined/warehouse, small/local agreements, material purchases and heavy equipment) retain their original workflow. Each accepted order uses the existing dispatch path, driver/vehicle states, movement, material loading, delivery and invoicing. No additional money is credited. Group records persist in the existing save, with 30 completed groups retained and all running groups retained. Completed margin excludes financial fees; current actual costs remain in the economy module.
+
+Tests cover grouped delivery and invoices after reload, stale plans, contention for drivers and stock, domestic eligibility, and service exclusion. Browser smoke test opens the planner at 320 and 390 px widths from the living market map.

@@ -1352,3 +1352,19 @@ ul.plain{margin:12px 0 0;padding-left:18px}
 .m-route.world-corridor,.mapview.ml-on svg .m-route.world-corridor{stroke:#8b5cf6;stroke-width:3.5;stroke-dasharray:7 5;opacity:.95}
 .m-route.world-moving{stroke-dasharray:none}
 @media(max-width:480px){.world-event{padding:9px}.world-load{align-items:flex-start}.world-panel .earth-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Fleet Operations */
+.fleet-form{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.fleet-form h3{margin:0}.fleet-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fleet-inputs label{display:grid;gap:5px;font-size:.82rem;color:var(--mute);min-width:0}
+.fleet-inputs input{width:100%;min-width:0}
+.fleet-picker{display:grid;gap:5px;max-height:240px;overflow:auto;overscroll-behavior:contain}
+.fleet-pick{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;min-width:0}
+.fleet-pick:has(input:checked){border-color:var(--pri);background:color-mix(in srgb,var(--pri) 9%,transparent)}
+.fleet-pick input{width:19px;height:19px;min-height:0;margin:0;accent-color:var(--pri)}
+.fleet-pick small{display:block;color:var(--mute);font-size:.76rem}.fleet-pick strong{font-size:.82rem;text-align:right}
+.fleet-row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-top:1px solid var(--line);padding:9px 0;min-width:0}
+.fleet-row>div{flex:1;min-width:0}.fleet-row>b,.fleet-row>.badge{flex-shrink:0}
+.fleet-unassigned{border:1px solid var(--line);border-radius:8px;padding:9px}
+.fleet-panel .world-events{margin-top:0}
+@media(max-width:480px){.fleet-inputs{grid-template-columns:minmax(0,1fr)}.fleet-pick{gap:5px;padding:7px}.fleet-row{flex-wrap:wrap}.fleet-row>div{flex-basis:70%}.fleet-picker{max-height:190px}}
