@@ -138,3 +138,47 @@ test('0.70: every dealership road model, body variant and bus has valid grounded
     assert.ok(tris<85000,m.id);M.h().dispose(o);
   }
 });
+
+test('3D stavby: pokrytie celého katalógu, postup čelby, pruhy a pauza',()=>{
+  let frame,scene;
+  context.document.createElement=()=>({getContext:()=>({fillRect(){},fillText(){},save(){},restore(){},translate(){},scale(){},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){}})});
+  context.navigator={hardwareConcurrency:4,userAgent:'Android'};
+  context.ResizeObserver=class{observe(){}disconnect(){}};
+  context.requestAnimationFrame=fn=>{frame=fn;};
+  T.WebGLRenderer=class{shadowMap={};setPixelRatio(){}setSize(){}dispose(){}render(s){scene=s;}domElement={style:{},addEventListener(){},remove(){}};};
+  vm.runInContext(readFileSync(new URL('site3d.js',js),'utf8'),context);
+  const el={clientWidth:390,clientHeight:410,isConnected:true,appendChild(){}};
+  const data=vm.createContext({window:{},console});
+  vm.runInContext(readFileSync(new URL('data.js',js),'utf8'),data);
+  const D=data.window.DATA;
+  const ui=readFileSync(new URL('ui.js',js),'utf8');
+  const {projects,sites}=vm.runInNewContext(ui.slice(ui.indexOf('const SITE_ARCH'),ui.indexOf('const subSpec'))+';({projects:PROJ_ARCH,sites:SITE_ARCH})');
+  assert.equal(sites.length,D.SITE_KINDS.length);
+  assert.equal(projects.tunel,'tunnel');assert.equal(projects.dialnica,'motorway');
+  const cases=[...Object.keys(D.PROJECTS),'eastHub','eastParts','eastAuto'].map(type=>[type,projects[type]]);
+  for(const [type,arch] of cases.concat(sites.map((a,i)=>[D.SITE_KINDS[i].need,a]))){
+    assert.ok(arch,type);
+    const st={type,arch,name:type,color:'#ee9933',ini:'PO',dig:.25,haul:.1,build:0,gravel:0,asphalt:0,mats:{},actors:{workers:2,workOn:true},hour:12,wx:'jasno'};
+    if(['telehandler','dumper','roller','mixer','pump','paver','grader','sweeper','screen','crusher','water','milling'].includes(type))
+      st.actors.construction=[{spec:{cat:'machine',cls:type,id:'eis-'+type,color:'#d79413'},on:true}];
+    if(arch==='tunnel')st.actors.digs=[{spec:{cat:'machine',cls:'excavator',id:'sub-excavator',color:'#e4ae30'},on:true}];
+    const api=context.window.SITE3D.mount(el,()=>st);frame(1000);frame(1100);
+    const face=scene.getObjectByName('tunnel-face'),arm=scene.getObjectByName('drill-boom');
+    const before=face?.position.z;
+    if(arch==='tunnel'){
+      assert.ok(face);assert.ok(scene.getObjectByName('tunnel-jumbo').visible);
+      const angle=arm.rotation.x;frame(1200);assert.notEqual(arm.rotation.x,angle);
+      st.paused=true;const stopped=arm.rotation.x;frame(1300);assert.equal(arm.rotation.x,stopped);st.paused=false;
+    }
+    if(arch==='motorway'){
+      assert.equal(scene.children.filter(o=>o.name==='motorway-carriageway').length,2);
+      assert.equal(scene.getObjectByName('motorway-gantry').visible,false);
+    }
+    Object.assign(st,{dig:1,haul:1,build:1,gravel:1,asphalt:1,done:true});frame(1500);
+    if(arch==='tunnel'){assert.ok(face.position.z<before);assert.ok(!scene.getObjectByName('tunnel-jumbo').visible);}
+    if(arch==='motorway')assert.ok(scene.getObjectByName('motorway-gantry').visible);
+    scene.updateMatrixWorld(true);
+    scene.traverse(o=>{assert.ok(o.matrixWorld.elements.every(Number.isFinite),type);});
+    api.destroy();
+  }
+});
