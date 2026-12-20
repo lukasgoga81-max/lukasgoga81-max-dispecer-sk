@@ -9553,6 +9553,59 @@ function tickSupplyNetwork(){
 
 
 // Modelové plavebné koridory. Body medzi mestami patria vždy k nasledujúcemu úseku.
+
+// Conditions are sampled at dispatch. Never change a booked slot or an airborne ETA.
+function transitWeather(from,to,mode){
+  const costs=mode==='air'?{dazd:5,hmla:25,sneh:20,polado:30,burka:45}:{dazd:10,hmla:60,sneh:35,polado:40,burka:75};
+  const options=[from,to].map(city=>{
+    const wx=S.weather?.[CITY[city]?.kraj]||'jasno';
+    return {city,wx,delay:costs[wx]||0};
+  });
+  return options.sort((a,b)=>b.delay-a.delay)[0];
+}
+function terminalSnapshot(mode,city){
+  const t=S.t,items=[],assets=[],clamp01=n=>Math.min(1,Math.max(0,n));
+  function add(x,j,start,end,approach,leave){
+    const from=j?.from===city,to=j?.to===city;
+    if(j?(!from&&!to):x.city!==city)return;
+    const inbound=!!to,phase=!j?'idle':inbound?t<approach?'incoming':'unload':t<start?'load':'outgoing';
+    const progress=!j?0:inbound?clamp01((t-approach)/Math.max(1,end-approach)):clamp01((t-j.start)/Math.max(1,start-j.start));
+    const distance=!j?0:inbound?clamp01((approach-t)/Math.max(1,leave)):clamp01((t-start)/Math.max(1,leave));
+    items.push({id:x.id,model:x.model,phase,progress,distance,here:distance<1,eta:j?(inbound?end:start):null,other:j?(inbound?j.from:j.to):null,goods:j?.goods,wagons:j?.wagons||[]});
+  }
+  if(mode==='air'){
+    const a=S.air;
+    for(const x of a?.planes||[]){
+      const j=a.jobs.find(y=>y.id===x.job);
+      add(x,j,j&&j.start+(j.handling??45),j?.arrive,j&&j.arrive-45,6);
+    }
+    const b=a?.bases?.[city];assets.push((b?.fuel??16000)+' l paliva',(b?.kits??300)+' balení');
+  }else if(mode==='ship'){
+    const p=S.shipping?.ports?.[city];
+    for(const x of S.shipping?.fleet||[]){
+      const j=x.job;add(x,j,j?.load.end,j?.unload.end,j?.unload.start,35);
+      if(j&&items.at(-1)?.id===x.id){
+        const r=items.at(-1),slot=j.from===city?j.load:j.unload;
+        if(t<slot.start&&r.phase==='load'){r.phase='waiting';r.here=false;}
+        if(r.phase==='load')r.progress=clamp01((t-slot.start)/(slot.end-slot.start));
+      }
+    }
+    for(const [k,w] of Object.entries(p?.works||{}))if(w.done)assets.push(SHIP_WORKS[k].n);
+    if(!assets.length)assets.push('Verejné mólo');
+  }else if(mode==='rail'){
+    const p=S.railway;
+    for(const x of p?.locos||[]){
+      const j=p.jobs.find(y=>y.id===x.job);
+      add(x,j,j?.depart,j?.arrive,j?.travelEnd,10);
+    }
+    for(const x of p?.builds||[])if(x.done&&x.from===city&&['depot','station','upgrade'].includes(x.kind))assets.push(({depot:'Depo',station:'Vlastná stanica',upgrade:'Modernizácia'})[x.kind]);
+    if(!assets.length)assets.push('Verejná stanica');
+  }
+  const score=x=>!x.here?4:x.phase==='idle'?3:x.distance>0?0:1;
+  items.sort((a,b)=>score(a)-score(b)||a.id-b.id);
+  return {mode,city,items,assets,crane:!!S.shipping?.ports?.[city]?.works.crane?.done,terminal:!!S.shipping?.ports?.[city]?.works.terminal?.done};
+}
+
 const SHIPPING_ROUTES=[
   [['LNZ'],['VIE',[14.6,48.23],[14.9,48.22],[15.34,48.24],[15.6,48.39],[16.02,48.33]],
    ['BA',[16.6,48.1],[16.94,48.13]],['KN',[17.32,48.01],[17.59,47.82],[17.78,47.74]],
@@ -9659,12 +9712,12 @@ function shipOffers(id,empty=false){
       const seed=day*17+i*31+SHIP_PORTS.indexOf(x.city)*13+goods.length;
       const tonnes=empty?0:Math.min(m.cap,420+seed%9*70);
       const load=shipSlot(x.city,S.t,goods,tonnes),speed=m.speed+(path.upstream?-4:path.sea?0:2);
-      const sail=Math.ceil(path.km*60/speed),unload=shipSlot(to,load.end+sail,goods,tonnes);
+      const weather=transitWeather(x.city,to,"ship"),sail=weather.delay+Math.ceil(path.km*60/speed),unload=shipSlot(to,load.end+sail,goods,tonnes);
       const fuel=Math.ceil(path.km*m.km*(path.upstream?1.25:1)*(empty?.65:1));
       const fees=load.fee+unload.fee+(x.model==='tow'?950:0),cost=fuel+fees;
       const pay=empty?0:Math.round(2300+tonnes*(3.6+path.km*({stone:.033,steel:.044,boxes:.05,fuel:.062}[goods]))*(.91+seed%15/100));
       const reason=!x.crew?'Chýba kapitán a posádka.':x.ready>S.t?'Odpočinok do '+fmtT(x.ready):x.wear+path.km>12000?'Pred plavbou treba servis.':S.money<cost?'Chýbajú peniaze na odchod.':'';
-      out.push({code,from:x.city,to,goods,tonnes,path,load,unload,sail,fuel,fees,pay,cost,margin:pay-cost,duration:unload.end-S.t,reason});
+      out.push({code,from:x.city,to,goods,tonnes,path,load,unload,sail,weather,fuel,fees,pay,cost,margin:pay-cost,duration:unload.end-S.t,reason});
     }
   }
   return out.sort((a,b)=>b.margin/b.duration-a.margin/a.duration);
@@ -9847,7 +9900,7 @@ function airOffers(id,shipment=null){
   for(const [i,to] of cities.entries()){
     if(to===from)continue;
     const distance=Math.ceil(hv([CITY[from].lon,CITY[from].lat],[CITY[to].lon,CITY[to].lat])*1.06);
-    const flight=25+Math.ceil(distance/m.speed*60);
+    const weather=transitWeather(from,to,"air"),flight=25+weather.delay+Math.ceil(distance/m.speed*60);
     if(shipment&&(shipment.via!==from||shipment.to!==to||m.seats||shipment.stage!=='airReady'))continue;
     for(const k of shipment?[3]:m.seats?[2]:[0,1]){
       const code=shipment?'log-'+shipment.id+'-'+shipment.count:day+'-'+from+'-'+to+'-'+k,seed=day*7+i*13+k*17+cities.indexOf(from);
@@ -9861,7 +9914,7 @@ function airOffers(id,shipment=null){
       const needsService=x.minutes+flight>3600;
       const reason=needsService?'Pred letom treba servis.':!a.policy.external&&!pilot?'Chýba pilot.':!a.policy.external&&!ground?'Chýba pozemný tím.':
         fuel>b.fuel?'Chýba palivo.':kits>b.kits?'Chýbajú zásoby na odbavenie.':S.money<cost?'Chýbajú peniaze na let.':'';
-      offers.push({code,from,to,logId:shipment?.id,cargo:shipment?'Expresné diely #'+shipment.id:passengers?'Osobný let':cargo[seed%4],distance,flight,tonnes,passengers,fare,pay,cost,margin:pay-cost,
+      offers.push({code,from,to,logId:shipment?.id,cargo:shipment?'Expresné diely #'+shipment.id:passengers?'Osobný let':cargo[seed%4],distance,flight,weather,tonnes,passengers,fare,pay,cost,margin:pay-cost,
         duration:flight+handling+45,handling,needsService,reason,fuel,kits,pilot:pilot?.id,ground:ground?.id});
     }
   }
@@ -11764,7 +11817,7 @@ window.ENGINE = {
   localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,
   integratedState,chainBuildTerminal,chainTerminalInfo,chainTerminalUpgrade,chainTerminalEquipment,chainQuote,chainStart,chainSetMode,chainCancel,chainSources,chainDestinations,chainRailOptions,chainSaleQuote,chainSaleSign,chainSaleClose,railRent,railRentExtend,railRentReturn,railWagonService,railConsistSave,railConsistDelete,railConsistSplit,railShunt,railCrewTransfer,railLineCrew,railLineSettings,RAIL_WORK_MACHINES,railWorkBuy,railWorkTransferQuote,railWorkTransfer,railTenderQuote,railTenderStart,railTenderOptions,
-  SHIPS,SHIP_PORTS,SHIP_GOODS,SHIP_WORKS,shipState,shipPort,shipBuild,shipBuy,shipManage,shipPolicy,shipValue,shipOffers,shipDispatch,shipForward,shipMap,
+  terminalSnapshot,transitWeather,SHIPS,SHIP_PORTS,SHIP_GOODS,SHIP_WORKS,shipState,shipPort,shipBuild,shipBuy,shipManage,shipPolicy,shipValue,shipOffers,shipDispatch,shipForward,shipMap,
   LOG_CITIES,logQuote,logState,logBuild,logTargets,logSupply,logSign,logAction,
   airports,airportOffers,airMapState,airBase,airSettings,airStaffHire,airStaffRelease,airSupply,AIRPORTS,AIRCRAFT,airState,airBuy,airSell,airValue,airOffers,airDispatch,airService,
   railAutomation,setRailAutomation,railCareQuote,railwayState,railwayNetwork,railCities,railBuildQuote,railBuild,railHireWorks,railFireWorks,railEdgeCapacity,railTimetable,railServiceCost,RAIL_PASS_TYPES,railFreightQuote,railOpenFreightLine,railIntermodalQuote,railIntermodalDispatch,railAssetLocked,railPassengerQuote,railPassengerDispatch,railOpenLine,railCloseLine,railRoute,railLicense,railBuy,railHire,railFire,railSell,railAssetValue,railwayValue,railService,railRefresh,railQuote,railDispatch,railMapState,railStatus,
