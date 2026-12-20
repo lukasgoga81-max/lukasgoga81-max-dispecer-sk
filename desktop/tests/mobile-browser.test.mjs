@@ -1019,6 +1019,9 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=lg-auto]').click();document.querySelector('[data-a=lg-view][data-v=contracts]').click();document.querySelector('[data-a=lg-build]').click();document.querySelector('[data-a=lg-order]').click()");
   assert.ok(await ev("ENGINE.S.logistics.centres.length===1 && !ENGINE.S.logistics.auto"));
   await go('plavba');
+  await ev("document.querySelector('[data-a=hub-3d]').click()");
+  assert.ok(await ev("document.querySelector('#hub-city').options.length>1 && !!document.querySelector('#hub-details')"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
   await ev("ENGINE.S.money=2000000;document.querySelector('[data-a=ship-buy][data-v=bulk]').click();document.querySelector('[data-a=ship-order]').click()");
   await ev("document.querySelector('[data-a=ship-manage][data-v=hire]').click();document.querySelector('[data-a=m-ok]').click()");
   await ev("document.querySelector('[data-a=ship-market]').click()");
