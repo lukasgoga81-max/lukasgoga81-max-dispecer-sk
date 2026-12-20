@@ -14,6 +14,7 @@ const M=context.window.M3D;
 assert.equal(await M.load(),true);
 
 const specs=[
+  ...['bulk','box','tow','oil'].map(id=>({cat:'ship',id})),{cat:'ship',id:'tow',cls:'steel'},
   ...['jet','commuter','feeder','regional'].map(id=>({cat:'aircraft',id})),
   {cat:'train',id:'diesel',cls:'diesel'},{cat:'train',id:'electric',cls:'electric',wagons:['bulk','container']},
   ...['bulk','covered','container'].map(cls=>({cat:'railwagon',id:cls,cls})),
