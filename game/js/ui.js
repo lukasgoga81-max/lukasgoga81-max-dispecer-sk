@@ -353,13 +353,6 @@ function siteState(id) {
   }
   return o;
 }
-function siteSummary(p){
-  if(p.status!=='active')return '';
-  const r=E.siteReport(p),wx=E.WEATHER[s3dBase(p.city).wx]?.n||'Jasno';
-  const lines=[r.working?'Pracovná zmena':'Ďalšia zmena '+E.fmtT(r.next),wx];
-  if(r.factor<1)lines.push('Výkon vlastnej čaty a výkopu v m³ '+Math.round(r.factor*100)+' %');
-  return lines.concat(r.issues).join(' · ');
-}
 function projState(id) {
   const s = S(), pr = E.P_(id); if (!pr) return null;
   const arch = PROJ_ARCH[pr.type] || 'earth', w = E.projectWorkNow(pr, s.t);
@@ -3077,6 +3070,13 @@ function vNaklady() {
 
 
 /* ---------- stavebné projekty ---------- */
+function siteSummary(p){
+  if(p.status!=='active')return '';
+  const r=E.siteReport(p),wx=E.WEATHER[s3dBase(p.city).wx]?.n||'Jasno';
+  const lines=[r.working?'Pracovná zmena':'Ďalšia zmena '+E.fmtT(r.next),wx];
+  if(r.factor<1)lines.push('Výkon vlastnej čaty a výkopu v m³ '+Math.round(r.factor*100)+' %');
+  return lines.concat(r.issues).join(' · ');
+}
 function projProgress(p) { if(p.corridor)return E.publicProjectFinance(p).progress; const t = p.phases.reduce((a, ph) => a + ph.subPrice, 0); return p.phases.reduce((a, ph) => a + ph.subPrice * Math.min(1, E.projectPhaseProgress(ph) / ph.qty), 0) / (t || 1); }
 const SRC = { client: 'Súkromný klient', state: 'Verejné obstarávanie', own: 'Vlastná stavba' };
 const unitTxt = (ph, n) => ph.unit === 'm3' ? nf1.format(n) + ' m³' : ph.k === 'material' ? `${n} ${n === 1 ? 'jazda' : n < 5 ? 'jazdy' : 'jázd'}` : ph.k === 'build' ? dni(n) : nf1.format(n) + ' h';
