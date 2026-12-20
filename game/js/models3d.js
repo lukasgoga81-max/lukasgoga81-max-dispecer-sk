@@ -1151,11 +1151,65 @@ function aircraft(o){
   g.scale.x=jet?1.26:o.id==='feeder'?.78:1;
   return g;
 }
+
+function cargoShip(o){
+  const g=new T.Group(),hull=mat('#193444'),red=mat('#9f3c30'),paint=mat(o.color||'#157890'),deck=M.steel(),cab=M.white(),glass=M.glass(),dark=M.dark();
+  const tug=o.id==='tow',oil=o.id==='oil',boxes=o.id==='box'||o.cls==='boxes';
+  function body(a,b,w,h){
+    const outline=[[a+.32,-w*.5],[b-1.42,-w*.5],[b-.54,-w*.36],[b,-w*.12],[b,w*.12],[b-.54,w*.36],[b-1.42,w*.5],[a+.32,w*.5],[a,w*.4],[a,-w*.4]];
+    for(const [y,d,m] of [[.14,.28,red],[.28+h/2,h,hull],[h+.32,.08,deck]]){
+      const shape=rot(prof(outline,d,m,.025),'x',Math.PI/2);shape.position.y=y;g.add(shape);
+    }
+    for(const side of [-1,1]){
+      g.add(box(b-a-1.75,.12,.08,paint,(a+b-1.1)/2,h+.39,side*w*.49));
+      for(let x=a+.55;x<b-1.4;x+=1.36)g.add(box(.14,.28,.13,dark,x,h+.46,side*w*.43));
+    }
+  }
+  if(tug){body(-8,-3.45,2.1,.64);body(-3.42,8,2.65,.64);}
+  else body(-7,7,2.5,.64);
+  const x=tug?-6.34:-5.32,a=tug?-3.12:-3.71,b=tug?6.6:5.48,L=b-a,c=(a+b)/2;
+  g.add(box(2.35,.86,1.9,cab,x,1.4,0));
+  g.add(box(1.75,.42,1.8,paint,x+.23,2,0));
+  g.add(box(1.68,.46,1.88,glass,x+.27,2.42,0));
+  g.add(box(1.98,.12,2.04,cab,x+.27,2.7,0));
+  for(const z of [-.9,.9]){
+    for(let i=0;i<5;i++)g.add(box(.31,.28,.16,glass,x-.87+i*.43,1.51,z));
+    for(let i=0;i<4;i++)g.add(box(.065,.48,.12,cab,x-.54+i*.54,2.43,z));
+    g.add(cyl(.14,.18,1.4,dark,x-1,2.06,z*.75));
+  }
+  g.add(cyl(.045,.065,.97,cab,x,3.2,0),box(.11,.08,.91,dark,x,3.65,0));
+  g.add(box(L,.16,2.1,dark,c,1.08,0));
+  if(oil){
+    for(let i=0;i<4;i++){
+      const px=a+1.12+i*L/4;
+      g.add(cyl(.78,.78,.62,M.chrome(),px,1.43,0,24),cyl(.24,.24,.14,red,px,1.78,0));
+    }
+    for(const z of [-.84,.84])g.add(box(L,.13,.13,paint,c,1.67,z));
+    g.add(box(L,.08,.28,deck,c,1.97,0));
+  }else if(boxes&&o.cls!=='empty'){
+    const colors=[paint,red,mat('#dca13f'),mat('#498879'),mat('#446088')];
+    for(let i=0;i<5;i++)for(let j=0;j<3;j++)for(let k=0;k<(i===4?1:2);k++){
+      const px=a+(i+.5)*L/5,pz=(j-1)*.68,y=1.48+k*.69;
+      g.add(box(L/5-.06,.65,.64,colors[(i+2*j+3*k)%5],px,y,pz));
+      if(j!==1)for(let t=-3;t<=3;t++)g.add(box(.036,.58,.03,deck,px+t*.22,y,pz*1.48));
+    }
+  }else{
+    for(const z of [-1,1])g.add(box(L,.58,.14,paint,c,1.38,z));
+    for(const px of [a,b])g.add(box(.13,.58,2,paint,px,1.38,0));
+    if(o.cls==='steel')for(let i=-2;i<=2;i++)g.add(box(L-.4,.44,.32,deck,c,1.39,i*.37));
+    else if(o.cls!=='empty')for(let i=0;i<5;i++){
+      const pile=mesh(new T.CylinderGeometry(.3,1,1.3,9),mat('#998e7c'),a+(i+.5)*L/5,1.31,0);
+      pile.scale.set(1.14,.62,.94);g.add(pile);
+    }
+  }
+  return g;
+}
 function build(spec) {
   const o = Object.assign({ color: '#1f6feb', ini: '' }, spec);
   let G;
   switch (o.cat) {
     case 'car': G = car(o); break;
+    case 'ship': G = cargoShip(o); break;
     case 'aircraft': G = aircraft(o); break;
     case 'bus': G = passengerBus(o); break;
     case 'train': G = railLocomotive(o); break;
