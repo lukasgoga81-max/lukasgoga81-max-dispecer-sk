@@ -673,7 +673,7 @@ let authTab = 'login', authPicked = false;
 let artMap = null;
 function renderAuth(msg) {
   const accs = LS.get(K_ACC, []);
-  if (!CLOUD_ON && !accs.length && authTab === 'login' && !authPicked) authTab = 'register';
+  if (!accs.length && authTab === 'login' && !authPicked) authTab = 'register';
   $('#root').innerHTML = `<div class="auth">
   <section class="auth-art"><div class="mapbg" id="artmap"></div>
     <div class="brand">${BRAND}</div>
@@ -684,7 +684,7 @@ function renderAuth(msg) {
   </section>
   <section class="auth-form"><div class="auth-box">
     <h1>${authTab === 'login' ? 'Prihlásenie' : 'Vytvorenie účtu'}</h1>
-    <p class="mute">${authTab === 'login' ? 'Prihláste sa do svojej firmy.' : CLOUD_ON ? 'Online účet – rovnaký e-mail a heslo použijete na počítači aj v mobile.' : 'Účet sa vytvorí v tomto zariadení.'}</p>
+    <p class="mute">${authTab === 'login' ? 'Prihláste sa do svojej firmy.' : CLOUD_ON ? 'Verejná beta · vytvorte si miestny účet. Cloudové registrácie sú zatiaľ obmedzené.' : 'Účet sa vytvorí v tomto zariadení.'}</p>
     <div class="tabs" role="tablist"><button type="button" class="${authTab === 'login' ? 'on' : ''}" data-a="authtab" data-v="login">Prihlásenie</button><button type="button" class="${authTab === 'register' ? 'on' : ''}" data-a="authtab" data-v="register">Nový účet</button></div>
     <form id="authf" novalidate>
       ${authTab === 'register' ? `<div class="field"><label class="f" for="a-name">Meno a priezvisko</label><input id="a-name" type="text" autocomplete="name" required></div>` : ''}
@@ -692,11 +692,11 @@ function renderAuth(msg) {
       <div class="field"><label class="f" for="a-pw">Heslo</label><input id="a-pw" type="password" autocomplete="${authTab === 'login' ? 'current-password' : 'new-password'}" required minlength="6"></div>
       ${authTab === 'register' ? `<div class="field"><label class="f" for="a-pw2">Heslo znova</label><input id="a-pw2" type="password" autocomplete="new-password" required></div>` : ''}
       <label class="check"><input type="checkbox" id="a-rem" checked> Zostať prihlásený na tomto zariadení</label>
-      ${CLOUD_ON && authTab === 'login' && accs.some(a=>!a.cloud) ? '<label class="check"><input type="checkbox" id="a-local"> Hrať iba s miestnym účtom bez synchronizácie</label>' : ''}
+      ${CLOUD_ON && (authTab==='register'||accs.some(a=>!a.cloud)) ? '<label class="check"><input type="checkbox" id="a-local" '+(authTab==='register'||accs.every(a=>!a.cloud)?'checked':'')+'> Miestny účet bez synchronizácie</label>' : ''}
       <p class="err" id="a-err">${esc(msg || '')}</p>
       <button class="btn pri" style="width:100%;min-height:42px" type="submit">${authTab === 'login' ? 'Prihlásiť sa' : 'Vytvoriť účet'}</button>
     </form>
-    <p class="hint" style="margin-top:16px">${CLOUD_ON ? 'Máte už firmu? Najprv sa prihláste na zariadení s pôvodnou kariérou. Použite rovnaký e-mail a heslo. Ak dostanete potvrdzovací e-mail, potvrďte ho a prihláste sa znova.' : 'Účty a postup sa ukladajú len v tomto zariadení. Heslo sa ukladá zašifrované (PBKDF2).'}</p>
+    <p class="hint" style="margin-top:16px">${CLOUD_ON ? 'Miestna kariéra ostáva iba v tomto zariadení. Pravidelne si stiahnite zálohu. Pre online prihlásenie vypnite voľbu miestneho účtu. Nové online účty vyžadujú podporovanú e-mailovú adresu.' : 'Účty a postup sa ukladajú len v tomto zariadení. Heslo sa ukladá zašifrované (PBKDF2).'}</p>
   </div></section></div>`;
   if (artMap) artMap.destroy();
   artMap = window.MapView($('#artmap'), {});
@@ -905,7 +905,7 @@ function renderOnboard(msg) {
     } catch (error) { E.S = null; $('#o-err').textContent = error.message || 'Firmu sa nepodarilo založiť.'; return; }
     if (!navigator.webdriver && E.S.company.sector === 'transport') E.S.tut = { i: 0 };
     location.hash = 'prehlad';
-    saveGame(); startApp();
+    saveGame(); countBeta('company'); startApp();
     toast('Firma je založená. '+focusOf(E.S).intro, 'ok');
   });
 }
@@ -971,6 +971,7 @@ let filters = { cc: '', eq: '', kraj: '', q: '', sort: 'pay', ledger: '', mapF: 
 let dealerSel = null, mapSel = null, mapPendingFocus = null, userMenu = false;
 let mapView = null;
 function startApp() {
+  if(!sponsor)void loadSponsor();
   command=newCommand();
   filters.plantId=null;filters.plantCity='all';tabs.vyroba='plants';tabs.plantDetail='overview';
   railCity=null;
@@ -1324,6 +1325,31 @@ function vUpozornenia(){
   const s=S(), al=alerts(), sorted=[...al].sort((a,b)=>({bad:0,warn:1,info:2}[a[0]]??3)-({bad:0,warn:1,info:2}[b[0]]??3));
   return `<div class="vh"><div><h1>Upozornenia</h1><p>Rozhodnutia a aktuálny stav prevádzky.</p></div><a class="btn" href="#prehlad">Prehľad</a></div>${eventsCard()}<section class="card"><div class="hd"><h2>Prevádzkové upozornenia</h2>${badge(al.length,al.some(a=>a[0]==='bad')?'bad':al.length?'warn':'ok')}</div><div class="bd np">${sorted.length?`<ul class="alerts notification-list">${sorted.map(([tone,msg])=>`<li><span class="dot ${tone}"></span><div><b class="${tone}">${tone==='bad'?'Kritické':tone==='warn'?'Pozor':'Informácia'}</b><span>${esc(msg)}</span></div></li>`).join('')}</ul>`:'<div class="empty">Všetko je v poriadku.</div>'}</div></section><section class="card"><div class="hd"><h2>História udalostí</h2></div><div class="bd np"><ul class="alerts notification-list">${(s.log||[]).filter(x=>['ok','warn','bad'].includes(x.type)).slice(0,40).map(x=>`<li><span class="dot ${esc(x.type)}"></span><div><b>${E.fmtT(x.t)}</b><span>${esc(x.msg)}</span></div></li>`).join('')||'<li>Bez udalostí.</li>'}</ul></div></section>`;
 }
+// Optional first-party sponsorship. No identity or career data in counters.
+function countBeta(kind,partner=0){
+  if(!CLOUD_ON || navigator.globalPrivacyControl || navigator.doNotTrack==='1') return;
+  Cloud.req('/rest/v1/rpc/eis_count_event',{auth:false,method:'POST',body:{kind,partner},timeout:5000}).catch(()=>{});
+}
+let sponsor=null;
+const seenSponsors=new Set();
+function partnerCard(){
+  if(!sponsor || Date.parse(sponsor.ends_at)<=Date.now() || isSandbox())return '';
+  return `<section class="card" id="eis-partner"><div class="hd"><h2>${esc(sponsor.name)}</h2><small>Reklama</small></div><div class="bd"><p>${esc(sponsor.message)}</p><a class="btn sm" href="${esc(sponsor.website)}" target="_blank" rel="noopener noreferrer" data-a="partner-link">${esc(new URL(sponsor.website).hostname)}</a></div></section>`;
+}
+async function loadSponsor(){
+  if(!CLOUD_ON)return;
+  try {
+    const rows=await Cloud.req('/rest/v1/eis_partners?select=id,name,message,website,ends_at&order=id.desc&limit=20',{auth:false,timeout:6000});
+    const ad=rows[Math.floor(Math.random()*rows.length)];
+    if(!ad || !Number.isSafeInteger(ad.id) || !/^https:\/\/[a-z0-9.-]+(\/[^\s]*)?$/i.test(ad.website) || !(Date.parse(ad.ends_at)>Date.now()))return;
+    if(new URL(ad.website).protocol==='https:')sponsor=ad;
+  }catch{}
+}
+const partnerObserver=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
+  if(sponsor && entries.some(e=>e.isIntersecting&&e.intersectionRatio>=0.5)&&!seenSponsors.has(sponsor.id)){
+    seenSponsors.add(sponsor.id);countBeta('view',sponsor.id);partnerObserver.disconnect();
+  }
+},{threshold:0.5});
 function vPrehlad() {
   const s = S(), al = alerts();
   const onRoad = s.vehicles.filter(v => v.status === 'job').length+(s.passenger?.lines.filter(l=>l.trip).length||0);
@@ -1342,6 +1368,7 @@ function vPrehlad() {
    <section class="card"><div class="hd"><h2>Mapa prevádzky</h2><a class="btn sm" href="#mapa">Otvoriť mapu</a></div><div class="bd np"><div id="mapHost" data-keep style="height:380px"></div>${legend()}</div></section>
    <section class="card"><div class="hd"><h2>Aktívne jazdy</h2><span class="mute">${rows.length}</span></div><div class="bd np">${table(JOB_COLS, rows, { empty: 'Žiadne vozidlo nie je na trase. Prijmite zákazku v module Zákazky.' })}</div></section>
   </div><div class="stackv">
+   ${partnerCard()}
    ${eventsCard()}
    <section class="card"><div class="hd"><h2>Regionálny obchod</h2></div><div class="bd"><p>Pracujte s lokálnymi zákazníkmi od prvého dňa kariéry.</p><a class="btn pri" href="#zakazky" data-a="tab" data-g="zakazky" data-v="lokalne">Otvoriť zákazníkov</a> <a class="btn" href="#zakazky" data-a="tab" data-g="zakazky" data-v="male">Malé zákazky</a></div></section>
    ${s.t<7*1440 && s.company.startProfile && s.company.sector!=='transport' ? `<section class="card"><div class="hd"><h2>${esc(focusOf(s).n)}</h2></div><div class="bd"><p>${esc(focusOf(s).intro)}</p><a class="btn sm pri" href="#${focusOf(s).route}">${esc(focusOf(s).action)}</a></div></section>` : ''}
@@ -2576,6 +2603,7 @@ function vNastavenia() {
   <section class="card"><div class="hd"><h2>Vzhľad</h2></div><div class="bd"><div class="seg" role="radiogroup">${[['system', 'Podľa systému'], ['light', 'Svetlý'], ['dark', 'Tmavý']].map(([k, n]) => `<button type="button" class="${th === k ? 'on' : ''}" data-a="theme" data-v="${k}">${n}</button>`).join('')}</div></div></section>
   </div><div class="stackv">
   ${cloudCard()}
+  ${USER.cloud && !isSandbox()?'<section class="card"><div class="hd"><h2>História kariéry</h2></div><div class="bd"><p class="hint">Až 10 starších verzií pri priebežnom ukladaní alebo zmene zariadenia. Stiahnutú verziu môžete načítať cez Zálohu postupu.</p><button class="btn" data-a="versions">Staršie verzie</button></div></section>':''}
   ${updatesCard()}
   <section class="card"><div class="hd"><h2>Účet</h2></div><div class="bd"><dl class="dl"><dt>Meno</dt><dd>${esc(USER.name)}</dd><dt>E-mail</dt><dd>${esc(USER.email)}</dd><dt>Založená firma</dt><dd>${new Date(s.company.founded).toLocaleDateString('sk-SK')}</dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-a="logout">Odhlásiť sa</button></div></div></section>
   <section class="card"><div class="hd"><h2>Záloha postupu</h2></div><div class="bd"><p class="hint">Postup je uložený v tomto zariadení. Zálohu si môžete stiahnuť a neskôr obnoviť, aj na inom zariadení.</p><div class="row" style="margin-top:10px"><button class="btn" data-a="export">Stiahnuť zálohu</button><label class="btn" for="imp">Obnoviť zo zálohy</label><input id="imp" type="file" accept=".json,application/json" hidden></div></div></section>
@@ -4697,6 +4725,8 @@ function render() {
   const html = VIEWS[view]();
   if (renderedView !== view) { const y = window.scrollY; v.innerHTML = html; renderedView = view; window.scrollTo(0, y); }
   else morph(v, html);
+  const slot = $('#eis-partner');
+  if(slot && sponsor && !seenSponsors.has(sponsor.id))partnerObserver?.observe(slot);
   const mh = $('#mapHost');
   if (mh && mapView.el.parentNode !== mh) { mh.append(mapView.el); }
   if (mh) mapView.update(mapData());
@@ -5204,6 +5234,8 @@ document.addEventListener('click', e => {
     case 'sb-offers': sandboxAction(E.sandboxOffers);break;
     case 'sb-hire': sandboxAction(()=>E.sandboxHire($('#sb-role').value,$('#sb-count').value));break;
     case 'sb-fault': sandboxAction(()=>{const [k,id]=$('#sb-asset').value.split(':');return E.sandboxFault(k,+id);});break;
+    case 'partner-link': if(sponsor)countBeta('click',sponsor.id);break;
+    case 'versions': void showVersions();break;
     case 'sync': if(isSandbox())break; saveGame(); Sync.push(true).then(() => { toast(Sync.lost ? 'Hra pokračuje na inom zariadení.' : Sync.state === 'ok' ? 'Postup je uložený online.' : 'Online uloženie zlyhalo – skúsime znova.', Sync.state === 'ok' ? 'ok' : 'warn'); render(); }); break;
     case 'eulic': confirmModal('Požiadať o licenciu Spoločenstva?', `Licencia Spoločenstva (EÚ licencia) oprávňuje firmu na medzinárodnú cestnú dopravu. Poplatky a doklady ${eur(D.EU_LICENSE.price)}, vybavenie trvá ${D.EU_LICENSE.days} dní.`, 'Požiadať', () => E.buyEuLicense()); break;
     case 'w-accept': { const r = E.acceptWinter(id); if (r) toast(r, 'warn'); saveGame(); render(); break; }
@@ -5411,8 +5443,31 @@ document.addEventListener('pointerup', () => setTimeout(() => { ptr = false; }, 
 document.addEventListener('pointercancel', () => { ptr = false; });
 
 const simulationErrors = new WeakMap();
-async function exportSave() {
-  const state = S();
+async function showVersions(){
+  const owner=USER;
+  if(!owner?.cloud || isSandbox())return;
+  const path='/rest/v1/eis_history?user_id=eq.'+owner.id.slice(2);
+  async function read(query){
+    await Cloud.token();
+    if(USER!==owner || isSandbox() || owner.id!=='c_'+Cloud.ses?.uid)throw Error();
+    const rows=await Cloud.req(path+query);
+    if(USER!==owner || isSandbox())throw Error();
+    return rows;
+  }
+  try{
+    const rows=await read('&select=rev,saved_at&order=rev.desc&limit=10');
+    openModal({title:'Staršie verzie kariéry',body:()=>rows.length?rows.map(r=>`<p><button class="btn" data-a="version-download" data-id="${Number(r.rev)}">Stiahnuť č. ${Number(r.rev)}</button> · ${new Date(r.saved_at).toLocaleString('sk-SK')}</p>`).join(''):'Prvá záloha vznikne pri ďalšom online uložení.',
+      async act(a,b){
+        if(a!=='version-download')return;
+        try{
+          const [row]=await read('&select=data&rev=eq.'+Number(b.dataset.id));
+          if(row?.data?.user!==owner.id||row.data.sandbox)throw Error();
+          await exportSave(row.data);
+        }catch{toast('Verzia už nie je dostupná. Obnovte zoznam.','warn');}
+      }});
+  }catch{toast('Históriu nemožno načítať. Skontrolujte pripojenie.','warn');}
+}
+async function exportSave(state=S()) {
   try {
     const diagnostic = simulationErrors.get(state)||state.simulationError;
     const data = JSON.stringify({ app: 'dispecer-sk', v: 2, exported: Date.now(), state,

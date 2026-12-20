@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.0.0',d:'2026-12-20',items:[
+    'Verejná beta s miestnou registráciou bez overovacieho e-mailu.',
+    'Online účet má v nastaveniach až desať starších verzií kariéry na stiahnutie.',
+    'Prehľad môže zobraziť označenú partnerskú ponuku. Hranie sa nepreruší.'
+  ]},
   {v:'0.99.8',d:'2026-12-20',items:[
     'Jeden online účet pre mobil, tablet, Windows aj web. Najprv sa prihláste na zariadení s pôvodnou firmou a potvrďte e-mail.',
     'Pred zmenou zariadenia zvoľte Nastavenia → Online účet → Uložiť online teraz a počkajte na potvrdenie.',
