@@ -696,7 +696,7 @@ function renderAuth(msg) {
       <p class="err" id="a-err">${esc(msg || '')}</p>
       <button class="btn pri" style="width:100%;min-height:42px" type="submit">${authTab === 'login' ? 'Prihlásiť sa' : 'Vytvoriť účet'}</button>
     </form>
-    <p class="hint" style="margin-top:16px">${CLOUD_ON ? 'Postup sa ukladá v tomto zariadení aj online, takže môžete pokračovať na inom zariadení – aj keď je počítač vypnutý. Hrať naraz na dvoch zariadeniach nejde, hra sa vždy opýta, ktorý postup použiť.' : 'Účty a postup sa ukladajú len v tomto zariadení. Heslo sa ukladá zašifrované (PBKDF2).'}</p>
+    <p class="hint" style="margin-top:16px">${CLOUD_ON ? 'Máte už firmu? Najprv sa prihláste na zariadení s pôvodnou kariérou. Použite rovnaký e-mail a heslo. Ak dostanete potvrdzovací e-mail, potvrďte ho a prihláste sa znova.' : 'Účty a postup sa ukladajú len v tomto zariadení. Heslo sa ukladá zašifrované (PBKDF2).'}</p>
   </div></section></div>`;
   if (artMap) artMap.destroy();
   artMap = window.MapView($('#artmap'), {});
@@ -789,7 +789,7 @@ async function onAuth(e) {
       try { await Cloud.signIn(mail, pw); return await cloudEnter(await cloudAcc(pw)); }
       catch (ex) {
         const leg = accs.find(a => !a.cloud && a.email === mail);
-        if (ex.code === "invalid_credentials" && leg && leg.hash === await hashPw(pw, leg.salt)) { // prepojenie lokálneho účtu s online účtom
+        if ((ex.code === 'invalid_credentials' || /invalid login credentials/i.test(ex.message)) && leg && leg.hash === await hashPw(pw, leg.salt)) { // prepojenie lokálneho účtu s online účtom
           const r = await Cloud.signUp(mail, pw, leg.name);
           if (r === 'confirm') return err('Skontrolujte e-mail a potvrďte účet. Ak ste sa už registrovali, použite heslo k online účtu.');
           return await cloudEnter(await cloudAcc(pw));
@@ -1013,7 +1013,7 @@ const initials = n => n.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpper
 function navHtml() {
   const s = S();
   const cnt = { dielna: E.garageInfo().pending, projekty: (s.projects || []).filter(p => p.status === 'active').length || '', zakazky: s.market.orders.filter(o => !o.projectId).length + s.market.sites.length, dispecing: s.jobs.filter(j=>!E.workshopJourney(j)).length || '', stavby: s.sites.filter(x => x.status === 'accepted' || x.status === 'running').length || '' };
-  return ROUTES.filter(g=>CLOUD_ON||g[0]!=='Multiplayer').map(g => `<section class="nav-group"><p>${esc(g[0])}</p><div class="nav-links">${g[1].map(([k,n])=>`<a href="#${k}" data-name="${esc(n)}" class="${view===k?'on':''}" ${view===k?'aria-current="page"':''}>${routeIcon(k)}<span class="nav-label">${esc(n)}</span>${cnt[k]?`<span class="n">${navCount(cnt[k])}</span>`:''}</a>`).join('')}</div></section>`).join('');
+  return ROUTES.filter(g=>(CLOUD_ON && CCFG.market!==false)||g[0]!=='Multiplayer').map(g => `<section class="nav-group"><p>${esc(g[0])}</p><div class="nav-links">${g[1].map(([k,n])=>`<a href="#${k}" data-name="${esc(n)}" class="${view===k?'on':''}" ${view===k?'aria-current="page"':''}>${routeIcon(k)}<span class="nav-label">${esc(n)}</span>${cnt[k]?`<span class="n">${navCount(cnt[k])}</span>`:''}</a>`).join('')}</div></section>`).join('');
 }
 function header(full=true) {
   const s = S();
@@ -4586,7 +4586,7 @@ function vRailway(){
 }
 
 /* ---------- multiplayer: separate server-authoritative business ---------- */
-const marketIdentity=()=>CLOUD_ON&&USER?.cloud&&Cloud.ses?.uid&&USER.id==='c_'+Cloud.ses.uid&&!isSandbox()?Cloud.ses.uid:null;
+const marketIdentity=()=>CLOUD_ON&&CCFG.market!==false&&USER?.cloud&&Cloud.ses?.uid&&USER.id==='c_'+Cloud.ses.uid&&!isSandbox()?Cloud.ses.uid:null;
 const marketClient=window.EISMarket.createClient({
   identity:marketIdentity, store:LS,
   uuid:()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const x=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');return x.slice(0,8)+'-'+x.slice(8,12)+'-'+x.slice(12,16)+'-'+x.slice(16,20)+'-'+x.slice(20);},
@@ -4647,7 +4647,7 @@ function marketOfferModal(id,cancel){
 function vOnline(){
   const shell=(body)=>'<section class="card"><div class="bd"><h2>Obchod medzi hráčmi</h2>'+body+'</div></section>';
   if(isSandbox())return shell('<p>Online obchod nie je dostupný v testovacom režime. Prepnite na riadnu kariéru.</p>');
-  if(!CLOUD_ON)return shell('<p>Online server ešte nie je nakonfigurovaný. Táto funkcia sa aktivuje po nasadení databázy.</p>');
+  if(!CLOUD_ON||CCFG.market===false)return shell('<p>Online server ešte nie je nakonfigurovaný. Táto funkcia sa aktivuje po nasadení databázy.</p>');
   if(!marketIdentity())return shell('<p>Na obchodovanie použite online účet. Lokálna firma zostáva samostatná.</p>');
   const st=marketState.uid===marketIdentity()?marketState:newMarketState(),d=st.data,p=marketClient.pending(),disabled=st.busy||!!p;
   const controls='<div class="row wrap sp"><p class="hint">Online kapitál a materiál sú oddelené od vašej kariéry.</p><button class="btn sm" data-a="online-refresh" '+(st.busy?'disabled':'')+'>Obnoviť trh</button></div>'+(st.error?'<p class="err" role="status">'+esc(st.error)+'</p>':'')+(p?'<div class="bd"><p>Čaká nepotvrdená transakcia. Opakovaním odošlete ten istý identifikátor; obchod sa nevykoná dvakrát.</p><button class="btn pri" data-a="online-retry" '+(st.busy?'disabled':'')+'>Dokončiť transakciu</button></div>':'');

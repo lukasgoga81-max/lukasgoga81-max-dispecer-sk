@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.8',d:'2026-12-20',items:[
+    'Jeden online účet pre mobil, tablet, Windows aj web. Najprv sa prihláste na zariadení s pôvodnou firmou a potvrďte e-mail.',
+    'Pred zmenou zariadenia zvoľte Nastavenia → Online účet → Uložiť online teraz a počkajte na potvrdenie.',
+    'Pri konflikte si vyberiete kariéru. Testovacia kópia ostáva v zariadení.'
+  ]},
   {v:'0.99.7',d:'2026-12-20',items:[
     'Diaľničné megaprojekty – severná D1 a južná spojka z Košíc do Bratislavy. Jedna súťaž na celý ťah, 1 095 dní a deväť etáp. Vlastnú techniku a čaty môžete kombinovať so subdodávkami.',
     'Dokončený úsek sa otvorí na mape a hra vystaví priebežnú faktúru. Harmonogram, náklady a záväzky sa sledujú za celú zmluvu.'

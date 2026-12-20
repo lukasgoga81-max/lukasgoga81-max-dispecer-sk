@@ -1,3 +1,2 @@
-/* Dispečer SK – online účet (Supabase). Vyplní sa po vytvorení projektu; prázdne = len lokálne účty.
-   url: Project URL (https://xxxx.supabase.co), key: anon / publishable kľúč (verejný, nie service_role!). */
-window.DSK_CLOUD = { url: '', key: '' };
+// Verejné nastavenie klienta. Prístup ku kariére riadi RLS podľa prihláseného účtu.
+window.DSK_CLOUD = {"url":"https://dynnstlxbjnezvvoldys.supabase.co","key":"sb_publishable_ZaO2AwE5JDldf7ymRtW9mg_v934JFJU","market":false};
