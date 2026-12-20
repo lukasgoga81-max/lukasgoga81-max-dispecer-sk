@@ -1,5 +1,8 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.5',d:'2026-12-20',items:[
+    'Autobusy – aktívne linky a mapa ukazujú dôvod blokovania odchodu. Servis môžete objednať priamo pri linke aj z mapy. Pri ďalších vynechaných spojoch uvidíte čas a dôvod posledného výpadku.'
+  ]},
   {v:'0.99.4',d:'2026-12-20',items:[
     'Dovoz materiálu na stavbu – vyberte viac áut alebo označte všetky dostupné. Voľné vozidlá vyrazia hneď, ostatné dostanú dovoz po jazde. Platí pre kamenivo, asfalt aj náklady pod plachtou.'
   ]},

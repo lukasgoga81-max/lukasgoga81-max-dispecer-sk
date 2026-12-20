@@ -8972,6 +8972,29 @@ function busNext(l){
   }
   return null;
 }
+// Rovnaké podmienky pre cestovný poriadok aj skutočné vypravenie.
+function busDepartureReason(b,r,d,shift,t,trip){
+  if(trip&&trip.arrive>t)return 'Predchádzajúci obrat do '+fmtT(trip.arrive);
+  if(b.serviceUntil!=null){
+    if(b.serviceUntil>t)return 'Servis do '+fmtT(b.serviceUntil);
+  }else if(b.serviceKm>=D.BUS_MODELS[b.model].serviceKm)return 'Nutný servis';
+  if(!d)return 'Chýba vodič';
+  if(d.restUntil>t)return 'Odpočinok vodiča do '+fmtT(d.restUntil);
+  if(d.workDay===ledgerDay(t)&&d.workShift!==shift)return 'Vodič už pracoval na inej zmene';
+  if(!busBaseCities().includes(r.city))return 'Chýba miestna základňa';
+  if(b.leaseUntil&&t+r.duration>b.leaseUntil)return 'Nájom skončí pred návratom';
+  return '';
+}
+function busLineState(l){
+  const b=busAsset(l.bus),r=busLineRoute(l),next=busNext(l);
+  if(l.trip)return {next,label:'Na linke',reason:''};
+  const slot=next==null?null:busSlots(r,l.pm!=null).find(s=>s.minute===minOfDay(next));
+  const reason=slot?busDepartureReason(b,r,busDriver(l[slot.shift]),slot.shift,next,null):'';
+  const label=b.serviceUntil!=null?'Servis do '+fmtT(b.serviceUntil):
+    b.serviceKm>=D.BUS_MODELS[b.model].serviceKm?'Nutný servis':
+    reason|| (next==null?'Bez ďalšieho odchodu':'Čaká na odchod');
+  return {next,label,reason};
+}
 function busReservations(l){
   const r=busLineRoute(l),b=busAsset(l.bus);
   if(!r||!b||!['intercity','international','charter'].includes(busKind(r)))return 0;
@@ -9004,6 +9027,7 @@ function tickPassenger(){
     const m=D.BUS_MODELS[b.model];
     if(l.trip&&S.t>=l.trip.arrive){
       const t=l.trip;l.trip=null;b.km+=r.km;b.serviceKm+=r.km;
+      if(b.serviceKm>=m.serviceKm&&!l.oneOff)emit('warn',m.n+' #'+b.id+' · '+r.n+' – nutný servis. Ďalšie odchody sú zablokované.');
       const d=busDriver(t.driver);if(d){d.runs++;d.km+=r.km;if(busLong(r))d.restUntil=S.t+1440;}
       post('trzby-autobusy',cn(r.city)+' – '+r.n+' · '+t.passengers+' cestujúcich',t.tickets);
       if(t.subsidy)post('trzby-mhd',cn(r.city)+' – objednaný spoj',t.subsidy);
@@ -9021,7 +9045,9 @@ function tickPassenger(){
     if(S.t<=l.started||!busDayAllowed(r,S.t))continue;
     const slot=busSlots(r,l.pm!=null).find(s=>s.minute===mod);if(!slot)continue;
     const driver=slot.shift==='am'?l.am:l.pm,d=busDriver(driver),today=ledgerDay(S.t),shift=slot.shift;
-    if(l.trip||b.serviceUntil!=null||b.serviceKm>=m.serviceKm||!d||d.restUntil>S.t||(d.workDay===today&&d.workShift!==shift)||!busBaseCities().includes(r.city)||b.leaseUntil&&S.t+r.duration>b.leaseUntil){
+    const reason=busDepartureReason(b,r,d,shift,S.t,l.trip);
+    if(reason){
+      l.lastMiss={time:S.t,reason};
       l.missed++;p.stats.missed++;S.rep=Math.max(0,S.rep-.1);
       post('pokuty','Nevykonaný spoj '+D.BUS_TYPES[busKind(r)]+' – '+r.n,-(r.kind?Math.max(40,round(r.km*.7,5)):40));
       if(l.oneOff)busArchive(l,'missed');continue;
@@ -10792,7 +10818,7 @@ window.ENGINE = {
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,
   integratedState,chainBuildTerminal,chainTerminalInfo,chainTerminalUpgrade,chainTerminalEquipment,chainQuote,chainStart,chainSetMode,chainCancel,chainSources,chainDestinations,chainRailOptions,chainSaleQuote,chainSaleSign,chainSaleClose,railRent,railRentExtend,railRentReturn,railWagonService,railConsistSave,railConsistDelete,railConsistSplit,railShunt,railCrewTransfer,railLineCrew,railLineSettings,RAIL_WORK_MACHINES,railWorkBuy,railWorkTransferQuote,railWorkTransfer,railTenderQuote,railTenderStart,railTenderOptions,
   railwayState,railwayNetwork,railCities,railBuildQuote,railBuild,railHireWorks,railFireWorks,railEdgeCapacity,railTimetable,railServiceCost,RAIL_PASS_TYPES,railFreightQuote,railOpenFreightLine,railIntermodalQuote,railIntermodalDispatch,railAssetLocked,railPassengerQuote,railPassengerDispatch,railOpenLine,railCloseLine,railRoute,railLicense,railBuy,railHire,railFire,railSell,railAssetValue,railwayValue,railService,railRefresh,railQuote,railDispatch,railMapState,railStatus,
-  busState,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,busStops,busStationBoard,
+  busState,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busLineState,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,busStops,busStationBoard,
   simulationSpeeds,normalizeSpeed,setSimulationSpeed,get simulationStage(){return simulationStage;},
   sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },
