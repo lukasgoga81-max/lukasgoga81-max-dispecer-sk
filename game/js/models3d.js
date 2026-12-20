@@ -1124,11 +1124,38 @@ function railLocomotive(o){
   return G;
 }
 
+
+function aircraft(o){
+  const g=new T.Group(),paint=mat(o.color),white=M.white(),glass=M.glass(),steel=M.chrome(),dark=M.dark();
+  const jet=o.id==='jet',pax=jet||o.id==='commuter',span=jet?6.1:o.id==='feeder'?4.8:5.6;
+  const profile=[[-5.7,0],[-5.55,.14],[-4,.36],[-2.8,.61],[3.25,.61],[3.92,.55],[4.42,.39],[4.83,.16],[4.89,0]];
+  g.add(rot(mesh(new T.LatheGeometry(profile.map(([x,r])=>new T.Vector2(r,x)),28),white),'z',-Math.PI/2));
+  g.add(prof([[-5.25,.05],[-5.5,2.1],[-4.96,2.08],[-3.4,.32]],.14,paint));
+  for(const s of [-1,1]){
+    const tip=jet?-2.25:-.92;
+    g.add(rot(prof([[1.25,0],[tip+.56,s*span],[tip,s*span],[-1.28,0]],.12,steel,.025),'x',Math.PI/2));
+    g.add(rot(prof([[-3.58,0],[-4.85,s*2.15],[-5.38,s*2.15],[-4.94,0]],.095,paint,.02),'x',Math.PI/2));
+    g.add(box(.56,.14,.12,s>0?mat('#119966'):M.tail(),tip+.28,0,s*span));
+    g.add(box(6,.12,.04,paint,.2,-.12,s*.59));
+    g.add(rot(box(.58,.21,.08,glass,3.98,.17,s*.46),'y',s*.34));
+    if(pax)for(let i=0;i<(jet?19:13);i++)g.add(box(.14,.16,.055,glass,2.91-i*(jet?.295:.43),.16,s*.586));
+    else g.add(box(1.34,.58,.055,M.grey(),-1.85,.04,s*.59));
+    const z=s*2.02,x=jet?.38:1.04;
+    g.add(box(.78,.45,.12,steel,x-.25,-.22,z));
+    g.add(rot(cyl(.39,.29,1.43,paint,x,-.56,z,24),'z',-Math.PI/2));
+    g.add(rot(cyl(.34,.34,.06,dark,x+.71,-.56,z,24),'z',-Math.PI/2));
+    g.add(rot(cyl(.045,.15,.25,steel,x+.85,-.56,z),'z',-Math.PI/2));
+    if(!jet)for(const a of [.3,1.87])g.add(rot(box(.045,1.85,.085,dark,x+.82,-.56,z),'x',a));
+  }
+  g.scale.x=jet?1.26:o.id==='feeder'?.78:1;
+  return g;
+}
 function build(spec) {
   const o = Object.assign({ color: '#1f6feb', ini: '' }, spec);
   let G;
   switch (o.cat) {
     case 'car': G = car(o); break;
+    case 'aircraft': G = aircraft(o); break;
     case 'bus': G = passengerBus(o); break;
     case 'train': G = railLocomotive(o); break;
     case 'railwork': G=railWorkMachine(o);break;
