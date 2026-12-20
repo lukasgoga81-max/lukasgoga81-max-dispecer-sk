@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.6',d:'2026-12-20',items:[
+    'Garážmajster pri zapnutej automatickej údržbe plánuje servis bez schvaľovania. Autodispečer vyžaduje dostupného stáleho vodiča.',
+    'Autobusové depá servisujú medzi spojmi s mesačným limitom 20 000 € na celú flotilu. Limit sa dá zmeniť. Mechanici zrýchlia a zlacnia práce, garážmajster zabezpečí skoršiu prevenciu.',
+    'Vozový park je rozdelený podľa kategórií s filtrom. Vodiča a strojníka možno prideliť aj počas dodania.'
+  ]},
   {v:'0.99.5',d:'2026-12-20',items:[
     'Autobusy – aktívne linky a mapa ukazujú dôvod blokovania odchodu. Servis môžete objednať priamo pri linke aj z mapy. Pri ďalších vynechaných spojoch uvidíte čas a dôvod posledného výpadku.'
   ]},
