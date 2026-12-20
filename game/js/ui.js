@@ -905,7 +905,7 @@ function renderOnboard(msg) {
     } catch (error) { E.S = null; $('#o-err').textContent = error.message || 'Firmu sa nepodarilo založiť.'; return; }
     if (!navigator.webdriver && E.S.company.sector === 'transport') E.S.tut = { i: 0 };
     location.hash = 'prehlad';
-    saveGame(); countBeta('company'); startApp();
+    saveGame(); startApp(true);
     toast('Firma je založená. '+focusOf(E.S).intro, 'ok');
   });
 }
@@ -970,7 +970,8 @@ let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestna
 let filters = { cc: '', eq: '', kraj: '', q: '', sort: 'pay', ledger: '', mapF: 'all' };
 let dealerSel = null, mapSel = null, mapPendingFocus = null, userMenu = false;
 let mapView = null;
-function startApp() {
+function startApp(newCompany=false) {
+  if(newCompany===true)countBeta('company');
   if(!sponsor)void loadSponsor();
   command=newCommand();
   filters.plantId=null;filters.plantCity='all';tabs.vyroba='plants';tabs.plantDetail='overview';
@@ -1327,7 +1328,7 @@ function vUpozornenia(){
 }
 // Optional first-party sponsorship. No identity or career data in counters.
 function countBeta(kind,partner=0){
-  if(!CLOUD_ON || navigator.globalPrivacyControl || navigator.doNotTrack==='1') return;
+  if(!CLOUD_ON || globalThis.navigator?.globalPrivacyControl || globalThis.navigator?.doNotTrack==='1') return;
   Cloud.req('/rest/v1/rpc/eis_count_event',{auth:false,method:'POST',body:{kind,partner},timeout:5000}).catch(()=>{});
 }
 let sponsor=null;
