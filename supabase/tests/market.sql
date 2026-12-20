@@ -71,3 +71,5 @@ begin
 end $$;
 reset role;
 rollback;
+
+\ir careers.sql
