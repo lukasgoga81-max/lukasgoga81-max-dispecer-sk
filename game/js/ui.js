@@ -234,6 +234,7 @@ const ICON = {
   railwagon:'<rect x="4" y="7" width="36" height="11"/><circle cx="10" cy="21" r="3"/><circle cx="33" cy="21" r="3"/>',
   bus:'<rect x="2" y="5" width="40" height="16" rx="3"/><path d="M5 8h33v7H5zM14 8v7M23 8v7M31 8v7"/><circle cx="10" cy="22" r="3"/><circle cx="34" cy="22" r="3"/>',
   car: '<path d="M4 22h4M40 22h2M8 16l5-6h16l7 6h6v6H4v-6z"/><circle cx="12" cy="22" r="3"/><circle cx="34" cy="22" r="3"/><path d="M15 10v6M24 10v6"/>',
+  aircraft:'<path d="M2 13l16-4L25 1h4l-3 9 14 2v3l-14 1 3 9h-4l-7-8-16-3z"/>',
   van: '<path d="M3 22V8h26l8 6h4v8H3z"/><path d="M29 8v6h12"/><circle cx="11" cy="22" r="3"/><circle cx="33" cy="22" r="3"/>',
   c75: '<path d="M3 21V6h24v15M27 21V11h8l5 5v5H3"/><circle cx="10" cy="22" r="3"/><circle cx="34" cy="22" r="3"/>',
   c12: '<path d="M2 21V5h28v16M30 21V10h7l5 5v6H2"/><circle cx="8" cy="22" r="3"/><circle cx="15" cy="22" r="3"/><circle cx="36" cy="22" r="3"/>',
@@ -914,21 +915,49 @@ function rnd8() { return 50000000 + Math.floor(Math.random() * 49999999); }
 
 /* ---------- aplikácia ---------- */
 const ROUTES = [
-  ['Prevádzka', [['prehlad', 'Prehľad'], ['upozornenia', 'Upozornenia'], ['mapa', 'Mapa'], ['dispecing', 'Dispečing'], ['kalendar', 'Dispečerský kalendár'], ['zakazky', 'Zákazky'], ['stavby', 'Stavby – hodinové'], ['projekty', 'Stavebné projekty'], ['vyroba', 'Výrobné závody'], ['materialy', 'Kameňolomy a materiál']]],
-  ['Zdroje', [['flotila', 'Vozový park'], ['dielna', 'Dielňa a pneuservis'], ['zamestnanci', 'Zamestnanci'], ['pobocky', 'Pobočky']]],
-  ['Osobná doprava', [['autobusy', 'Autobusová doprava']]],
-  ['Železničná doprava', [['zeleznica', 'Nákladná železnica']]],
-  ['Letecká doprava', [['letectvo', 'Letecká doprava']]],
-  ['Multiplayer', [['online', 'Online obchod']]],
-  ['Nákup', [['predajcovia', 'Predajcovia'], ['bazar', 'Bazár']]],
-  ['Firma', [['kampan', 'Kampaň'], ['areal', 'Areál firmy'], ['kariera', 'Kariéra'], ['financie', 'Financie'], ['ekonomika','Ekonomika zákaziek'], ['statistiky', 'Štatistiky'], ['banka', 'Banka'], ['poistenie', 'Poistenie'], ['trh', 'Trh a konkurencia'], ['naklady', 'Náklady'], ['uspechy', 'Úspechy'], ['prirucka', 'Príručka'], ['nastavenia', 'Nastavenia']]]
+  ["Riadenie",[["prehlad","Prehľad"],["upozornenia","Upozornenia"],["mapa","Mapa"],["kalendar","Dispečerský kalendár"]]],
+  ["Doprava",[["dispecing","Dispečing"],["zakazky","Zákazky"],["autobusy","Autobusová doprava"],["zeleznica","Nákladná železnica"],["letectvo","Letecká doprava"]]],
+  ["Stavby a výroba",[["projekty","Stavebné projekty"],["stavby","Stavby – hodinové"],["vyroba","Výrobné závody"],["materialy","Kameňolomy a materiál"]]],
+  ["Zázemie",[["areal","Areál firmy"],["pobocky","Pobočky"],["flotila","Vozový park"],["dielna","Dielňa a pneuservis"],["zamestnanci","Zamestnanci"]]],
+  ["Nákup",[["predajcovia","Predajcovia"],["bazar","Bazár"]]],
+  ["Ekonomika",[["financie","Financie"],["ekonomika","Ekonomika zákaziek"],["naklady","Náklady"],["banka","Banka"],["poistenie","Poistenie"],["trh","Trh a konkurencia"],["statistiky","Štatistiky"]]],
+  ["Multiplayer",[["online","Online obchod"]]],
+  ["Kariéra",[["kampan","Kampaň"],["kariera","Kariéra"],["uspechy","Úspechy"]]],
+  ["Pomoc a nastavenia",[["prirucka","Príručka"],["nastavenia","Nastavenia"]]]
 ];
+
+function menuGroups(all=false){
+  const hidden=all?[]:S().settings.hiddenMenu||[];
+  return ROUTES.filter(g=>g[0]!=='Multiplayer'||(CLOUD_ON&&CCFG.market!==false))
+    .map(([name,links])=>[name,links.filter(([k])=>['prehlad','nastavenia'].includes(k)||!hidden.includes(k))]).filter(g=>g[1].length);
+}
+function menuShortcuts(){
+  const links=menuGroups().flatMap(g=>g[1]),labels=Object.fromEntries(links),short={...Object.fromEntries(MOBILE_NAV),letectvo:'Lety',zeleznica:'Vlaky',autobusy:'Busy',flotila:'Flotila',materialy:'Materiál',zakazky:'Zákazky',nastavenia:'Voľby',kalendar:'Kalendár',zamestnanci:'Ľudia',upozornenia:'Správy',ekonomika:'Marže',prirucka:'Pomoc'};
+  return [...new Set(['prehlad',...(S().settings.menuPins||[]),...MOBILE_NAV.map(x=>x[0]),...Object.keys(labels)])]
+    .filter(k=>Object.hasOwn(labels,k)).slice(0,5).map(k=>[k,short[k]||labels[k].split(' ')[0]]);
+}
+function editMenu(){
+  const groups=menuGroups(true),links=groups.flatMap(g=>g[1]),hidden=S().settings.hiddenMenu||[];
+  openModal({title:'Moje menu',body:()=>`<h3>Spodná lišta na mobile</h3><p class="hint">Prehľad a Viac zostávajú pevné. Skryté alebo opakované skratky doplníme ďalšími viditeľnými položkami.</p>
+    <div class="grid2">${Array.from({length:4},(_,i)=>`<select aria-label="Skratka ${i+1}" class="menu-pin"><option value="">Automaticky</option>${links.filter(([k])=>k!=='prehlad').map(([k,n])=>`<option value="${k}" ${menuShortcuts()[i+1]?.[0]===k?'selected':''}>${esc(n)}</option>`).join('')}</select>`).join('')}</div>
+    <h3 style="margin-top:20px">Viditeľné položky</h3><p class="hint">Skrytie nemení chod firmy. Nastavenia aj Prehľad zostanú dostupné.</p>
+    ${groups.map(([name,items])=>`<h4>${esc(name)}</h4><div class="grid2">${items.map(([k,n])=>`<label class="row" style="min-height:42px"><input style="width:auto" type="checkbox" class="menu-show" value="${k}" ${['prehlad','nastavenia'].includes(k)?'checked disabled':hidden.includes(k)?'':'checked'}>${esc(n)}</label>`).join('')}</div>`).join('')}`,
+    foot:()=>'<button class="btn" data-a="menu-reset">Obnoviť pôvodné</button><button class="btn pri" data-a="menu-save">Uložiť</button>',
+    act(k){
+      if(!['menu-save','menu-reset'].includes(k))return;
+      const cfg=S().settings,reset=k==='menu-reset';
+      cfg.hiddenMenu=reset?[]:[...document.querySelectorAll('#modal .menu-show:not(:checked)')].map(e=>e.value);
+      cfg.menuPins=reset?[]:[...document.querySelectorAll('#modal .menu-pin')].map(e=>e.value).filter(k=>k&&!cfg.hiddenMenu.includes(k));
+      $('#bnav').innerHTML=mobileNavHtml();closeModal();saveGame();render();
+    }
+  });
+}
 const MOBILE_NAV = [['prehlad', 'Prehľad'], ['areal', 'Areál'], ['projekty', 'Stavby'], ['dielna', 'Servis'], ['vyroba', 'Výroba']];
 const routeIcon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg>`;
 const compactNav = window.matchMedia('(max-width: 1023px)');
 const navCount = n => n > 99 ? '99+' : n || '';
 function mobileNavHtml() {
-  return MOBILE_NAV.map(([k, n]) => `<a href="#${k}" data-bn="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg><span>${n}</span><i class="bdg" data-bnb="${k}"></i></a>`).join('') + '<button type="button" id="more-nav" data-a="menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Viac</span></button>';
+  return menuShortcuts().map(([k, n]) => `<a href="#${k}" data-bn="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k] || ''}</svg><span>${n}</span><i class="bdg" data-bnb="${k}"></i></a>`).join('') + '<button type="button" id="more-nav" data-a="menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Viac</span></button>';
 }
 function setNavOpen(open, restoreFocus = false) {
   const app = $('#app'), side = $('#side'), more = $('#more-nav'), scrim = $('#nav-scrim');
@@ -1017,7 +1046,7 @@ const initials = n => n.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpper
 function navHtml() {
   const s = S();
   const cnt = { dielna: E.garageInfo().pending, projekty: (s.projects || []).filter(p => p.status === 'active').length || '', zakazky: s.market.orders.filter(o => !o.projectId).length + s.market.sites.length, dispecing: s.jobs.filter(j=>!E.workshopJourney(j)).length || '', stavby: s.sites.filter(x => x.status === 'accepted' || x.status === 'running').length || '' };
-  return ROUTES.filter(g=>(CLOUD_ON && CCFG.market!==false)||g[0]!=='Multiplayer').map(g => `<section class="nav-group"><p>${esc(g[0])}</p><div class="nav-links">${g[1].map(([k,n])=>`<a href="#${k}" data-name="${esc(n)}" class="${view===k?'on':''}" ${view===k?'aria-current="page"':''}>${routeIcon(k)}<span class="nav-label">${esc(n)}</span>${cnt[k]?`<span class="n">${navCount(cnt[k])}</span>`:''}</a>`).join('')}</div></section>`).join('');
+  return menuGroups().map(g => `<section class="nav-group"><p>${esc(g[0])}</p><div class="nav-links">${g[1].map(([k,n])=>`<a href="#${k}" data-name="${esc(n)}" class="${view===k?'on':''}" ${view===k?'aria-current="page"':''}>${routeIcon(k)}<span class="nav-label">${esc(n)}</span>${cnt[k]?`<span class="n">${navCount(cnt[k])}</span>`:''}</a>`).join('')}</div></section>`).join('');
 }
 function header(full=true) {
   const s = S();
@@ -1034,7 +1063,7 @@ function header(full=true) {
   $('#ttl').classList.toggle('sandbox-title',isSandbox());
   const nh = navHtml(); const nav = $('#nav'); if (nav.__h !== nh) { morph(nav, nh); nav.__h = nh; filterNavigation(); }
   document.querySelectorAll('#bnav [data-bn]').forEach(a => { const on = a.dataset.bn === view; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  $('#more-nav').classList.toggle('on', !MOBILE_NAV.some(([k]) => k === view));
+  $('#more-nav').classList.toggle('on', !menuShortcuts().some(([k]) => k === view));
   const al=alerts(), decisions=(s.events||[]).length, urgent=al.filter(a=>a[0]==='bad').length;
   const note=$('#header-alert-count'); if(note){const count=al.length+decisions;note.hidden=!count;note.textContent=navCount(count);note.classList.toggle('critical',urgent>0||decisions>0);$('#header-alert').setAttribute('aria-label',count?'Upozornenia ('+count+')':'Upozornenia – bez nových');}
   const bc = { zakazky: '', dispecing: s.jobs.filter(j=>!E.workshopJourney(j)).length || '', dielna:E.garageInfo().pending||'', projekty:s.projects.filter(p=>p.status==='active').length||'', vyroba:'', prehlad:'' };
@@ -1099,6 +1128,11 @@ function mapData() {
     units.push({kind:'bus',id:b.id,p:q.p,dir:q.dir,sp:m3ok()?busSpec(b):null,cls:q.cls,label:'B',title:D.BUS_MODELS[b.model].n+' · '+E.busStatus(b),sel:selected});
     if(q.path&&(selected||filters.mapF==='buses'&&q.active)&&(filters.mapF==='all'||filters.mapF==='buses'))routes.push({pts:q.path.pts,cls:'bus'+(selected?' sel':'')});
   }
+  for(const x of s.air?.planes||[]){
+    const q=E.airMapState(x),selected=sel.k==='plane'&&sel.id===x.id;
+    units.push({kind:'plane',id:x.id,p:q.p,dir:q.dir,sp:m3ok()?airSpec(x):null,cls:x.job?'job':'idle',label:'✈',title:E.AIRCRAFT[x.model].name+' #'+x.id+' · '+q.status,sel:selected});
+    if(q.pts.length&&(selected||filters.mapF==='planes')&&['all','planes'].includes(filters.mapF))routes.push({pts:q.pts,cls:'bus'+(selected?' sel':'')});
+  }
   for(const l of s.railway?.locos||[]){
     const q=E.railMapState(l),selected=sel.k==='train'&&sel.id===l.id;
     units.push({kind:'train',id:l.id,p:q.p,dir:q.dir,sp:m3ok()?railSpec(l):null,cls:q.cls,label:'V',title:D.RAIL_LOCOS[l.model].n+' · '+E.railStatus(l),sel:selected});
@@ -1110,7 +1144,7 @@ function mapData() {
     if(x.kind==='trailer')continue;
     const r=E.route(x.stage==='out'?x.origin:x.city,x.stage==='out'?x.city:x.origin);routes.push({pts:r.pts,cls:'network-service'});
   }
-  const visibleUnits=['facilities','ports','competitors','market'].includes(filters.mapF)?[]:filters.mapF==='machines'?units.filter(u=>u.kind==='machine'):filters.mapF==='vehicles'?units.filter(u=>u.kind==='vehicle'):filters.mapF==='buses'?units.filter(u=>u.kind==='bus'):filters.mapF==='trains'?units.filter(u=>u.kind==='train'):units;
+  const visibleUnits=['facilities','ports','competitors','market'].includes(filters.mapF)?[]:filters.mapF==='machines'?units.filter(u=>u.kind==='machine'):filters.mapF==='vehicles'?units.filter(u=>u.kind==='vehicle'):filters.mapF==='buses'?units.filter(u=>u.kind==='bus'):filters.mapF==='planes'?units.filter(u=>u.kind==='plane'):filters.mapF==='trains'?units.filter(u=>u.kind==='train'):units;
   // rozostúpenie jednotiek na rovnakom mieste
   const groups = {};
   visibleUnits.forEach(u => { const k = u.p[0].toFixed(3) + ',' + u.p[1].toFixed(3); (groups[k] = groups[k] || []).push(u); });
@@ -1569,15 +1603,16 @@ function vMapa() {
   if(f==='market'){const world=E.worldOperations().active;E.livingMarketMap(filters.livingProduct).forEach(r=>list.push({k:'market-region',id:r.id,t:KRAJ_N[r.region]+' kraj · '+eur(r.price)+'/t',sub:world.some(e=>e.region===r.region)?'Aktívna regionálna operácia':r.shortage>0?'Chýba '+tf(r.shortage):'Bez evidovaného nedostatku'}));}
   if(f==='ports') (window.GEO.ports||[]).forEach(id=>list.push({k:'port',id,t:cn(id),sub:'Modelový prístav'}));
   if (f === 'facilities') E.materialSites().forEach(x=>list.push({k:'facility',id:x.id,t:x.name,sub:x.kind+' · '+cn(x.city)}));
-  if (f !== 'machines' && f !== 'facilities' && f!=='buses' && f!=='ports' && f!=='trains' && f!=='competitors' && f!=='market') s.vehicles.forEach(v => list.push({ k: 'vehicle', id: v.id, cat: v.cat, t: v.plate + ' · ' + E.assetName(v), sub: (v.job ? E.jobLabel(E.J(v.job)) : E.statusText(v)) + (v.city ? ' · ' + cn(v.city) : '') }));
-  if (f !== 'vehicles' && f !== 'facilities' && f!=='buses' && f!=='ports' && f!=='trains' && f!=='competitors' && f!=='market') s.machines.forEach(m => list.push({ k: 'machine', id: m.id, cat: 'machine', t: E.assetName(m), sub: E.statusText(m) + (m.city ? ' · ' + cn(m.city) : '') }));
+  if (f !== 'machines' && f !== 'facilities' && f!=='buses' && f!=='ports' && f!=='trains' && f!=='planes' && f!=='competitors' && f!=='market') s.vehicles.forEach(v => list.push({ k: 'vehicle', id: v.id, cat: v.cat, t: v.plate + ' · ' + E.assetName(v), sub: (v.job ? E.jobLabel(E.J(v.job)) : E.statusText(v)) + (v.city ? ' · ' + cn(v.city) : '') }));
+  if (f !== 'vehicles' && f !== 'facilities' && f!=='buses' && f!=='ports' && f!=='trains' && f!=='planes' && f!=='competitors' && f!=='market') s.machines.forEach(m => list.push({ k: 'machine', id: m.id, cat: 'machine', t: E.assetName(m), sub: E.statusText(m) + (m.city ? ' · ' + cn(m.city) : '') }));
   if(f==='all'||f==='buses')for(const b of s.passenger?.fleet||[])list.push({k:'bus',id:b.id,t:D.BUS_MODELS[b.model].n+' #'+b.id,sub:E.busStatus(b)});
+  if(f==='all'||f==='planes')for(const x of s.air?.planes||[])list.push({k:'plane',id:x.id,t:E.AIRCRAFT[x.model].name+' #'+x.id,sub:E.airMapState(x).status,spec:airSpec(x)});
   if(f==='all'||f==='trains')for(const l of s.railway?.locos||[])list.push({k:'train',id:l.id,t:D.RAIL_LOCOS[l.model].n+' #'+l.id,sub:E.railStatus(l)});
   return `<div class="mapfull"><section class="card map-card" id="map-card"><div class="hd mobile-map-hd"><h2>Mapa prevádzky</h2><button class="btn sm" data-a="map-jump" data-v="units">Jednotky (${list.length}) ↓</button></div><div class="map-quick"><button class="btn sm pri" data-a="command-toggle">Operačné centrum</button><button class="btn sm ${f==='all'?'pri':''}" data-a="map-filter" data-v="all">Všetky jednotky</button><button class="btn sm ${f==='buses'?'pri':''}" data-a="map-filter" data-v="buses">${icon('bus')} Autobusy (${s.passenger?.fleet.length||0})</button><button class="btn sm ${f==='trains'?'pri':''}" data-a="map-filter" data-v="trains">${icon('train')} Vlaky (${s.railway?.locos.length||0})</button><button class="btn sm ${f==='ports'?'pri':''}" data-a="map-filter" data-v="ports">⚓ Prístavy</button><button class="btn sm ${f==='competitors'?'pri':''}" data-a="map-filter" data-v="competitors">Konkurencia</button><button class="btn sm ${f==='market'?'pri':''}" data-a="map-filter" data-v="market">Ekonomika</button></div><div class="map-location"><label for="map-city">Presun mapy na mesto</label><select id="map-city" aria-label="Nájsť mesto v Európe"><option value="">Vyberte mesto · 27 štátov EÚ</option>${cityOptions(filters.mapCity,null,true)}</select></div><div id="mapHost" data-keep style="flex:1;min-height:0"></div>${legend()}${E.infrastructureList().length?'<div class="bd hint"><span class="road-open-key"></span> Nové a obnovené herné úseky: '+E.infrastructureList().length+'</div>':''}</section>
-  <section class="card panel" id="map-units"><div class="hd"><h2>Jednotky</h2><button class="btn sm mobile-map-jump" data-a="map-jump" data-v="map">↑ Mapa</button><select aria-label="Filtrovať jednotky" id="mapF" style="width:auto;min-height:32px"><option value="all" ${f === 'all' ? 'selected' : ''}>Všetko</option><option value="vehicles" ${f === 'vehicles' ? 'selected' : ''}>Vozidlá</option><option value="buses" ${f==='buses'?'selected':''}>Autobusy</option><option value="trains" ${f==='trains'?'selected':''}>Vlaky</option><option value="machines" ${f === 'machines' ? 'selected' : ''}>Stroje</option><option value="facilities" ${f === 'facilities' ? 'selected' : ''}>Materiálové prevádzky</option><option value="ports" ${f==='ports'?'selected':''}>Prístavy</option><option value="competitors" ${f==='competitors'?'selected':''}>Konkurencia</option><option value="market" ${f==='market'?'selected':''}>Živá ekonomika</option></select></div>
+  <section class="card panel" id="map-units"><div class="hd"><h2>Jednotky</h2><button class="btn sm mobile-map-jump" data-a="map-jump" data-v="map">↑ Mapa</button><select aria-label="Filtrovať jednotky" id="mapF" style="width:auto;min-height:32px"><option value="all" ${f === 'all' ? 'selected' : ''}>Všetko</option><option value="vehicles" ${f === 'vehicles' ? 'selected' : ''}>Vozidlá</option><option value="buses" ${f==='buses'?'selected':''}>Autobusy</option><option value="planes" ${f==='planes'?'selected':''}>Lietadlá</option><option value="trains" ${f==='trains'?'selected':''}>Vlaky</option><option value="machines" ${f === 'machines' ? 'selected' : ''}>Stroje</option><option value="facilities" ${f === 'facilities' ? 'selected' : ''}>Materiálové prevádzky</option><option value="ports" ${f==='ports'?'selected':''}>Prístavy</option><option value="competitors" ${f==='competitors'?'selected':''}>Konkurencia</option><option value="market" ${f==='market'?'selected':''}>Živá ekonomika</option></select></div>
   ${f==='market'?'<div class="bd"><label class="f" for="map-market-product">Komodita na mape</label><select id="map-market-product">'+E.livingMarket().products.map(p=>'<option value="'+p.key+'" '+(p.key===(filters.livingProduct||'stone32')?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select><p class="hint">O – regionálna operácia · ! nedostatok · € pokrytý dopyt. Fialové trasy – zásobovacie koridory.</p></div>':''}
   ${mapSel ? `<div class="bd" style="border-bottom:1px solid var(--line)">${selDetail()}</div>` : ''}
-  <div class="list">${list.map(u => `<button type="button" class="unitrow ${mapSel && mapSel.k === u.k && mapSel.id === u.id ? 'sel' : ''}" aria-pressed="${!!(mapSel && mapSel.k === u.k && mapSel.id === u.id)}" data-a="mapsel" data-k="${u.k}" data-id="${u.id}">${u.k==='market-region'?'<span class="rival-dot">€</span>':u.k==='rival'?'<span class="rival-dot">D</span>':u.k==='port'?'⚓':u.k==='facility' ? '<span class="fac-dot"></span>' : u.k==='train'?ic3(railModel('loco',s.railway.locos.find(l=>l.id===u.id).model),'',railSpec(s.railway.locos.find(l=>l.id===u.id))):u.k==='bus'?ic3(shopBusModel(s.passenger.fleet.find(b=>b.id===u.id).model),'',busSpec(s.passenger.fleet.find(b=>b.id===u.id))):ic3(u.k === 'vehicle' ? E.V(u.id) : E.MA(u.id))}<div class="grow"><b>${esc(u.t)}</b><span>${esc(u.sub)}</span></div></button>`).join('') || '<div class="empty">Žiadne jednotky.</div>'}</div></section></div>`;
+  <div class="list">${list.map(u => `<button type="button" class="unitrow ${mapSel && mapSel.k === u.k && mapSel.id === u.id ? 'sel' : ''}" aria-pressed="${!!(mapSel && mapSel.k === u.k && mapSel.id === u.id)}" data-a="mapsel" data-k="${u.k}" data-id="${u.id}">${u.k==='market-region'?'<span class="rival-dot">€</span>':u.k==='rival'?'<span class="rival-dot">D</span>':u.k==='port'?'⚓':u.k==='facility' ? '<span class="fac-dot"></span>' : u.k==='plane'?ic3(u.spec):u.k==='train'?ic3(railModel('loco',s.railway.locos.find(l=>l.id===u.id).model),'',railSpec(s.railway.locos.find(l=>l.id===u.id))):u.k==='bus'?ic3(shopBusModel(s.passenger.fleet.find(b=>b.id===u.id).model),'',busSpec(s.passenger.fleet.find(b=>b.id===u.id))):ic3(u.k === 'vehicle' ? E.V(u.id) : E.MA(u.id))}<div class="grow"><b>${esc(u.t)}</b><span>${esc(u.sub)}</span></div></button>`).join('') || '<div class="empty">Žiadne jednotky.</div>'}</div></section></div>`;
 }
 function selDetail() {
   const s = S(), k = mapSel.k;
@@ -1600,6 +1635,10 @@ function selDetail() {
     const f=E.materialSite(mapSel.id);if(!f)return '';
     const x=E.siteInfo(f);
     return `<b>${esc(f.name)}</b><p class="mute">${esc(x.kind)} · orientačné napojenie cez ${esc(cn(f.city))}</p><p>${x.open?badge('Otvorené','ok'):badge('Zatvorené','warn')} · front ${x.queue}</p><div class="row"><a class="btn sm" href="#materialy">Kameňolomy a materiál</a><button class="btn sm ghost" data-a="mapclear">Zavrieť</button></div>`;
+  }
+  if(k==='plane'){
+    const x=s.air?.planes.find(y=>y.id===mapSel.id);if(!x)return '';
+    return view3(airSpec(x))+'<b>'+E.AIRCRAFT[x.model].name+' #'+x.id+'</b><p>'+esc(E.airMapState(x).status)+'</p><div class="row wrap"><a class="btn sm" href="#letectvo">Letecká doprava</a><button class="btn sm" data-a="mapclear">Zavrieť</button></div>';
   }
   if(k==='train'){
     const l=s.railway?.locos.find(x=>x.id===mapSel.id);if(!l)return '';
@@ -2591,7 +2630,8 @@ function simulationDiagnosticCard(){
 }
 function vNastavenia() {
   const s = S(), th = s.settings.theme || 'system';
-  return `<div class="vh"><div><h1>Nastavenia</h1><p>Firma, účet, vzhľad a záloha.</p></div></div>
+  return `<div class="vh"><div><h1>Nastavenia</h1><p>Firma, menu, účet, vzhľad a záloha.</p></div></div>
+  <section class="card" style="margin-bottom:16px"><div class="bd row wrap sp"><div><b>Moje menu</b><span class="sub">Viditeľnosť položiek a mobilné skratky · skryté ${s.settings.hiddenMenu?.length||0}</span></div><button class="btn pri" data-a="menu-edit">Upraviť menu</button></div></section>
   <div class="cols"><div class="stackv">
   <section class="card"><div class="hd"><h2>Firma</h2></div><div class="bd"><form id="cof"><div class="grid2"><div class="field"><label class="f" for="c-n">Obchodné meno</label><input id="c-n" type="text" value="${esc(s.company.name)}" maxlength="70"></div><div class="field"><label class="f">Sídlo</label><input type="text" value="${esc(cn(s.company.hq))}" disabled></div><div class="field"><label class="f">IČO</label><input type="text" value="${esc(s.company.ico)}" disabled></div><div class="field"><label class="f">DIČ</label><input type="text" value="${esc(s.company.dic)}" disabled></div></div><button class="btn pri" type="submit">Uložiť</button></form></div></section>
   ${sandboxCard()}
@@ -3168,6 +3208,17 @@ function subPartnerModal(pid,index){
     act(a){if(a==='sub-negotiate'){const err=E.negotiateSub(pid,index,st.id,st.bid);MOD.err=err;if(!err){st.bid=Math.floor((selected()?.price||0)*.94);saveGame();}drawModal();}else if(a==='sub-order')modalAct(()=>E.subcontract(pid,index,st.id,st.quoted));}
   });
 }
+
+function airportPanel(offers){
+  if(!offers.length)return '';
+  return `<section class="bd"><h3>Regionálne letiská</h3><p class="hint">270 dní na dráhu a terminál. Po odovzdaní sa letisko zapojí do osobnej aj nákladnej dopravy. Potrebujete spoľahlivosť 75 %, vlastný stroj a zábezpeku 2 %.</p>
+    <div class="grid2">${offers.map(p=>{
+      const level=E.STATE_LVL[p.type],locked=!E.unlocked(level);
+      const ok=!locked&&S().rep>=p.minRep&&S().machines.some(m=>!m.hire);
+      return `<article class="card bd"><b>${esc(cn(p.city))} · ${eur(p.budget)}</b><p>Do ${E.fmtT(p.bidUntil)}</p>
+        ${p.myBid?badge('Podané · '+eur(p.myBid),'pri'):`<button class="btn sm pri" data-a="p-bid" data-id="${p.id}" ${ok?'':'disabled'}>${ok?'Podať ponuku':locked?'Úroveň '+E.FEATURES[level][0]:'Nespĺňate podmienky'}</button>`}</article>`;
+    }).join('')}</div></section>`;
+}
 function motorwayPanel(offers){
   if(!offers.length)return '';
   return '<section class="bd"><h3>Diaľničné megaprojekty</h3><p class="hint">Jedna ponuka na celý ťah · 3 roky od podpisu · preddavok 10 %. V každej etape môžete kombinovať vlastné práce a subdodávky.</p>'+
@@ -3220,9 +3271,9 @@ function eastPanel(){
 function vProjekty() {
   const s = S(), t = tabs.projekty;
   const act = (s.projects || []).filter(p => p.status === 'active');
-  const corridors=E.motorwayOffers();
-  const mine = s.market.tenders.concat(s.east.offers,corridors).filter(x => x.myBid);
-  const tb = [['aktivne', 'Rozbehnuté', act.length], ['divizia','Stavebná divízia',E.constructionCrews().length], ['partneri','Subdodávatelia',E.subPartnerList().length],['infrastruktura','Cestná sieť',E.infrastructureList().length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length+s.east.offers.length+corridors.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
+  const corridors=E.motorwayOffers(),airBids=E.airportOffers();
+  const mine = s.market.tenders.concat(s.east.offers,corridors,airBids).filter(x => x.myBid);
+  const tb = [['aktivne', 'Rozbehnuté', act.length], ['divizia','Stavebná divízia',E.constructionCrews().length], ['partneri','Subdodávatelia',E.subPartnerList().length],['infrastruktura','Cestná sieť',E.infrastructureList().length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length+s.east.offers.length+corridors.length+airBids.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
   let body;
   if (t === 'aktivne') {
     body = act.length ? `<div class="project-list">${act.map(projectCard).join('')}</div>` : '<div class="empty">Nemáte rozbehnutý žiadny projekt. Vyberte si ponuku klienta, prihláste sa do verejnej súťaže alebo začnite vlastnú stavbu.</div>';
@@ -3239,7 +3290,7 @@ function vProjekty() {
   } else if (t === 'sutaze') {
     body = table([{ h: 'Zákazka', k: 'n' }, { h: 'Obstarávateľ', k: 'o' }, { h: 'Podmienky', k: 'r' }, { h: 'Lehota výstavby', k: 'd' }, { h: 'Predpokladaná hodnota', k: 'b', num: true }, { h: 'Ponuky do', k: 'u' }, { h: '', k: 'a', act: true }],
       s.market.tenders.map(x => { const lk = E.STATE_LVL[x.type], locked = lk && !E.unlocked(lk); const ok = !locked && s.rep >= x.minRep && s.machines.filter(m=>!m.hire).length >= x.minMachines; return { n: `<b>${esc(x.n)}</b><span class="sub">${esc(x.no)} · ${cn(x.city)}</span>`, o: esc(x.client), r: `${x.minRep ? 'spoľahlivosť ' + x.minRep + ' %' : 'bez podmienok'}${x.minMachines ? `<br>${x.minMachines} vlastné stroje` : ''}`, d: dni(x.days), b: `<b>${eur(x.budget)}</b>`, u: E.fmtT(x.bidUntil), a: x.myBid ? badge('Podané: ' + eur(x.myBid), 'pri')+'<span class="sub">Viazané '+eur(x.deposit||0)+' · '+(x.bidScore||E.tenderScore(x,x.myBid)).total+' b.</span>' : `<button class="btn sm ${ok ? 'pri' : ''}" data-a="p-bid" data-id="${x.id}" ${ok ? '' : 'disabled'}>${ok ? 'Podať ponuku' : locked ? '🔒 Úroveň ' + E.FEATURES[lk][0] : 'Nespĺňate podmienky'}</button>` }; }), { empty: 'Momentálne nie je vypísaná žiadna súťaž.' });
-    body=motorwayPanel(corridors)+eastPanel()+body;
+    body=airportPanel(airBids)+motorwayPanel(corridors)+eastPanel()+body;
     const res = (s.tenderResults || []);
     const held=mine.reduce((a,x)=>a+(x.deposit||0),0);
     const returned=res.reduce((a,x)=>a+(x.refund||0),0);
@@ -3372,7 +3423,7 @@ function tenderPreview(p,st){
   <p class="hint">Od zľavy 15 % má cena plný počet bodov. Pri rovnosti rozhodujú referencie, potom spoľahlivosť a cena. Zábezpeku dostanete späť aj pri prehre.</p></div>`;
 }
 function bidModal(id) {
-  const x = S().market.tenders.concat(S().east.offers,E.motorwayOffers()).find(q => q.id === id); if (!x) return;
+  const x = S().market.tenders.concat(S().east.offers,E.motorwayOffers(),E.airportOffers()).find(q => q.id === id); if (!x) return;
   const st = { price: round100(x.budget * 0.90),scenario: "sub",margin:15,reserve:10 };
   openModal({ wide: true, title: `Ponuka do súťaže ${esc(x.no)}`, sub: `${esc(x.n)} · ${cn(x.city)} · ${esc(x.client)}`,
     body: () => `<div class="sum"><div><span>Predpokladaná hodnota</span><b>${eur(x.budget)}</b></div><div><span>Odhad subdodávok</span><b>${eur(x.est)}</b></div><div><span>Lehota výstavby</span><b>${dni(x.days)}</b></div><div><span>Vyhodnotenie</span><b>${E.fmtT(x.bidUntil)}</b></div></div>
@@ -4596,46 +4647,85 @@ function railCrewTransferModal(id){
   openModal({title:'Presun rušňovodiča',body:()=>'<label class="f">Cieľový terminál</label><select id="rct-city">'+railCityOptions(railDefaultCity())+'</select><p class="hint">Cestovné sa účtuje pri objednaní presunu; rušňovodič je dostupný po príchode a odpočinku.</p>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="rct-go">Presunúť</button>',act(a){if(a==='rct-go')modalAct(()=>E.railCrewTransfer(id,$('#rct-city').value));}});
 }
 
+
+let airTab='fleet';
+const airSpec=x=>({brand:'EIS',cat:'aircraft',id:x.model,cls:x.model,color:S().company.color||'#176ae3'});
+const airCapacity=m=>m.seats?m.seats+' miest':tf(m.capacity);
+const airLoad=q=>q.passengers?q.passengers+' osôb · '+eur(q.fare)+'/os.':q.cargo+' · '+tf(q.tonnes);
+const airCities=()=>Object.entries(E.airports()).map(([c,k])=>`<option value="${c}">${k} · ${esc(cn(c))}</option>`).join('');
 function airShop(model){
   const m=E.AIRCRAFT[model];if(!m)return;
-  openModal({title:m.name,body:()=>`<p>Nosnosť ${tf(m.capacity)} · ${m.speed} km/h · ${eur(m.price)}</p>
-    <label class="f" for="air-base">Letisko dodania</label><select id="air-base">${['KE','BA','PP'].map(c=>'<option value="'+c+'">'+esc(cn(c))+' · '+E.AIRPORTS[c]+'</option>').join('')}</select>
-    <p class="hint">Zmluvná posádka je v cene každého letu. Servis po 60 letových hodinách stojí ${eur(m.service)} a trvá 6 hodín.</p>`,
+  openModal({title:m.name,body:()=>`${view3(airSpec({model}))}<p>${airCapacity(m)} · ${m.speed} km/h · ${eur(m.price)}</p>
+    <label class="f" for="air-base">Letisko dodania</label><select id="air-base">${airCities()}</select>
+    <p class="hint">Servis po 60 letových hodinách stojí ${eur(m.service)} a trvá 6 hodín.</p>`,
     foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="air-order">Kúpiť · '+eur(m.price)+'</button>',
     act(k){if(k==='air-order')modalAct(()=>E.airBuy(model,$('#air-base').value));}
   });
 }
 function airMarket(id){
   const x=E.airState().planes.find(x=>x.id===id);if(!x)return;
-  openModal({wide:true,title:E.AIRCRAFT[x.model].name+' #'+id+' · '+cn(x.city),
-    body:()=>'<p class="hint">Denné ponuky. Náklady zahŕňajú palivo, posádku a manipuláciu na oboch letiskách. Po doručení sa vystaví faktúra na 14 dní.</p>'+
-      table([{k:'to',h:'Cieľ'},{k:'load',h:'Náklad'},{k:'pay',h:'Tržba / náklady'},{k:'gain',h:'Rozdiel'},{k:'go',h:'Odlet',act:true}],
-        E.airOffers(id).map(q=>({to:'<b>'+esc(cn(q.to))+'</b><span class="sub">'+kmf(q.distance)+' · '+dur(q.duration)+'</span>',
-          load:esc(q.cargo)+' · '+tf(q.tonnes),pay:eur(q.pay)+' / '+eur(q.cost),gain:badge(eur(q.margin),q.margin>0?'ok':'bad'),
-          go:'<button class="btn sm pri" data-a="air-send" data-v="'+esc(q.code)+'" '+(q.needsService||S().money<q.cost?'disabled':'')+'>'+(q.needsService?'Treba servis':S().money<q.cost?'Chýbajú peniaze':'Vypraviť')+'</button>'})),
-        {empty:'Dnes už z tohto letiska nemáte vhodné ponuky.'}),
-    foot:()=>'<button class="btn" data-a="mclose">Zavrieť</button>',
-    act(k,b){if(k==='air-send')modalAct(()=>E.airDispatch(id,b.dataset.v));}
+  openModal({title:E.AIRCRAFT[x.model].name+' · '+cn(x.city),body:()=>E.airOffers(id).map(q=>`
+    <div style="padding:12px 0;border-bottom:1px solid var(--line)">
+    <div class="row wrap sp"><b>${esc(cn(q.to))} · ${kmf(q.distance)}</b>${badge(eur(q.margin),q.margin>0?'ok':'warn')}</div>
+    <p>${esc(airLoad(q))} · ${dur(q.duration)}<br>${q.fuel} l · ${q.kits} bal. · ${q.pilot?'vlastný pilot':'zmluvný pilot'} · ${q.ground?'vlastný tím':'zmluvný tím'}</p>
+    <div class="row wrap sp"><span>Tržba ${eur(q.pay)} · náklady ${eur(q.cost)}</span>
+    <button class="btn sm pri" data-a="air-send" data-v="${esc(q.code)}" data-cost="${q.cost}" ${q.reason?'disabled':''}>${q.reason||'Vypraviť'}</button></div></div>`).join('')||'<p>Žiadne voľné ponuky. Nové pribúdajú o polnoci.</p>',
+    foot:()=>'<button class="btn" data-a="mclose">Späť</button>',
+    act(k,b){if(k==='air-send')modalAct(()=>E.airDispatch(id,b.dataset.v,+b.dataset.cost));}
+  });
+}
+function airPolicy(){
+  const p=E.airState().policy,items=[['auto','Vyberať ziskové lety každých 15 minút podľa výnosu za hodinu'],['external','Pri nedostatku vlastných ľudí použiť zmluvnú obsluhu'],['supply','Objednať dodávku pri poklese pod 5 000 l alebo 120 balení za 350 €'],['service','Servis po 54 hodinách letu za cenu podľa modelu']];
+  openModal({title:'Letecký dispečing',body:()=>items.map(([k,n])=>`<label class="row" style="padding:10px 0"><input type="checkbox" style="width:auto" id="ap-${k}" ${p[k]?'checked':''}>${n}</label>`).join('')+
+    `<label class="f" for="ap-min">Minimálny výnos po priamych nákladoch (€ za let)</label><input id="ap-min" type="number" min="0" value="${p.minimum}">`,
+    foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="ap-save">Uložiť</button>',
+    act(k){if(k==='ap-save')modalAct(()=>E.airSettings({...Object.fromEntries(items.map(([key])=>[key,$('#ap-'+key).checked])),minimum:$('#ap-min').valueAsNumber}));}
+  });
+}
+function airRecruit(role){
+  const pilot=role==='pilot',fee=pilot?3500:1800;
+  openModal({title:pilot?'Prijať pilota':'Prijať pozemný tím',body:()=>`<p>${pilot?'Pilot po prílete odpočíva 10 hodín v cieli. Úspora 420 € za let.':'Tím zostáva na letisku. Skráti odbavenie zo 45 na 25 minút a ušetrí 180 € za let.'}</p>
+    <label for="air-hq" class="f">Letisko</label><select id="air-hq">${airCities()}</select><p>Mzda ${eur(pilot?4200:2600)} za 30 dní</p>`,
+    foot:()=>`<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="ap-hire">Prijať · ${eur(fee)}</button>`,
+    act(k){if(k==='ap-hire')modalAct(()=>E.airStaffHire(role,$('#air-hq').value));}
   });
 }
 function vAir(){
-  const a=E.airState(),now=S().t;
-  const fleet=a.planes.map(x=>{
-    const j=a.jobs.find(y=>y.id===x.job),m=E.AIRCRAFT[x.model],busy=j||x.serviceUntil>now;
-    const status=j?(now<j.start+45?'Nakládka':now<j.arrive-45?'Vo vzduchu':'Vykládka'):x.serviceUntil>now?'Servis do '+E.fmtT(x.serviceUntil):'Pripravené';
-    return `<article class="card"><div class="bd"><div class="row wrap sp"><b>${m.name} #${x.id}</b>${badge(status,busy?'warn':'ok')}</div>
-      <p>${esc(cn(x.city))} ${j?' → '+esc(cn(j.to))+' · '+tf(j.tonnes)+' · '+esc(j.cargo):' · '+E.AIRPORTS[x.city]}</p>
-      ${j?bar(100*(now-j.start)/j.duration)+'<p class="hint">Doručenie · '+E.fmtT(j.arrive)+' · '+eur(j.pay)+'</p>':''}
-      <p class="hint">${kmf(x.km)} · servis ${dur(x.minutes)} / 60 h</p>
-      ${!busy?`<div class="row wrap"><button class="btn pri" data-a="air-market" data-id="${x.id}">Náklady</button>
-      <button class="btn" data-a="air-care" data-id="${x.id}" ${x.minutes?'':'disabled'}>Servis · ${eur(m.service)}</button>
-      <button class="btn ghost" data-a="air-sell" data-id="${x.id}">Predať</button></div>`:''}</div></article>`;
-  }).join('');
-  return `<div class="vh"><div><h1>Letecká doprava</h1><p>Nákladné lety · 9 letísk · denné ponuky</p></div></div>
-    <section class="card"><div class="bd"><div class="sum"><div><span>Prepravené</span><b>${tf(a.tonnes)}</b></div><div><span>Fakturované</span><b>${eur(a.revenue)}</b></div><div><span>Lety a servis</span><b>${eur(a.cost)}</b></div></div></div></section>
-    ${fleet||'<p class="hint">Kúpte lietadlo, vyberte letisko dodania a otvorte Náklady. Po doručení hľadáte ďalšiu zákazku v cieľovom meste.</p>'}
-    <section class="card"><div class="bd"><h3>Nákup lietadla</h3>${Object.entries(E.AIRCRAFT).map(([k,m])=>`<div class="row wrap sp" style="margin-top:12px"><div><b>${m.name}</b><span class="sub">${tf(m.capacity)} · ${m.speed} km/h</span></div><button class="btn sm" data-a="air-buy" data-v="${k}">${eur(m.price)}</button></div>`).join('')}</div></section>
-    ${a.history.length?'<section class="card"><div class="bd"><h3>Dokončené lety</h3>'+a.history.slice(0,12).map(j=>'<p>'+esc(cn(j.from)+' → '+cn(j.to))+' · '+tf(j.tonnes)+'<span class="sub">'+esc(j.invoice)+' · '+eur(j.pay)+' · '+E.fmtT(j.arrive)+'</span></p>').join('')+'</div></section>':''}`;
+  const a=E.airState(),p=a.policy,now=S().t;
+  const card=html=>`<section class="card"><div class="bd">${html}</div></section>`;
+  const top=`<div class="vh"><div><h1>Letecká doprava</h1><p>${a.jobs.length} na linke z ${a.planes.length} · ${a.passengers} cestujúcich · ${tf(a.tonnes)}</p></div></div>
+    ${card(`<div class="row wrap sp"><b>Dispečer · ${p.auto?'automaticky od '+eur(p.minimum):'ručné lety'}</b><button class="btn sm" data-a="air-policy">Nastaviť dispečing</button></div><span class="sub">Tržby ${eur(a.revenue)} · náklady ${eur(a.cost)} · ${p.external?'zmluvná výpomoc':'iba vlastný personál'}</span>`)}
+    <div class="row wrap" style="margin:14px 0">${[['fleet','Lietadlá'],['bases','Letiská'],['staff','Personál'],['log','História']].map(([k,n])=>`<button class="btn sm ${airTab===k?'pri':''}" data-a="air-view" data-v="${k}">${n}</button>`).join('')}</div>`;
+  let body='';
+  if(airTab==='bases'){
+    body=card('Palivo a balenia sa účtujú v cene letu. Zmluvná dodávka trvá 2 hodiny. Nové letiská nájdeš v časti Stavebné projekty → Verejné obstarávanie.');
+    for(const [city,code] of Object.entries(E.airports())){
+      const b=E.airBase(city),team=a.staff.filter(d=>d.city===city&&!d.job&&d.ready<=now);
+      body+=card(`<div class="row wrap sp"><b>${code} · ${esc(cn(city))}</b>${E.AIRPORTS[city]?'':badge('Vybudované','ok')}</div>
+        <p>Palivo ${b.fuel} / 16 000 l</p>${bar(b.fuel/160)}<p>Odbavenie ${b.kits} / 300 bal.</p>${bar(b.kits/3)}
+        <p>Voľní piloti ${team.filter(d=>d.role==='pilot').length} · tímy ${team.filter(d=>d.role==='ground').length}</p>
+        ${b.delivery?'Dodávka príde '+E.fmtT(b.delivery.eta):`<button class="btn sm" data-a="air-restock" data-v="${city}" ${b.kits===300&&b.fuel===16000?'disabled':''}>Doplniť · 350 €</button>`}`);
+    }
+  }else if(airTab==='staff'){
+    body=card(`<h3>Mzdy za 30 dní · ${eur(a.staff.reduce((n,d)=>n+d.wage,0))}</h3><div class="row wrap"><button class="btn pri" data-a="air-recruit" data-v="pilot">+ Pilot</button><button class="btn" data-a="air-recruit" data-v="ground">+ Pozemný tím</button></div>`);
+    for(const d of a.staff)body+=card(`<div class="row wrap sp"><b>${esc(d.name)} · ${eur(d.wage)}</b><button class="btn sm" data-a="air-release" data-id="${d.id}" ${d.job||d.ready>now?'disabled':''}>Prepustiť</button></div>${esc(cn(d.city))} · ${d.job?'Na lete':d.ready>now?'Dostupný od '+E.fmtT(d.ready):'Voľný'}`);
+  }else if(airTab==='log'){
+    body=a.history.map(j=>card(`<b>${esc(cn(j.from))} → ${esc(cn(j.to))} · #${j.plane}</b><p>${E.fmtT(j.arrive)} · ${esc(airLoad(j))}</p>${esc(j.invoice)} · ${eur(j.pay)} · po nákladoch ${eur(j.pay-j.cost)}`)).join('')||card('Zatiaľ bez dokončených letov.');
+  }else{
+    for(const x of a.planes){
+      const j=a.jobs.find(y=>y.id===x.job),m=E.AIRCRAFT[x.model],busy=j||x.serviceUntil>now;
+      body+=card(`<div class="row wrap">${ic3(airSpec(x),'md')}<div><b>${m.name} #${x.id}</b><span class="sub">${esc(E.airMapState(x).status)} · ${airCapacity(m)}</span></div></div>
+        <p>${j?esc(airLoad(j))+' · dokončenie '+E.fmtT(j.arrive):!busy&&x.reason?esc(x.reason):''}</p>
+        <p>${kmf(x.km)} · od servisu ${dur(x.minutes)} / 60 h</p>${bar(x.minutes/36)}
+        <div class="row wrap" style="margin-top:12px"><button class="btn sm" data-a="air-map" data-id="${x.id}">Mapa</button>
+        ${p.auto?`<button class="btn sm" data-a="air-manual" data-id="${x.id}">${x.manual?'Zapnúť automatiku':'Prepnúť na ručné'}</button>`:''}
+        ${busy?'':`<button class="btn pri" data-a="air-market" data-id="${x.id}">${m.seats?'Osobné lety':'Nákladné lety'}</button>
+        <button class="btn sm" data-a="air-care" data-id="${x.id}" ${x.minutes?'':'disabled'}>Servis · ${eur(m.service)}</button>
+        <button class="btn sm ghost" data-a="air-sell" data-id="${x.id}">Predať</button>`}</div>`);
+    }
+    body+=card(`<h3>Nákup lietadla</h3>${Object.entries(E.AIRCRAFT).map(([k,m])=>`<div class="row wrap sp" style="margin-top:16px">${ic3(airSpec({model:k}),'md')}<div class="grow"><b>${m.name}</b><span class="sub">${airCapacity(m)} · ${m.speed} km/h</span></div><button class="btn sm" data-a="air-buy" data-v="${k}">${eur(m.price)}</button></div>`).join('')}`);
+  }
+  return top+'<div class="stackv">'+body+'</div>';
 }
 function railAutoPanel(){
   const a=E.railAutomation(),p=E.railwayState();
@@ -5104,6 +5194,14 @@ document.addEventListener('click', e => {
     case 'rail-rent-return': confirmModal('Vrátiť prenajaté vozidlo','Vozidlo sa vráti prenajímateľovi bez náhrady.','Vrátiť',()=>E.railRentReturn(b.dataset.k,id));break;
     case 'rail-crew-transfer': railCrewTransferModal(id);break;
     case 'rail-auto': railAutoModal();break;
+    case 'menu-edit':editMenu();break;
+    case 'air-view':airTab=b.dataset.v;render();break;
+    case 'air-policy':airPolicy();break;
+    case 'air-recruit':airRecruit(b.dataset.v);break;
+    case 'air-release':confirmModal('Prepustiť pracovníka?', 'Zruší sa pracovný pomer v leteckej divízii.','Prepustiť',()=>E.airStaffRelease(id));break;
+    case 'air-restock':confirmModal('Doplniť zásoby?',cn(b.dataset.v)+' · 350 € · 2 hodiny','Objednať',()=>E.airSupply(b.dataset.v));break;
+    case 'air-manual':{const x=E.airState().planes.find(x=>x.id===id);if(x){x.manual=!x.manual;x.reason='';saveGame();render();}break;}
+    case 'air-map':{const x=E.airState().planes.find(x=>x.id===id);if(x){filters.mapF='planes';mapSel={k:'plane',id};openMapAt(E.airMapState(x).p,6);}break;}
     case 'air-buy': airShop(b.dataset.v);break;
     case 'air-market': airMarket(id);break;
     case 'air-care': {const x=E.airState().planes.find(x=>x.id===id);if(x)confirmModal('Objednať servis?',eur(E.AIRCRAFT[x.model].service)+' · 6 hodín','Objednať',()=>E.airService(id));break;}
@@ -5245,7 +5343,7 @@ document.addEventListener('click', e => {
     case 'rival-detail': rivalDetail(id);break;
     case 'rival-map': focusRivalMap(id);break;
     case 'rival-map-all': filters.mapF='competitors';mapSel=null;{const c=E.CITY[S().company.hq];openMapAt([c.lon,c.lat],1);}break;
-    case 'mapsel': if(b.dataset.k==='market-region'){mapSel={k:'market-region',id};const c=E.CITY[E.SK_KRAJE[id]];if(c)mapView.focus([c.lon,c.lat],4);render();break;}if(b.dataset.k==='rival'){focusRivalMap(id);break;}mapSel = { k: b.dataset.k, id:b.dataset.k==='port'?b.dataset.id:id }; { if(mapSel.k==='port'){const c=E.CITY[mapSel.id];if(c)mapView.focus([c.lon,c.lat],6);}else if(mapSel.k==='facility'){const f=E.materialSite(id);if(f)mapView.focus([E.CITY[f.city].lon,E.CITY[f.city].lat],4);}else if(mapSel.k==='train'){const l=S().railway?.locos.find(x=>x.id===id);if(l)mapView.focus(E.railMapState(l).p,l.job?6:9);}else if(mapSel.k==='bus'){const b=S().passenger?.fleet.find(x=>x.id===id);if(b){const q=E.busMapState(b);if(q)mapView.focus(q.p,q.path?.loop||!q.active?14:6);}}else{const a2 = mapSel.k === 'vehicle' ? E.V(id) : E.MA(id); mapView.focus(E.posOf(mapSel.k, a2), 3);} } render(); break;
+    case 'mapsel': if(b.dataset.k==='market-region'){mapSel={k:'market-region',id};const c=E.CITY[E.SK_KRAJE[id]];if(c)mapView.focus([c.lon,c.lat],4);render();break;}if(b.dataset.k==='rival'){focusRivalMap(id);break;}mapSel = { k: b.dataset.k, id:b.dataset.k==='port'?b.dataset.id:id }; { if(mapSel.k==='port'){const c=E.CITY[mapSel.id];if(c)mapView.focus([c.lon,c.lat],6);}else if(mapSel.k==='facility'){const f=E.materialSite(id);if(f)mapView.focus([E.CITY[f.city].lon,E.CITY[f.city].lat],4);}else if(mapSel.k==='plane'){const x=S().air?.planes.find(y=>y.id===id);if(x)mapView.focus(E.airMapState(x).p,6);}else if(mapSel.k==='train'){const l=S().railway?.locos.find(x=>x.id===id);if(l)mapView.focus(E.railMapState(l).p,l.job?6:9);}else if(mapSel.k==='bus'){const b=S().passenger?.fleet.find(x=>x.id===id);if(b){const q=E.busMapState(b);if(q)mapView.focus(q.p,q.path?.loop||!q.active?14:6);}}else{const a2 = mapSel.k === 'vehicle' ? E.V(id) : E.MA(id); mapView.focus(E.posOf(mapSel.k, a2), 3);} } render(); break;
     case 'mapclear': mapSel = null; render(); break;
     case 'guidehide': S().guideDone = true; saveGame(); render(); break;
     case 'guidebank': S().guideBank = true; break;
