@@ -580,7 +580,8 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   const orderCount=await ev("ENGINE.S.workshop.orders.filter(o=>o.placedBy).length");
   await ev("document.querySelector('[data-a=clerk-now]').click()");
   assert.equal(await ev("ENGINE.S.workshop.orders.filter(o=>o.placedBy).length"),orderCount);
-  // Garážmajster: kompletné schválenie cez používateľské rozhranie pri rozlíšení telefónu.
+  // Test ručného schvaľovania na telefóne.
+  await ev("ENGINE.setAuto({maint:false})");
   await go('dielna');
   await ev("document.querySelector('[data-a=tab][data-g=dielna][data-v=schvalenie]').click()");
   assert.ok(await ev("document.querySelector('.garage-card').innerText.includes('Nenajatý')"));
@@ -592,6 +593,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev(`document.querySelector('[data-a=hire][data-id="${masterId}"]').click()`);
   assert.equal(await ev("ENGINE.officeN('garazmajster')"),1);
   await go('dielna');
+  assert.equal(await ev("document.querySelector('#garage-auto').checked"),false);
   const reqId=await ev("ENGINE.garageInfo().requests.find(r=>r.status==='pending'&&r.resource==="+JSON.stringify(resource)+").id");
   const prePlans=await ev("ENGINE.calendarPlans().length"),preOrders=await ev("ENGINE.S.workshop.orders.length");
   await ev(`document.querySelector('[data-a=garage-review][data-id="${reqId}"]').click()`);
