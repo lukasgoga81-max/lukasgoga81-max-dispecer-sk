@@ -1002,6 +1002,16 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && !!document.querySelector('#modal [data-a=air-send]')"));
   await ev("document.querySelector('#modal [data-a=air-send]').click()");
   assert.ok(await ev("ENGINE.S.air.jobs.length===1 && ENGINE.S.air.planes[0].job===ENGINE.S.air.jobs[0].id"));
+  await ev("document.querySelector('[data-a=air-policy]').click();document.querySelector('#ap-supply').click();document.querySelector('[data-a=ap-save]').click()");
+  assert.ok(await ev("ENGINE.S.air.policy.supply"));
+  await ev("document.querySelector('[data-a=air-map]').click()");
+  await until(()=>ev("!!document.querySelector('[data-k=plane]')"));
+  assert.ok(await ev("document.querySelector('#mapF').value==='planes'"));
+  await go('nastavenia');
+  await ev("document.querySelector('[data-a=menu-edit]').click();document.querySelector('.menu-show[value=banka]').click();document.querySelector('.menu-pin').value='letectvo';document.querySelector('[data-a=menu-save]').click()");
+  assert.ok(await ev("!document.querySelector('#nav a[href=\\\"#banka\\\"]') && !!document.querySelector('#bnav [data-bn=letectvo]')"));
+  await ev("document.querySelector('[data-a=menu-edit]').click();document.querySelector('[data-a=menu-reset]').click()");
+  assert.ok(await ev("!!document.querySelector('#bnav [data-bn=areal]')"));
   // Existing sector can start rail business without restarting; dispatch from the UI.
   await ev("ENGINE.S.money=2000000;location.hash='zeleznica'");
   await until(()=>ev("!!document.querySelector('[data-a=rail-license]')"));
