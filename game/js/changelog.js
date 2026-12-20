@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.5.0',d:'2026-12-20',items:[
+    'Priemysel a regióny – 18 nadväzujúcich modelových investícií v ôsmich krajoch. Nové súťaže odomkne aj stavba odovzdaná konkurenciou.',
+    'Automobilky, rafinérie, priemyselné parky a výroba komponentov objednávajú materiál a prepravy. Nedostatok vstupov obmedzí výrobu a počet zákaziek.',
+    'Rafinérie zásobujú regionálny trh bitúmenom. Vlastné závody môžu predávať materiál priemyselným odberateľom do 180 km.',
+    'Investície zvyšujú rozvoj kraja. Konkurenční dopravcovia môžu rýchlejšie založiť depo v meste s aktívnym priemyslom.'
+  ]},
   {v:'1.4.0',d:'2026-12-20',items:[
     'Doprava → Vodná doprava – 11 prístavov na dvoch samostatných modelových koridoroch, Dunaj a Severné more.',
     'Nákladná loď, remorkér s člnom, kontajnerová loď a tanker. Kapitán s posádkou, dispečer, servis a 3D modely na mape.',
