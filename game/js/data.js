@@ -45,7 +45,7 @@ const EQUIP = {
   reefer: 'Chladený tovar',
   tipper: 'Sypké materiály (sklápač)',
   lowbed: 'Stroje (podvalník)',
-  mixer:'Autodomiešavač', cement:'Cement (silo)', bitumen:'Bitúmen (izolovaná cisterna)', water:'Technologická voda (cisterna)'
+  mixer:'Autodomiešavač', cement:'Cement (silo)', jetfuel:'Letecké palivo Jet A-1', bitumen:'Bitúmen (izolovaná cisterna)', water:'Technologická voda (cisterna)'
 };
 
 /* Katalóg. pay = užitočná hmotnosť (t), f = spotreba l/100 km (pri elektrine kWh/100 km),
@@ -113,6 +113,7 @@ const MODELS = [
   { id:'tatra-water-tank',cat:'tipper',brand:'Tatra',model:'Phoenix 8×8 – cisterna na vodu',spec:'Technologická voda 16 m³',pay:16,eq:['water'],f:38,price:179000 },
   // Návesy
   { id:'feldbinder-cement',cat:'trailer',brand:'Feldbinder',model:'Silo náves – cement',spec:'Pneumatická vykládka, 27 t',pay:27,eq:['cement'],price:82000 },
+  { id:'eis-jetfuel',cat:'trailer',brand:'Schwarzmüller',model:'Jet A-1 ADR',spec:'Cisterna na letecké palivo · 30 000 l',pay:24,eq:['jetfuel'],price:89000 },
   { id:'kassbohrer-bitumen',cat:'trailer',brand:'Kässbohrer',model:'Izolovaná cisterna na bitúmen',spec:'Izolácia a vyhrievanie, 25 t',pay:25,eq:['bitumen'],price:96000 },
   { id:'schwarzmuller-water',cat:'trailer',brand:'Schwarzmüller',model:'Cisterna na technologickú vodu',spec:'28 m³',pay:26,eq:['water'],price:69000 },
   { id: 'krone-profiliner', cat: 'trailer', brand: 'Krone', model: 'Profi Liner SD', spec: 'plachtový, 13,6 m, 33 paliet', pay: 24, eq: ['dry', 'curtain'], price: 34000 },
