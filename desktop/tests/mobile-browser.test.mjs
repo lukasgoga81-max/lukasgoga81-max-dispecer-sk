@@ -783,7 +783,8 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=map-filter][data-v=buses]').click()");
   assert.equal(await ev("document.querySelectorAll('.m-unit[data-kind=bus]').length"),2);
   await ev("document.querySelector('[data-a=map-filter][data-v=ports]').click()");
-  await until(()=>ev("document.querySelectorAll('.m-site[data-kind=port]').length===55"));
+  await until(()=>ev("document.querySelectorAll('.m-site[data-kind=port]').length===61"));
+  assert.ok(await ev("(()=>{const ids=new Set([...document.querySelectorAll('.m-site[data-kind=port]')].map(e=>e.dataset.id));return ids.size===61 && [...GEO.ports,...ENGINE.SHIP_PORTS].every(k=>ids.has(k))})()"));
   assert.equal(await ev("document.querySelectorAll('.m-unit').length"),0);
   await ev("document.querySelector('[data-a=mapsel][data-k=port]').click()");
   assert.ok(await ev("document.querySelector('#map-units').innerText.includes('Modelový prístav')"));
