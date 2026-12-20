@@ -2022,7 +2022,7 @@ function handleEvent(job, s) {
         if (job.did) { perfAdd('p', job.did, 0, pay); perfAdd('p', job.did, 1, 1); if (late) perfAdd('p', job.did, 2, 1); }
         perfAdd('k', kind, 0, pay); perfAdd('k', kind, 1, 1); perfRoute(o, pay); }
       if (o.contractId) { const c = (S.contracts || []).find(x => x.id === o.contractId); if (c) { c.runs++; if(c.mkdRecurring){c.earned=(c.earned||0)+pay;c.completedLegs[o.mkdLeg]=(c.completedLegs[o.mkdLeg]||0)+1;} if (late) c.late = (c.late || 0) + 1; } }
-      S.stats.done++;marketDelivery(o.to); if (late) { S.stats.late++; S.rep = Math.max(0, S.rep - 4); } else S.rep = Math.min(100, S.rep + 0.6);
+      S.stats.done++;marketDelivery(o.to);if(o.investment)investmentDelivered(o.investment); if (late) { S.stats.late++; S.rep = Math.max(0, S.rep - 4); } else S.rep = Math.min(100, S.rep + 0.6);
       const st = S.stats; st.byEq = st.byEq || {}; st.byEq[o.eq] = (st.byEq[o.eq] || 0) + 1;
       st.maxKm = Math.max(st.maxKm || 0, o.km); st.kraje = st.kraje || [];
       const kr = CITY[o.to].kraj; if (SK_KRAJE.includes(kr) && !st.kraje.includes(kr)) st.kraje.push(kr);
@@ -3374,7 +3374,7 @@ const FEATURES = {
   state4: [4, 'Štátne zákazky – mosty a obchvaty'], centrum: [4, 'Regionálne centrá'], akvizicie: [4, 'Kúpa konkurenčných firiem'], zimna: [4, 'Zimná údržba ciest'], crane: [4, 'Mobilné žeriavy'],
   state5: [5, 'Štátne zákazky – diaľnice']
 };
-const STATE_LVL = {airport:"state4",eastAuto:'state5',eastHub:'state3',eastParts:'state4',railBed:'state3',railStation:'state4',krizovatka:'state3',stanica:'state3',protipovoden:'state4',obecneCesty:'state3', chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5', tunel:'state5', novyMost:'state4' };
+const STATE_LVL = {refinery:'state5',airport:"state4",eastAuto:'state5',eastHub:'state3',eastParts:'state4',railBed:'state3',railStation:'state4',krizovatka:'state3',stanica:'state3',protipovoden:'state4',obecneCesty:'state3', chodnik: 'state3', cesta3: 'state3', most: 'state4', obchvat: 'state4', dialnica: 'state5', tunel:'state5', novyMost:'state4' };
 const level = () => (S.career && S.career.level) || 1;
 const unlocked = f => !S.career || S.career.free || !FEATURES[f] || level() >= FEATURES[f][0];
 const lockMsg = f => `Odomkne sa na úrovni ${FEATURES[f][0]} – ${LEVELS[FEATURES[f][0] - 1].n}. Pozrite si Kariéru.`;
@@ -3906,7 +3906,7 @@ function rivalComplete(c){
   const l=rivalState(c);
   for(const u of l.units)if(u.job&&u.job.arrive<=S.t){
     const j=u.job;u.city=j.to;u.odo=money2(u.odo+j.km);u.job=null;u.availableAt=j.arrive+45;
-    l.completed++;marketDelivery(j.to);l.totalKm=money2(l.totalKm+j.km);l.destinations[j.to]=(l.destinations[j.to]||0)+1;
+    l.completed++;marketDelivery(j.to);if(j.investment)investmentDelivered(j.investment,true);l.totalKm=money2(l.totalKm+j.km);l.destinations[j.to]=(l.destinations[j.to]||0)+1;
     rivalBook(c,j.pay,0,j.arrive);l.invoices.push({amount:j.pay,due:j.arrive+7*1440,kind:'freight'});c.rep=Math.min(98,c.rep+.035);
   }
   for(const inv of l.invoices.slice())if(inv.due<=S.t){rivalCash(c,inv.amount);l.invoices=l.invoices.filter(x=>x!==inv);}
@@ -3944,7 +3944,8 @@ function rivalGrow(c){
     rivalEvent(c,'Rozšírenie stavebnej kapacity – nová stavebná čata','ok');return;
   }
   // Actual paid investments: choose a heavily used destination for expansion, otherwise add a vehicle.
-  const places=Object.entries(l.destinations).filter(([city,n])=>n>=8&&CITY[city]&&!isForeign(city)&&!l.bases.some(b=>b.city===city)).sort((a,b)=>b[1]-a[1]);
+  const growthSites=new Set(operatingSites().map(x=>x.city));
+  const places=Object.entries(l.destinations).filter(([city,n])=>n>=(growthSites.has(city)?5:8)&&CITY[city]&&!isForeign(city)&&!l.bases.some(b=>b.city===city)).sort((a,b)=>b[1]-a[1]);
   if(l.bases.length<RIVAL_MAX_BASES&&places.length&&l.cash>=reserve+160000&&l.units.length>=12){
     const city=places[0][0],cost=95000;l.bases.push({city,readyAt:S.t+3*1440,cost});rivalCash(c,-cost);l.investment+=cost;l.lastGrowth=S.t;
     rivalEvent(c,'Investícia do nového logistického depa – '+cn(city),'ok');return;
@@ -3992,7 +3993,7 @@ function tickLivingCompetition(){
         for(const u of pool){const q=rivalJobQuote(c,u,o);if(q&&(!best||q.gain>best.gain)){best=q;unit=u;offer=o;}}
       }
       if(!best)break;
-      rivalCash(c,-best.cost);rivalBook(c,0,best.cost);unit.job=best;l.won++;dispatched++;
+      rivalCash(c,-best.cost);rivalBook(c,0,best.cost);if(offer.investment)best.investment=offer.investment;unit.job=best;l.won++;dispatched++;
       S.market.orders=S.market.orders.filter(o=>o!==offer);candidates[candidates.indexOf(offer)]=null;
     }
   }
@@ -4068,7 +4069,7 @@ function supplyCancel(id){
 function tickBusiness(){
   const b=S.business;if(!b)return;
   for(const x of b.freight)if(x.status==='active'&&x.arrive<=S.t){
-    x.status='done';x.closed=S.t;marketDelivery(x.order.to);x.invoice=invoiceIssue(x.order,x.pay,'Subdodaná preprava – '+x.title).id;
+    x.status='done';x.closed=S.t;marketDelivery(x.order.to);if(x.order.investment)investmentDelivered(x.order.investment);x.invoice=invoiceIssue(x.order,x.pay,'Subdodaná preprava – '+x.title).id;
     const c=S.competitors.find(r=>r.id===x.cid);if(c){const operating=money2(x.cost*.68);rivalCash(c,x.cost-operating);rivalBook(c,x.cost,operating);rivalRoll(c);}
     emit('ok','Partner '+x.partner+' doručil zákazku '+x.title+'.');
   }
@@ -5406,7 +5407,7 @@ const constructionCrews=()=>S.construction||(S.construction=[]);
 const constructionCrew=id=>id==null?null:constructionCrews().find(c=>c.id===id);
 function constructionNeed(p,ph){
   if(D.PROJECTS[p.type]?.localBuild)return CONSTRUCTION_KITS.compact;
-  const level=['airport','eastAuto','eastParts','tunel','dialnica','novyMost','most','bytovy','obchvat'].includes(p.type)?3:
+  const level=['refinery','airport','eastAuto','eastParts','tunel','dialnica','novyMost','most','bytovy','obchvat'].includes(p.type)?3:
     ['eastHub','chodnik','cesta3','parkovisko','hala','dielna','depo','rd','krizovatka','obecneCesty'].includes(p.type)?2:1;
   return Object.values(CONSTRUCTION_KITS).find(k=>k.level===level);
 }
@@ -5728,6 +5729,7 @@ const EAST = [
 ];
 const eastById=new Map(EAST.map(x=>[x.id,x]));
 const eastIndustry={
+  refinery:{days:[210,250],minRep:83,minMachines:2,phases:[['dig',[280,350],'excavator'],['haul',[290,380]],['material',[36,46],'gravel'],['material',[38,55],'concrete'],['material',[55,68],'steel'],['material',[24,32],'pallets'],['build',[80,96],31500]]},
   eastHub:{days:[65,95],minRep:65,minMachines:1,phases:[['dig',[65,90],'excavator'],['haul',[55,80]],['material',[10,15],'gravel'],['material',[8,12],'concrete'],['material',[8,12],'steel'],['build',[18,25],6700]]},
   eastAuto:{days:[160,220],minRep:85,minMachines:2,phases:[['dig',[340,470],'excavator'],['haul',[310,450]],['material',[38,55],'gravel'],['material',[35,50],'concrete'],['material',[40,60],'steel'],['material',[18,26],'pallets'],['build',[65,85],24500]]},
   eastParts:{days:[90,130],minRep:75,minMachines:1,phases:[['dig',[110,160],'excavator'],['haul',[100,135]],['material',[15,22],'concrete'],['material',[18,26],'steel'],['material',[10,16],'pallets'],['build',[30,45],10500]]}
@@ -5901,7 +5903,7 @@ function motorwayComparison(p,price){
   }
   return {price,sub,mixed,own,investment,crewReady,ownReady,details};
 }
-function genTender(requested,east=null) {
+function genTender(requested,east=null,regional=false) {
   const keys = Object.keys(D.PROJECTS).filter(k => D.PROJECTS[k].src === 'state');
   const open=S.market.tenders.filter(p=>!p.myBid);
   const missing=keys.filter(k=>!open.some(p=>p.type===k));
@@ -5922,7 +5924,10 @@ function genTender(requested,east=null) {
   p.minRep = T0.minRep || 0; p.minMachines = T0.minMachines || 0;
   p.bidUntil = S.t + rint(2, 4) * 1440;
   p.no = 'VO-' + new Date(START).getUTCFullYear() + '/' + String(p.id).padStart(4, '0');
-  if(east){p.bidUntil=S.t+7*1440;S.east.offers.push(p);}
+  if(regional){
+    delete p.eastId;p.investment=east.id;p.bidUntil=S.t+7*1440;p.client='Regionálna rozvojová agentúra · '+cn(east.region);
+    p.phases.at(-1).n=REGION_SECTORS[east.sector].phase;investmentState().offers.push(p);
+  }else if(east){p.bidUntil=S.t+7*1440;S.east.offers.push(p);}
   else S.market.tenders.push(p);
 }
 function acceptProject(id,options=null) {
@@ -5993,7 +5998,7 @@ function tenderEvaluation(p,settle=false){
   return {won,mine,rival:best.score,best:best.price,rivalName:best.name,rivalId:best.cid??null,bidders:rivals.length+1};
 }
 function bid(id, price,options=null) {
-  const p = S.market.tenders.find(x => x.id === id)||S.east?.offers.find(x=>x.id===id)||S.motorways?.offers.find(x=>x.id===id)||S.airBoard?.offers.find(x=>x.id===id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
+  const p = S.market.tenders.find(x => x.id === id)||S.east?.offers.find(x=>x.id===id)||S.motorways?.offers.find(x=>x.id===id)||S.airBoard?.offers.find(x=>x.id===id)||S.investments?.offers.find(x=>x.id===id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
   if (p.myBid) return 'Ponuku ste už podali.';
   if (STATE_LVL[p.type] && !unlocked(STATE_LVL[p.type])) return lockMsg(STATE_LVL[p.type]);
   if (S.rep < p.minRep) return `Súťaž vyžaduje spoľahlivosť aspoň ${p.minRep} %.`;
@@ -6195,6 +6200,126 @@ const MARKET_CAP=k=>k==='asphalt'?500:k==='soil'?300:1800;
 const MARKET_RECIPES={asphalt:D.FACILITY_TYPES.asphalt.recipe,readymix:D.FACILITY_TYPES.concrete.recipe,precast:D.FACILITY_TYPES.precast.recipe};
 const MARKET_BASE={stone32:110,stone63:80,gravel:75,sand:100,recycled:45,asphalt:70,readymix:130,precast:20,cement:30,bitumen:10,water:15,rebar:10};
 const marketBound=(n,min,max)=>Math.max(min,Math.min(max,n));
+
+// Modelové investície. Trvalé identifikátory sa ukladajú do kariéry.
+const REGION_SECTORS={
+  park:{title:'Priemyselný park',type:'eastHub',jobs:480,needs:{stone32:75,gravel:42,cement:12},cargo:['pallets','steel'],phase:'Haly, siete, nakladacie rampy a vnútorné cesty'},
+  auto:{title:'Automobilka',type:'eastAuto',jobs:2400,needs:{rebar:65,recycled:28,water:20},cargo:['auto','parts-exp'],phase:'Karosáreň, lakovňa a montážne linky'},
+  refinery:{title:'Rafinéria',type:'refinery',jobs:1250,needs:{water:55,rebar:18,sand:25},cargo:['adr-fuel','adr-chem'],phase:'Nádrže, potrubné rozvody a skúšky technológie'},
+  parts:{title:'Výroba komponentov',type:'eastParts',jobs:850,needs:{rebar:32,recycled:24,stone63:30},cargo:['auto','steel'],phase:'Výrobná hala, lisovňa a expedícia'}
+};
+const REGION_SITES=[
+  ['pk-park','PK','park','TT'],['ba-oil','BA','refinery','NR','pk-park'],
+  ['ds-park','DS','park','BA'],['tt-auto','TT','auto','TN','ds-park'],
+  ['nz-park','NZ','park','KN'],['nr-auto','NR','auto','ZA','nz-park'],
+  ['pd-park','PD','park','ZA'],['pu-parts','PU','parts','TT','pd-park'],
+  ['mt-park','MT','park','LM'],['za-auto','ZA','auto','BA','mt-park'],
+  ['rs-park','RS','park','BB'],['zv-oil','ZV','refinery','TN','rs-park'],
+  ['sb-park','SB','park','PO'],['po-auto','PO','auto','HE','sb-park'],
+  ['sn-park','SN','park','PP'],['mi-oil','MI','refinery','KE','sn-park'],
+  ['sp-parts','SP','parts','PO','po-auto'],['vt-park','VT','park','MI','mi-oil']
+].map(([id,city,sector,dest,requires])=>{
+  const spec=REGION_SECTORS[sector];
+  return {id,city,sector,dest,requires,type:spec.type,n:spec.title+' · '+cn(city),region:marketRegion(city)};
+});
+const regionSpec=id=>REGION_SITES.find(x=>x.id===id);
+function investmentState(){
+  return S.investments??={offers:[],rivals:{},built:{},stats:{}};
+}
+function investmentRefresh(){
+  const a=investmentState();
+  for(const x of REGION_SITES){
+    if(a.built[x.id]||a.rivals[x.id]||x.requires&&!a.built[x.requires]||a.offers.some(p=>p.investment===x.id)||S.projects.some(p=>p.investment===x.id&&p.status==='active'))continue;
+    genTender(x.type,x,true);
+  }
+  return a.offers;
+}
+function investmentBoard(){
+  const a=investmentState();investmentRefresh();
+  return REGION_SITES.map(x=>({...x,spec:REGION_SECTORS[x.sector],built:a.built[x.id],rival:a.rivals[x.id],
+    offer:a.offers.find(p=>p.investment===x.id),active:S.projects.find(p=>p.investment===x.id&&p.status==='active'),
+    missing:x.requires&&!a.built[x.requires]?regionSpec(x.requires).n:null,
+    orders:S.market.orders.filter(o=>o.investment===x.id&&o.exp>S.t),stats:a.stats[x.id]}));
+}
+function investmentOrders(x){
+  const a=investmentState(),stats=a.stats[x.id],spec=REGION_SECTORS[x.sector];
+  const day=Math.floor(S.t/1440);
+  if(stats.day!==day){stats.day=day;stats.issued=0;}
+  const limit=Math.floor(stats.utilization*4+.0001);
+  if(stats.issued>=limit||S.market.orders.some(o=>o.investment===x.id&&o.exp>S.t))return;
+  const n=stats.issued,source=x.requires?regionSpec(x.requires).city:x.dest;
+  const inbound=n%2===1,from=inbound?source:x.city,to=inbound?x.city:x.dest;
+  const cargo=D.CARGO.find(c=>c.id===spec.cargo[n%2]);
+  if(!publishFreight(cargo,null,from,to,false,null))return;
+  const o=S.market.orders.at(-1);
+  o.client=x.n;o.investment=x.id;o.title=x.n+' · '+cargo.n;
+  o.exp=S.t+360;o.pay=round(o.pay*(1.12+.15*(1-stats.utilization)),5);
+  stats.issued++;stats.offered++;
+}
+function investmentDelivered(id,rival=false){
+  const stats=S.investments?.stats[id];if(!stats)return;
+  stats[rival?'rivalTrips':'trips']++;
+  const r=livingEconomy().regions[regionSpec(id).region];r.activity+=2;
+}
+function investmentOpen(id,pid,company=null){
+  const a=investmentState(),x=regionSpec(id);
+  if(!x||a.built[id])return;
+  a.built[id]={pid,opened:S.t,company};
+  a.stats[id]={day:-1,issued:0,offered:0,trips:0,rivalTrips:0,utilization:1,limiting:null};
+  const r=livingEconomy().regions[x.region];
+  r.development=Math.round(Math.min(1.35,r.development+REGION_SECTORS[x.sector].jobs/100000)*10000)/10000;
+  investmentOrders(x);investmentRefresh();
+  emit('ok',x.n+' · otvorené. Nové odbery a prepravy nájdete v Priemysle.');
+}
+function tickInvestments(){
+  const a=S.investments;if(!a)return;
+  for(const p of a.offers.slice())if(p.bidUntil<=S.t){
+    if(!p.myBid){p.bidUntil=S.t+7*1440;continue;}
+    a.offers=a.offers.filter(o=>o!==p);resolveTender(p);
+    const result=S.tenderResults[0];
+    if(!result.won){
+      const job=S.competitors?.find(c=>c.id===result.rivalId)?.living?.projects.find(q=>q.id===p.id);
+      a.rivals[p.investment]={pid:p.id,company:result.rivalName,end:job?.end??(S.t+p.days*1440),tracked:!!job};
+    }
+  }
+  for(const [id,p] of Object.entries(a.rivals))if(p.end<=S.t){
+    delete a.rivals[id];if(!p.tracked)marketProject(regionSpec(id).city);
+    investmentOpen(id,p.pid,p.company);
+  }
+  if(S.t%360===0){
+    investmentRefresh();
+    for(const x of REGION_SITES)if(a.built[x.id])investmentOrders(x);
+  }
+}
+function operatingSites(){
+  return REGION_SITES.filter(x=>S.investments?.built[x.id]).concat(EAST.filter(x=>x.dest&&S.east?.built[x.id]).map(x=>({
+    city:x.city,region:marketRegion(x.city),sector:x.type==='eastAuto'?'auto':x.type==='eastParts'?'parts':'park',n:x.n,id:'east-'+x.id})));
+}
+function investmentInputs(f,key){
+  const out=[],day=Math.floor(S.t/1440),history=plantDemandState();
+  for(const x of operatingSites()){
+    const total=REGION_SECTORS[x.sector].needs[key];if(!total)continue;
+    const distance=facilityDistance(f,x.city);if(distance>180)continue;
+    const id='plant:'+x.id+':'+day+':'+key,remaining=money2(Math.max(0,total-(history.find(d=>d.id===id)?.sent||0)));
+    if(remaining<1)continue;
+    const pickupUnit=money2(D.MATERIAL_PRODUCTS[key].price*marketIndex(x.city,key)*1.06);
+    out.push({id,key,city:x.city,cc:'SK',country:'Slovensko',customer:x.n,project:x.n,total,remaining,pickupUnit,
+      unit:money2(pickupUnit+(40+distance*2.15)/20),distance,until:(day+1)*1440,licensed:true,rival:true,factory:true});
+  }
+  return out;
+}
+function investmentOutput(sites,market){
+  for(const x of sites){
+    const stats=S.investments?.stats[x.id];if(!stats)continue;
+    const r=market.regions[x.region];stats.utilization=1;stats.limiting=null;
+    for(const key of Object.keys(REGION_SECTORS[x.sector].needs)){
+      const row=r.products[key],share=Math.max(0,1-row.shortage/Math.max(1,row.demand));
+      if(share<stats.utilization){stats.utilization=share;stats.limiting=key;}
+    }
+    stats.utilization=money2(stats.utilization);
+  }
+}
+
 function marketRegion(city){const k=CITY[city]?.kraj;return SK_KRAJE.includes(k)?k:null;}
 /* Living World: bounded regional response operations using actual road jobs and external site stocks. */
 const WORLD_DURATION=5*1440, WORLD_INTERVAL=7, WORLD_LOAD=18, WORLD_OFFERS=3;
@@ -6313,6 +6438,11 @@ function tickLivingEconomy(){
   const market=livingEconomy(),day=Math.floor(S.t/1440);if(day<=market.lastDay)return;
   market.lastDay=day;market.lastUpdate=S.t;
   const sites=D.MATERIAL_SITES,work=isWorkday(S.t),seasonal=[0,1,11].includes(date(S.t).getUTCMonth())?.87:[4,5,6,7,8].includes(date(S.t).getUTCMonth())?1.12:1;
+  const factories=operatingSites(),industrialDemand={};
+  for(const x of factories){
+    const inputs=industrialDemand[x.region]??={};
+    for(const [key,n] of Object.entries(REGION_SECTORS[x.sector].needs))inputs[key]=(inputs[key]||0)+n;
+  }
   const pools={},room={},produced={},rivalDemand={},local={},reserves={};
   for(const region of SK_KRAJE){pools[region]={};produced[region]={};rivalDemand[region]={};local[region]={};for(const k of MARKET_KEYS){pools[region][k]=marketNearest(sites,region,k);local[region][k]=sites.filter(f=>marketRegion(f.city)===region&&facilityProducts(f).includes(k));}}
   // Rival construction budgets were prepaid on award; no extra rival debit for this aggregate material model.
@@ -6348,10 +6478,12 @@ function tickLivingEconomy(){
       const cap=near.reduce((n,f)=>n+MARKET_CAP(key),0),baseline=MARKET_BASE[key]+cap*.36;
       const rival=Math.min(2500,Math.max(0,rivalDemand[region][key]||0)),player=Math.max(0,market.pending[region]?.[key]||0);
       const extra=money2(worldExtraDemand(region,key)*(work?1:.22));
-      const demand=money2(baseline*seasonal*pulse*r.development*(work?1:.22)+rival*(work?1:.22)+extra);
-      let left=Math.max(0,demand-player),fulfilled=0;
+      const factoryDemand=industrialDemand[region]?.[key]||0;
+      const demand=money2(baseline*seasonal*pulse*r.development*(work?1:.22)+rival*(work?1:.22)+extra+factoryDemand);
+      const refinerySupply=key==='bitumen'?money2(factories.filter(x=>x.sector==='refinery'&&x.region===region).reduce((n,x)=>n+30*(S.investments?.stats[x.id]?.utilization??0),0)):0;
+      let fulfilled=Math.min(refinerySupply,Math.max(0,demand-player)),left=Math.max(0,demand-player-fulfilled);
       for(const f of list){const take=Math.min(left,free(f,key));if(take<=0)continue;delta(f,key,-take);const off=market.plants[f.id].offtake;off[key]=(off[key]||0)+take;fulfilled+=take;left-=take;if(left<=1e-7)break;}
-      Object.assign(row,{demand,fulfilled:money2(fulfilled),player,shortage:money2(Math.max(0,left)),rivalDemand:money2(rival),worldDemand:extra,capacity:cap,produced:money2(produced[region][key]||0)});
+      Object.assign(row,{demand,fulfilled:money2(fulfilled),player,shortage:money2(Math.max(0,left)),rivalDemand:money2(rival),worldDemand:extra,factoryDemand,refinerySupply,capacity:cap,produced:money2((produced[region][key]||0)+refinerySupply)});
       demandTotal+=demand;shortageTotal+=row.shortage;
     }
     r.freight=money2(marketBound(r.freight*.65+(.9+r.development*.10+shortageTotal/Math.max(1,demandTotal)*.22)*.35,.90,1.30));
@@ -6360,11 +6492,12 @@ function tickLivingEconomy(){
   for(const region of SK_KRAJE){const r=market.regions[region];for(const key of MARKET_KEYS){const row=r.products[key],list=pools[region][key],near=local[region][key];
     row.stock=money2(near.reduce((n,f)=>n+Math.max(0,siteData(f).stock[key]||0),0));
     const availability=row.capacity?row.stock/row.capacity:list.length?list.reduce((n,f)=>n+Math.max(0,siteData(f).stock[key]||0),0)/(list.length*MARKET_CAP(key)):0;
-    const shortage=row.shortage/Math.max(1,row.demand),surplus=Math.max(0,row.player-row.demand)/Math.max(1,row.demand);
+    const shortage=row.shortage/Math.max(1,row.demand),surplus=Math.max(0,row.player+row.refinerySupply-row.demand)/Math.max(1,row.demand);
     const target=marketBound(1+(.58-availability)*.28+shortage*.35-Math.min(.22,surplus*.12),.76,1.55);
     row.index=Math.round(marketBound(row.index*.64+target*.36,.76,1.55)*1000)/1000;
     row.history.push({day,index:row.index,player:row.player,fulfilled:row.fulfilled,shortage:row.shortage});if(row.history.length>30)row.history.shift();
   }}
+  investmentOutput(factories,market);
   market.pending={};
 }
 function livingMarketMap(key='stone32'){
@@ -6822,7 +6955,7 @@ function foreignSupplySites(){
 // Rival offers originate exclusively in awarded, still active construction contracts.
 function plantRivalOffers(id,key){
   const f=materialSite(id);if(!f?.own||f.readyAt>S.t||!facilityProducts(f).includes(key)||['soil','rubble','readymix','bitumen','water'].includes(key))return [];
-  const history=plantDemandState(),out=[];
+  const history=plantDemandState(),out=investmentInputs(f,key);
   for(const c of S.competitors||[])if(rivalActive(c))for(const p of c.living?.projects||[]){
     if(p.status!=='active'||p.end<=S.t||!(p.materialNeed?.[key]>0))continue;
     const distance=facilityDistance(f,p.city);if(distance>(key==='asphalt'?50:150))continue;
@@ -6862,7 +6995,7 @@ function plantPickup(id,key,offerId,quantity,expected){
   if(a.saleDay!==day){a.saleDay=day;a.saleToday=0;}
   a.stock[key]-=q.qty;a.sold+=q.qty;a.saleToday+=q.qty;a.income+=q.revenue;
   plantDemandRecord(q.offer,q.qty);plantDemandDelivered(offerId,q.qty,q.revenue);
-  post('trzby-materialy','Odber na stavbu – '+q.offer.customer,q.revenue);siteRecord(f,'Odber na stavbu '+q.offer.customer,q.qty,q.revenue);
+  post('trzby-materialy',(q.offer.factory?'Odber pre závod – ':'Odber na stavbu – ')+q.offer.customer,q.revenue);siteRecord(f,(q.offer.factory?'Odber pre závod ':'Odber na stavbu ')+q.offer.customer,q.qty,q.revenue);
   marketPlayerSale(q.offer.city,key,q.qty);return '';
 }
 function plantDemandOffers(id,key){
@@ -6908,7 +7041,7 @@ function plantBatchPlan(id,key,kind,target,quantity,trucks=1,offerId=null,approv
       const q=industryTransportFit(dest?.id??null,key,id,qty,a.vid,a.did,city);
       if(!q.error)x={vid:a.vid,did:a.did,plate:V(a.vid)?.plate,driver:P(a.did)?.n,...q};
     }else x=industryTransportOptions(dest?.id??null,key,id,qty,city).find(x=>!x.error&&!usedV.has(x.vid)&&!usedP.has(x.did)&&(!V(x.vid)?.trl||!usedT.has(V(x.vid).trl)));
-    if(offer?.rival&&x?.eta>offer.until)return bad('Vozidlo nestihne termín stavby.');
+    if(offer?.rival&&x?.eta>offer.until)return bad('Vozidlo nestihne termín odberu.');
     if(!x||usedV.has(x.vid)||usedP.has(x.did)||V(x.vid)?.trl&&usedT.has(V(x.vid).trl))return bad('Chýba '+count+' voľných kompatibilných vozidiel a vodičov pre '+qty+' t na jazdu. Znížte množstvo alebo upravte počet vozidiel.');
     usedV.add(x.vid);usedP.add(x.did);if(V(x.vid)?.trl)usedT.add(V(x.vid).trl);
     rows.push({vid:x.vid,did:x.did,plate:x.plate,driver:x.driver,qty,freight:x.freight,eta:x.eta,o:x.o,revenue:offer?money2(qty*offer.unit):0});
@@ -8183,6 +8316,7 @@ function finishProject(p) {
       if(balance>0)billPublicProject(p.id,balance,true);
       else if(balance<0){post('trzby-projekty','Vyúčtovanie pokuty – '+p.n,balance);p.billed=moneyRound(p.billed+balance);c.refund=-balance;}
       openInfrastructure(p);
+      if(p.investment)investmentOpen(p.investment,p.id);
       if(p.airport)emit('ok','Letisko '+cn(p.city)+' je otvorené pre osobné aj nákladné lety.');
       if(p.eastId){eastRefresh();eastFreight();emit("ok","Východ · "+p.n+" – odovzdané. Skontrolujte nadväzujúce súťaže.");}
     }else{perfAdd('k','projekty',0,rest);post('trzby-projekty','Doplatok – '+p.n,rest);p.billed+=rest;}
@@ -8348,7 +8482,7 @@ function tickRoadSupply(p){
   for(const v of vs){const d=assignedDriver(v);if(d&&!mkdDriver(d)&&!logisticsDriver(d)&&!projectMaterialFit(v,d,p,ph)&&!materialRun(p.id,ph.i,v.id,d.id))return;}
 }
 function tickProjects() {
-  tickEast();tickMotorways();tickAirportOffers();
+  tickEast();tickMotorways();tickAirportOffers();tickInvestments();
   S.market.projects = S.market.projects || []; S.market.tenders = S.market.tenders || [];
   if (S.t % 360 === 0 && S.market.projects.filter(p=>!p.partnerRef&&!p.small).length < 5) genClientProject();
   if(S.t%1440===180)partnerReferrals();
@@ -11619,6 +11753,7 @@ function regionalEcoInvoices(row,ids){
 }
 
 window.ENGINE = {
+  investmentBoard,investmentRefresh,operatingSites,
   rivalCompany,rivalCompanies,rivalMapState,rivalAcquisitionIssue,livingMarket,livingMarketMap,marketIndex,marketFreightIndex,worldOperations,
   industrialLinks,industrialNodes,industrialOptions,industrialMode,industrialSave,industrialInfo,industrialToggle,industrialRemove,industrialVehicleReserved,
   FLEET_MAX_ORDERS,fleetOrders,fleetQuote,fleetDispatch,fleetGroups,
