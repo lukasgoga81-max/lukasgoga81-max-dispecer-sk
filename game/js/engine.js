@@ -1986,6 +1986,7 @@ function handleEvent(job, s) {
   const o = job.order, v = job.vid && V(job.vid), m = job.mid && MA(job.mid);
   switch (s.e) {
     case 'industryDelivered': industryDelivered(job); break;
+    case 'logDelivered': logDelivered(job); break;
     case 'chainDelivered': chainRoadDone(job); break;
     case 'logisticsStop': logStop(job); break;
     case 'regionalStop': regionalStop(job); break;
@@ -9047,7 +9048,7 @@ function busServiceQuote(id){
   const b=busAsset(id);if(!b)return null;
   const own=busFacilityReady(b.city,'depot'),m=D.BUS_MODELS[b.model];
   const mechanics=own?Math.min(3,officeDuty('mechanik').length):0;
-  return {price:round(m.servicePrice*(own?.8:1)*(1-.08*mechanics)),duration:Math.round(own?120*(1-.1*mechanics):240)};
+  return {price:logServicePrice('bus',b.city,round(m.servicePrice*(own?.8:1)*(1-.08*mechanics))),duration:Math.round(own?120*(1-.1*mechanics):240)};
 }
 function tickBusMaintenance(p){
   const a=busMaintenance();
@@ -9075,7 +9076,7 @@ function busService(id){
   if(b.serviceKm===0)return 'Autobus servis nepotrebuje.';
   const {price,duration}=busServiceQuote(id),m=D.BUS_MODELS[b.model];
   if(S.money<price)return 'Nedostatok financií na servis.';
-  post('servis','Servis autobusu '+m.n,-price);b.serviceUntil=S.t+duration;return '';
+  logUsePart('bus',b.city);post('servis','Servis autobusu '+m.n,-price);b.serviceUntil=S.t+duration;return '';
 }
 // Slots in local game time. Long round trips use one driver and depart on Monday;
 // the remaining week is reserved for rest and maintenance. Charters are one-off.
@@ -9256,6 +9257,165 @@ function tickPassenger(){
 }
 
 /* ---------- vlastná nákladná železnica (oddelená od externej intermodálnej dopravy) ---------- */
+
+// Logistics jobs share the road calendar, train scheduler and flight manifest.
+const LOG_CITIES=['PO','KE','BA','ZA','NR','ZV','PP','HE','TT','TN','BB','MI'];
+const logState=()=>S.logistics??={centres:[],parts:{},contracts:[],auto:false,notes:{},delivered:0};
+function logBuild(city){
+  const a=logState();
+  if(!LOG_CITIES.includes(city)||!CITY[city]||a.centres.some(h=>h.city===city))return 'Neplatné miesto alebo centrum už existuje.';
+  if(S.money<480000)return 'Na výstavbu potrebujete 480 000 €.';
+  post('nakup','Logistické centrum · '+cn(city),-480000);
+  a.centres.push({city,ready:S.t+14400,open:false});return '';
+}
+function logSources(){
+  return [...new Set(['BA','KE','ZV',...logState().centres.filter(h=>h.open).map(h=>h.city)])];
+}
+function logTargets(){
+  const rows=[],a=logState();
+  for(const city of Object.keys(airports())){
+    const b=airBase(city);
+    rows.push({key:'air-'+city,city,kind:'air',amount:16000-b.fuel,low:b.fuel<5000,stock:b.fuel,incoming:!!b.delivery});
+  }
+  function depot(kind,city){
+    const key=kind+'-'+city,stock=a.parts[key]||0;
+    if(!rows.some(x=>x.key===key))rows.push({key,kind,city,amount:10-stock,low:stock<=2,stock});
+  }
+  for(const f of S.passenger?.facilities||[])if(f.type==='depot'&&f.readyAt<=S.t)depot('bus',f.city);
+  for(const b of S.railway?.builds||[])if(b.kind==='depot'&&b.done)depot('rail',b.from);
+  for(const r of rows){
+    r.job=S.jobs.find(j=>j.supply?.key===r.key)?.id;
+    r.source=logSources().filter(c=>c!==r.city).sort((a,b)=>km(a,r.city)-km(b,r.city))[0];
+    r.reason=a.notes[r.key]||'';
+  }
+  return rows;
+}
+function logRoad(from,to,title,w,fuel,fields){
+  const o={from,to,title,w,client:'Firemná logistika',km:km(from,to),pay:0,dh:120,exp:S.t+60,
+    eq:fuel?'jetfuel':'dry',adr:fuel,intl:isForeign(to)||isForeign(from),transportOnly:true};
+  if(o.intl&&!S.company.euLicense)return 'Chýba licencia Spoločenstva.';
+  const candidates=S.vehicles.filter(v=>v.status==='idle'&&!mkdVehicle(v)&&!pendOf(v.id)&&!winterBound(v)&&equipOf(v).eq.includes(o.eq));
+  if(!candidates.length)return fuel?'Chýba voľný ťahač s cisternou Jet A-1.':'Chýba voľná skriňa alebo plachta.';
+  const options=candidates.map(v=>dispatchCandidate(v,o,{assignedOnly:true}));
+  const q=options.filter(x=>!x.code).sort((a,b)=>a.est.cost-b.est.cost)[0];
+  if(!q)return options[0].reason;
+  if(S.money<q.est.fuel+q.est.toll)return 'Chýba hotovosť na jazdu.';
+  const v=V(q.vid);
+  startJob({kind:'industry',...fields,vid:v.id,did:q.did,origin:v.city,order:o,steps:[
+    makeDrive(v.city,from,false,'Pristavenie'),makeWait(loadMin(v),'Nakládka · '+title),
+    makeDrive(from,to,true,title),makeWait(loadMin(v),'Vykládka','logDelivered')]});
+  emit('info',v.plate+' · '+title+' → '+cn(to));return '';
+}
+function logSupply(key){
+  const r=logTargets().find(r=>r.key===key);
+  if(!r||r.job||r.incoming||r.amount<=0)return 'Cieľ je plný, neexistuje alebo dodávka už prebieha.';
+  const fuel=r.kind==='air';
+  return logRoad(r.source,r.city,fuel?'Jet A-1 · '+r.amount+' l':'Servisné súpravy · '+r.amount+' ks',
+    fuel?Math.ceil(r.amount*.008)/10:r.amount*.3,fuel,{supply:{key,city:r.city,amount:r.amount,kind:r.kind}});
+}
+function logDelivered(j){
+  if(j.logReceived)return;
+  j.logReceived=true;
+  const a=logState(),r=j.supply;
+  if(r){
+    if(r.kind==='air'){const b=airBase(r.city);b.fuel=Math.min(16000,b.fuel+r.amount);}
+    else a.parts[r.key]=Math.min(10,(a.parts[r.key]||0)+r.amount);
+    a.delivered++;delete a.notes[r.key];emit('ok',j.order.title+' · vyložené v meste '+cn(r.city));
+  }else{
+    const c=a.contracts.find(c=>c.id===j.logId&&c.stage==='road');
+    if(c){c.stage='sorting';c.ready=S.t+60;c.cost+=money2(j.cost||0);}
+  }
+}
+function logServicePrice(kind,city,price){
+  return S.logistics?.parts[kind+'-'+city]>0?Math.round(price*.85):price;
+}
+function logUsePart(kind,city){
+  const key=kind+'-'+city;if(S.logistics?.parts[key]>0)S.logistics.parts[key]--;
+}
+function logQuote(city,via,to){
+  const from=logSources().filter(k=>k!==city).sort((x,y)=>km(x,city)-km(y,city))[0];
+  return {from,pay:Math.round(5800+km(from,city)*2+km(city,via)*9+km(via,to)*4)};
+}
+function logSign(city,via,to){
+  const a=logState(),net=airports();
+  if(!a.centres.some(h=>h.city===city&&h.open)||!Object.hasOwn(net,via)||isForeign(via)||!Object.hasOwn(net,to)||via===to)return 'Skontrolujte centrum a letiská.';
+  if(city!==via&&(!railCities().includes(city)||!railCities().includes(via)||!railPath([city,via],'diesel')))return 'Chýba železničné spojenie do odletového mesta.';
+  if(a.contracts.some(c=>c.city===city&&c.stage!=='done'))return 'Centrum už má aktívnu zmluvu.';
+  const {from,pay}=logQuote(city,via,to);
+  a.contracts.push({id:nid(),from,city,via,to,pay,until:S.t+90*1440,next:S.t,stage:'waiting',count:0,cost:0,revenue:0,reason:'',external:false});
+  return '';
+}
+function logRail(c){
+  const p=railwayState();
+  if(!p.licensed)return 'Chýba železničná licencia.';
+  const local=x=>x.city===c.city&&!x.job&&!(x.serviceUntil>S.t)&&!(x.rent&&x.rent.until<=S.t);
+  const w=p.wagons.find(x=>local(x)&&x.model==='container'&&!railAssetLocked('wagon',x.id));
+  const d=p.crew.find(x=>local(x)&&!x.transfer&&x.ready<=S.t&&!railAssetLocked('crew',x.id));
+  if(!w||!d)return 'Chýba kontajnerový vozeň alebo rušňovodič v meste '+cn(c.city)+'.';
+  const freight={model:'container',tonnes:3,from:c.city,to:c.via,client:'Logistika #'+c.id};
+  let reason='Chýba voľný rušeň v meste '+cn(c.city)+'.';
+  for(const l of p.locos.filter(local)){
+    const q=railQuote(null,l.id,d.id,[w.id],c.via,null,{freight});
+    if(q.error){reason=q.error;continue;}
+    if(S.money<q.cost)return 'Chýbajú peniaze na vlak.';
+    railStartJob({...q,logId:c.id},l.id,d.id,freight);
+    c.stage='train';c.cost+=q.cost;return '';
+  }
+  return reason;
+}
+function logFinish(c){
+  if(!c||!['flight','external'].includes(c.stage))return;
+  c.invoice=invoiceIssue({client:'EIS Express · '+cn(c.to),payer:'A',terms:14},c.pay,'Zmluvná logistika #'+c.id).no;
+  c.revenue+=c.pay;c.count++;c.stage=c.closing||S.t>=c.until?'done':'waiting';c.reason='';
+  emit('ok','Zásielka #'+c.id+' · '+cn(c.to)+' · faktúra '+c.invoice+' na '+c.pay+' €.');
+}
+function logAction(id,action){
+  const a=logState(),c=a.contracts.find(x=>x.id===id);
+  if(!c||c.stage==='done')return 'Zmluva nie je aktívna.';
+  if(action==='close'){c.closing=true;if(c.stage==='waiting')c.stage='done';return '';}
+  if(action==='external'){c.external=!c.external;return '';}
+  if(action!=='send')return 'Neplatný pokyn.';
+  if(c.stage==='waiting'){
+    if(S.t>=c.until||S.t<c.next)return 'Ďalšia zásielka zatiaľ nie je pripravená.';
+    const error=logRoad(c.from,c.city,'Expresné diely #'+c.id,3,false,{logId:c.id});
+    if(!error){c.stage='road';c.next=S.t+1440;}return error;
+  }
+  if(c.stage==='railReady'||c.stage==='airReady'){
+    const rail=c.stage==='railReady';
+    let reason='Chýba voľné nákladné lietadlo v meste '+cn(c.via)+'.';
+    if(rail){reason=logRail(c);if(!reason)return '';}
+    else for(const x of airState().planes){
+      if(x.city!==c.via||x.job||x.serviceUntil>S.t||AIRCRAFT[x.model].capacity<3)continue;
+      const q=airOffers(x.id,c).find(q=>q.logId===id);
+      if(!q)continue;
+      reason=airDispatch(x.id,q.code);if(!reason)return '';
+    }
+    if(!c.external)return reason;
+    const cost=Math.round(rail?600+km(c.city,c.via)*8:3700+km(c.via,c.to)*3);
+    if(S.money<cost)return 'Chýbajú peniaze na subdodávku.';
+    post('subdodavky','Zásielka #'+id+(rail?' · vlak':' · lietadlo'),-cost);
+    c.cost+=cost;c.stage=rail?'externalRail':'external';
+    c.ready=S.t+Math.ceil(rail?180+km(c.city,c.via):120+km(c.via,c.to)/8);return '';
+  }
+  return 'Preprava alebo prekládka práve prebieha.';
+}
+function tickLogistics(){
+  const a=S.logistics;if(!a||S.t%15)return;
+  for(const h of a.centres)if(!h.open&&h.ready<=S.t){h.open=true;emit('ok','Otvorené logistické centrum · '+cn(h.city));}
+  if(a.auto)for(const r of logTargets()){
+    if(r.low&&!r.job&&!r.incoming)a.notes[r.key]=logSupply(r.key);
+    else delete a.notes[r.key];
+  }
+  for(const c of a.contracts){
+    if(c.stage==='waiting'&&S.t>=c.until)c.stage='done';
+    if(c.stage==='sorting'&&S.t>=c.ready)c.stage=c.city===c.via?'airReady':'railReady';
+    if(c.stage==='externalRail'&&S.t>=c.ready)c.stage='airReady';
+    if(c.stage==='external'&&S.t>=c.ready)logFinish(c);
+    c.reason='';
+    if(a.auto&&(['railReady','airReady'].includes(c.stage)||c.stage==='waiting'&&S.t>=c.next))c.reason=logAction(c.id,'send');
+  }
+}
+
 let railGraphCache=null;
 /* Letecká nákladná doprava – modelové tarify, zmluvná posádka a pozemná obsluha. */
 const AIRPORTS={KE:'KSC',BA:'BTS',PP:'TAT',PRG:'PRG',VIE:'VIE',BUD:'BUD',WAW:'WAW',FRA:'FRA',LEJ:'LEJ'};
@@ -9325,7 +9485,9 @@ function airStaffRelease(id){
 }
 function airSupply(city){
   const b=airBase(city);if(!b||b.delivery)return 'Dodávka už je na ceste alebo letisko neexistuje.';
-  const fuel=16000-b.fuel,kits=300-b.kits;
+  const own=S.jobs.some(j=>j.supply?.key==='air-'+city);
+  const fuel=own?0:16000-b.fuel,kits=300-b.kits;
+  if(own&&!kits)return 'Cisterna už je na ceste.';
   if(!fuel&&!kits)return 'Sklad je plný.';
   if(S.money<350)return 'Chýba 350 € na dopravu.';
   post('subdodavky','Cisterna a zásobovanie letiska · '+cn(city),-350);
@@ -9354,7 +9516,7 @@ function airSell(id){
   if(!x||x.job||x.serviceUntil>S.t)return 'Lietadlo nie je voľné.';
   post('predaj','Predaj lietadla #'+id,airValue(x));a.planes=a.planes.filter(y=>y!==x);return '';
 }
-function airOffers(id){
+function airOffers(id,shipment=null){
   const a=airState(),x=a.planes.find(x=>x.id===id);
   if(!x||x.job||x.serviceUntil>S.t)return [];
   const day=ledgerDay(S.t),m=AIRCRAFT[x.model],from=x.city,b=airBase(from);
@@ -9367,26 +9529,27 @@ function airOffers(id){
     if(to===from)continue;
     const distance=Math.ceil(hv([CITY[from].lon,CITY[from].lat],[CITY[to].lon,CITY[to].lat])*1.06);
     const flight=25+Math.ceil(distance/m.speed*60);
-    for(const k of m.seats?[2]:[0,1]){
-      const code=day+'-'+from+'-'+to+'-'+k,seed=day*7+i*13+k*17+cities.indexOf(from);
-      const tonnes=m.seats?0:(k?70+seed%51:24+seed%17)/10;
+    if(shipment&&(shipment.via!==from||shipment.to!==to||m.seats||shipment.stage!=='airReady'))continue;
+    for(const k of shipment?[3]:m.seats?[2]:[0,1]){
+      const code=shipment?'log-'+shipment.id+'-'+shipment.count:day+'-'+from+'-'+to+'-'+k,seed=day*7+i*13+k*17+cities.indexOf(from);
+      const tonnes=shipment?3:m.seats?0:(k?70+seed%51:24+seed%17)/10;
       if(tonnes>m.capacity||a.used.includes(code))continue;
       const passengers=m.seats?Math.floor(m.seats*(.58+(seed%42)/100)):0;
       const fare=passengers?Math.round(51+distance*.115):0;
       const fuel=Math.ceil((distance+75)*m.perKm*.54),kits=passengers||Math.ceil(tonnes*2);
-      const pay=passengers?passengers*fare:Math.round(1300+tonnes*(280+distance*(1.15+(seed%7)*.07)));
+      const pay=shipment?shipment.pay:passengers?passengers*fare:Math.round(1300+tonnes*(280+distance*(1.15+(seed%7)*.07)));
       const cost=Math.round(m.handling+distance*m.perKm+tonnes*65+passengers*5-(pilot?420:0)-(ground?180:0));
       const needsService=x.minutes+flight>3600;
       const reason=needsService?'Pred letom treba servis.':!a.policy.external&&!pilot?'Chýba pilot.':!a.policy.external&&!ground?'Chýba pozemný tím.':
         fuel>b.fuel?'Chýba palivo.':kits>b.kits?'Chýbajú zásoby na odbavenie.':S.money<cost?'Chýbajú peniaze na let.':'';
-      offers.push({code,from,to,cargo:passengers?'Osobný let':cargo[seed%4],distance,flight,tonnes,passengers,fare,pay,cost,margin:pay-cost,
+      offers.push({code,from,to,logId:shipment?.id,cargo:shipment?'Expresné diely #'+shipment.id:passengers?'Osobný let':cargo[seed%4],distance,flight,tonnes,passengers,fare,pay,cost,margin:pay-cost,
         duration:flight+handling+45,handling,needsService,reason,fuel,kits,pilot:pilot?.id,ground:ground?.id});
     }
   }
   return offers.sort((a,b)=>b.margin-a.margin);
 }
 function airDispatch(id,code,expected=null){
-  const a=airState(),x=a.planes.find(x=>x.id===id),q=airOffers(id).find(q=>q.code===code);
+  const a=airState(),x=a.planes.find(x=>x.id===id),shipment=S.logistics?.contracts.find(c=>code==='log-'+c.id+'-'+c.count),q=airOffers(id,shipment).find(q=>q.code===code);
   if(!q)return 'Ponuka vypršala alebo je lietadlo obsadené.';
   if(q.reason)return q.reason;
   if(expected!=null&&expected!==q.cost)return 'Cena letu sa zmenila. Skontrolujte posádku a náklady.';
@@ -9397,6 +9560,7 @@ function airDispatch(id,code,expected=null){
     if(d.id===q.pilot)d.job=x.job;
     if(d.id===q.ground)d.ready=S.t+q.handling;
   }
+  if(shipment){shipment.stage='flight';shipment.cost+=q.cost;}
   a.jobs.push({...q,id:x.job,plane:id,start:S.t,arrive:S.t+q.duration});return '';
 }
 function airService(id){
@@ -9417,7 +9581,7 @@ function tickAir(){
       b.fuel+=b.delivery.fuel;b.kits+=b.delivery.kits;b.delivery=null;
       emit('info','Zásobovanie · '+cn(city)+' – dodávka prijatá.');
     }
-    if(policy.supply&&S.t%15===0&&!b.delivery&&(b.fuel<5000||b.kits<120))airSupply(city);
+    if(policy.supply&&S.t%15===0&&!b.delivery&&(b.kits<120||b.fuel<5000&&!S.jobs.some(j=>j.supply?.key==='air-'+city)))airSupply(city);
   }
   for(const x of a.planes)if(x.serviceUntil&&x.serviceUntil<=S.t){x.minutes=0;x.serviceUntil=0;}
   for(const j of a.jobs.slice()){
@@ -9428,7 +9592,8 @@ function tickAir(){
     const pilot=a.staff.find(d=>d.id===j.pilot);
     if(pilot){pilot.job=null;pilot.city=j.to;pilot.ready=S.t+600;}
     let receipt;
-    if(j.passengers){
+    if(j.logId){const c=S.logistics.contracts.find(c=>c.id===j.logId);logFinish(c);receipt=c.invoice;}
+    else if(j.passengers){
       post('trzby-lety','Letenky '+cn(j.from)+' – '+cn(j.to),j.pay);
       receipt='Letenky';a.passengers+=j.passengers;
     }else{
@@ -9617,7 +9782,7 @@ function railCareQuote(x,wagon=false){
   const depot=railwayState().builds.some(b=>b.kind==='depot'&&b.done&&b.from===x.city);
   const mechanics=depot?Math.min(3,officeDuty('mechanik').length):0;
   const base=wagon?D.RAIL_WAGONS[x.model].price*.035:D.RAIL_LOCOS[x.model].serviceCost;
-  const price=Math.round(base*(depot?.7:1)*(1-.08*mechanics));
+  const price=logServicePrice('rail',x.city,Math.round(base*(depot?.7:1)*(1-.08*mechanics)));
   return {depot,price,duration:Math.round((wagon?360:720)*(depot?.5:1)*(1-.1*mechanics))};
 }
 function railServiceCost(l){return railCareQuote(l).price;}
@@ -9627,7 +9792,7 @@ function railCare(id,wagon){
   if(!x||x.job||x.serviceUntil>S.t)return 'Technika nie je voľná.';
   const q=railCareQuote(x,wagon);
   if(S.money<q.price)return 'Nedostatok financií.';
-  post('servis',(wagon?'Údržba železničného vozňa #':'Servis rušňa #')+id,-q.price);
+  logUsePart('rail',x.city);post('servis',(wagon?'Údržba železničného vozňa #':'Servis rušňa #')+id,-q.price);
   x.serviceUntil=S.t+q.duration;return '';
 }
 function railPreventive(p){
@@ -9897,7 +10062,8 @@ function tickRailway(){
     if(l){l.city=j.to;l.job=null;l.km+=j.route.len;l.serviceKm+=j.route.len;}
     if(d){d.city=j.to;d.job=null;d.ready=S.t+660;}
     for(const w of p.wagons)if(j.wagons.includes(w.id)){w.city=j.to;w.job=null;w.km+=j.route.len;w.serviceKm=(w.serviceKm||0)+j.route.len;}
-    if(j.chainId){chainRailDone(j);p.tonnes+=j.tonnes;p.done++;}
+    if(j.logId){const c=S.logistics.contracts.find(c=>c.id===j.logId);if(c&&c.stage==='train')c.stage='airReady';p.tonnes+=j.tonnes;p.done++;}
+    else if(j.chainId){chainRailDone(j);p.tonnes+=j.tonnes;p.done++;}
     else if(j.passenger){post('trzby-vlaky','Cestovné lístky '+cn(j.from)+' – '+cn(j.to),j.pay);p.passengers+=j.passengers;const line=p.lines.find(x=>x.id===j.lineId);if(line){line.runs++;line.passengers+=j.passengers;line.earned=(line.earned||0)+j.pay;}}
     else if(j.pay){j.invoice=invoiceIssue({client:j.client,payer:'A',terms:30},j.pay,'Železničná preprava '+cn(j.from)+' – '+cn(j.to)).id;p.done++;p.tonnes+=j.tonnes;const line=p.lines.find(x=>x.id===j.lineId);if(line){line.runs++;line.tonnes=(line.tonnes||0)+j.tonnes;line.earned=(line.earned||0)+j.pay;}}
     p.km+=j.route.len;j.status='done';j.done=S.t;p.history.unshift(j);p.history=p.history.slice(0,100);p.jobs=p.jobs.filter(x=>x!==j);
@@ -10403,7 +10569,7 @@ let simulationStage=null;
 function step() {
   simulationStage="Čas";S.t++;
   const mod = minOfDay(S.t);
-  simulationStage='Živý svet';if(S.t%1440===0)worldStartDay();simulationStage='Živá ekonomika';if(S.t%1440===0)tickLivingEconomy();simulationStage='Materiály';tickMaterials();simulationStage='Dielňa';tickWorkshop();simulationStage='Autobusy';tickPassenger();simulationStage='Obchod';tickBusiness();tickQuarrySales();simulationStage='Železnica';tickRailway();simulationStage='Letecká doprava';tickAir();simulationStage='Intermodálna doprava';tickIntegrated();
+  simulationStage='Živý svet';if(S.t%1440===0)worldStartDay();simulationStage='Živá ekonomika';if(S.t%1440===0)tickLivingEconomy();simulationStage='Materiály';tickMaterials();simulationStage='Dielňa';tickWorkshop();simulationStage='Autobusy';tickPassenger();simulationStage='Obchod';tickBusiness();tickQuarrySales();simulationStage='Logistika';tickLogistics();simulationStage='Železnica';tickRailway();simulationStage='Letecká doprava';tickAir();simulationStage='Intermodálna doprava';tickIntegrated();
   simulationStage='Jazdy';for (const job of S.jobs.slice()) tickJob(job);
   simulationStage='Dodávky techniky';tickDeliveries();simulationStage='Servis';tickService();simulationStage='Servisná sieť';tickNetwork();simulationStage='Hodinové stavby';tickSites();
   simulationStage='Odpočinok vodičov';// odpočinok vodičov mimo jazdy
@@ -11278,6 +11444,7 @@ window.ENGINE = {
   localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,
   integratedState,chainBuildTerminal,chainTerminalInfo,chainTerminalUpgrade,chainTerminalEquipment,chainQuote,chainStart,chainSetMode,chainCancel,chainSources,chainDestinations,chainRailOptions,chainSaleQuote,chainSaleSign,chainSaleClose,railRent,railRentExtend,railRentReturn,railWagonService,railConsistSave,railConsistDelete,railConsistSplit,railShunt,railCrewTransfer,railLineCrew,railLineSettings,RAIL_WORK_MACHINES,railWorkBuy,railWorkTransferQuote,railWorkTransfer,railTenderQuote,railTenderStart,railTenderOptions,
+  LOG_CITIES,logQuote,logState,logBuild,logTargets,logSupply,logSign,logAction,
   airports,airportOffers,airMapState,airBase,airSettings,airStaffHire,airStaffRelease,airSupply,AIRPORTS,AIRCRAFT,airState,airBuy,airSell,airValue,airOffers,airDispatch,airService,
   railAutomation,setRailAutomation,railCareQuote,railwayState,railwayNetwork,railCities,railBuildQuote,railBuild,railHireWorks,railFireWorks,railEdgeCapacity,railTimetable,railServiceCost,RAIL_PASS_TYPES,railFreightQuote,railOpenFreightLine,railIntermodalQuote,railIntermodalDispatch,railAssetLocked,railPassengerQuote,railPassengerDispatch,railOpenLine,railCloseLine,railRoute,railLicense,railBuy,railHire,railFire,railSell,railAssetValue,railwayValue,railService,railRefresh,railQuote,railDispatch,railMapState,railStatus,
   busState,busMaintenanceInfo,setBusMaintenance,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busLineState,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,busStops,busStationBoard,
