@@ -327,6 +327,8 @@ test('skladník vyberie rýchlejšieho dodávateľa ak preferovaný nestihne ter
   assert.equal(E.warehouseClerkInfo().limit,30000);assert.equal(E.runWarehouseClerk(),'');assert.equal(clerkOrder(S,k).length,1);
 });
 function hireGarage(E,S){
+  // Explicit manual mode for the approval, deferral and stale proposal scenarios.
+  E.setAuto({maint:false});
   assert.equal(E.advertise('garazmajster'),'');
   const p=S.market.cand.find(x=>x.job==='garazmajster');assert.ok(p);
   assert.equal(E.hire(p.id),'');return p;
