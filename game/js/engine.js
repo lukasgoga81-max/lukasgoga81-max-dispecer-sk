@@ -1720,7 +1720,8 @@ function projectEconomy(p){
     const future=queued>0?projectOwnEstimate(p,ph,queued).cost:0;
     return {i:ph.i,name:ph.n,openCost:q?q.cost:sub,remaining:(q?q.cost:sub)+future,commitment:(ph.subDue||0)+(ph.subContract?.price||0),mode:q?'own':'sub',estimated:!!q&&!q.ready};
   }):[];
-  const remaining=remainingRows.reduce((n,r)=>n+r.remaining,0)+jobRemaining;
+  const futureStages=active&&p.corridor?p.corridor.stages.reduce((n,x,i)=>i>p.corridor.index?n+(plan?.phases?.[i]?.cost??x.est):n,0):0;
+  const remaining=remainingRows.reduce((n,r)=>n+r.remaining,0)+jobRemaining+futureStages;
   const direct=(p.cost||0)+ecoDirect(q),allocated=ecoAlloc(q),cost=direct+allocated;
   const revenue=p.billed||0,expected=p.src==='own'?null:p.price,finance=p.src==='state'?publicProjectFinance(p):null;
   const fees=(finance?.fees||0)+(finance?.invoices.filter(i=>i.status==='bad').reduce((n,i)=>n+i.amt,0)||0);
@@ -5639,6 +5640,7 @@ function projectOwnEstimate(p,ph,left=ph.qty){
   return choices.sort((a,b)=>a.cost-b.cost)[0];
 }
 function projectComparison(p,price=p.price||p.budget||0){
+  if(p.corridor)return motorwayComparison(p,price);
   let sub=0,mixed=0,own=0,investment=0,crewReady=true,ownReady=true;const details=[];
   for(const ph of p.phases){
     const a=ph.subPrice,q=projectOwnEstimate(p,{...ph,mode:null,res:null,crewId:null,done:0},ph.qty),b=ph.k==='build'?q.cost:a;
@@ -5797,6 +5799,107 @@ function tickEast(){
   if(changed||S.t%180===0)eastRefresh();
   if(changed||S.t%360===0)eastFreight();
 }
+// Modelové celoštátne zmluvy. Jediný projekt vlastní vždy len rozpracovanú etapu.
+const MOTORWAYS=[
+  {key:'north',code:'D1',name:'D1 sever · Košice – Bratislava',cities:['KE','PO','PP','LM','RK','ZA','PB','TN','TT','BA']},
+  {key:'south',code:'JH',name:'Južná spojka · Košice – Bratislava',cities:['KE','RV','RS','LC','ZV','ZH','NR','GA','SC','BA']}
+];
+function motorwayOffer(route){
+  const built=infrastructureList().filter(r=>r.corridor===route.key);
+  const stages=route.cities.slice(0,-1).map((city,i)=>{
+    if(built.some(r=>r.from===city&&r.to===route.cities[i+1]))return null;
+    const to=route.cities[i+1],q=buildProject('dialnica',city);
+    // Externá obaľovňa má kapacitu 500 t vrátane rezervácií.
+    const asphalt=q.phases.find(ph=>ph.mat==='asphalt');
+    asphalt.qty=Math.min(asphalt.qty,Math.floor(400/asphalt.w));
+    asphalt.subPrice=asphalt.qty*asphalt.unitSub;
+    const build=q.phases.find(ph=>ph.k==='build');
+    build.qty=build.subDays=48+Math.min(14,Math.round(km(city,to)/6));
+    build.unitSub=26000;build.subPrice=build.qty*build.unitSub;
+    build.n='Diaľničné teleso, vozovka a sprevádzkovanie';
+    const est=q.phases.reduce((v,ph)=>v+ph.subPrice,0);
+    return {id:q.id,city,to,n:cn(city)+' – '+cn(to),phases:q.phases,earthwork:q.earthwork,est};
+  }).filter(Boolean);
+  if(!stages.length)return null;
+  const id=nid(),est=stages.reduce((v,x)=>v+x.est,0);
+  const p={id,type:'dialnica',src:'state',roadV2:true,n:route.name,client:'Národná diaľničná spoločnosť',
+    no:'VO-'+route.code+'-'+id,status:'offer',cost:0,billed:0,weekend:false,days:1095,minRep:85,minMachines:2,
+    est,budget:Math.ceil(est*1.72/10000)*10000,bidUntil:S.t+14*1440,
+    corridor:{key:route.key,code:route.code,stages,index:0}};
+  loadMotorwayStage(p,0);
+  return p;
+}
+function loadMotorwayStage(p,index){
+  const x=p.corridor.stages[index],shift=p.earthwork?.shift;
+  p.corridor.index=index;p.city=x.city;p.phases=x.phases;p.earthwork=x.earthwork;
+  delete x.phases;delete x.earthwork;
+  if(shift)p.earthwork.shift=shift;
+}
+function motorwayOffers(){
+  if(!S.motorways)S.motorways={offers:[],retry:{}};
+  const m=S.motorways;
+  for(const route of MOTORWAYS){
+    if(m.retry[route.key]>S.t||m.offers.some(x=>x.corridor.key===route.key)||
+      S.projects.some(x=>x.corridor?.key===route.key&&['active','done'].includes(x.status)))continue;
+    const offer=motorwayOffer(route);
+    if(offer)m.offers.push(offer);
+  }
+  return m.offers;
+}
+function tickMotorways(){
+  const m=S.motorways;if(!m)return;
+  for(const p of m.offers.slice())if(S.t>=p.bidUntil){
+    m.offers=m.offers.filter(x=>x!==p);
+    if(p.myBid)resolveTender(p);
+    if(p.status!=='active')m.retry[p.corridor.key]=S.t+(p.myBid?30:1)*1440;
+  }
+  if(S.t%1440===0)motorwayOffers();
+}
+function motorwayRoad(p){
+  const c=p.corridor,x=c.stages[c.index],a=G.cityNode[x.city],b=G.cityNode[x.to];
+  const old=route(x.city,x.to),stride=Math.max(1,Math.ceil(old.pts.length/10));
+  const pts=old.pts.filter((pt,i)=>i===old.pts.length-1||i%stride===0);
+  const len=pts.slice(1).reduce((sum,pt,i)=>sum+hv(pts[i],pt),0);
+  return {kind:'dialnica',from:x.city,to:x.to,pts,len,previous:old.len,boost:1.24,
+    newEdge:[a,b,len,2,c.code,pts,'SK'],corridor:c.key,section:c.index};
+}
+function openMotorwayStage(p){
+  const c=p.corridor,x=c.stages[c.index];
+  if(x.opened!=null)return;
+  x.opened=S.t;
+  S.infrastructure||=[];
+  if(!S.infrastructure.some(r=>r.corridor===c.key&&r.from===x.city&&r.to===x.to))
+    S.infrastructure.push({...p.roadPlan,pid:x.id,projectId:p.id,name:c.code+' · '+x.n,opened:S.t});
+  emit('ok',c.code+' · '+x.n+' je otvorený pre dopravu.');
+}
+function advanceMotorway(p){
+  const c=p.corridor,x=c.stages[c.index];
+  openMotorwayStage(p);
+  if(c.index===c.stages.length-1)return false;
+  const amount=publicProjectFinance(p).available;
+  if(amount>0)billPublicProject(p.id,amount);
+  x.completed=p.phases;
+  for(const r of S.management?.requests||[])if(r.pid===p.id&&r.status==='pending'){r.status='obsolete';r.closed=S.t;}
+  loadMotorwayStage(p,c.index+1);
+  p.roadPlan=motorwayRoad(p);
+  emit('info',p.n+' · etapa '+(c.index+1)+'/'+c.stages.length+' · '+c.stages[c.index].n+'. Vyberte vlastné kapacity alebo subdodávky.');
+  return true;
+}
+function contractedPhases(p){
+  return p.corridor?[...p.corridor.stages.flatMap(x=>x.completed||[]),...p.phases]:p.phases;
+}
+function motorwayComparison(p,price){
+  const c=p.corridor,details=[];
+  let investment=0,crewReady=true,ownReady=true,sub=0,mixed=0,own=0;
+  for(const [i,x] of c.stages.entries()){
+    const stage={...p,corridor:null,city:x.city,phases:x.phases||x.completed||p.phases,earthwork:x.earthwork||p.earthwork};
+    const q=projectComparison(stage,price);
+    investment=Math.max(investment,q.investment);crewReady&&=q.crewReady;ownReady&&=q.ownReady;
+    sub+=q.sub;mixed+=q.mixed;own+=q.own;
+    details.push({i,name:x.n,sub:q.sub,mixed:q.mixed,own:q.own,ready:q.ownReady});
+  }
+  return {price,sub,mixed,own,investment,crewReady,ownReady,details};
+}
 function genTender(requested,east=null) {
   const keys = Object.keys(D.PROJECTS).filter(k => D.PROJECTS[k].src === 'state');
   const open=S.market.tenders.filter(p=>!p.myBid);
@@ -5862,7 +5965,7 @@ function tenderRivals(p,board){
   // Stable field across reloads. Every contractor uses the same published scale.
   let seed=(Math.imul(p.id,2654435761)^p.budget^p.bidUntil)>>>0;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const pool=board.filter(x=>!x.me&&x.rep>=(p.minRep||0)&&(!x.living||rivalProjectEligible(S.competitors.find(c=>c.id===x.id),p,Math.max(p.est*1.10,p.budget*.85))));
+  const pool=p.corridor?[]:board.filter(x=>!x.me&&x.rep>=(p.minRep||0)&&(!x.living||rivalProjectEligible(S.competitors.find(c=>c.id===x.id),p,Math.max(p.est*1.10,p.budget*.85))));
   const small=p.budget<120000;
   const bids=[],count=2+Math.floor(random()*(small?2:4));
   for(let i=0;i<count;i++){
@@ -5889,7 +5992,7 @@ function tenderEvaluation(p,settle=false){
   return {won,mine,rival:best.score,best:best.price,rivalName:best.name,rivalId:best.cid??null,bidders:rivals.length+1};
 }
 function bid(id, price,options=null) {
-  const p = S.market.tenders.find(x => x.id === id)||S.east?.offers.find(x=>x.id===id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
+  const p = S.market.tenders.find(x => x.id === id)||S.east?.offers.find(x=>x.id===id)||S.motorways?.offers.find(x=>x.id===id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
   if (p.myBid) return 'Ponuku ste už podali.';
   if (STATE_LVL[p.type] && !unlocked(STATE_LVL[p.type])) return lockMsg(STATE_LVL[p.type]);
   if (S.rep < p.minRep) return `Súťaž vyžaduje spoľahlivosť aspoň ${p.minRep} %.`;
@@ -7537,7 +7640,7 @@ function subcontractQuote(ph) {
   return left > 0 ? round(ph.unitSub * left + (ph.k === 'dig' && ph.done === 0 ? 350 : 0), 10) : 0;
 }
 function projectSubDue(p) {
-  return p.phases.reduce((total, ph) => total + (ph.subDue || 0) + (ph.subContract ? ph.subContract.price : 0), 0);
+  return contractedPhases(p).reduce((total, ph) => total + (ph.subDue || 0) + (ph.subContract ? ph.subContract.price : 0), 0);
 }
 /* Subdodávatelia – fiktívny model nezávislých dodávateľov; ceny sa dohadujú bilaterálne. */
 const SUB_PARTNERS=[
@@ -7671,7 +7774,7 @@ function finishSubcontract(p, ph) {
 function settleProjectSubs(p, cancelled = false) {
   // Na odovzdaní sa uhradia všetky záväzky naraz. Pri predčasnom ukončení
   // sa vyúčtuje hotová časť, nie neodpracovaný zvyšok; staré zálohy sa neúčtujú znova.
-  for (const ph of p.phases) {
+  for (const ph of contractedPhases(p)) {
     const c = ph.subContract;
     const earned = c ? (cancelled ? round(c.price * Math.max(0, Math.min(1, (c.volumeTotal ? (c.volumeTotal - ph.subQty) / c.volumeTotal : (c.workTotal - c.workLeft) / c.workTotal))), 0.01) : c.price) : 0;
     if(c?.materialSiteId||c?.soilReceived)consumeSubMaterial(p,ph,cancelled?Math.max(0,Math.min(1,(c.workTotal-c.workLeft)/c.workTotal)):1);
@@ -7956,7 +8059,8 @@ function publicProjectFinance(p){
   const c=p.publicContract||{original:p.price,baseline:p.billed||0,amendments:[]};
   const invoices=(S.recv||[]).filter(i=>i.projectId===p.id);
   const completed=p.phases.reduce((v,ph)=>v+ph.subPrice*Math.min(1,Math.max(0,projectPhaseProgress(ph)/Math.max(.001,ph.qty))),0);
-  const progress=Math.min(1,completed/Math.max(.001,p.phases.reduce((n,ph)=>n+ph.subPrice,0)));
+  const local=Math.min(1,completed/Math.max(.001,p.phases.reduce((n,ph)=>n+ph.subPrice,0)));
+  const progress=p.corridor?(p.corridor.index+local)/p.corridor.stages.length:local;
   const limit=moneyRound(p.price*.85*progress+Math.min(c.baseline,c.original*.1));
   const cash=moneyRound(c.baseline+invoices.filter(i=>['paid','factored'].includes(i.status)).reduce((n,i)=>n+i.amt,0)-(c.refund||0));
   return {original:c.original,cash,progress,available:p.status==='active'?Math.max(0,moneyRound(Math.min(p.price*.95,limit)-(p.billed||0))):0,open:moneyRound(invoices.filter(i=>i.status==='open').reduce((n,i)=>n+i.amt,0)),fees:invoices.reduce((n,i)=>n+(i.fee||0)+(i.collectionFee||0),0),invoices,amendments:c.amendments,road:p.roadPlan};
@@ -8001,6 +8105,7 @@ function tickPublicAmendments(p){
   }
 }
 function planInfrastructure(p){
+  if(p.corridor)return motorwayRoad(p);
   if(p.eastId&&p.type==='dialnica')return eastRoad(p);
   if(!['cesta3','most','novyMost','obchvat','dialnica','tunel','krizovatka','obecneCesty'].includes(p.type))return null;
   const c=CITY[p.city],node=G.cityNode[p.city];if(!c||node==null)return null;
@@ -8045,6 +8150,7 @@ function planInfrastructure(p){
   return {kind:p.type,from:p.city,to:null,pts:q.e[5],len:q.e[2],edge:q.i,boost:p.type==='cesta3'?1.08:1.13,previous:q.e[2]};
 }
 function openInfrastructure(p,silent=false){
+  if(p.corridor)return openMotorwayStage(p);
   if((S.infrastructure||[]).some(x=>x.pid===p.id))return;
   let plan=p.roadPlan||planInfrastructure(p);
   const duplicate=q=>infrastructureList().some(r=>q.edge!=null?r.edge===q.edge:q.newEdge&&r.newEdge&&[r.newEdge[0],r.newEdge[1]].sort().join(':')===[q.newEdge[0],q.newEdge[1]].sort().join(':'));
@@ -8057,7 +8163,10 @@ function phaseDone(p, ph) {
   ph.done = ph.qty; releasePhase(p, ph);
   invalidateCalendarProject(p.id,ph.i,'Fáza už bola dokončená.');
   emit('ok', `${p.n} (${cn(p.city)}): fáza „${ph.n}“ dokončená.`);
-  if (p.phases.every(projectPhaseFinished)) finishProject(p);
+  if (p.status==='active'&&p.phases.includes(ph)&&p.phases.every(projectPhaseFinished)){
+    if(p.corridor&&advanceMotorway(p))return;
+    finishProject(p);
+  }
 }
 function lateDays(p) { return p.deadline ? Math.max(0, Math.ceil((S.t - p.deadline) / 1440)) : 0; }
 function finishProject(p) {
@@ -8234,10 +8343,10 @@ function tickRoadSupply(p){
   const r=roadSections(p),ph=r?.asphalt;
   if(!ph||!phaseAvailable(p,ph)||ph.done+ph.transit+(ph.queued||0)+(ph.subQty||0)>=Math.floor(ph.qty*r.prepared/10+EARTH_EPS))return;
   const vs=S.vehicles.filter(v=>v.status==='idle'&&v.city&&!contractBound(v)&&!pendOf(v.id)&&!serviceFleet(v)).sort((a,b)=>km(a.city,ph.from)-km(b.city,ph.from));
-  for(const v of vs){const d=[P(v.drv),...S.staff].find(x=>x&&!x.busy&&!driverFit(x,v)&&!mkdDriver(x)&&!logisticsDriver(x));if(d&&!projectMaterialFit(v,d,p,ph)&&!materialRun(p.id,ph.i,v.id,d.id))return;}
+  for(const v of vs){const d=assignedDriver(v);if(d&&!mkdDriver(d)&&!logisticsDriver(d)&&!projectMaterialFit(v,d,p,ph)&&!materialRun(p.id,ph.i,v.id,d.id))return;}
 }
 function tickProjects() {
-  tickEast();
+  tickEast();tickMotorways();
   S.market.projects = S.market.projects || []; S.market.tenders = S.market.tenders || [];
   if (S.t % 360 === 0 && S.market.projects.filter(p=>!p.partnerRef&&!p.small).length < 5) genClientProject();
   if(S.t%1440===180)partnerReferrals();
@@ -8251,7 +8360,7 @@ function tickProjects() {
     if(p.costPlan&&S.t%60===0)projectBudgetWarning(p);
     const work = projectWorkNow(p);
     for (const ph of p.phases) {
-      if (p.status !== 'active') break;
+      if (p.status !== 'active'||p.corridor&&p.phases[ph.i]!==ph) break;
       tickProjectReleases(p,ph);
       if(ph.k==='build'&&ph.crewId){if(work&&phaseAvailable(p,ph)){if(S.t%10===0)tickConcreteSupply(p,ph);tickConstruction(p,ph);}continue;}
       const sc=ph.subContract,subReady=(!sc?.partner||S.t>=sc.ready&&phaseAvailable(p,ph))&&(ph.k!=='build'||phaseAvailable(p,ph));
@@ -10895,7 +11004,7 @@ window.ENGINE = {
   FLEET_MAX_ORDERS,fleetOrders,fleetQuote,fleetDispatch,fleetGroups,
   COMMAND_MAX_UNITS,COMMAND_MAX_STOPS,commandVehicleIssue,commandMoveQuote,commandMove,commandSpotOrders,commandOrderQuote,commandAcceptOrder,
   YARD_TYPES,YARD_CELLS,YARD_COLS,yardInfo,yardQuote,yardEdit,
-  STATE_LVL,eastBoard,tenderProfile,tenderScore,tenderEvaluation,
+  STATE_LVL,motorwayOffers,eastBoard,tenderProfile,tenderScore,tenderEvaluation,
   REGIONAL_TYPES,REGIONAL_BILLING,REGIONAL_DEPOT,regionalState,regionalContacts,regionalRequest,regionalSign,regionalDepot,regionalDepotBuild,regionalCapacity,regionalQuote,regionalRecommend,regionalDispatch,regionalList,
   localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,
