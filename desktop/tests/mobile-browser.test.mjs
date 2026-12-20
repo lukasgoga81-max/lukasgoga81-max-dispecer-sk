@@ -1026,6 +1026,11 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('[data-a=ship-send]').click();document.querySelector('[data-a=ship-map]').click()");
   await until(()=>ev("!!document.querySelector('[data-k=ship]')"));
   assert.ok(await ev("!!ENGINE.S.shipping.fleet[0].job && document.querySelector('#mapF').value==='ships'"));
+  await go('priemysel');
+  await ev("document.querySelector('[data-a=invest-region][data-v=PO]').click()");
+  assert.ok(await ev("document.body.innerText.includes('Sabinov') && document.body.innerText.includes('Stropkov') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=living-open][data-v=PO]').click()");
+  await until(()=>ev("!!document.querySelector('[data-a=invest-open][data-v=PO]')"));
   // Existing sector can start rail business without restarting; dispatch from the UI.
   await ev("ENGINE.S.money=2000000;location.hash='zeleznica'");
   await until(()=>ev("!!document.querySelector('[data-a=rail-license]')"));

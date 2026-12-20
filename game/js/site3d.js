@@ -363,7 +363,7 @@ function buildWorks(R,st){
     }
   }
   if(arch==='hall'){
-    const factory=['eastAuto','eastParts','priemyselHala'].includes(kind);
+    const factory=['eastAuto','eastParts','refinery','priemyselHala'].includes(kind);
     const count=factory?2:kind==='dielna'?3:5;
     for(let i=0;i<count;i++){
       const bay=group('loading-dock',(i-(count-1)/2)*(factory?10:5.45),0,11.22);
@@ -375,7 +375,7 @@ function buildWorks(R,st){
       box(bay,4.5,.13,1.4,blue,0,5.05,.42);
     }
     const label=group('plant-name');gate(label,'build',.95);
-    panel(label,({eastAuto:'AUTO  /  KOŠICE',eastParts:'AUTODIELY',dielna:'SERVIS',depo:'DEPO',hala:'SKLAD',priemyselHala:'VÝROBA'})[kind]||'LOGISTIKA',11,1.22,0,6.51,11.23);
+    panel(label,({eastAuto:'AUTOMOBILKA',refinery:'RAFINÉRIA',eastParts:'AUTODIELY',dielna:'SERVIS',depo:'DEPO',hala:'SKLAD',priemyselHala:'VÝROBA'})[kind]||'LOGISTIKA',11,1.22,0,6.51,11.23);
     if(factory){
       for(const x of [-11,-4,4,11]){
         const unit=group('ventilation',x,8.35,0);gate(unit,'build',.97);
@@ -385,6 +385,14 @@ function buildWorks(R,st){
       for(const x of [16.4,18.3]){
         const stack=group('extraction',x,0,-3);gate(stack,'build',.64);
         stack.add(H.cyl(.64,.82,14,steel,0,7,0,14),H.cyl(.68,.68,1,red,0,13,0,14));
+      }
+    }
+    if(kind==='refinery'){
+      for(const [i,z] of [-7,0,7].entries()){
+        const tank=group('refinery-tank',-18.5,0,z);gate(tank,'build',.55+i*.1);
+        tank.add(H.cyl(2.6,2.6,6,steel,0,3,0,24),H.cyl(.55,2.65,1,white,0,6.5,0,24));
+        for(const y of [1,4.9])tank.add(H.cyl(2.63,2.63,.24,amber,0,y,0,24));
+        box(tank,4,.3,.3,amber,3.8,1,0);
       }
     }
     if(kind==='depo'){
