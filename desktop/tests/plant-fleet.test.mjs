@@ -76,6 +76,7 @@ test('assigned cement tractor and silo trailer: garage-approved STK, no release,
   // Reuse purchased trailer chassis as a cement silo before assignment.
   t.model='feldbinder-cement';if(v.trl!==t.id)assert.equal(E.couple(v.id,t.id),'');assert.ok(E.equipOf(v).eq.includes('cement'));
   const did=assign(E,f,'cement',v);
+  E.setAuto({maint:false}); // Exercise manual review of an assigned plant unit.
   t.stk=S.t-1;assert.equal(E.advertise('garazmajster'),'');
   const g=S.market.cand.find(x=>x.job==='garazmajster');assert.equal(E.hire(g.id),'');
   S.t=480;assert.equal(E.runGarageMaster(),'');
