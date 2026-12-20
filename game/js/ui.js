@@ -3070,13 +3070,6 @@ function vNaklady() {
 
 
 /* ---------- stavebné projekty ---------- */
-function siteSummary(p){
-  if(p.status!=='active')return '';
-  const r=E.siteReport(p),wx=E.WEATHER[s3dBase(p.city).wx]?.n||'Jasno';
-  const lines=[r.working?'Pracovná zmena':'Ďalšia zmena '+E.fmtT(r.next),wx];
-  if(r.factor<1)lines.push('Výkon vlastnej čaty a výkopu v m³ '+Math.round(r.factor*100)+' %');
-  return lines.concat(r.issues).join(' · ');
-}
 function projProgress(p) { if(p.corridor)return E.publicProjectFinance(p).progress; const t = p.phases.reduce((a, ph) => a + ph.subPrice, 0); return p.phases.reduce((a, ph) => a + ph.subPrice * Math.min(1, E.projectPhaseProgress(ph) / ph.qty), 0) / (t || 1); }
 const SRC = { client: 'Súkromný klient', state: 'Verejné obstarávanie', own: 'Vlastná stavba' };
 const unitTxt = (ph, n) => ph.unit === 'm3' ? nf1.format(n) + ' m³' : ph.k === 'material' ? `${n} ${n === 1 ? 'jazda' : n < 5 ? 'jazdy' : 'jázd'}` : ph.k === 'build' ? dni(n) : nf1.format(n) + ' h';
@@ -3130,6 +3123,13 @@ function phaseRows(p) {
     const stageTxt=stage?`<span class="sub"><b>Etapa ${stage.i+1}/${E.constructionStages(p,ph).length}: ${esc(stage.n)}</b> · ${Math.round(stage.done/stage.qty*100)} %</span><button class="btn sm ghost" data-a="crew-stages" data-p="${p.id}" data-i="${ph.i}">Technologický plán</button>`:'';
     return { n: `<b>${esc(ph.n)}</b><span class="sub">${esc(D.PHASE[ph.k].n)}${ph.k === 'dig' ? ' · ' + (D.NEED_N[ph.need] || '').toLowerCase() : ph.k === 'material' ? ' · ' + tf(ph.w) + ', ' + D.EQUIP[ph.eq].split(' (')[0].toLowerCase() : ''}</span>`, q: `${bar(displayed / ph.qty * 100, ph.done >= ph.qty ? 'ok' : '')}<span class="sub">${unitTxt(ph, Math.min(ph.qty, Math.round(displayed * 10) / 10))} z ${unitTxt(ph, ph.qty)}</span>`, s: st + (ph.crewId?`<span class='sub'>${esc(E.constructionCrew(ph.crewId)?.name||'Čata')} · ${!avail?'Čaká na ďalší úsek':ph.constructionPause?esc(ph.constructionPause):prep&&prep.ready<prep.sections?'Pracuje na pripravených úsekoch':'Odhad dokončenia '+E.fmtT(E.projectWorkEnd(p,E.constructionQuote(p,ph,E.constructionCrew(ph.crewId)).minutes))}</span>`:'') + prepTxt + stageTxt + concreteTxt + machineTxt + haulRows + sourceTxt + pqTxt + dueTxt, a: act };
   });
+}
+function siteSummary(p){
+  if(p.status!=='active')return '';
+  const r=E.siteReport(p),wx=E.WEATHER[s3dBase(p.city).wx]?.n||'Jasno';
+  const lines=[r.working?'Pracovná zmena':'Ďalšia zmena '+E.fmtT(r.next),wx];
+  if(r.factor<1)lines.push('Výkon vlastnej čaty a výkopu v m³ '+Math.round(r.factor*100)+' %');
+  return lines.concat(r.issues).join(' · ');
 }
 function projectEarthworkCard(p) {
   const x = E.projectLogistics(p); if (!x) return '';
