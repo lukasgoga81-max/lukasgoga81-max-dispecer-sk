@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.6.0',d:'2026-12-20',items:[
+    'Živé 3D letiská, železničné stanice a prístavy s výberom mesta a prehľadom vlastných spojov.',
+    'Letiská na mape lietadiel, postupná výstavba dráhy a terminálu.',
+    'Počasie na trase ovplyvňuje trvanie nových letov a plavieb. Zdržanie vidíš v ponuke.'
+  ]},
   {v:'1.5.0',d:'2026-12-20',items:[
     'Priemysel a regióny – 18 nadväzujúcich modelových investícií v ôsmich krajoch. Nové súťaže odomkne aj stavba odovzdaná konkurenciou.',
     'Automobilky, rafinérie, priemyselné parky a výroba komponentov objednávajú materiál a prepravy. Nedostatok vstupov obmedzí výrobu a počet zákaziek.',
