@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.3.0',d:'2026-12-20',items:[
+    'Doprava → Logistika – výstavba centier, 90-dňové zmluvy a automatické plánovanie zvozu a zásobovania.',
+    'Kamión, kontajnerový vlak a nákladné lietadlo prepravia jednu zásielku s fakturáciou po doručení. Voliteľné subdodávky pre vlak a let.',
+    'Vlastná cisterna Jet A-1 s ADR pre letiská. Zásobované autobusové a železničné depá ušetria 15 % z ceny servisu.'
+  ]},
   {v:'1.2.0',d:'2026-12-20',items:[
     'Prešov, Žilina, Nitra a Zvolen – po dokončení verejnej zákazky na letisko pribudne nový cieľ letov.',
     'Osobné aj nákladné lety, nábor pilotov a pozemných tímov, zásobovanie a voliteľný automatický dispečer so servisom.',
