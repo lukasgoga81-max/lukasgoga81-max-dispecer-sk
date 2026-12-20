@@ -17,8 +17,8 @@ function setup() {
       setAttribute(k, v) { attrs[k] = v; }, focus() { this.focused = true; }, scrollIntoView() { this.scrolled = true; } };
   };
   for (const id of ['app','side','more-nav','nav-scrim','nav-close','udd','user-menu','map-card','map-units']) elements.set('#' + id, make());
-  const ctx = vm.createContext({ window: { matchMedia: () => mobile }, $: id => elements.get(id), NAVI: {}, userMenu: false });
-  vm.runInContext(slice('const MOBILE_NAV =', 'const TITLES ='), ctx);
+  const ctx = vm.createContext({ window: { matchMedia: () => mobile }, $: id => elements.get(id), NAVI: {}, userMenu: false, CLOUD_ON:false, S:()=>({settings:{}}) });
+  vm.runInContext(slice('const ROUTES =', 'const TITLES ='), ctx);
   return { ctx, mobile, el: id => elements.get('#' + id) };
 }
 test('mobilná navigácia má šesť dostupných vstupov vrátane areálu, stavieb, servisu, výroby a celého menu', () => {
@@ -98,4 +98,12 @@ test('mobilný redizajn ponechá skutočné dáta a pôvodné akcie',()=>{
   assert.match(ui,/data-a="campus-jump"/);
   assert.match(css,/section-nav-long \.section-picker/);
   assert.match(css,/\.dispatch-layout \.dispatch-main\{order:-1\}/);
+});
+
+test('Uložené skratky rešpektujú viditeľnosť, duplicity a prístup k nastaveniam',()=>{
+  const {ctx}=setup();
+  ctx.S=()=>({settings:{menuPins:['letectvo','letectvo','areal','mapa'],hiddenMenu:['areal','nastavenia','prehlad']}});
+  const html=vm.runInContext('mobileNavHtml()',ctx);
+  assert.deepEqual([...html.matchAll(/data-bn="([^"]+)"/g)].map(m=>m[1]),['prehlad','letectvo','mapa','projekty','dielna']);
+  assert.ok(vm.runInContext("menuGroups().some(g=>g[1].some(([k])=>k==='nastavenia'))",ctx));
 });
