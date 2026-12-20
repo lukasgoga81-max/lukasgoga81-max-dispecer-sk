@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.4.0',d:'2026-12-20',items:[
+    'Doprava → Vodná doprava – 11 prístavov na dvoch samostatných modelových koridoroch, Dunaj a Severné more.',
+    'Nákladná loď, remorkér s člnom, kontajnerová loď a tanker. Kapitán s posádkou, dispečer, servis a 3D modely na mape.',
+    'Móla, žeriavy a terminály skracujú prekládku alebo znižujú poplatky. Kontajnery môžete rozvážať kamiónmi do vlastných centier.'
+  ]},
   {v:'1.3.0',d:'2026-12-20',items:[
     'Doprava → Logistika – výstavba centier, 90-dňové zmluvy a automatické plánovanie zvozu a zásobovania.',
     'Kamión, kontajnerový vlak a nákladné lietadlo prepravia jednu zásielku s fakturáciou po doručení. Voliteľné subdodávky pre vlak a let.',
