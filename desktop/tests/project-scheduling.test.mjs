@@ -30,6 +30,17 @@ function fixture(type = 'plocha', city = 'PO', articulated = false) {
 }
 const equalFloat = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} ≠ ${expected}`);
 const steps = (E, count) => { for (let i = 0; i < count; i++) E.step(); };
+test('Počasie a začiatok ďalšej pracovnej zmeny',()=>{
+  const {E,S,p}=fixture();
+  const region=E.CITY[p.city].kraj;
+  S.weather[region]='burka';
+  assert.equal(E.siteReport(p).factor,.6);
+  S.weather[region]='jasno';
+  assert.equal(E.siteReport(p).factor,1);
+  while(E.projectWorkNow(p))S.t++;
+  const {next}=E.siteReport(p);
+  assert.ok(next>S.t&&E.projectWorkNow(p,next)&&!E.projectWorkNow(p,next-1));
+});
 const until = (E, S, target) => steps(E, target - S.t);
 const subPayments = S => S.ledger.filter(x => x.cat === 'subdodavky');
 const assign = (E, p, m) => E.ownDig(p.id, 0, { mid: m.id, opId: m.op, transport: { method: 'external' } });
@@ -375,4 +386,23 @@ test('0.99.4: výber podľa zostávajúcich jázd, vodiča a zmeny dostupnosti',
   const queue=all();assert.equal(queue.length,2);assert.ok(queue.every(u=>u.queue));
   assert.equal(E.dispatchMaterials(p.id,ph.i,queue).error,'');assert.equal(ph.queued,2);
   assert.equal(all().length,0);
+});
+
+test('Výkop v búrke zníži objem, odpracovaná minúta zostáva',()=>{
+  const {E,S,machines}=fixture(),p=E.buildProject('plocha','PO');
+  p.status='active';S.projects.push(p);
+  assert.equal(assign(E,p,machines[0]),'');
+  const dig=p.phases[0],region=E.CITY.PO.kraj;
+  for(let i=0;i<1800&&!dig.done;i++)E.step();
+  assert.ok(dig.done>0);
+  const measure=wx=>{
+    S.weather[region]=wx;
+    const before=dig.done,rate=E.projectLogistics(p).digRate,h=machines[0].mth;
+    E.step();
+    equalFloat(machines[0].mth-h,1/60);
+    equalFloat(dig.done-before,rate/60);
+    return rate;
+  };
+  const full=measure('jasno');
+  equalFloat(measure('burka'),full*.6);
 });

@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.6.1',d:'2026-12-20',items:[
+    'Počasie mení výkon vlastných rýpadiel pri objemovom výkope aj stavebnej čaty. Odhady počítajú s aktuálnymi podmienkami.',
+    'Detail projektu a 3D pohľad ukazujú podmienky, najbližšiu zmenu a dôvody čakania vlastnej čaty.'
+  ]},
   {v:'1.6.0',d:'2026-12-20',items:[
     'Živé 3D letiská, železničné stanice a prístavy s výberom mesta a prehľadom vlastných spojov.',
     'Letiská na mape lietadiel, postupná výstavba dráhy a terminálu.',

@@ -5449,7 +5449,7 @@ function constructionStageQuote(p,ph,c,stage,unit=null,left=stage.qty-stage.done
   const specialist=c?.speciality===stage.group?1.18:1;
   const units=Array.isArray(unit)?unit:unit?[unit]:[];
   const boost=1+Math.min(1.05,units.reduce((n,{m},i)=>n+Math.min(.65,Math.max(.25,(model(m).rate||(m.cat==='tipper'?90:60))/240))*Math.pow(.7,i),0));
-  const rate=Math.max(.15,Math.min(2.5,workers/need.workers)*(.85+.05*skill))*k.rate*specialist*boost;
+  const rate=Math.max(.15,Math.min(2.5,workers/need.workers)*(.85+.05*skill))*k.rate*specialist*boost*siteProductivity(p);
   const minutes=Math.max(0,left)*PROJECT_SHIFT_MIN/rate;
   const wage=(c?people.reduce((n,x)=>n+ecoWage(x,minutes),0):
     ((need.level===0?0:OFFICE.stavbyveduci.sal)+OFFICE.stavmajster.sal+need.workers*OFFICE.stavprac.sal)/(30*480)*minutes)+units.reduce((n,{m,op})=>n+ecoWage(m.hire?.operatorId===op.id?null:op,minutes),0);
@@ -5612,7 +5612,7 @@ function projectOwnEstimate(p,ph,left=ph.qty){
     const units=projectMachines(ph).filter(u=>!projectReleasePending(ph,u.mid)&&siteLoadingUnit(p)?.mid!==u.mid);
     const pool=units.length?units.map(u=>({m:MA(u.mid),op:P(u.op)})):S.machines.filter(m=>m.status==='idle'&&m.city&&!m.proj&&!m.siteId&&!(m.hire?.until<=S.t)&&wearOf(m)<110&&!componentIssue(m)&&machineFit(m,ph.need)&&!calList().some(x=>calLive(x)&&x.keys.includes('m:'+m.id))).map(m=>({m,op:S.staff.find(d=>machineOperator(d,m)&&!d.busy&&!d.absent&&!logisticsDriver(d)&&!calList().some(x=>calLive(x)&&x.keys.includes('p:'+d.id)))}));
     for(const {m,op} of pool)if(m&&op){
-      const h=ph.unit==='m3'?left/machineOutput(m):left,minutes=h*60;
+      const h=ph.unit==='m3'?left/(machineOutput(m)*siteProductivity(p)):left,minutes=h*60;
       const mobilize=!units.length&&m.city!==p.city?externalPrice(m.city,p.city,model(m).w):0;
       choices.push({cost:machineFuel(m)*h*S.diesel+ecoWear(m,h)+ecoWage(op,minutes)+ecoCapital(m,minutes)+mobilize,minutes,ready:true});
     }
@@ -7581,6 +7581,19 @@ function projectShifts(p) { return PROJECT_SHIFT_OPTIONS[p.earthwork?.shift || '
 function projectShiftMinutes(p) { return projectShifts(p).reduce((a, [from,to]) => a + to-from, 0); }
 function projectWorkday(p, t) { return !!p.weekend || isWorkday(t); }
 function projectWorkNow(p, t = S.t) { const mod = minOfDay(t); return projectWorkday(p, t) && projectShifts(p).some(([from, to]) => mod >= from && mod < to); }
+function siteProductivity(p){
+  const wx=S.weather?.[CITY[p.city]?.kraj]||'jasno';
+  return ({dazd:.9,hmla:.95,sneh:.8,polado:.7,burka:.6})[wx]||1;
+}
+function siteReport(p){
+  const working=projectWorkNow(p),issues=[];
+  if(working)for(const ph of p.phases){
+    if(ph.k!=='build'||!ph.crewId||projectPhaseFinished(ph))continue;
+    if(!phaseAvailable(p,ph)||constructionReadiness(p,ph).remaining<=EARTH_EPS)issues.push(ph.n+' – čaká na prípravu ďalšieho úseku.');
+    else if(ph.constructionPause)issues.push(ph.n+' – '+ph.constructionPause);
+  }
+  return {working,next:working?null:projectWorkEnd(p,1),factor:siteProductivity(p),issues};
+}
 function projectWorkEnd(p, minutes, start = S.t) {
   let t = start + 1, remaining = Math.ceil(minutes);
   if (!Number.isFinite(remaining)) return null;
@@ -7683,7 +7696,7 @@ function projectLogistics(p) {
     const v = V(id), d = P(drivers[i]), c = haul.res.cycles?.[id];
     return v && { id, plate: v.plate, held:!!haul.res.held?.includes(id),priority:haul.res.priority===id,bay:c?.bay||1,releasing:projectReleasePending(haul,id), capacity: tipperCapacity(v), attached: v.status === 'site', available: !!d && !d.absent, stage: c?.stage || (v.status === 'site' ? 'waiting' : 'arrival'), rest: c?.rest || 0, remaining: c?.remaining || 0, routeKm: c?.routeKm || p.earthwork.distance, load: c?.load || 0, trips: c?.trips || 0 };
   }).filter(Boolean);
-  const digRate = dig?.subQty ? (dig.subContract?.volumeRate?dig.subContract.volumeRate*60:earthworkRate(p,dig)) : excavators.filter(x=>x.m.id!==loadingUnit?.mid).reduce((a,x)=>a+machineOutput(x.m),0);
+  const digRate = dig?.subQty ? (dig.subContract?.volumeRate?dig.subContract.volumeRate*60:earthworkRate(p,dig)) : excavators.filter(x=>x.m.id!==loadingUnit?.mid).reduce((a,x)=>a+machineOutput(x.m),0)*siteProductivity(p);
   const dest=haulDestination(p);const cycle = EARTH_LOAD + EARTH_UNLOAD + (dest?4:0) + p.earthwork.distance * 120 / EARTH_SPEED;
   const activeTrucks=trucks.filter(t=>t.available&&!t.releasing&&!t.held);
   const haulRate = haul?.subQty ? (haul.subContract?.volumeRate?haul.subContract.volumeRate*60:earthworkRate(p,haul)) : Math.min(activeTrucks.reduce((a,t)=>a+t.capacity*60/cycle,0), activeTrucks.length?loadingBays*60/EARTH_LOAD*Math.max(...activeTrucks.map(t=>t.capacity)):0);
@@ -7934,7 +7947,7 @@ function ownDig(pid, i, plan) {
   if (!machineFit(m,ph.need)) return 'Stroj nevyhovuje fáze.';
   if (!machineOperator(op,m) || logisticsDriver(op) || op.busy || op.absent || projectMachines(ph).some(x => x.op === op.id)) return 'Vyberte voľného strojníka.';
   if (m.city !== p.city && !machineTransportOptions(m).some(q => !q.issue && q.method === plan.transport.method && (q.method !== 'own' || q.vid === plan.transport.vid))) return 'Nevhodný spôsob prepravy stroja.';
-  const cGuard=calendarGuard(calMachineKeys(m.id,op.id,plan.transport),calendarPhaseEnd(p,ph,machineOutput(m),m.city===p.city?0:km(m.city,p.city)/35*60+240));if(cGuard)return cGuard;
+  const cGuard=calendarGuard(calMachineKeys(m.id,op.id,plan.transport),calendarPhaseEnd(p,ph,machineOutput(m)*(ph.unit==='m3'?siteProductivity(p):1),m.city===p.city?0:km(m.city,p.city)/35*60+240));if(cGuard)return cGuard;
   m.siteId = p.id; m.proj = p.id; op.busy = 'proj:' + p.id;
   const r = moveMachine(m.id, p.city, plan.transport.method === 'self' ? { method: 'self', did: op.id } : plan.transport);
   if (r) { m.siteId = null; m.proj = null; op.busy = null; return r; }
@@ -8392,7 +8405,7 @@ function tickVolumeDig(p, ph, work) {
     if(projectReleasePending(ph,u.mid)||loadingMid===u.mid)continue;
     if (!m || m.status !== 'site' || m.city !== p.city || !op || op.absent || op.busy !== 'proj:'+p.id) continue;
     if(fieldRepair(m,p))continue;
-    const rate = machineOutput(m), amount = Math.min(rate/60, ph.qty-ph.done);
+    const rate = machineOutput(m)*siteProductivity(p), amount = Math.min(rate/60, ph.qty-ph.done);
     if (amount <= EARTH_EPS) break;
     const h = amount/rate;
     ph.done += amount; m.mth += h; op.wd=(op.wd||0)+h*60;
@@ -11839,6 +11852,6 @@ window.ENGINE = {
   CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, localBuildQuote, localExtraQuote, localExtraAccept, tempConstructionHire, tempConstructionExtend, tempConstructionList, constructionDepot, constructionDepotBuild, constructionStages, constructionStage, constructionReadiness, roadSections, setRoadSupply, concreteInfo, concreteSources, setConcretePlan, clearConcretePlan, concreteDispatchQuote, concreteDispatch, CONSTRUCTION_MAX_UNITS, constructionUnits, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   plantInfo,plantOptions,plantAssign,plantRelease,plantMode,quarryMix,quarryUpgrade,plantProjectVehicle,plantProjectFit,plantProjectDriver,projectSupplierEditable,plantProjectOptions,QUARRY_GRADES,
-  DAILY_SALE_LIMIT, saleRemaining, quarrySales, quarrySalesSet, materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, materialDispatchPlan, dispatchMaterials, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
+  DAILY_SALE_LIMIT, saleRemaining, quarrySales, quarrySalesSet, materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, siteReport, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, materialDispatchPlan, dispatchMaterials, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();
