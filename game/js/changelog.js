@@ -1,5 +1,11 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.2.0',d:'2026-12-20',items:[
+    'Prešov, Žilina, Nitra a Zvolen – po dokončení verejnej zákazky na letisko pribudne nový cieľ letov.',
+    'Osobné aj nákladné lety, nábor pilotov a pozemných tímov, zásobovanie a voliteľný automatický dispečer so servisom.',
+    'Lietadlá na mape s 3D modelmi a priebehom letu.',
+    'Prehľadnejšie skupiny v navigácii. V Nastaveniach si upravíte viditeľné položky a mobilné skratky.'
+  ]},
   {v:'1.1.0',d:'2026-12-20',items:[
     'Železnica – voliteľný automatický dispečer vypravuje voľné nákladné súpravy podľa výnosu, dostupnosti posádky a trate.',
     'Automatická údržba rušňov a vozňov v depách s mesačným limitom 20 000 € na celú železnicu. Do limitu sa počíta aj automatický servis liniek.',
