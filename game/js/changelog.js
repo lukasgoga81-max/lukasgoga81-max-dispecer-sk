@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.1.0',d:'2026-12-20',items:[
+    'Železnica – voliteľný automatický dispečer vypravuje voľné nákladné súpravy podľa výnosu, dostupnosti posádky a trate.',
+    'Automatická údržba rušňov a vozňov v depách s mesačným limitom 20 000 € na celú železnicu. Do limitu sa počíta aj automatický servis liniek.',
+    'Letecká doprava – prvé nákladné lety medzi deviatimi letiskami, dva typy lietadiel, denné zákazky, servis a faktúry.'
+  ]},
   {v:'1.0.0',d:'2026-12-20',items:[
     'Verejná beta s miestnou registráciou bez overovacieho e-mailu.',
     'Online účet má v nastaveniach až desať starších verzií kariéry na stiahnutie.',
