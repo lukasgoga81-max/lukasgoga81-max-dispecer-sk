@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'0.99.7',d:'2026-12-20',items:[
+    'Diaľničné megaprojekty – severná D1 a južná spojka z Košíc do Bratislavy. Jedna súťaž na celý ťah, 1 095 dní a deväť etáp. Vlastnú techniku a čaty môžete kombinovať so subdodávkami.',
+    'Dokončený úsek sa otvorí na mape a hra vystaví priebežnú faktúru. Harmonogram, náklady a záväzky sa sledujú za celú zmluvu.'
+  ]},
   {v:'0.99.6',d:'2026-12-20',items:[
     'Garážmajster pri zapnutej automatickej údržbe plánuje servis bez schvaľovania. Autodispečer vyžaduje dostupného stáleho vodiča.',
     'Autobusové depá servisujú medzi spojmi s mesačným limitom 20 000 € na celú flotilu. Limit sa dá zmeniť. Mechanici zrýchlia a zlacnia práce, garážmajster zabezpečí skoršiu prevenciu.',
