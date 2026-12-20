@@ -994,11 +994,21 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("ENGINE.S.materials.owned.length===1 && ENGINE.S.materials.owned[0].city==='PO' && ENGINE.S.materials.owned[0].type==='quarry' && ENGINE.S.vehicles.length===1"));
   assert.ok(await ev("document.querySelector('#view').innerText.includes('Výroba materiálov') && !!document.querySelector('#view a[href=\"#materialy\"]')"));
   assert.equal(await ev("JSON.parse(localStorage.getItem('dsk2.save.new-sector-test')).company.sector"),'industry');
+  // Air cargo from the existing career, including the small-screen order dialog.
+  await ev("ENGINE.S.money=2000000;location.hash='letectvo'");
+  await until(()=>ev("!!document.querySelector('[data-a=air-buy]')"));
+  await ev("document.querySelector('[data-a=air-buy][data-v=feeder]').click();document.querySelector('#modal [data-a=air-order]').click()");
+  await ev("document.querySelector('[data-a=air-market]').click()");
+  assert.ok(await ev("document.documentElement.scrollWidth<=innerWidth+1 && !!document.querySelector('#modal [data-a=air-send]')"));
+  await ev("document.querySelector('#modal [data-a=air-send]').click()");
+  assert.ok(await ev("ENGINE.S.air.jobs.length===1 && ENGINE.S.air.planes[0].job===ENGINE.S.air.jobs[0].id"));
   // Existing sector can start rail business without restarting; dispatch from the UI.
   await ev("ENGINE.S.money=2000000;location.hash='zeleznica'");
   await until(()=>ev("!!document.querySelector('[data-a=rail-license]')"));
   await ev("document.querySelector('[data-a=rail-license]').click();document.querySelector('#modal [data-a=m-ok]').click()");
   assert.ok(await ev("ENGINE.S.railway.licensed"));
+  await ev("document.querySelector('[data-a=rail-auto]').click();document.querySelector('#ra-min').value=350;document.querySelector('#modal [data-a=ra-save]').click()");
+  assert.ok(await ev("ENGINE.railAutomation().minimum===350 && ENGINE.railAutomation().limit===20000"));
   await ev("document.querySelector('[data-a=rail-tab][data-v=shop]').click();document.querySelector('[data-a=rail-buy][data-k=loco][data-v=diesel]').click()");
   await ev("document.querySelector('#rail-buy-city').value='PO';document.querySelector('#modal [data-a=rail-buy-ok]').click()");
   await ev("document.querySelector('[data-a=rail-buy][data-k=wagon][data-v=bulk]').click()");
