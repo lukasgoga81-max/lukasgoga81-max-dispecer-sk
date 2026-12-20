@@ -53,7 +53,7 @@ const LS = {
 const K_ACC = 'dsk2.accounts', K_SES = 'dsk2.session', K_SAVE = id => 'dsk2.save.' + id, K_THEME = 'dsk2.theme', K_TEST = id => 'dsk2.save.sandbox.' + id, K_TEST_ACTIVE = id => 'dsk2.save.sandbox-active.' + id;
 let USER = null;
 function sessionGet() { try { return sessionStorage.getItem(K_SES) || localStorage.getItem(K_SES); } catch (e) { return null; } }
-function sessionSet(id, remember) { try { sessionStorage.setItem(K_SES, id); if (remember) localStorage.setItem(K_SES, id); } catch (e) {} }
+function sessionSet(id, remember) { try { sessionStorage.setItem(K_SES, id); if (remember) localStorage.setItem(K_SES, id); else localStorage.removeItem(K_SES); } catch (e) {} }
 function sessionClear() { try { sessionStorage.removeItem(K_SES); localStorage.removeItem(K_SES); } catch (e) {} }
 async function hashPw(pw, salt) {
   try {
@@ -70,16 +70,18 @@ const isSandbox = () => S()?.sandbox === true;
 function saveGame() {
   if (!S() || !USER) return false;
   S().last = Date.now();
-  const test = isSandbox(), ok = LS.set(test ? K_TEST(USER.id) : K_SAVE(USER.id), S());
+  const test = isSandbox(), online = !test && USER.cloud;
+  if (online && (Sync.lost || USER.id !== 'c_' + Sync.uid)) return false;
+  const ok = LS.set(test ? K_TEST(USER.id) : K_SAVE(USER.id), online ? {...S(), _sync:{base:Sync.rev,pending:true}} : S());
   if (!ok) toast('Postup sa nepodarilo uložiť – úložisko je plné alebo zakázané.', 'bad');
-  if (!test && USER.cloud) Sync.dirty = true;
+  if (online) { Sync.dirty = true; Sync.changes++; }
   return ok;
 }
 
 /* ---------- online účet (Supabase): rovnaký účet na PC aj v mobile ---------- */
 const CCFG = window.DSK_CLOUD || {};
 const CLOUD_ON = !!(CCFG.url && CCFG.key);
-const K_CLOUD = 'dsk2.cloud', K_CREV = uid => 'dsk2.crev.' + uid;
+const K_CLOUD = 'dsk2.cloud';
 function deviceId() {
   let d = LS.get('dsk2.device', null);
   if (!d) { const ua = navigator.userAgent || ''; d = (/DispecerSK-Android|Android|iPhone/.test(ua) ? 'mobil' : /Electron/.test(ua) ? 'pc' : 'prehliadač') + '-' + Math.random().toString(36).slice(2, 8); LS.set('dsk2.device', d); }
@@ -102,14 +104,29 @@ const Cloud = {
       return j;
     } finally { clearTimeout(tm); }
   },
-  keep(j) { const u = j.user || {}; this.ses = { access_token: j.access_token, refresh_token: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 - 120000, uid: u.id, email: u.email, name: (u.user_metadata || {}).name || String(u.email || '').split('@')[0] }; LS.set(K_CLOUD, this.ses); },
-  restore() { this.ses = LS.get(K_CLOUD, null); return this.ses; },
-  clear() { this.ses = null; LS.del(K_CLOUD); },
+  keep(j) { this.clear(); const u = j.user || {}; this.ses = { access_token: j.access_token, refresh_token: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 - 120000, uid: u.id, email: u.email, name: (u.user_metadata || {}).name || String(u.email || '').split('@')[0] }; if (this.remember) LS.set(K_CLOUD, this.ses);
+    else sessionStorage.setItem(K_CLOUD,JSON.stringify(this.ses)); },
+  restore(id) {
+    const temp = sessionStorage.getItem(K_CLOUD);
+    this.remember = !temp;
+    this.ses = temp ? JSON.parse(temp) : LS.get(K_CLOUD, null);
+    if (!this.ses || 'c_' + this.ses.uid !== id) this.ses = null;
+    return this.ses;
+  },
+  clear() { this.ses = null; sessionStorage.removeItem(K_CLOUD); LS.del(K_CLOUD); },
   async signUp(email, pw, name) { const j = await this.req('/auth/v1/signup', { method: 'POST', auth: false, body: { email, password: pw, data: { name } } }); if (j && j.access_token) { this.keep(j); return 'ok'; } return 'confirm'; },
   async signIn(email, pw) { this.keep(await this.req('/auth/v1/token?grant_type=password', { method: 'POST', auth: false, body: { email, password: pw } })); },
   async token() {
     if (!this.ses) throw new Error('nologin');
-    if (Date.now() > this.ses.exp) this.keep(await this.req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', auth: false, body: { refresh_token: this.ses.refresh_token } }));
+    if (Date.now() <= this.ses.exp) return;
+    const prev = this.ses;
+    if (!this.refreshing) this.refreshing = this.req('/auth/v1/token?grant_type=refresh_token', {
+      method:'POST', auth:false, body:{refresh_token:prev.refresh_token}
+    }).then(j => {
+      if (prev !== this.ses || j.user?.id !== prev.uid) throw new Error('Zmenený účet');
+      this.keep(j);
+    }).finally(()=>{ this.refreshing = null; });
+    await this.refreshing;
   },
   async meta() { await this.token(); const r = await this.req(`/rest/v1/saves?user_id=eq.${this.ses.uid}&select=rev,updated_at,device`); return (r && r[0]) || null; },
   async get() { await this.token(); const r = await this.req(`/rest/v1/saves?user_id=eq.${this.ses.uid}&select=rev,updated_at,device,data`, { timeout: 60000 }); return (r && r[0]) || null; },
@@ -127,29 +144,62 @@ const Cloud = {
   async recover(email) { await this.req('/auth/v1/recover', { method: 'POST', auth: false, body: { email } }); }
 };
 const Sync = {
-  rev: 0, dirty: false, busy: false, lost: false, last: 0, state: 'off', timer: null,
-  start(uid, rev) { this.rev = rev || 0; this.uid = uid; this.lost = false; this.state = 'ok'; clearInterval(this.timer); this.timer = setInterval(() => this.push(), 60000); },
-  stop() { clearInterval(this.timer); this.timer = null; this.state = 'off'; },
-  async push(force) {
-    if (!USER || !USER.cloud || this.busy || this.lost || !S() || isSandbox()) return;
+  rev:0, dirty:false, busy:false, lost:false, last:0, state:'off', timer:null, changes:0,
+  start(uid, rev, dirty) {
+    this.stop();
+    Object.assign(this,{uid,rev,dirty,lost:false,last:0,state:'ok',changes:0});
+    this.timer = setInterval(() => this.push(), 60000);
+  },
+  stop() { clearInterval(this.timer); this.timer = null; this.uid = null; this.state = 'off'; },
+  active() {
+    return USER?.cloud && this.uid && USER.id === 'c_' + this.uid &&
+      Cloud.ses?.uid === this.uid && !this.lost && S() && !isSandbox();
+  },
+  async push(force=false) {
+    if (!this.active()) return;
+    if (this.busy) {
+      await this.flight;
+      if (!force || !this.dirty || !this.active()) return;
+      return this.push(true);
+    }
     if (!force && !this.dirty) return;
     this.busy = true;
-    try {
-      S().last = Date.now();
-      const st = JSON.parse(JSON.stringify(S()));
-      let r = await Cloud.put(st, this.rev);
-      if (r === -1) {
-        const m = await Cloud.meta();
-        if (m && m.device !== deviceId() && m.rev > this.rev) { this.conflict(m); return; }
-        r = await Cloud.put(st, m ? m.rev : 0);
-      }
-      if (r > 0) { this.rev = r; LS.set(K_CREV(this.uid), r); this.dirty = false; this.last = Date.now(); this.state = 'ok'; }
-    } catch (e) { this.state = e.offline ? 'offline' : 'chyba'; }
+    try { await (this.flight = this.write()); }
     finally { this.busy = false; }
   },
+  async write() {
+    const owner = USER, count = this.changes, base = this.rev;
+    try {
+      const st = JSON.parse(JSON.stringify(S()));
+      delete st._sync;
+      st.user = owner.id;
+      st.last = Date.now();
+      const r = await Cloud.put(st, base);
+      if (owner !== USER || !this.active()) return;
+      if (r === -1) {
+        const m = await Cloud.meta();
+        if (owner === USER && this.active() && m && m.rev > base) return this.conflict(m);
+        throw new Error('Neplatná revízia');
+      }
+      this.rev = r;
+      this.dirty = this.changes !== count;
+      const snapshot = this.dirty ? S() : st;
+      const ok = LS.set(K_SAVE(owner.id),{...snapshot,_sync:{base:r,pending:this.dirty}});
+      this.last = Date.now();
+      this.state = ok ? 'ok' : 'chyba';
+    } catch (e) {
+      if (owner === USER && !this.lost) { this.dirty = true; this.state = e.offline ? 'offline' : 'chyba'; }
+    }
+  },
   async check() {
-    if (!USER || !USER.cloud || this.lost || isSandbox()) return;
-    try { const m = await Cloud.meta(); if (!isSandbox() && m && m.rev > this.rev && m.device !== deviceId()) this.conflict(m); } catch (e) {}
+    if (!this.active() || this.busy) return;
+    const owner = USER;
+    try {
+      const m = await Cloud.meta();
+      if (owner !== USER || !this.active() || this.busy) return;
+      if (m && m.rev > this.rev) this.conflict(m);
+      else if (this.dirty) await this.push();
+    } catch (e) { if (owner === USER && this.active()) this.state = e.offline ? 'offline' : 'chyba'; }
   },
   conflict(m) {
     if(isSandbox())return;
@@ -160,11 +210,15 @@ const Sync = {
       foot: () => `<button class="btn" data-a="sy-here">Pokračovať tu</button><button class="btn pri" data-a="sy-load">Načítať novší postup</button>`,
       act: async a => {
         if (a === 'sy-load') { closeModal(); Sync.stop(); await cloudEnter(USER, true); }
-        if (a === 'sy-here') { closeModal(); Sync.lost = false; Sync.rev = m.rev; Sync.dirty = true; await Sync.push(true); startLoop(); toast('Pokračujete na tomto zariadení.', 'ok'); }
+        if (a === 'sy-here') {
+          closeModal(); Sync.lost = false; Sync.rev = m.rev; saveGame(); await Sync.push(true);
+          if (!Sync.lost) { startLoop(); toast(Sync.dirty ? 'Čaká sa na online uloženie.' : 'Pokračujete na tomto zariadení.', Sync.dirty ? 'warn' : 'ok'); }
+        }
       } });
   }
 };
 document.addEventListener('visibilitychange', () => { if (!USER || !USER.cloud) return; if (document.hidden) { saveGame(); Sync.push(true); } else Sync.check(); });
+window.addEventListener('online', () => Sync.check());
 window.addEventListener('pagehide', () => { if (USER && USER.cloud) { saveGame(); Sync.push(true); } });
 
 /* ---------- téma ---------- */
@@ -619,7 +673,7 @@ let authTab = 'login', authPicked = false;
 let artMap = null;
 function renderAuth(msg) {
   const accs = LS.get(K_ACC, []);
-  if (!accs.length && authTab === 'login' && !authPicked) authTab = 'register';
+  if (!CLOUD_ON && !accs.length && authTab === 'login' && !authPicked) authTab = 'register';
   $('#root').innerHTML = `<div class="auth">
   <section class="auth-art"><div class="mapbg" id="artmap"></div>
     <div class="brand">${BRAND}</div>
@@ -638,6 +692,7 @@ function renderAuth(msg) {
       <div class="field"><label class="f" for="a-pw">Heslo</label><input id="a-pw" type="password" autocomplete="${authTab === 'login' ? 'current-password' : 'new-password'}" required minlength="6"></div>
       ${authTab === 'register' ? `<div class="field"><label class="f" for="a-pw2">Heslo znova</label><input id="a-pw2" type="password" autocomplete="new-password" required></div>` : ''}
       <label class="check"><input type="checkbox" id="a-rem" checked> Zostať prihlásený na tomto zariadení</label>
+      ${CLOUD_ON && authTab === 'login' && accs.some(a=>!a.cloud) ? '<label class="check"><input type="checkbox" id="a-local"> Hrať iba s miestnym účtom bez synchronizácie</label>' : ''}
       <p class="err" id="a-err">${esc(msg || '')}</p>
       <button class="btn pri" style="width:100%;min-height:42px" type="submit">${authTab === 'login' ? 'Prihlásiť sa' : 'Vytvoriť účet'}</button>
     </form>
@@ -655,23 +710,61 @@ async function cloudAcc(pw) {
   if (!acc) { acc = { id: 'c_' + ses.uid, name: ses.name, email: ses.email, cloud: true, created: Date.now() }; accs.push(acc); }
   if (pw) { acc.salt = acc.salt || Math.random().toString(36).slice(2); acc.hash = await hashPw(pw, acc.salt); }
   LS.set(K_ACC, accs);
+  const leg = accs.find(a=>!a.cloud && a.email===acc.email);
+  if (leg && pw && leg.hash===await hashPw(pw,leg.salt)) return {...acc,importId:leg.id};
   return acc;
 }
-async function cloudEnter(acc, preferRemote) {
-  USER = acc; sessionSet(acc.id, true);
-  showLoader('Synchronizujem postup s online účtom…');
+function chooseCareer(local,remote,preferRemote) {
+  const valid = st => st?.v === 2 && !st.sandbox && !!st.company?.name;
+  if (remote && (!valid(remote.data) || !Number.isSafeInteger(remote.rev) || remote.rev < 1)) return 'invalid';
+  if (!remote) return preferRemote ? 'invalid' : valid(local) ? 'local' : 'new';
+  if (preferRemote || !valid(local)) return 'remote';
+  if (local._sync?.base > remote.rev) return 'invalid';
+  if (!local._sync?.pending) return 'remote';
+  return local._sync.base === remote.rev ? 'local' : 'conflict';
+}
+async function cloudEnter(acc, preferRemote=false) {
   const uid = acc.id.slice(2);
-  let local = LS.get(K_SAVE(acc.id), null);
-  if (!local) { const leg = LS.get(K_ACC, []).find(a => !a.cloud && a.email === acc.email); if (leg) local = LS.get(K_SAVE(leg.id), null); }
-  let remote = null, rev = LS.get(K_CREV(uid), 0), offline = false;
-  try { remote = await Cloud.get(); } catch (e) { offline = true; }
-  let st = local && local.v === 2 && local.sandbox!==true ? local : null;
-  if (remote && remote.data && remote.data.v === 2 && remote.data.sandbox!==true && (preferRemote || !st || (remote.data.last || 0) >= (st.last || 0))) { st = remote.data; rev = remote.rev; }
-  else if (remote) rev = remote.rev;
-  if (st) LS.set(K_SAVE(acc.id), st);
-  Sync.start(uid, rev); Sync.dirty = true;
-  if (offline) Sync.state = 'offline';
-  await login(acc, true);
+  const fail = msg => {
+    Sync.stop(); Cloud.clear(); sessionClear(); USER=null; E.S=null;
+    hideLoader(); authTab='login'; renderAuth(msg);
+  };
+  if (Cloud.ses?.uid !== uid) return fail('Prihláste sa znova.');
+  showLoader('Synchronizujem postup s online účtom…');
+  let local = LS.get(K_SAVE(acc.id), null), remote = null, offline=false;
+  try { remote = await Cloud.get(); }
+  catch(e) {
+    if (!e.offline || preferRemote || !local?._sync) return fail(cloudErr(e));
+    offline=true;
+  }
+  if (!local && acc.importId) {
+    local = LS.get(K_SAVE(acc.importId),null);
+    if (local) local._sync = {base:0,pending:true};
+  }
+  delete acc.importId;
+  let choice = chooseCareer(local,remote,preferRemote);
+  if ((local && choice==='new') || choice==='invalid' || (!remote && !offline && local?._sync?.base>0))
+    return fail('Online uloženie sa nepodarilo overiť. Miestna kariéra zostala zachovaná.');
+  if (choice==='conflict') {
+    hideLoader();
+    choice = await new Promise(resolve=>openModal({
+      noClose:true,title:'Vyberte kariéru',
+      body:()=>`<p>Obe zariadenia zmenili postup. Vybraná verzia nahradí druhú.</p>
+        <p>Tu: ${esc(local.company.name)} · ${new Date(local.last).toLocaleString('sk-SK')}</p>
+        <p>Online: ${esc(remote.data.company.name)} · ${new Date(remote.updated_at).toLocaleString('sk-SK')}</p>`,
+      foot:()=>'<button class="btn" data-a="sy-cancel">Zrušiť</button><button class="btn" data-a="sy-local">Použiť miestnu</button><button class="btn pri" data-a="sy-remote">Použiť online</button>',
+      act:a=>{ if(['sy-cancel','sy-local','sy-remote'].includes(a)){ closeModal(); resolve(a.slice(3)); } }
+    }));
+    if (choice==='cancel') return fail('Kariéry ostali bez zmeny.');
+  }
+  const rev = remote?.rev ?? local?._sync?.base ?? 0;
+  const st = choice==='remote' ? remote.data : choice==='local' ? local : null;
+  const pending = choice==='local';
+  if (st && !LS.set(K_SAVE(acc.id),{...st,user:acc.id,_sync:{base:rev,pending}}))
+    return fail('Nedostatok miesta na uloženie kariéry. Uvoľnite miesto a skúste znova.');
+  Sync.start(uid,rev,pending);
+  if (offline) Sync.state='offline';
+  await login(acc,Cloud.remember);
   if (offline) toast('Ste offline – postup sa zosynchronizuje, keď bude internet.', 'warn');
 }
 async function onAuth(e) {
@@ -680,7 +773,8 @@ async function onAuth(e) {
   const mail = $('#a-mail').value.trim().toLowerCase(), pw = $('#a-pw').value, rem = $('#a-rem').checked;
   const accs = LS.get(K_ACC, []);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return err('Zadajte platný e-mail.');
-  if (CLOUD_ON) {
+  if (CLOUD_ON && !$('#a-local')?.checked) {
+    Cloud.remember = rem;
     const btn = $('#authf button[type=submit]'); btn.disabled = true; err('');
     try {
       if (authTab === 'register') {
@@ -690,18 +784,18 @@ async function onAuth(e) {
         if (pw !== $('#a-pw2').value) return err('Heslá sa nezhodujú.');
         const r = await Cloud.signUp(mail, pw, name);
         if (r === 'confirm') { authTab = 'login'; return renderAuth('Účet je vytvorený. Potvrďte ho odkazom v e-maile a potom sa prihláste.'); }
-        return cloudEnter(await cloudAcc(pw));
+        return await cloudEnter(await cloudAcc(pw));
       }
-      try { await Cloud.signIn(mail, pw); return cloudEnter(await cloudAcc(pw)); }
+      try { await Cloud.signIn(mail, pw); return await cloudEnter(await cloudAcc(pw)); }
       catch (ex) {
         const leg = accs.find(a => !a.cloud && a.email === mail);
-        if (!ex.offline && leg && leg.hash === await hashPw(pw, leg.salt)) { // prepojenie lokálneho účtu s online účtom
+        if (ex.code === "invalid_credentials" && leg && leg.hash === await hashPw(pw, leg.salt)) { // prepojenie lokálneho účtu s online účtom
           const r = await Cloud.signUp(mail, pw, leg.name);
-          if (r === 'confirm') { return err('Váš účet sme prepojili s online účtom. Potvrďte ho odkazom v e-maile a prihláste sa znova.'); }
-          return cloudEnter(await cloudAcc(pw));
+          if (r === 'confirm') return err('Skontrolujte e-mail a potvrďte účet. Ak ste sa už registrovali, použite heslo k online účtu.');
+          return await cloudEnter(await cloudAcc(pw));
         }
         const cached = accs.find(a => a.cloud && a.email === mail);
-        if (ex.offline && cached && cached.hash && cached.hash === await hashPw(pw, cached.salt) && Cloud.restore()) return cloudEnter(cached);
+        if (ex.offline && cached && cached.hash && cached.hash === await hashPw(pw, cached.salt) && Cloud.restore(cached.id)) return cloudEnter(cached);
         return err(cloudErr(ex));
       }
     } catch (ex) { return err(cloudErr(ex)); }
@@ -719,7 +813,7 @@ async function onAuth(e) {
     if (!LS.set(K_ACC, accs)) return err('Úložisko v tomto prehliadači nie je dostupné.');
     login(acc, rem);
   } else {
-    const acc = accs.find(a => a.email === mail);
+    const acc = accs.find(a => !a.cloud && a.email === mail);
     if (!acc || acc.hash !== await hashPw(pw, acc.salt)) return err('Nesprávny e-mail alebo heslo.');
     login(acc, rem);
   }
@@ -728,6 +822,7 @@ async function login(acc, rem) {
   USER = acc; sessionSet(acc.id, rem);
   let st = LS.get(K_SAVE(acc.id), null);
   if (!(st && st.v === 2 && st.sandbox!==true)) { hideLoader(); renderOnboard(); return; }
+  delete st._sync;
   const test = LS.get(K_TEST(acc.id),null);
   if(LS.get(K_TEST_ACTIVE(acc.id),false) && validSandbox(test,acc.id))st=test;
   showLoader('Otváram firmu ' + st.company.name + '…');
@@ -746,7 +841,15 @@ async function login(acc, rem) {
 }
 async function logout() {
   saveGame(); stopLoop();
-  if (USER && USER.cloud) { showLoader('Ukladám postup online…'); await Sync.push(true); Sync.stop(); Cloud.clear(); hideLoader(); }
+  if (USER && USER.cloud) {
+    showLoader('Ukladám postup online…'); await Sync.push(true); hideLoader();
+    if (Sync.lost) return;
+    if (Sync.dirty && !isSandbox()) {
+      if (!saveGame()) { startLoop(); return; }
+      toast('Posledné zmeny ostali v tomto zariadení. Pred prechodom na iné sa tu znova prihláste a uložte online.', 'warn');
+    }
+    Sync.stop(); Cloud.clear();
+  }
   sessionClear(); USER = null; E.S = null; closeModal(); authTab = 'login'; renderAuth();
 }
 
@@ -897,7 +1000,7 @@ function startApp() {
   const mh = document.createElement('div'); mh.style.height = '100%';
   mapView = window.MapView(mh, { noSat: !!(ND && ND.info && ND.info.channel === 'steam'), layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { if(view==='mapa'&&command.on){commandMapPick(k,id);return;} mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
   route(); startLoop(); if (window.AUDIO) AUDIO.mode('game'); sndIcon();
-  if (USER.cloud) setTimeout(() => Sync.push(true), 1500);
+  if (USER.cloud && Sync.dirty) setTimeout(() => Sync.push(), 1500);
   if (ND && ND.update && ND.update.onBeforeReload) ND.update.onBeforeReload(() => { saveGame(); stopLoop(); });
   const st0 = S().settings;
   if (!VER.startsWith('__')) {
@@ -2403,8 +2506,8 @@ function cloudCard() {
   if (!CLOUD_ON) return '';
   if (!USER.cloud) return `<section class="card"><div class="hd"><h2>Online účet</h2></div><div class="bd"><p class="hint">Tento účet je len v tomto zariadení. Odhláste sa a prihláste sa rovnakým e-mailom a heslom – účet sa prepojí s online účtom a postup sa prenesie, takže budete môcť hrať aj v mobile.</p></div></section>`;
   const st = { 'iné zariadenie': ['Hra beží na inom zariadení', 'warn'], ok: ['Synchronizované', 'ok'], offline: ['Offline – čaká na internet', 'warn'], chyba: ['Chyba synchronizácie', 'bad'], off: ['Vypnuté', ''] }[Sync.state] || ['–', ''];
-  return `<section class="card"><div class="hd"><h2>Online účet</h2>${badge(st[0], st[1])}</div><div class="bd"><dl class="dl"><dt>E-mail</dt><dd>${esc(USER.email)}</dd><dt>Toto zariadenie</dt><dd>${esc(devName(deviceId()))}</dd><dt>Posledné uloženie</dt><dd>${Sync.last ? new Date(Sync.last).toLocaleTimeString('sk-SK') : '–'}</dd></dl>
-   <p class="hint" style="margin-top:10px">Postup sa ukladá online každú minútu a pri zatvorení hry. Na inom zariadení sa stačí prihlásiť rovnakým e-mailom a heslom.</p>
+  return `<section class="card"><div class="hd"><h2>Online účet</h2>${badge(Sync.dirty && Sync.state==="ok" ? "Čaká na uloženie" : st[0], Sync.dirty && Sync.state==="ok" ? "warn" : st[1])}</div><div class="bd"><dl class="dl"><dt>E-mail</dt><dd>${esc(USER.email)}</dd><dt>Toto zariadenie</dt><dd>${esc(devName(deviceId()))}</dd><dt>Posledné uloženie</dt><dd>${Sync.last ? new Date(Sync.last).toLocaleTimeString('sk-SK') : '–'}</dd></dl>
+   <p class="hint" style="margin-top:10px">Pred prechodom na iné zariadenie stlačte Uložiť online teraz a počkajte na potvrdenie. Automatické ukladanie prebieha každú minútu. Na inom zariadení sa stačí prihlásiť rovnakým e-mailom a heslom.</p>
    <div class="row" style="margin-top:10px"><button class="btn" data-a="sync">Uložiť online teraz</button></div></div></section>`;
 }
 function validSandbox(st,id){return st?.v===2&&st.sandbox===true&&st.user===id;}
@@ -2426,6 +2529,7 @@ function sandboxEnter(reset=false){
 function sandboxExit(){
   if(!isSandbox()||!saveGame())return;
   const next=LS.get(K_SAVE(USER.id),null);
+  if(next) delete next._sync;
   if(!next||next.v!==2||next.sandbox===true)return toast('Pôvodnú kariéru sa nepodarilo načítať.','bad');
   if(!LS.set(K_TEST_ACTIVE(USER.id),false))return toast('Nepodarilo sa prepnúť režim.','bad');
   sandboxSwitch(next);Sync.check();toast('Ste späť v bežnej kariére.','ok');
@@ -5298,8 +5402,9 @@ document.addEventListener('submit', e => {
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && !(MOD && MOD.noClose)) closeModal(); });
 window.addEventListener('hashchange', () => { if (S()) route(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
-window.addEventListener('pagehide', saveGame);
+document.addEventListener('visibilitychange', () => { if (document.hidden && !USER?.cloud) saveGame(); });
+window.addEventListener('online', () => Sync.check());
+window.addEventListener('pagehide', () => { if (!USER?.cloud) saveGame(); });
 let ptr = false;
 document.addEventListener('pointerdown', () => { ptr = true; });
 document.addEventListener('pointerup', () => setTimeout(() => { ptr = false; }, 120));
@@ -5456,7 +5561,7 @@ function sysNotify(type, msg) {
   } else await wait(200);
   const sid = sessionGet(), accs = LS.get(K_ACC, []);
   const acc = sid && accs.find(a => a.id === sid);
-  if (acc && acc.cloud) { if (CLOUD_ON && Cloud.restore()) cloudEnter(acc); else { renderAuth(); hideLoader(); } }
+  if (acc && acc.cloud) { if (CLOUD_ON && Cloud.restore(acc.id)) cloudEnter(acc); else { renderAuth(); hideLoader(); } }
   else if (acc) login(acc, false); else { renderAuth(); hideLoader(); }
 })();
 })();

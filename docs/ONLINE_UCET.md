@@ -1,15 +1,16 @@
-# Online účet (PC ↔ mobil)
+# Jedna kariéra na mobile, tablete a webe
 
-Hra ukladá postup do projektu Supabase (bezplatný plán stačí). Každý hráč vidí len svoj postup (Row Level Security).
+## Prvé prihlásenie
 
-1. supabase.com → Start your project → prihlásenie cez GitHub.
-2. New project: názov `dispecer-sk`, región Central EU (Frankfurt), heslo databázy nechať vygenerovať.
-3. SQL Editor → New query → vložiť obsah `tools/supabase.sql` → Run.
-4. Authentication → Sign In / Providers → Email: vypnúť „Confirm email“ (inak treba každý nový účet potvrdiť e-mailom).
-5. Project Settings → API Keys: skopírovať Project URL a verejný kľúč `anon` / `publishable` do `game/js/cloud-config.js`.
-   Kľúč `service_role` / `secret` sa do hry NIKDY nedáva.
-6. Vydať aktualizáciu – hry na PC aj v mobile si ju stiahnu a online účet sa zapne.
+1. Na zariadení s pôvodnou firmou si v nastaveniach vytvorte zálohu. Testovacia kópia ostáva len v zariadení.
+2. Odhláste sa a použite pôvodný e-mail a heslo v online prihlásení. Ak dostanete potvrdzovací e-mail, potvrďte adresu a prihláste sa znova. Pôvodný miestny účet ostáva samostatnou kópiou.
+3. V Nastaveniach v časti Online účet vyberte **Uložiť online teraz**. Počkajte na potvrdenie a odhláste sa.
+4. Na ďalšom zariadení vyberte **Prihlásenie** a použite rovnaké údaje. Súkromný web vyžaduje aj oprávnenie na prístup k stránke.
 
-Synchronizácia: postup sa nahráva každú minútu, pri zatvorení/minimalizovaní hry a pri odhlásení. Pri prihlásení sa použije novší postup.
-Ak sa medzitým hralo na inom zariadení, hra sa pozastaví a opýta sa, či načítať novší postup, alebo pokračovať tu.
-Lokálny účet sa prepojí s online účtom, keď sa hráč prihlási rovnakým e-mailom a heslom.
+Hra skúša uložiť zmeny každú minútu, pri skrytí okna a počas odhlásenia. Systém môže ukončiť aplikáciu skôr, než sa prenos dokončí. Pred zmenou zariadenia uložte manuálne. Pri výpadku siete pokračujte na rovnakom zariadení a počkajte na úspešné odoslanie. Ak obe kópie zmenili tú istú kariéru, vyberte, ktorú zachovať. Postupy sa nesčítavajú.
+
+## Nasadenie
+
+V spoločnom projekte Supabase povoľte e-mailové účty s overením adresy. Spustite tools/supabase.sql a overte oddelenie účtov aj súbežné zápisy. Do game/js/cloud-config.js patria iba URL projektu a verejný publishable kľúč. Prázdne hodnoty ponechávajú miestny režim. Súkromné kľúče nepatria do klienta. Na web aj do balíka aktualizácie patria rovnaké súbory game/. Multiplayer je samostatný modul.
+
+Lokálne testy spustíte cez node --test desktop/tests/cloud-career.test.mjs. Pred vydaním overte na živom projekte prenos skúšobnej firmy medzi dvoma klientmi, zamietnutie zápisu cudzieho účtu a zachovanie offline zmien.
