@@ -663,6 +663,10 @@ const TPATH = [[-200, 29], [-26, 29], [-22, 24], [-22, -10], [-18, -14], [18, -1
 function pathInfo(P) { const c = [0]; for (let i = 1; i < P.length; i++) c.push(c[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return c; }
 const TCUM = pathInfo(TPATH), TLEN = TCUM[TCUM.length - 1];
 const PORTAL_PATH=[[-200,29],[-26,29],[-22,24],[-22,16],[-18,11],[18,11],[22,16],[22,24],[26,29],[200,29]];
+function loadingPoint(bay,portal){
+  const [x,z,yaw]=atPath(S_LOAD,portal),i=bay-1;
+  return [x+[0,12,-12][i%3],z+Math.floor(i/3)*15,yaw];
+}
 function atPath(s,portal=false) {
   const route=portal?PORTAL_PATH:TPATH;
   s = clamp(s, 0, TLEN); let i = 1; while (i < TCUM.length - 1 && TCUM[i] < s) i++;
@@ -696,7 +700,7 @@ function syncActors(R, st) {
     });
     R.dkey = dk;
   }
-  for (const a of R.digs || []) {a.on=!!dw[a.index]?.on;a.entity=dw[a.index]?.entity;a.loading=!!dw[a.index]?.loading;}
+  for (const a of R.digs || []) {a.on=!!dw[a.index]?.on;a.entity=dw[a.index]?.entity;a.loading=!!dw[a.index]?.loading;a.bay=dw[a.index]?.bay??2;}
   A.dig = (R.digs || [])[0] || null;
   for(const name of ['construction','concrete']){
     const ws=(want[name]||[]).slice(0,4),sig=ws.map(key).join('|');
@@ -849,10 +853,9 @@ function animateActors(R, st, dt, time) {
     }
     if(arch==='motorway'){bx=clamp(-22+st.dig*44-a.index*9,-30,26);bz=a.index%2?7:-4;yaw=0;}
     if(arch==='tunnel'){bx=(a.index%2?-1:1)*6.6;bz=6+Math.floor(a.index/2)*8;yaw=bx>0?Math.PI:0;}
-    if(a.loading&&arch==='tunnel'){bx=12;bz=5;yaw=-Math.PI/2;}
-    if(a.loading&&arch!=='tunnel'){bx=12;bz=-8;yaw=-Math.PI/2;}
+    if(a.loading&&a.bay){const [x,z]=loadingPoint(a.bay,arch==='tunnel');bx=x;bz=z+6;yaw=-Math.PI/2;}
     place(o, bx, bz, yaw);
-    const truckHere = R.trucks.some(t => t.st === 'loading'&&(a.loading?t.sim?.bay===2:t.sim?.bay!==2));
+    const truckHere = R.trucks.some(t => t.st === 'loading'&&(a.loading?t.sim?.bay===a.bay:t.sim?.bay===1||!t.sim));
     if (a.on) a.t += dt;
     const f = (a.t / 7) % 1;
     const [sw, b, s, k] = a.on ? digPose(f) : [0, -.05, .2, .4];
@@ -864,7 +867,7 @@ function animateActors(R, st, dt, time) {
     }
     // vysypanie lopaty do sklápača
     const prev = a.f || 0; a.f = f;
-    if (a.on && prev < .7 && f >= .7) { const t = R.trucks.find(x => x.st === 'loading'&&(a.loading?x.sim?.bay===2:x.sim?.bay!==2)); if(t&&!t.sim) t.load = Math.min(1, t.load + .25); dirtFx(R, o, rig, truckHere); if (window.AUDIO) AUDIO.play('dig', 400); }
+    if (a.on && prev < .7 && f >= .7) { const t = R.trucks.find(x => x.st === 'loading'&&(a.loading?x.sim?.bay===a.bay:x.sim?.bay===1||!x.sim)); if(t&&!t.sim) t.load = Math.min(1, t.load + .25); dirtFx(R, o, rig, truckHere); if (window.AUDIO) AUDIO.play('dig', 400); }
   }
   // nakladač
   if (A.loader) {
@@ -903,8 +906,8 @@ function animateActors(R, st, dt, time) {
       if(c.stage==='out' && c.routeKm-c.remaining < 1.0)t.obj.visible=true;
       if(c.stage==='return' && c.remaining < 1.0)t.obj.visible=true;
       const s=c.stage==='loading'?S_LOAD+(c.bay===2?12:0):c.stage==='out'?S_LOAD+(TLEN-S_LOAD)*clamp((c.routeKm-c.remaining)):c.stage==='return'?TCUM[3]*clamp(1-c.remaining):Math.max(0,S_LOAD-13*(i+1));
-      const [x,z,yw]=atPath(s,arch==='tunnel');place(t.obj,x,z,yw);
-      if(rig.setLoad)rig.setLoad(c.stage==='loading'?clamp((8-c.remaining)/8)*c.load/c.capacity:c.load/c.capacity);
+      const [x,z,yw]=c.stage==='loading'&&c.bay?loadingPoint(c.bay,arch==='tunnel'):atPath(s,arch==='tunnel');place(t.obj,x,z,yw);
+      if(rig.setLoad)rig.setLoad(c.stage==='loading'?clamp(1-c.remaining/(c.loadMinutes||8))*c.load/c.capacity:c.load/c.capacity);
       if(rig.bed)rig.bed.rotation.z=0;
       continue;
     }

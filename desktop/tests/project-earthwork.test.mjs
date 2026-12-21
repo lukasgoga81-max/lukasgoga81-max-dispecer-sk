@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-function fixture(volume=30.5, distance=1) {
+function fixture(volume=30.5, distance=1, trailer=null) {
   let seed=123456789;
   const math=Object.create(Math); math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const ctx=vm.createContext({window:{},console,Intl,Math:math,Date,JSON,Float64Array,Int32Array,Uint8Array,Infinity});
   for(const file of ['geo.js','data.js','engine.js']) vm.runInContext(readFileSync(new URL('../app/game/js/'+file,import.meta.url),'utf8'),ctx);
   const E=ctx.window.ENGINE;
-  const S=E.newState({id:'test'},{name:'Stavby Test',hq:'PO',ico:'12345678'},{money:300000,items:[['jcb-3cx'],['jcb-3cx'],['man-tgs-41'],['tatra-phoenix']],staff:[['operator',['B','STROJ']],['operator',['B','STROJ']],['driver',['B','C1','C']],['driver',['B','C1','C']]]},'normalna','free');
+  const S=E.newState({id:'test'},{name:'Stavby Test',hq:'PO',ico:'12345678'},{money:300000,items:[['jcb-3cx'],['jcb-3cx'],['man-tgs-41'],['tatra-phoenix'],...(trailer?[[trailer]]:[])],staff:[['operator',['B','STROJ']],['operator',['B','STROJ']],['driver',['B','C1','C']],['driver',['B','C1','C']]]},'normalna','free');
   const p=E.buildProject('plocha','PO');
   p.status='active';p.price=100000;p.client='Test';S.projects.push(p);
   const [dig,haul,...rest]=p.phases;
@@ -25,7 +25,7 @@ function balance(E,p) {
   const x=E.projectLogistics(p);
   close(x.dug,x.stock+x.onTruck+x.hauled);
   for(const t of x.trucks) assert.ok(t.load<=t.capacity+1e-7);
-  assert.ok(x.trucks.filter(t=>t.stage==='loading').length<=1);
+  assert.ok(x.trucks.filter(t=>t.stage==='loading'&&t.bay).length<=x.loadingBays);
   return x;
 }
 test('odvoz čerpá len vykopanú zeminu, posledná jazda je čiastočná a technika sa vráti',()=>{
@@ -153,4 +153,41 @@ test('technika na presune sa uvoľní až po príchode a nezačne pracovať',()=
   for(const a of [m,v]){assert.equal(a.status,'idle');assert.equal(a.proj,null);assert.equal(a.city,'KE');}
   assert.equal(E.P(m.op).busy,null);assert.equal(E.P(v.drv).busy,null);
   assert.equal(dig.done,0);assert.equal(haul.done,0);assert.equal(dig.mode,null);assert.equal(haul.mode,null);
+});
+
+test('Hotový výkop: dve paralelné nakládky, uloženie, odobratie a návrat oboch strojov',()=>{
+  let {E,S,p,dig}=fixture(19540);
+  digWith(E,S,p,2);haulWith(E,S,p,2);
+  dig.done=dig.qty-.01;p.phases[1].done=15318.4;
+  for(let i=0;i<6;i++)E.step();
+  const x=balance(E,p);
+  assert.equal(x.loadingBays,2);assert.equal(x.digRate,0);
+  assert.equal(new Set(x.trucks.filter(t=>t.stage==='loading').map(t=>t.bay)).size,2);
+  assert.ok(S.machines.every(m=>m.proj===p.id));
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));S=E.S;p=E.P_(p.id);
+  assert.equal(balance(E,p).loadingBays,2);
+  const m=S.machines[0];
+  assert.equal(E.releaseProjectResource(p.id,0,m.id),'');
+  assert.equal(E.projectMachines(p.phases[0]).length,1);
+  E.step();balance(E,p);
+  digWith(E,S,p);assert.equal(balance(E,p).loadingBays,2);
+});
+test('Dokončený výkop zo starej hry umožní vrátiť techniku na nakládku',()=>{
+  const {E,S,p,dig}=fixture(65);
+  dig.done=dig.qty;dig.mode='own';haulWith(E,S,p,2);digWith(E,S,p,2);
+  const before=S.machines.map(m=>m.mth);
+  for(let i=0;i<500&&p.status==='active';i++){E.step();balance(E,p);}
+  assert.equal(p.status,'done');
+  S.machines.forEach((m,i)=>{assert.equal(m.status,'idle');assert.ok(m.mth>before[i]);assert.equal(E.P(m.op).busy,null);});
+});
+for(const trailer of ['wielton-drawbar-tipper','bodex-drawbar-tipper'])test('Odvoz s vlekom '+trailer,()=>{
+  const {E,S,p,dig,haul}=fixture(33,1,trailer),v=S.vehicles[0],t=S.trailers[0],d=E.P(v.drv);
+  assert.equal(E.couple(v.id,t.id),'');assert.equal(E.haulTipper(v),true);
+  assert.ok(E.ownHaul(p.id,1,[{vid:v.id,did:d.id}]));
+  d.lic.push('CE');dig.done=dig.qty;
+  assert.equal(E.tipperCapacity(v),16.9);
+  const odo=t.odo;
+  haulWith(E,S,p);digWith(E,S,p);
+  for(let i=0;i<500&&p.status==='active';i++){E.step();balance(E,p);}
+  assert.equal(p.status,'done');assert.equal(haul.haulStats.trips,2);close(t.odo-odo,4);assert.equal(t.on,v.id);
 });
