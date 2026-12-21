@@ -1710,6 +1710,27 @@ function selDetail() {
   }
   return '';
 }
+function routePanel(s,a){
+  const trucks=s.vehicles.filter(v=>v.cat==='tractor');
+  const results=new Map(E.dispatchUtilization(30).rows.map(r=>[r.vid,r]));
+  return `<div style="padding:16px;border-radius:14px;background:#10263b;color:#eff8ff;margin-top:12px">
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><b>Plán jázd · ťahače</b><small>Aktualizácia každých 15 herných minút</small></div>
+  <div style="display:flex;flex-wrap:wrap;gap:14px;margin:14px 0">
+  <label><input id="au-return" type="checkbox" ${a.backhaul?'checked':''}> Hľadať spätný náklad</label>
+  <label><input id="au-project" type="checkbox" ${a.projectFirst?'checked':''}> Zásobiť aktívne stavby pred predajom</label></div>
+  <small>Vyhradenie platí pri zapnutom predaji zo závodov. Súprava vynechá bežné ponuky. Po dvoch hodinách bez spätného nákladu sa pri zapnutom hľadaní vráti k zdroju. Plán je predbežný až do vykládky.</small>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin-top:14px">
+  ${trucks.map(v=>{
+    const j=s.jobs.find(x=>x.vid===v.id),o=j?.order,r=results.get(v.id);
+    const active=E.isAuto(v),next=active&&a.backhaul&&v.nextLoad?.exp>s.t&&s.market.orders.some(x=>x.id===v.nextLoad.oid)?v.nextLoad:null;
+    return `<div style="background:#1b3853;padding:14px;border-radius:10px">
+    <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(v.plate)}</b><small style="color:#9ce7de">${!active?'Mimo automatiky':j?.backhaul?'Spätná jazda':j?'Na ceste':v.status!=='idle'?'Nedostupný':a.backhaul&&v.returnTrip?'Hľadá návrat':'Voľný'}</small></div>
+    <div style="margin:10px 0">${o?cn(o.from)+' → '+cn(o.to):v.city?cn(v.city):'Presun'}</div>
+    ${next?`<div style="border-left:3px solid #53dcc4;padding-left:9px;margin-bottom:12px">Ďalej · ${cn(next.from)} → ${cn(next.to)}<br><small>${kmf(next.empty)} naprázdno · odhad ${eur(next.profit)}</small></div>`:''}
+    <small>30 dní · ${r.orders+r.moves?eur(r.profit)+' · '+kmf(r.empty)+' naprázdno':'bez ukončených jázd'}</small>
+    <div style="margin-top:10px"><label><input type="checkbox" data-production="${v.id}" ${a.productionIds?.includes(v.id)?'checked':''}> Vyhradiť pre výrobu</label></div></div>`;
+  }).join('')||'Zatiaľ nemáte ťahač.'}</div></div>`;
+}
 function autoCard() {
   const s = S(), a = s.auto || {}, on = !!a.on;
   const cnt = s.vehicles.filter(v => E.isAuto(v)).length;
@@ -1725,7 +1746,7 @@ function autoCard() {
    </div>
    <p class="hint">Každých 30 minút majú voľné ťahače prednosť pred priamym predajom lomu. Platí minimálny zisk a limit prázdnej jazdy. Výrobky s vlastným pravidlom expedície sa riadia týmto pravidlom.</p>
    ${on&&a.factorySales?`<span class="sub">${esc(a.factoryStatus||'Čaká na kontrolu skladov.')}</span>${a.factoryLast?`<span class="sub">Posledná jazda · ${esc(a.factoryLast)}</span>`:''}`:''}
-   </div></section>`;
+   ${routePanel(s,a)}</div></section>`;
 }
 function dispatchBoard(idle){
   const s=S(),selected=idle.find(v=>v.id===filters.dispatchVid)||idle[0],ad=selected?E.dispatchAdvice(selected.id):null;
@@ -5897,6 +5918,15 @@ document.addEventListener('change', e => {
   if(t.id==='au-strategy'){E.setAuto({strategy:t.value});saveGame();render();return;}
   if (t.id === 'au-min') { E.setAuto({ minProfit: +t.value }); saveGame(); render(); }
   if (t.id === 'au-empty') { E.setAuto({ maxEmpty: +t.value }); saveGame(); render(); }
+  if(t.id==='au-return'||t.id==='au-project'||t.dataset.production){
+    const ids=new Set(S().auto?.productionIds||[]);
+    if(t.dataset.production){
+      const vid=Number(t.dataset.production);
+      if(t.checked)ids.add(vid);else ids.delete(vid);
+      E.setAuto({productionIds:[...ids]});
+    }else E.setAuto(t.id==='au-return'?{backhaul:t.checked}:{projectFirst:t.checked});
+    saveGame();render();return;
+  }
   if(t.id==='au-factory'||t.id==='au-threshold'||t.dataset.factoryMarket){
     const patch=t.id==='au-factory'?{factorySales:t.checked}:t.id==='au-threshold'?{factoryThreshold:Number(t.value)}:
       {factoryMarkets:E.FACTORY_MARKETS.filter(cc=>cc===t.dataset.factoryMarket?t.checked:(S().auto.factoryMarkets??E.FACTORY_MARKETS).includes(cc))};
