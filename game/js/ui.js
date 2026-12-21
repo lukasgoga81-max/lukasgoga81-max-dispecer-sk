@@ -1717,7 +1717,15 @@ function autoCard() {
    <div class="auto-set"><label>Stratégia <select id="au-strategy"><option value="profit" ${a.strategy!=='utilization'?'selected':''}>Zisk za hodinu</option><option value="utilization" ${a.strategy==='utilization'?'selected':''}>Menej prázdnych km</option></select></label><label>Min. zisk <select id="au-min">${[0, 50, 80, 150, 250, 400].map(x => `<option value="${x}" ${a.minProfit === x ? 'selected' : ''}>${eur(x)}</option>`).join('')}</select></label>
    <label>Max. prázdna jazda <select id="au-empty">${[50, 100, 150, 250, 400].map(x => `<option value="${x}" ${a.maxEmpty === x ? 'selected' : ''}>${x} km</option>`).join('')}</select></label>
    <label class="chk"><input type="checkbox" id="au-maint" ${a.maint !== false ? 'checked' : ''}> Automatická údržba (servis, STK, pneumatiky)</label>
-   <label class="chk"><input type="checkbox" id="au-intl" ${a.intl ? 'checked' : ''} ${s.company.euLicense ? '' : 'disabled'}> Aj medzinárodné${s.company.euLicense ? '' : ' (treba licenciu)'}</label></div></div></section>`;
+   <label class="chk"><input type="checkbox" id="au-intl" ${a.intl ? 'checked' : ''} ${s.company.euLicense ? '' : 'disabled'}> Aj medzinárodné${s.company.euLicense ? '' : ' (treba licenciu)'}</label></div>
+   <div class="auto-set">
+     <label class="chk"><input type="checkbox" id="au-factory" ${a.factorySales?'checked':''}> Predaj z vlastných závodov ťahačmi</label>
+     <label>Od zaplnenia skladu <select id="au-threshold">${[50,75,90,95,100].map(n=>`<option value="${n}" ${(a.factoryThreshold??100)===n?'selected':''}>${n} %</option>`).join('')}</select></label>
+     ${E.FACTORY_MARKETS.map(cc=>`<label class="chk"><input type="checkbox" data-factory-market="${cc}" ${(a.factoryMarkets??E.FACTORY_MARKETS).includes(cc)?'checked':''}> ${cc}</label>`).join('')}
+   </div>
+   <p class="hint">Každých 30 minút majú voľné ťahače prednosť pred priamym predajom lomu. Platí minimálny zisk a limit prázdnej jazdy. Výrobky s vlastným pravidlom expedície sa riadia týmto pravidlom.</p>
+   ${on&&a.factorySales?`<span class="sub">${esc(a.factoryStatus||'Čaká na kontrolu skladov.')}</span>${a.factoryLast?`<span class="sub">Posledná jazda · ${esc(a.factoryLast)}</span>`:''}`:''}
+   </div></section>`;
 }
 function dispatchBoard(idle){
   const s=S(),selected=idle.find(v=>v.id===filters.dispatchVid)||idle[0],ad=selected?E.dispatchAdvice(selected.id):null;
@@ -5889,6 +5897,11 @@ document.addEventListener('change', e => {
   if(t.id==='au-strategy'){E.setAuto({strategy:t.value});saveGame();render();return;}
   if (t.id === 'au-min') { E.setAuto({ minProfit: +t.value }); saveGame(); render(); }
   if (t.id === 'au-empty') { E.setAuto({ maxEmpty: +t.value }); saveGame(); render(); }
+  if(t.id==='au-factory'||t.id==='au-threshold'||t.dataset.factoryMarket){
+    const patch=t.id==='au-factory'?{factorySales:t.checked}:t.id==='au-threshold'?{factoryThreshold:Number(t.value)}:
+      {factoryMarkets:E.FACTORY_MARKETS.filter(cc=>cc===t.dataset.factoryMarket?t.checked:(S().auto.factoryMarkets??E.FACTORY_MARKETS).includes(cc))};
+    E.setAuto({...patch,factoryStatus:''});saveGame();render();return;
+  }
   if (t.id === 'au-intl') { E.setAuto({ intl: t.checked }); saveGame(); render(); }
   if(t.id==='fleet-category'){fleetCategory[tabs.flotila]=t.value;render();return;}
   if (t.id === 'au-maint'||t.id==='garage-auto') { E.setAuto({ maint: t.checked }); if(t.checked&&E.garageInfo().available.length)E.runGarageMaster();saveGame();render();return; }
