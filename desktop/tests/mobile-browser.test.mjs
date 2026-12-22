@@ -1239,6 +1239,23 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#dlg').innerText.includes('1 presmerovaných') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('[data-a=src-save]').click()");
   assert.ok(await ev(`ENGINE.P_(${redirect.pid}).phases[${redirect.i}].sourceId===-101 && ENGINE.S.jobs.find(j=>j.vid===${redirect.vid}).order.materialSiteId===-101 && document.querySelector('#modal').hidden`));
+  await resize(390,844);
+  await ev("ENGINE.S.money=10000000");
+  await go('areal');
+  await ev("document.querySelector('[data-g=areal][data-v=roads]').click();document.querySelector('[data-a=road-buy]').click()");
+  await ev("document.querySelector('#modal [data-a=rd-buy]').click()");
+  assert.equal(await ev("ENGINE.S.roadBases.PO.trucks.length"),4);
+  const roadId=await ev("(()=>{const E=ENGINE,p=E.buildProject('cesta3','PO');Object.assign(p,{status:'offer',src:'client',exp:E.S.t+500,price:2000000,days:300,client:'Cesty'});E.S.market.projects.push(p);return p.id})()");
+  await go('projekty');
+  await ev("document.querySelector('[data-g=projekty][data-v=ponuky]').click()");
+  await ev(`document.querySelector('[data-a=p-accept][data-id="${roadId}"]').click()`);
+  await ev("document.querySelector('#rd-use').click()");
+  await ev("(()=>{const s=document.querySelector('#rd-base');s.value='PO';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  assert.equal(await ev("document.querySelectorAll('[data-rd=trucks]:checked').length"),4);
+  await ev("document.querySelector('#modal [data-a=offer-go]').click()");
+  assert.ok(await ev(`ENGINE.P_(${roadId}).paving.machines.length===7 && document.documentElement.scrollWidth<=innerWidth+1`));
+  await ev("document.querySelector('[data-g=projectPart][data-v=site]').click()");
+  assert.ok(await ev("!!document.querySelector('.earthwork')"));
   assert.deepEqual(errors,[]);
 });
 

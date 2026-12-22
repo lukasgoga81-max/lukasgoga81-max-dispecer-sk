@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'2.1.0',d:'2026-12-22',items:[
+    'Stavby majú posúvateľné karty, filtre a samostatné pohľady na práce, stavenisko a financie.',
+    'Na cestu môžete vopred naplánovať čatu, stroje, sklápače, kamenivo a asfalt. Vybraná technika nastupuje podľa postupu prác.',
+    'V sídle aj na pobočke možno kúpiť cestársku divíziu s obsluhou a voliteľnými závodmi.'
+  ]},
   {v:'2.0.0',d:'2026-12-22',items:[
     'Modelové diaľničné projekty A4 v Poľsku, A1 v Rakúsku a M1 v Maďarsku.',
     'Centrum verejného obstarávania spája stavebné súťaže, sledovanie, koncepty, financovanie a výsledky.',

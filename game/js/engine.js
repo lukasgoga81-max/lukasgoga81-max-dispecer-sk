@@ -3650,7 +3650,7 @@ function dispatchUtilization(days=30){
   return {days:days===7?7:30,rows,total,limited:(S.economy?.rows||[]).length>=1000};
 }
 const winterBound = v => !!v && (S.winter || []).some(w => w.status === 'active' && w.vids?.includes(v.id));
-const autoList = () => S.vehicles.filter(v => v.drv!=null && !model(v).special && !(S.auto.off || []).includes(v.id) && !winterBound(v) && !logisticsVehicle(v) && !mkdVehicle(v) && !industrialVehicleReserved(v)).sort((a, b) => { const pr = S.auto.pri || [], ia = pr.indexOf(a.id), ib = pr.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || a.id - b.id; }).slice(0, autoCap()).map(v => v.id);
+const autoList = () => S.vehicles.filter(v => v.drv!=null&&!pavingOwner(v.id) && !model(v).special && !(S.auto.off || []).includes(v.id) && !winterBound(v) && !logisticsVehicle(v) && !mkdVehicle(v) && !industrialVehicleReserved(v)).sort((a, b) => { const pr = S.auto.pri || [], ia = pr.indexOf(a.id), ib = pr.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || a.id - b.id; }).slice(0, autoCap()).map(v => v.id);
 const isAuto = v => !!(S.auto && S.auto.on && autoList().includes(v.id));
 function setAuto(patch) { S.auto = Object.assign({ on: false, minProfit: 80, maxEmpty: 150, intl: true, maint: true, off: [], strategy: 'profit' }, S.auto || {}, patch); S.auto.strategy=S.auto.strategy==='utilization'?'utilization':'profit'; return ''; }
 function autoPick(vid) {
@@ -4401,7 +4401,7 @@ function acceptWinter(id) {
 function assignWinter(id, idx, vid) {
   const w = (S.winter || []).find(x => x.id === id); if (!w) return '';
   vid = +vid || null;
-  if (vid) { const v = V(vid); if(v?.plantId!=null)return 'Vozidlo patrí výrobnému závodu.';if(roadRentalBound(v))return 'Zimná pohotovosť vyžaduje vlastnú techniku.';if (!v || !v.winter) return 'Vozidlo nemá zimnú výbavu.'; if(v.siteId||v.proj||pendOf(vid))return 'Vozidlo je pridelené na stavbu.'; if(logisticsVehicle(v)||mkdVehicle(v))return 'Vozidlo má zmluvný kontrakt.'; if(calList().some(x=>calLive(x)&&x.keys.includes('v:'+vid)))return 'Vozidlo má rezerváciu v kalendári.'; if (S.winter.some(x => x.status === 'active' && x.vids.includes(vid) && (x !== w || x.vids.indexOf(vid) !== idx))) return 'Vozidlo je už priradené k inej pohotovosti.'; }
+  if (vid) { const v = V(vid); if(v?.plantId!=null)return 'Vozidlo patrí výrobnému závodu.';if(roadRentalBound(v))return 'Zimná pohotovosť vyžaduje vlastnú techniku.';if (!v || !v.winter) return 'Vozidlo nemá zimnú výbavu.'; if(v.siteId||v.proj||pendOf(vid)||pavingOwner(vid))return 'Vozidlo je pridelené na stavbu.'; if(logisticsVehicle(v)||mkdVehicle(v))return 'Vozidlo má zmluvný kontrakt.'; if(calList().some(x=>calLive(x)&&x.keys.includes('v:'+vid)))return 'Vozidlo má rezerváciu v kalendári.'; if (S.winter.some(x => x.status === 'active' && x.vids.includes(vid) && (x !== w || x.vids.indexOf(vid) !== idx))) return 'Vozidlo je už priradené k inej pohotovosti.'; }
   w.vids[idx] = vid; return '';
 }
 function winterCall(w) {
@@ -5573,6 +5573,7 @@ function constructionQuote(p,ph,c=null){
 function constructionMachineCheck(p,ph,m,op,transport={method:'external'}){
   const c=constructionCrew(ph?.crewId),stage=ph&&constructionStage(p,ph);
   if(!c||!stage||!phaseAvailable(p,ph)||ph.mode!=='own')return 'Najprv spustite technologickú etapu vlastnou čatou.';
+  if(m&&pavingOwner(m.id,p.id))return 'Stroj je rezervovaný na inej ceste.';
   if(projectMachines(ph).length>=CONSTRUCTION_MAX_UNITS)return 'Etapa má všetky štyri miesta obsadené.';
   if(ph.concrete&&stage.key==='concrete'&&m?.cat==='tipper')return 'Autodomiešavač vypravte v zásobovaní betónom.';
   if(!constructionMachineFit(m,stage))return 'Nevhodný stroj pre etapu '+stage.n+'.';
@@ -5628,7 +5629,7 @@ function stopConstructionMachine(pid,i,mid=null){
   releaseConstructionMachine(p,ph,mid);return '';
 }
 function autoConstructionMachine(p,ph,c,stage){
-  if(!c.autoEquipment||projectMachines(ph).length>=CONSTRUCTION_MAX_UNITS||ph.autoMachineSkip===stage.i||stage.done>EARTH_EPS&&S.t%15!==0)return;
+  if(p.paving||!c.autoEquipment||projectMachines(ph).length>=CONSTRUCTION_MAX_UNITS||ph.autoMachineSkip===stage.i||stage.done>EARTH_EPS&&S.t%15!==0)return;
   // Výlučne existujúca vlastná technika na mieste. Žiadny automatický nákup, nájom ani platený presun.
   const pool=[...S.machines,...S.vehicles].filter(m=>m.city===p.city&&!m.hire&&m.status==='idle'&&!m.proj&&!m.siteId&&constructionMachineFit(m,stage));
   const units=constructionUnits(ph),baseline=constructionStageQuote(p,ph,c,stage,units).total,candidates=[];
@@ -5641,6 +5642,7 @@ function autoConstructionMachine(p,ph,c,stage){
 }
 function constructionCheck(p,ph,c){
   if(!p||p.status!=='active'||ph?.k!=='build'||ph.done>=ph.qty-EARTH_EPS||ph.subQty||ph.crewId||ph.mode==='own')return 'Fáza už nie je voľná.';
+  if(c&&pavingOwner(c.id,p.id))return 'Čata je rezervovaná na inej ceste.';
   if(c?.members.some(id=>foremanElsewhere(id,p)))return 'Stavbyvedúci čaty riadi inú stavbu.';
   if(!c||c.assignment)return 'Čata nie je voľná.';
   const need=constructionNeed(p,ph);
@@ -6039,6 +6041,10 @@ function acceptProject(id,options=null) {
   const p = S.market.projects.find(x => x.id === id); if (!p||p.exp<=S.t) return 'Ponuka už nie je k dispozícii.';
   if(p.small&&!p.small.won)return 'Najprv vyhrajte ponuku v Malé zákazky.';
   options=options||p.localBuild?.plan||null;const plan=options?projectPlan(p,p.price,options):null;if(options&&!plan)return 'Neplatný cieľ marže alebo rezerva.';
+  if(options?.paving){
+    const err=roadCheck(p,options.paving);if(err)return err;
+    roadApply(p,options.paving);
+  }
   if(plan)p.costPlan=plan;
   S.market.projects = S.market.projects.filter(x => x !== p);
   enableEarthwork(p); activate(p, p.price);
@@ -6285,6 +6291,7 @@ function bid(id, price,options=null) {
   const plan=options?projectPlan(p,price,options):null;if(options&&!plan)return 'Neplatný cieľ marže alebo rezerva.';
   if (price > p.budget) return 'Ponuka nesmie prekročiť predpokladanú hodnotu zákazky.';
   if (price < p.budget * 0.6) return 'Ponuka je mimoriadne nízka – obstarávateľ by ju vylúčil.';
+  if(options?.paving){const issue=roadCheck(p,options.paving);if(issue)return issue;}
   const team=voTeam(p,options?.partners);
   if(!team)return 'Partner nemá kapacitu alebo vhodnú špecializáciu.';
   const security=voSecurity(price,options?.security,team.share),dep=security.deposit;
@@ -6297,6 +6304,7 @@ function bid(id, price,options=null) {
       return {id,name:f.name,share:i ? .15 : .30,scope:f.k};
     });
   }
+  if(options?.paving)roadApply(p,options.paving);
   p.security=security;p.preferPlant=!!options?.prefer;
   if(S.vo)delete S.vo.draft[id];
   if(security.fee)post('zabezpeka','Poplatok za záruku '+p.no,-security.fee);
@@ -6320,6 +6328,10 @@ function resolveTender(p) {
   if(refund)post('zabezpeka', 'Vrátenie zábezpeky – súťaž '+p.no,refund);
   delete p.rivals;
   if(res.won){
+      if(p.paving){
+        const issue=roadCheck(p,p.paving);
+        if(issue){p.pavingDraft=p.paving;delete p.paving;emit('warn',p.n+' · upravte zostavu: '+issue);}
+      }
       activate(p, p.myBid);
       if(p.security?.fee)ecoData(p).other+=p.security.fee;
       voPlants(p);
@@ -8413,6 +8425,7 @@ function ownDig(pid, i, plan) {
   if (!ph || ph.k !== 'dig' || (!phaseAvailable(p, ph)&&!loadingAfterDig(p,ph)) || (ph.mode && ph.mode !== 'own')) return 'Fázu teraz nemožno zadať.';
   if (!plan || !plan.transport) return 'Vyberte stroj a spôsob prepravy.';
   const m = MA(plan.mid), op = P(plan.opId);
+  if(m&&pavingOwner(m.id,p.id))return 'Stroj je rezervovaný na inej ceste.';
   if (!m || m.status !== 'idle' || !m.city || m.hire?.until<=S.t || m.proj || m.siteId || projectMachines(ph).some(x => x.mid === m.id)) return 'Stroj nie je voľný.';
   if(wearOf(m)>=110||componentIssue(m))return componentIssue(m)||'Stroj potrebuje servis.';
   if (!machineFit(m,ph.need)) return 'Stroj nevyhovuje fáze.';
@@ -8441,6 +8454,7 @@ function ownHaul(pid, i, units) {
   for (const u of units) {
     const v = V(u.vid), d = P(u.did); if (!haulTipper(v)) return 'Vyberte sklápač so sklápacím prívesom alebo bez prívesu.';
     if (winterBound(v)) return v.plate + ': Vozidlo je v zimnej pohotovosti.';
+    if(pavingOwner(v.id,p.id))return 'Sklápač je v cestárskej zostave iného projektu.';
     if(v.trl&&busyForQueue(v)&&!P(v.drv)?.lic.includes('CE'))return 'Súprava vyžaduje vodiča s CE.';
     if (vids.has(v.id)) return 'Každý sklápač možno zadať len raz.';
     vids.add(v.id);
@@ -8485,6 +8499,7 @@ function projectVehicleReady(v,p){
 }
 function projectMaterialFit(v,d,p,ph,forecast=null,conflict=null){
   if(!v)return 'Vyberte vozidlo.';
+  if(pavingOwner(v.id,p.id))return 'Sklápač je rezervovaný na inej ceste.';
   const ready=forecast||projectVehicleReady(v,d),home=homeService(v);
   if(!ready)return calendarGuard(calVehicleKeys(v.id,d?.id),Infinity);
   const o={from:ph.from,to:p.city,km:km(ph.from,p.city),eq:ph.eq,w:ph.w,pay:0,dh:96};
@@ -8970,6 +8985,167 @@ function tickVolumeHaul(p, ph, work) {
   tickProjectReleases(p,ph);
   if(projectPhaseFinished(ph))phaseDone(p,ph);
 }
+// Jedna cestárska zostava na pobočku. Závody zostávajú samostatnými prevádzkami.
+const ROAD_KIT=['cat-320','cat-140','wirtgen-w120','vogele-1800','bomag-bw213','hamm-hd90','bucher-citycat'];
+const roadEligible=p=>!!p&&!p.airport&&p.phases.some(ph=>ph.mat==='asphalt')&&p.phases.some(ph=>ph.k==='build');
+function divisionQuote(city,count=4,plants=false){
+  if(!industryCampuses().includes(city)||!Number.isInteger(count)||count<1||count>20)return {error:'Vyberte areál a 1 až 20 sklápačov.'};
+  if(S.roadBases?.[city])return {error:'V areáli už máte cestársku divíziu.'};
+  const items=[...ROAD_KIT,...Array(count).fill('man-tgs-41')];
+  const jobs=['stavbyveduci','stavmajster',...Array(CONSTRUCTION_KITS.heavy.workers).fill('stavprac')];
+  const existing=materialsState().owned.filter(f=>f.city===city);
+  const build=plants?['quarry','asphalt'].filter(k=>!existing.some(f=>f.type===k)):[];
+  if(build.length&&(isForeign(city)||!isBase(city)))return {error:'Výrobné závody vyžadujú slovenskú pobočku.'};
+  const plantUnits=[];
+  for(const type of build)for(const role of PLANT_TYPES[type].filter(k=>PLANT_ROLES[k].required)){
+    const modelId=type==='quarry'?(role==='dig'?'cat-330':'volvo-l120h'):PLANT_PACKAGE[role][0];
+    const m=D.MI[modelId],n=Math.ceil(D.FACILITY_TYPES[type].rate/plantModelCapacity(m));
+    for(let i=0;i<n;i++)plantUnits.push({type,role,modelId});
+  }
+  if(build.includes('asphalt'))jobs.push('vyrobar');
+  const tech=items.concat(plantUnits.map(x=>x.modelId)).reduce((sum,k)=>sum+D.MI[k].price,0),kit=CONSTRUCTION_KITS.heavy.price;
+  const facilities=build.reduce((n,k)=>n+D.FACILITY_TYPES[k].price,0),fee=(items.length+jobs.length+plantUnits.length)*2*adFee();
+  const salary=jobs.reduce((n,k)=>n+OFFICE[k].sal,0)+(ROAD_KIT.length+plantUnits.length)*1600+count*1750;
+  return {items,jobs,build,plantUnits,tech,facilities,fee,kit,salary,total:tech+facilities+kit+fee,token:[city,count,build.join(','),tech,kit,fee,facilities].join('|')};
+}
+function buyRoadBase(city,count,plants,token){
+  const q=divisionQuote(city,count,plants);
+  if(q.error)return q.error;
+  if(q.token!==token)return 'Cena sa zmenila, obnovte kalkuláciu.';
+  if(S.money<q.total)return 'Na zriadenie divízie nemáte dostatok peňazí.';
+  const members=q.jobs.map(job=>{const p=genOffice(job);p.sal=OFFICE[job].sal;S.staff.push(p);return p.id;});
+  const err=saveConstructionCrew('Cestári · '+cn(city),'heavy',members.filter(id=>P(id).job!=='vyrobar'),null,{speciality:'roads'});
+  if(err){S.staff=S.staff.filter(p=>!members.includes(p.id));return err;}
+  const plan={crew:constructionCrews().at(-1).id,machines:[],trucks:[],sources:{}};
+  for(const key of q.items){
+    const a=addAsset(D.MI[key],null,city),machine=a.cat==='machine';
+    const p=machine?genPerson('operator',['B','STROJ']):genPerson('driver',['B','C1','C','CE']);
+    p.sal=machine?1600:1750;S.staff.push(p);
+    if(machine){a.op=p.id;plan.machines.push(a.id);}
+    else{a.drv=p.id;plan.trucks.push(a.id);}
+  }
+  post('nakup','Cestárska technika · '+cn(city),-q.tech);
+  post('ostatne','Nábor cestárskej divízie · '+cn(city),-q.fee);
+  for(const k of q.build){
+    buyMaterialFacility(k,city);
+    const f=materialsState().owned.find(x=>x.city===city&&x.type===k);
+    for(const u of q.plantUnits.filter(x=>x.type===k)){
+      const a=addAsset(D.MI[u.modelId],null,city),op=genPerson('operator',['B','STROJ']);
+      op.sal=1600;S.staff.push(op);bindPlantUnit(f,plantFleet(f),u.role,a,op);
+    }
+    if(k==='asphalt'){
+      industryAssign(f.id,members.find(id=>P(id).job==='vyrobar'));
+      f.producing=true;
+    }
+  }
+  for(const f of materialsState().owned.filter(f=>f.city===city)){
+    if(f.type==='quarry')plan.sources.gravel=f.id+'|stone32';
+    if(f.type==='asphalt')plan.sources.asphalt=f.id+'|asphalt';
+  }
+  (S.roadBases??={})[city]=plan;return '';
+}
+function pavingOwner(id,except){
+  return (S.projects||[]).find(p=>p.status==='active'&&p.id!==except&&p.paving&&
+    (p.paving.crew===id||p.paving.machines.includes(id)||p.paving.trucks.includes(id)));
+}
+function roadChoices(p){
+  const ph=p.phases.find(x=>x.k==='dig'),build=p.phases.find(x=>x.k==='build');
+  const stages=constructionStages(p,build);
+  const machines=S.machines.filter(m=>!m.plantId&&(ph&&machineFit(m,ph.need)||stages.some(s=>constructionMachineFit(m,s))));
+  const sources={};
+  for(const x of p.phases)if(x.k==='material'&&['gravel','asphalt'].includes(x.mat)){
+    sources[x.mat]=sourceOptions(p,x).filter(o=>!isForeign(materialSite(o.id).city));
+  }
+  return {machines,trucks:S.vehicles.filter(v=>haulTipper(v)&&!v.plantId&&!winterBound(v)&&!contractBound(v)&&!serviceFleet(v)),
+    crews:constructionCrews().filter(c=>CONSTRUCTION_KITS[c.kit].level>=constructionNeed(p,build).level),sources};
+}
+function roadCheck(p,r){
+  if(!roadEligible(p)||!r||!Array.isArray(r.machines)||!Array.isArray(r.trucks))return 'Neplatný cestný projekt.';
+  const q=roadChoices(p);
+  for(const [ids,pool] of [[[r.crew],q.crews],[r.trucks,q.trucks],[r.machines,q.machines]]){
+    if(new Set(ids).size!==ids.length||ids.some(id=>!pool.some(x=>x.id===id)))return 'Neplatná alebo nedostupná technika či čata. Skontrolujte výber.';
+    for(const id of ids){const owner=pavingOwner(id,p.id);if(owner)return 'Zostava už pracuje na projekte '+owner.n+'.';}
+  }
+  const c=constructionCrew(r.crew);
+  if(c.assignment&&c.assignment.pid!==p.id)return 'Čata už pracuje inde.';
+  if(!r.trucks.length)return 'Vyberte aspoň jeden sklápač.';
+  if(r.trucks.some(id=>!P(V(id)?.drv)))return 'Priraďte vodiča každému vybranému sklápaču.';
+  if([...r.trucks,...r.machines].some(id=>{
+    const a=constructionAsset(id);return (a.proj&&a.proj!==p.id)||(a.siteId&&a.siteId!==p.id);
+  }))return 'Technika pracuje na inej stavbe.';
+  const dig=p.phases.find(x=>x.k==='dig'&&x.done<x.qty);
+  if(dig&&!r.machines.some(id=>machineFit(MA(id),dig.need)))return 'Vyberte vhodné rýpadlo.';
+  for(const [mat,opts] of Object.entries(q.sources)){
+    if(r.sources?.[mat]&&!opts.some(o=>o.id+'|'+o.grade===r.sources[mat]))return 'Zvolený závod ešte nie je pripravený alebo nemá vhodný produkt.';
+  }
+  return '';
+}
+function roadApply(p,r){
+  p.paving={crew:r.crew,trucks:r.trucks.slice(),machines:r.machines.slice(),sources:{...r.sources},notice:''};
+  p.roadAuto=false;
+}
+function roadAssign(pid,r){
+  const p=P_(pid);if(p?.status!=='active')return 'Projekt už nie je aktívny.';
+  if(!r){delete p.paving;delete p.pavingDraft;return '';}
+  const err=roadCheck(p,r);if(err)return err;
+  delete p.pavingDraft;roadApply(p,r);roadRun(p);return '';
+}
+function roadRun(p){
+  const r=p.paving;if(!r||p.status!=='active'||p.team?.ready>S.t)return;
+  const issues=new Set(),transport={method:'external'};
+  const dig=p.phases.find(x=>x.k==='dig'),haul=p.phases.find(x=>x.k==='haul'),build=p.phases.find(x=>x.k==='build');
+  const machines=r.machines.map(MA).filter(Boolean);
+  function operator(m){
+    return [P(m.op),...S.staff].find(o=>machineOperator(o,m)&&!o.busy&&!o.absent&&!logisticsDriver(o)&&!calList().some(z=>calLive(z)&&z.keys.includes('p:'+o.id)));
+  }
+  function deploy(ph,m){
+    if(m.proj===p.id||m.siteId===p.id)return;
+    const op=operator(m);
+    const err=!op?'Chýba strojník.':ph.k==='dig'?ownDig(p.id,ph.i,{mid:m.id,opId:op.id,transport}):assignConstructionMachine(p.id,ph.i,m.id,op.id,transport);
+    if(err)issues.add(assetName(m)+' · '+err);
+  }
+  if(dig&&(!dig.mode||dig.mode==='own')&&(phaseAvailable(p,dig)||loadingAfterDig(p,dig))){
+    for(const m of machines)if(machineFit(m,dig.need))deploy(dig,m);
+  }
+  if(build&&!build.crewId&&!build.mode&&!build.subQty&&build.done<build.qty){
+    const err=assignConstruction(p.id,build.i,r.crew);if(err)issues.add(err);
+  }
+  if(build?.crewId===r.crew&&phaseAvailable(p,build)){
+    const stage=constructionStage(p,build);
+    for(const m of machines)if(constructionMachineFit(m,stage)&&projectMachines(build).length<CONSTRUCTION_MAX_UNITS)deploy(build,m);
+  }
+  const materials=[];
+  for(const ph of p.phases){
+    if(ph.k!=='material'||ph.eq!=='tipper'||!phaseAvailable(p,ph)||subcontractLeft(ph)<1)continue;
+    const src=r.sources[ph.mat];
+    if(src&&src!==ph.sourceId+'|'+ph.grade){
+      const [id,grade]=src.split('|'),err=setProjectSupplier(p.id,ph.i,+id,grade);
+      if(err){issues.add(err);continue;}
+    }
+    materials.push(ph);
+  }
+  const available=r.trucks.map(V).filter(v=>v&&v.status==='idle'&&v.city&&haulTipper(v)&&!contractBound(v)&&!winterBound(v)&&!pendOf(v.id)&&!serviceFleet(v)&&!v.siteId&&!v.proj&&v.plantId==null);
+  const needsHaul=haul&&phaseAvailable(p,haul)&&(!haul.mode||haul.mode==='own')&&!haul.subQty;
+  const section=roadSections(p);
+  const wants=ph=>subcontractLeft(ph)>=1&&(ph!==section?.asphalt||ph.done+ph.transit+(ph.queued||0)+(ph.subQty||0)<Math.floor(ph.qty*section.prepared/10+EARTH_EPS));
+  for(const v of available){
+    const d=P(v.drv);if(!d||d.busy||d.absent){issues.add(v.plate+' · chýba voľný vodič.');continue;}
+    if(needsHaul&&(!haul.res?.tippers?.length||!materials.some(wants)||haul.res.tippers.length<Math.max(1,r.trucks.length-1))){
+      const err=ownHaul(p.id,haul.i,[{vid:v.id,did:d.id}]);if(!err)continue;
+      issues.add(err);
+    }
+    if(!projectWorkNow(p))continue;
+    for(const ph of materials.filter(wants)){
+      const err=materialRun(p.id,ph.i,v.id,d.id);
+      if(!err)break;
+      issues.add(err);
+    }
+  }
+  if(!available.length&&!r.trucks.some(id=>V(id)?.proj===p.id||S.jobs.some(j=>j.vid===id&&j.order?.projectId===p.id))&&(needsHaul||materials.some(wants)))issues.add('Čaká na sklápače.');
+  if(machines.length!==r.machines.length||r.trucks.some(id=>!V(id)))issues.add('Technika bola vyradená. Upravte zostavu.');
+  r.notice=[...issues].slice(0,3).join(' ');
+}
+
 function roadSections(p){
   const ph=p?.phases.find(x=>x.k==='build'),asphalt=p?.phases.find(x=>x.mat==='asphalt');
   if(!p?.roadV2||!ph)return null;
@@ -8977,12 +9153,12 @@ function roadSections(p){
   const prepared=Math.floor(Math.min(1,...before.map(x=>x.done/Math.max(EARTH_EPS,x.qty)))*10+EARTH_EPS);
   return {prepared,laid:surface?Math.min(10,Math.floor(surface.done/Math.max(EARTH_EPS,surface.qty)*10+EARTH_EPS)):0,asphalt,auto:!!p.roadAuto};
 }
-function setRoadSupply(pid,on){const p=P_(pid);if(p?.status!=='active'||!roadSections(p)?.asphalt)return 'Projekt nemá asfaltovú fázu.';p.roadAuto=!!on;return '';}
+function setRoadSupply(pid,on){const p=P_(pid);if(p?.paving)return 'Zásobovanie riadi cestárska zostava.';if(p?.status!=='active'||!roadSections(p)?.asphalt)return 'Projekt nemá asfaltovú fázu.';p.roadAuto=!!on;return '';}
 function tickRoadSupply(p){
   if(!p.roadAuto||!officeDuty('dispecer').length||!projectWorkNow(p))return;
   const r=roadSections(p),ph=r?.asphalt;
   if(!ph||!phaseAvailable(p,ph)||ph.done+ph.transit+(ph.queued||0)+(ph.subQty||0)>=Math.floor(ph.qty*r.prepared/10+EARTH_EPS))return;
-  const vs=S.vehicles.filter(v=>v.status==='idle'&&v.city&&!contractBound(v)&&!pendOf(v.id)&&!serviceFleet(v)).sort((a,b)=>km(a.city,ph.from)-km(b.city,ph.from));
+  const vs=S.vehicles.filter(v=>v.status==='idle'&&v.city&&!pavingOwner(v.id,p.id)&&!contractBound(v)&&!pendOf(v.id)&&!serviceFleet(v)).sort((a,b)=>km(a.city,ph.from)-km(b.city,ph.from));
   for(const v of vs){const d=assignedDriver(v);if(d&&!mkdDriver(d)&&!logisticsDriver(d)&&!projectMaterialFit(v,d,p,ph)&&!materialRun(p.id,ph.i,v.id,d.id))return;}
 }
 function tickProjects() {
@@ -8996,7 +9172,9 @@ function tickProjects() {
   if(S.t%180===0&&S.market.tenders.length<16&&S.market.tenders.filter(t=>!t.myBid).length<12)genTender();
   for (const p of S.projects || []) {
     if (p.status !== 'active') continue;
-    tickPublicAmendments(p);if(S.t%10===0)tickRoadSupply(p);
+    tickPublicAmendments(p);
+    if(p.paving){if(S.t%5===0)roadRun(p);}
+    else if(S.t%10===0)tickRoadSupply(p);
     if(p.costPlan&&S.t%60===0)projectBudgetWarning(p);
     const work = projectWorkNow(p);
     for (const ph of p.phases) {
@@ -11603,6 +11781,7 @@ function deliveryCandidate(p,ph,selection){
   return best;
 }
 function managementKind(p,ph){
+  if(p.paving)return null;
   if(p.foreman&&p.costPlan?.scenario==='own'&&ph.k==='material')return 'delivery';
   const scenario=p.costPlan?.scenario||'sub';
   if(ph.k==='build'&&['mixed','own'].includes(scenario))return 'crew';
@@ -12352,7 +12531,7 @@ window.ENGINE = {
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, assignPermanent, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, foremanStatus, setForeman, managementInfo, setManagement, runManagement, managementResolve,
-  CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, localBuildQuote, localExtraQuote, localExtraAccept, tempConstructionHire, tempConstructionExtend, tempConstructionList, constructionDepot, constructionDepotBuild, constructionStages, constructionStage, constructionReadiness, roadSections, setRoadSupply, concreteInfo, concreteSources, setConcretePlan, clearConcretePlan, concreteDispatchQuote, concreteDispatch, CONSTRUCTION_MAX_UNITS, constructionUnits, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
+  roadEligible,roadChoices,roadAssign,roadCheck,divisionQuote,buyRoadBase,CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, localBuildQuote, localExtraQuote, localExtraAccept, tempConstructionHire, tempConstructionExtend, tempConstructionList, constructionDepot, constructionDepotBuild, constructionStages, constructionStage, constructionReadiness, roadSections, setRoadSupply, concreteInfo, concreteSources, setConcretePlan, clearConcretePlan, concreteDispatchQuote, concreteDispatch, CONSTRUCTION_MAX_UNITS, constructionUnits, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   fleetVehicleType,plantPackageQuote,buyPlantPackage,plantInfo,plantOptions,plantAssign,plantRelease,plantMode,quarryMix,quarryUpgrade,plantProjectVehicle,plantProjectFit,plantProjectDriver,projectSupplierEditable,plantProjectOptions,QUARRY_GRADES,
   FACTORY_MARKETS, DAILY_SALE_LIMIT, saleRemaining, quarrySales, quarrySalesSet, materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, haulTipper, soilHandling, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, siteReport, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, loadingAfterDig, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, materialDispatchPlan, dispatchMaterials, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
