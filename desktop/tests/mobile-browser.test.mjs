@@ -1220,6 +1220,15 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("document.querySelector('#bidpct').innerText.includes('15') && document.querySelector('#dlg').getBoundingClientRect().width<=innerWidth+1"));
   await ev("document.querySelector('[data-a=vo-10]').click();document.querySelector('[data-a=b-go]').click()");
   assert.ok(await ev("ENGINE.S.market.tenders.some(t=>t.myBid && t.deposit>0 && t.bidScore) && document.querySelector('#modal').hidden && document.documentElement.scrollWidth<=innerWidth+1"));
+  await go('vo');
+  await ev("document.querySelector('[data-g=vo][data-v=open]').click()");
+  await ev("document.querySelector('[data-a=vo-watch]').click();document.querySelector('[data-a=p-bid]').click()");
+  assert.ok(await ev("!!document.querySelector('#vo-sec') && document.documentElement.scrollWidth<=innerWidth+1"));
+  await ev("document.querySelector('[data-a=vo-draft]').click()");
+  assert.ok(await ev("Object.keys(ENGINE.S.vo.draft).length===1 && document.querySelector('#modal').hidden"));
+  await ev("document.querySelector('[data-g=vo][data-v=team]').click();document.querySelector('[data-a=vo-rules]').click()");
+  assert.ok(await ev("document.querySelector('#vo-mode').value==='off'"));
+  await ev("document.querySelector('#modal [data-a=mclose]').click()");
   // An active material phase can change its source and move an unloaded truck's reservation.
   const redirect=await ev(`(()=>{const E=ENGINE,s=E.newState({id:'redirect-test'},{name:'Presmerovanie test',hq:'PO',ico:'12345678'},{money:2000000,items:[['man-tgs-41']],staff:[['driver',['B','C1','C']]]},'normalna','free');E.setSimulationSpeed(0);s.tut={done:true};s.settings.evPopup=false;const p=E.buildProject('plocha','PO');p.status='active';s.projects.push(p);const ph=p.phases.find(x=>x.mat==='gravel');ph.w=10;ph.qty=3;let r=E.setProjectSupplier(p.id,ph.i,-105,'stone32');if(r)throw Error(r);const v=s.vehicles[0];r=E.materialRun(p.id,ph.i,v.id,v.drv);if(r)throw Error(r);return {pid:p.id,i:ph.i,vid:v.id}})()`);
   await go('projekty');await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");

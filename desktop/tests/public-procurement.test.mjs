@@ -55,3 +55,37 @@ for(const win of [true,false])test('VO: deposit returned exactly once after relo
  assert.equal(E.S.ledger.filter(x=>x.cat==='zabezpeka').length,2);
  assert.equal(E.S.projects.filter(x=>x.id===p.id).length,Number(win));
 });
+
+test('VO 2.0 – centrum, záruka, načítanie, vyrovnanie a rámec',()=>{
+ const {E,S}=fixture(),list=E.voOpen(),p=list[0];
+ assert.equal(list.filter(x=>x.civic!=null).length,8);
+ assert.equal(E.voOpen().length,list.length);
+ for(const x of list){
+   const q=E.voAnalyse(x,x.budget);
+   assert.ok(q.rows.every(a=>Number.isFinite(a.capital)&&a.days>0),x.n);
+ }
+ const money=S.money;
+ assert.ok(E.bid(p.id,p.budget,{security:'line'}));
+ assert.equal(S.money,money);
+ assert.equal(E.voAction('line'),'');
+ assert.equal(E.bid(p.id,p.budget,{security:'line',partners:['terra']}),'');
+ assert.equal(p.deposit,0);
+ assert.equal(p.team.share,.7);
+ assert.equal(E.voSecurity(0).held,p.security.amount);
+ assert.equal(S.money,money-5000-p.security.fee);
+ p.rivals=[{name:'Firma',price:p.budget,score:{total:100}}];p.bidUntil=S.t+1;
+ E.S=E.migrate(JSON.parse(JSON.stringify(S)));E.step();
+ assert.equal(E.voSecurity(0).held,0);
+ assert.equal(E.S.tenderResults[0].refund,0);
+});
+test('VO 2.0 – rozpočtár nepodáva bez schválenia a platí limit portfólia',()=>{
+ const {E,S}=fixture(),v=E.voState();
+ E.voOpen();
+ for(const role of Object.keys(E.VO_ROLES))assert.equal(E.voAction('role',role),'');
+ assert.equal(E.voSet({...v.policy,min:0,margin:0,cash:0,limit:1,mode:'review'}),'');
+ S.t=359;E.step();
+ assert.ok(Object.keys(v.draft).length);
+ assert.ok(!E.voList().some(x=>x.myBid));
+ v.policy.mode='auto';S.t=719;E.step();
+ assert.equal(E.voList().filter(x=>x.myBid).length,1);
+});

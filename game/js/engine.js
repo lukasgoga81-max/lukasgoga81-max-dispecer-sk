@@ -5985,7 +5985,7 @@ function advanceMotorway(p){
   if(amount>0)billPublicProject(p.id,amount);
   x.completed=p.phases;
   for(const r of S.management?.requests||[])if(r.pid===p.id&&r.status==='pending'){r.status='obsolete';r.closed=S.t;}
-  loadMotorwayStage(p,c.index+1);
+  loadMotorwayStage(p,c.index+1);voPlants(p);
   p.roadPlan=motorwayRoad(p);
   emit('info',p.n+' · etapa '+(c.index+1)+'/'+c.stages.length+' · '+c.stages[c.index].n+'. Vyberte vlastné kapacity alebo subdodávky.');
   return true;
@@ -6061,13 +6061,172 @@ function tenderProfile(p,board=ranking()){
     onTime++;if(x.type===p.type)similar++;
   }
   const pos=board.find(x=>x.me)?.pos||board.length||1;
-  return {rep:S.rep,pos,onTime,similar,late,failed,refs:Math.max(0,Math.min(15,7+Math.min(8,onTime*1.35+similar*.65)-late*1.5-failed*3))};
+  return {rep:S.rep,pos,onTime,similar,late,failed,
+    equipment:Math.min(10,8-Math.min(4,p.minMachines||0)+S.machines.filter(m=>!m.hire).length*2+S.vehicles.filter(haulTipper).length),
+    deadlines:Math.max(0,Math.min(10,7+onTime-late-2*failed)),
+    finance:Math.max(0,Math.min(5,Math.round(S.money/Math.max(1,p.budget*.02)))),refs:Math.max(0,Math.min(15,7+Math.min(8,onTime*1.35+similar*.65)-late*1.5-failed*3))};
 }
+const VO_ROLES={scout:['Špecialista VO',1800],budget:['Rozpočtár',2200],prep:['Prípravár stavieb',2100],legal:['Zmluvný manažér',2400],director:['Riaditeľ divízie',3600]};
+const VO_CIVIC=[
+ ['Nemocnica','BA','bytovy','Operačné sály a zdravotnícke rozvody'],
+ ['Školský areál','PO','bytovy','Učebne, telocvičňa a kolaudácia'],
+ ['Mestské nájomné byty','KE','bytovy','Bytové jadrá a dokončovacie práce'],
+ ['Vodovod a kanalizácia','ZA','protipovoden','Pokládka potrubia a tlakové skúšky'],
+ ['Priehrada','BB','protipovoden','Hrádza a bezpečnostný prepad'],
+ ['Obnova cesty I. triedy','TN','cesta3','Výmena vozovky a značenia'],
+ ['Obnova cesty II. triedy','TT','cesta3','Sanácia podložia a asfaltovanie'],
+ ['Letná údržba ciest','NR','cesta3','Opravy výtlkov a čistenie krajníc']
+];
+function voState(){
+  return S.vo??={watch:{},draft:{},staff:{},civic:[],retry:{},policy:{mode:'off',country:'all',min:500000,max:50000000,margin:20,limit:3,cash:2000000,own:false,security:'cash'}};
+}
+function voList(){
+  return [...S.market.tenders,...(S.east?.offers||[]),...(S.motorways?.offers||[]),...(S.airBoard?.offers||[]),...(S.investments?.offers||[]),...voState().civic];
+}
+function voOpen(){
+  motorwayOffers();airportOffers();investmentRefresh();
+  const v=voState();
+  VO_CIVIC.forEach(([name,city,type,work],i)=>{
+    if(v.retry[i]>S.t||v.civic.some(p=>p.civic===i)||S.projects.some(p=>p.civic===i&&p.status==='active'))return;
+    const p=buildProject(type,city),factor=[5,3,2,2,6,3,2,1][i];
+    for(const ph of p.phases){
+      ph.qty*=factor;ph.subPrice*=factor;ph.subDays*=factor;
+    }
+    p.phases.at(-1).n=work;
+    const est=p.phases.reduce((a,x)=>a+x.subPrice,0);
+    v.civic.push({...p,src:'state',civic:i,n:name+' · '+cn(city),client:'Verejný investor · '+cn(city),no:'VO-M-'+p.id,est,budget:Math.ceil(est*1.6/1000)*1000,days:factor*120,minRep:40+factor*5,minMachines:factor>2?2:1,bidUntil:S.t+(4+i)*1440});
+  });
+  const list=voList();
+  for(const p of list)p.voStart??=S.t;
+  return list;
+}
+function voSecurity(price,method='cash',share=1){
+  const amount=round(price*.02*share,10),held=voList().reduce((a,p)=>a+(p.security?.method==='line'?p.security.amount:0),0);
+  const limit=voState().line||0;
+  const fee=money2(amount*(method==='cash'?0:method==='line'?.01:.015));
+  return {method,amount,fee,deposit:method==='cash'?amount:0,limit,held};
+}
+function voTeam(p,ids=[]){
+  if(!Array.isArray(ids)||ids.length>2||new Set(ids).size!==ids.length)return null;
+  const firms=ids.map(id=>SUB_PARTNERS.find(f=>f.id===id));
+  if(firms.some(f=>!f||!p.phases.some(ph=>f.k.includes(ph.k))||subCapacity(f.id)>=f.cap))return null;
+  return {ids:[...ids],share:[1,.7,.55][ids.length],refs:firms.reduce((n,f)=>n+f.rep/100,0)};
+}
+function voCheck(p){
+  if(STATE_LVL[p.type]&&!unlocked(STATE_LVL[p.type]))return lockMsg(STATE_LVL[p.type]);
+  if(S.rep<p.minRep)return 'Potrebná reputácia '+p.minRep+' %';
+  if(S.machines.filter(m=>!m.hire).length<p.minMachines)return 'Vlastné stroje · min. '+p.minMachines;
+  return '';
+}
+function voAnalyse(p,price){
+  const q=projectComparison(p,price),weather=roadFactor(CITY[p.city].kraj);
+  const plants=p.phases.filter(ph=>ph.k==='material').map(ph=>{
+    const o=sourceOptions(p,ph).filter(o=>o.own).sort((a,b)=>a.distance-b.distance)[0];
+    if(!o)return null;
+    const f=materialSite(o.id);
+    return {...o,i:ph.i,name:f.name,rate:plantPlan(f).rate,stock:availableMaterial(f,o.grade),need:ph.qty*ph.w};
+  }).filter(Boolean);
+  const stages=p.corridor?p.corridor.stages.map(x=>x.phases||p.phases):[p.phases];
+  const rows=['own','mixed','sub'].map(k=>{
+    const ready=k==='own'?q.ownReady:k==='mixed'?q.crewReady:true;
+    const days=Math.ceil(stages.reduce((n,phases)=>n+phases.reduce((d,ph)=>{
+      const own=k==='own'||k==='mixed'&&ph.k==='build';
+      const minutes=own&&!p.corridor?q.details[ph.i]?.minutes:null;
+      return d+(minutes!=null?minutes/480:Math.max(1,ph.subDays||1));
+    },0),0)/weather.spd);
+    return {k,ready,days,cost:q[k],capital:Math.max(0,Math.ceil(q[k]*Math.min(1,30/days)-price*.1))};
+  });
+  return {rows,plants,weather:weather.w?.n||"—",recommended:rows.filter(r=>r.ready&&r.days<=p.days).sort((a,b)=>a.cost-b.cost)[0]?.k};
+}
+function voPlants(p){
+  if(!p.preferPlant)return;
+  for(const ph of p.phases)if(ph.k==='material'){
+    const o=sourceOptions(p,ph).find(x=>x.own&&x.stock>0);
+    if(o)setProjectSupplier(p.id,ph.i,o.id,o.grade);
+  }
+}
+function voSet(policy){
+  if(!['off','review','auto'].includes(policy.mode)||!['all','SK','CZ'].includes(policy.country)||!['cash','bank','line'].includes(policy.security)||
+    !['min','max','margin','cash','limit'].every(k=>Number.isSafeInteger(policy[k])&&policy[k]>=0)||policy.max<policy.min||policy.margin>50||!policy.limit)return 'Skontrolujte rozsah cien, rezervu, limit a maržu (0–50 %).';
+  voState().policy={...policy};return '';
+}
+function voAction(key,id){
+  const v=voState();
+  if(key==='watch'){if(v.watch[id])delete v.watch[id];else v.watch[id]=true;}
+  if(key==='role'&&Object.hasOwn(VO_ROLES,id)){
+    if(v.staff[id])delete v.staff[id];
+    else{
+      const fee=VO_ROLES[id][1];
+      if(S.money<fee)return 'Chýbajú peniaze na prvých 30 dní.';
+      post('mzdy',VO_ROLES[id][0],-fee);v.staff[id]=S.t+43200;
+    }
+  }
+  if(key==='line'&&!v.line){
+    if(S.money<5000)return 'Chýba 5 000 € na zriadenie rámca.';
+    post('zabezpeka','Zriadenie záručného rámca',-5000);v.line=2000000;
+  }
+  return '';
+}
+function voSettle(p){
+  if(!p.team||p.team.settled)return;
+  p.team.settled=true;
+  const result=p.billed-projectEconomy(p).cost;
+  p.team.transfer=money2(result*(1-p.team.share));
+  for(const m of p.team.members)m.transfer=money2(result*m.share);
+  post('trzby-projekty','Vyrovnanie združenia · '+p.no,-p.team.transfer);
+  ecoData(p).other+=p.team.transfer;
+}
+function voTick(){
+  const v=S.vo;if(!v)return;
+  for(const p of v.civic.slice())if(p.bidUntil<=S.t){
+    v.civic=v.civic.filter(x=>x!==p);v.retry[p.civic]=S.t+14400;resolveTender(p);
+  }
+  if(S.t%60)return;
+  for(const [id,due] of Object.entries(v.staff))if(due<=S.t){
+    const [name,pay]=VO_ROLES[id];
+    if(S.money<pay){delete v.staff[id];emit('warn',name+' · chýba mzda, spolupráca skončila.');}
+    else{post('mzdy',name,-pay);v.staff[id]+=43200;}
+  }
+  const rules=v.policy,staff=v.staff;
+  const offers=staff.scout&&S.t%1440===0?voOpen():voList();
+  for(const p of offers){
+    if(p.myBid||p.bidUntil<=S.t)continue;
+    const left=p.bidUntil-S.t;
+    if(v.watch[p.id]||v.draft[p.id]){
+      const mark=[120,1440,10080].find(t=>left<=t);
+      if(mark&&mark!==(p.voMark||0)){emit('warn',p.n+' · uzávierka '+fmtT(p.bidUntil));p.voMark=mark;}
+    }
+    if(!staff.scout||rules.mode==='off'||p.budget<rules.min||p.budget>rules.max||rules.country!=='all'&&countryOf(p.city)!==rules.country||voCheck(p))continue;
+    v.watch[p.id]=true;
+    if(!staff.budget||v.draft[p.id]&&!v.draft[p.id].auto||S.t%360!==0)continue;
+    const price=round(p.budget*.9,100),a=voAnalyse(p,price),k=a.recommended;
+    if(!k||rules.own&&!a.plants.some(x=>x.stock>0))continue;
+    const row=a.rows.find(x=>x.k===k),sec=voSecurity(price,rules.security);
+    if(price-row.cost*1.1-sec.fee<price*rules.margin/100)continue;
+    const draft={price,scenario:k,margin:rules.margin,reserve:10,security:rules.security,prefer:rules.own,auto:true};
+    v.draft[p.id]=draft;
+    if(rules.mode!=='auto'||!Object.keys(VO_ROLES).every(id=>staff[id]))continue;
+    const live=S.projects.filter(x=>x.status==='active'),pending=offers.filter(x=>x.myBid);
+    if(live.length+pending.length>=rules.limit||k!=='sub'&&(live.length||pending.length))continue;
+    if(S.money-sec.deposit-sec.fee-row.capital-pending.reduce((n,x)=>n+(x.voCapital||0),0)<rules.cash)continue;
+    const err=bid(p.id,price,draft);
+    if(!err)p.voCapital=row.capital;
+    else draft.reason=err;
+  }
+  if(staff.legal)for(const p of S.projects)if(p.status==='active'&&p.src==='state'&&p.deadline-S.t<=10080&&p.legalNotice!==p.deadline){
+    emit('warn',p.n+' · termín '+fmtT(p.deadline)+'. Skontrolujte dodatky a možné sankcie.');p.legalNotice=p.deadline;
+  }
+}
+
 function tenderScore(p,price,profile=tenderProfile(p)){
-  const cost=money2(Math.max(0,55-Math.max(0,(price-round(p.budget*.85,100))/p.budget)*100));
-  const reliability=money2(Math.max(0,Math.min(100,profile.rep))*.25);
-  const references=money2(profile.refs),position=Math.max(0,6-profile.pos);
-  return {cost,reliability,references,position,total:money2(cost+reliability+references+position)};
+  const cost=money2(Math.max(0,30-Math.max(0,(price-round(p.budget*.85,100))/p.budget)*100));
+  const reliability=money2(Math.max(0,Math.min(100,profile.rep))*.15);
+  const references=money2(Math.min(30,profile.refs*2+(p.team?.refs&&profile.onTime!=null?p.team.refs:0)));
+  const position=Math.max(0,6-profile.pos);
+  const equipment=profile.equipment??Math.min(10,6+Math.floor(profile.refs/3));
+  const deadlines=profile.deadlines??Math.min(10,Math.floor(profile.rep/10));
+  const finance=profile.finance??Math.min(5,Math.round(profile.rep/20));
+  return {cost,reliability,references,position,equipment,deadlines,finance,total:money2(cost+reliability+references+equipment+deadlines+finance)};
 }
 function tenderRivals(p,board){
   // Stable field across reloads. Every contractor uses the same published scale.
@@ -6100,7 +6259,7 @@ function tenderEvaluation(p,settle=false){
   return {won,mine,rival:best.score,best:best.price,rivalName:best.name,rivalId:best.cid??null,bidders:rivals.length+1};
 }
 function bid(id, price,options=null) {
-  const p = S.market.tenders.find(x => x.id === id)||S.east?.offers.find(x=>x.id===id)||S.motorways?.offers.find(x=>x.id===id)||S.airBoard?.offers.find(x=>x.id===id)||S.investments?.offers.find(x=>x.id===id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
+  const p = S.market.tenders.find(x => x.id === id)||S.east?.offers.find(x=>x.id===id)||S.motorways?.offers.find(x=>x.id===id)||S.airBoard?.offers.find(x=>x.id===id)||S.investments?.offers.find(x=>x.id===id)||S.vo?.civic.find(x=>x.id===id); if (!p||S.t>=p.bidUntil) return 'Súťaž už nie je otvorená.';
   if (p.myBid) return 'Ponuku ste už podali.';
   if (STATE_LVL[p.type] && !unlocked(STATE_LVL[p.type])) return lockMsg(STATE_LVL[p.type]);
   if (S.rep < p.minRep) return `Súťaž vyžaduje spoľahlivosť aspoň ${p.minRep} %.`;
@@ -6110,28 +6269,47 @@ function bid(id, price,options=null) {
   const plan=options?projectPlan(p,price,options):null;if(options&&!plan)return 'Neplatný cieľ marže alebo rezerva.';
   if (price > p.budget) return 'Ponuka nesmie prekročiť predpokladanú hodnotu zákazky.';
   if (price < p.budget * 0.6) return 'Ponuka je mimoriadne nízka – obstarávateľ by ju vylúčil.';
-  const dep = round(price * 0.02, 10);
-  if (S.money - dep < -bankInfo().overdraft) return 'Na zábezpeku nemáte dosť peňazí.';
+  const team=voTeam(p,options?.partners);
+  if(!team)return 'Partner nemá kapacitu alebo vhodnú špecializáciu.';
+  const security=voSecurity(price,options?.security,team.share),dep=security.deposit;
+  if(!['cash','bank','line'].includes(security.method)||security.method==='line'&&security.held+security.amount>security.limit)return 'Nedostatočný záručný rámec.';
+  if (S.money - dep-security.fee < -bankInfo().overdraft) return 'Na zábezpeku nemáte dosť peňazí.';
+  if(team.ids.length){
+    p.team=team;
+    team.members=team.ids.map((id,i)=>{
+      const f=SUB_PARTNERS.find(x=>x.id===id);
+      return {id,name:f.name,share:i?.15:.30,scope:f.k};
+    });
+  }
+  p.security=security;p.preferPlant=!!options?.prefer;
+  if(S.vo)delete S.vo.draft[id];
+  if(security.fee)post('zabezpeka','Poplatok za záruku '+p.no,-security.fee);
   const board=ranking();
   p.bidScore=tenderScore(p,price,tenderProfile(p,board));p.rivals=tenderRivals(p,board);
-  post('zabezpeka', `Zábezpeka 2 % – súťaž ${p.no} ${p.n}`, -dep);
+  if(dep)post('zabezpeka', `Zábezpeka 2 % – súťaž ${p.no} ${p.n}`, -dep);
   if(plan)p.costPlan=plan;
   p.myBid = price; p.deposit = dep; p.bidAt = S.t;
   emit('info', `Ponuka ${price.toLocaleString('sk-SK')} € do súťaže ${p.no} podaná. Výsledok ${fmtT(p.bidUntil)}.`);
   return '';
 }
 function resolveTender(p) {
+  if(S.vo){delete S.vo.draft[p.id];delete S.vo.watch[p.id];}
   if(p.settled)return;
   if(!p.myBid){const winner=tenderRivals(p,ranking()).find(r=>r.cid==null||rivalProjectEligible((S.competitors||[]).find(c=>c.id===r.cid),p,r.price));if(winner?.cid)rivalProjectAward(winner.cid,p,winner.price);return;}
   S.tenderResults = S.tenderResults || [];
   const evaluation=tenderEvaluation(p,true),best=evaluation.best;
   const refund=Number.isFinite(p.deposit)?p.deposit:round(p.myBid*.02,10);
-  const res={t:S.t,no:p.no,n:p.n,city:p.city,budget:p.budget,myBid:p.myBid,refund,...evaluation};
+  const res={t:S.t,no:p.no,n:p.n,city:p.city,budget:p.budget,myBid:p.myBid,security:p.security,refund,...evaluation};
   p.settled=true;
-  post('zabezpeka', 'Vrátenie zábezpeky – súťaž '+p.no,refund);
+  if(refund)post('zabezpeka', 'Vrátenie zábezpeky – súťaž '+p.no,refund);
   delete p.rivals;
   if(res.won){
       activate(p, p.myBid);
+      if(p.security?.fee)ecoData(p).other+=p.security.fee;
+      voPlants(p);
+      if(p.team&&p.team.ids.some(id=>SUB_PARTNERS.find(f=>f.id===id).rep<90)){
+        p.team.ready=S.t+2880;emit('warn','Združenie · mobilizácia partnera potrvá 2 dni.');
+      }
       const adv = round(p.price * 0.1, 1); post('trzby-projekty', `Preddavok 10 % – ${p.no} ${p.n}`, adv); perfAdd('k', 'projekty', 0, adv); perfAdd('k', 'projekty', 1, 1); p.billed += adv;p.publicContract.baseline+=adv;
       emit('ok', `Vyhrali ste súťaž ${p.no}: ${p.n} (${cn(p.city)}) za ${p.myBid.toLocaleString('sk-SK')} €. Termín ${fmtT(p.deadline)}.`);
   }else{if(evaluation.rivalId)rivalProjectAward(evaluation.rivalId,p,best);emit('warn','Súťaž '+p.no+' vyhral '+res.rivalName+' za '+best.toLocaleString('sk-SK')+' €. Body '+res.rival.total+' oproti vašim '+res.mine.total+'. Vrátená zábezpeka '+refund.toLocaleString('sk-SK')+' €.');}
@@ -7818,6 +7996,7 @@ function constructionReadiness(p,ph){
     blockers:items.filter(x=>x.ratio<1-EARTH_EPS&&Math.floor(x.ratio*sections+EARTH_EPS)===ready)};
 }
 function phaseAvailable(p, ph) {
+  if(p.team?.ready>S.t)return false;
   if (p.status !== 'active' || ph.done >= ph.qty - EARTH_EPS) return false;
   if(ph.k!=='build')return true;
   const r=constructionReadiness(p,ph);return r.ready===r.sections||r.remaining>EARTH_EPS;
@@ -8080,7 +8259,10 @@ const subPartner = id=>SUB_PARTNERS.find(x=>x.id===id);
 const subStats = id=>S.subnetwork?.partners?.[id]||{trust:45,completed:0,cancelled:0,volume:0,referrals:0,nextReferral:0};
 function subState(){return S.subnetwork||(S.subnetwork={partners:{},history:[]});}
 function subRelation(id){return subStats(id).trust>=70?'Spriatelená firma':subStats(id).trust>=55?'Overený partner':'Nový kontakt';}
-function subCapacity(id){return (S.projects||[]).filter(p=>p.status==='active').reduce((n,p)=>n+p.phases.filter(ph=>ph.subContract?.partner===id).length,0);}
+function subCapacity(id){
+  const bids=S.vo?voList().filter(x=>x.team?.ids.includes(id)).length:0;
+  return (S.projects||[]).filter(p=>p.status==='active').reduce((n,p)=>n+Math.max(p.team?.ids.includes(id)?1:0,p.phases.filter(ph=>ph.subContract?.partner===id).length),bids);
+}
 function subPartnerList(){return SUB_PARTNERS.map(f=>({...f,...subStats(f.id),relation:subRelation(f.id),busy:subCapacity(f.id)}));}
 function subCanOrder(p,ph){
   if(!p||!ph||p.status!=='active'||(!phaseAvailable(p,ph)&&ph.k!=='build'))return 'Fázu teraz nemožno zadať.';
@@ -8109,7 +8291,8 @@ function subOffers(pid,i){
     const saved=ph.subNegotiations?.[f.id],n=saved&&saved.scope===scope&&saved.exp>S.t?saved:null;
     const minutes=Math.max(1,Math.ceil(subWorkMinutes(p,ph,left)/f.speed));
     const lead=Math.max(60,Math.round((f.lead+distance/70+(100-f.rep)/10)*60)),ready=S.t+lead,waiting=!phaseAvailable(p,ph);
-    const price=n?n.price:ask,busy=subCapacity(f.id);
+    const reserved=p.team?.ids.includes(f.id)&&!p.phases.some(x=>x.subContract?.partner===f.id);
+    const price=n?n.price:ask,busy=subCapacity(f.id)-(reserved?1:0);
     return {id:f.id,name:f.name,city:f.city,dist:Math.round(distance),rep:f.rep,trust:st.trust,relation:subRelation(f.id),busy,cap:f.cap,base,ask:n?n.ask:ask,price,floor:n?n.floor:floor,saving:base-price,minutes,lead,ready,end:waiting?null:projectWorkEnd(p,minutes,ready),waiting,rounds:n?.rounds||0,feedback:n?.feedback||'',exp:n?.exp||null,scope,error:err|| (busy>=f.cap?'Všetky partie sú obsadené.':'')};
   }).sort((a,b)=>a.price-b.price||a.lead-b.lead);
 }
@@ -8618,7 +8801,7 @@ function finishProject(p) {
       if(p.airport)emit('ok','Letisko '+cn(p.city)+' je otvorené pre osobné aj nákladné lety.');
       if(p.eastId){eastRefresh();eastFreight();emit("ok","Východ · "+p.n+" – odovzdané. Skontrolujte nadväzujúce súťaže.");}
     }else{perfAdd('k','projekty',0,rest);post('trzby-projekty','Doplatok – '+p.n,rest);p.billed+=rest;}
-    settleProjectSubs(p);
+    settleProjectSubs(p);voSettle(p);
     if(projectEconomy(p).cost>p.billed)emit('warn','Stratový projekt: '+p.n+' – náklady po priradení prevádzky prekročili výnos.');
     S.rep = Math.max(0, Math.min(100, S.rep + (ld ? -3 : p.src === 'state' ? 4 : 2)));
     emit(ld ? 'warn' : 'ok', `Projekt ${p.n} (${cn(p.city)}) odovzdaný${ld ? ` s omeškaním ${ld} dní` : ' načas'}. Spolu fakturované ${Math.round(p.billed).toLocaleString('sk-SK')} €, náklady ${Math.round(p.cost).toLocaleString('sk-SK')} €.`);
@@ -8655,7 +8838,7 @@ function failProject(p) {
   p.phases.forEach(ph => releasePhase(p, ph));
   if (p.src !== 'own') {
     const pen = round(p.price * 0.2, 10);
-    post('pokuty', `Odstúpenie od zmluvy – ${p.n} (${cn(p.city)})`, -pen);ecoData(p).other+=pen;
+    post('pokuty', `Odstúpenie od zmluvy – ${p.n} (${cn(p.city)})`, -pen);ecoData(p).other+=pen;voSettle(p);
     S.rep = Math.max(0, S.rep - 15);
     emit('bad', `Objednávateľ odstúpil od projektu ${p.n} pre veľké omeškanie. Pokuta ${pen.toLocaleString('sk-SK')} €.`);
   }
@@ -8787,7 +8970,7 @@ function tickRoadSupply(p){
   for(const v of vs){const d=assignedDriver(v);if(d&&!mkdDriver(d)&&!logisticsDriver(d)&&!projectMaterialFit(v,d,p,ph)&&!materialRun(p.id,ph.i,v.id,d.id))return;}
 }
 function tickProjects() {
-  tickEast();tickMotorways();tickAirportOffers();tickInvestments();
+  tickEast();tickMotorways();tickAirportOffers();tickInvestments();voTick();
   S.market.projects = S.market.projects || []; S.market.tenders = S.market.tenders || [];
   if (S.t % 360 === 0 && S.market.projects.filter(p=>!p.partnerRef&&!p.small).length < 5) genClientProject();
   if(S.t%1440===180)partnerReferrals();
@@ -12129,7 +12312,7 @@ window.ENGINE = {
   FLEET_MAX_ORDERS,fleetOrders,fleetQuote,fleetDispatch,fleetGroups,
   COMMAND_MAX_UNITS,COMMAND_MAX_STOPS,commandVehicleIssue,commandMoveQuote,commandMove,commandSpotOrders,commandOrderQuote,commandAcceptOrder,
   YARD_TYPES,YARD_CELLS,YARD_COLS,yardInfo,yardQuote,yardEdit,
-  STATE_LVL,motorwayOffers,eastBoard,tenderProfile,tenderScore,tenderEvaluation,
+  VO_ROLES,voState,voOpen,voSet,voAction,voTeam,voCheck,voAnalyse,voSecurity,voList,STATE_LVL,motorwayOffers,eastBoard,tenderProfile,tenderScore,tenderEvaluation,
   REGIONAL_TYPES,REGIONAL_BILLING,REGIONAL_DEPOT,regionalState,regionalContacts,regionalRequest,regionalSign,regionalDepot,regionalDepotBuild,regionalCapacity,regionalQuote,regionalRecommend,regionalDispatch,regionalList,
   localBases,localContacts,localRequest,localContractQuote,localSign,startupState,smallState,smallOffers,smallOptionList,smallRequest,smallQuote,smallBid,smallRentOptions,smallRentExtend,smallSiteExtend,startupForecast,roadHireQuote,roadHire,roadHireList,roadHireExtend,roadHireReturn,roadHireReturnIssue,roadHireBuyoutQuote,roadHireBuyout,
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,

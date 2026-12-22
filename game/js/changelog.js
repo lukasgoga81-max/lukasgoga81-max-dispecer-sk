@@ -1,5 +1,10 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'2.0.0',d:'2026-12-22',items:[
+    'Centrum verejného obstarávania spája stavebné súťaže, sledovanie, koncepty, financovanie a výsledky.',
+    'Nové verejné stavby, hodnotenie podľa šiestich kritérií, združenia a bankové záruky.',
+    'Oddelenie VO pripraví ponuky a po zapnutí automatizácie ich podá podľa vašich limitov.'
+  ]},
   {v:'1.9.0',d:'2026-12-22',items:[
     'Autobusy majú samostatné záložky, filtre odchodov, prehľad servisných intervalov a ukazovatele zostávajúceho času tendrov aj zmlúv.',
     'Simulované počasie pre celú EÚ na mape a v prehľade. Dážď, hmla a zimné počasie ovplyvňujú aj zahraničné jazdy.',
