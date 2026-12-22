@@ -9578,7 +9578,19 @@ function busLineQuote(routeId,bid,am,pm=null,bidFactor=1){
   const tickets=round((r.charterPay||passengers*r.fare)*runs,0.01),subsidy=round(r.km*r.subsidy*factor*runs,0.01),fuel=round(r.km*m.litres/100*S.diesel*runs,0.01);
   return {runs,activeDays,passengers,tickets,subsidy,fuel,fees:round(busFees(r)*runs,.01),wages:round((pm!=null?2:1)*D.BUS_WAGE/30,0.01),insurance:round(m.insurance/30,0.01),maintenance:round(r.km*runs/m.serviceKm*m.servicePrice,0.01),rent:round((b.leasePrice||0)/30,.01),factor};
 }
-function busSign(routeId,bid,am,pm=null,bidFactor=1){
+// Voľná linka sa po uzávierke ponúka v ďalšom kole. Stabilné aj po načítaní kariéry.
+function busTenderWindow(r){
+  if(!r||!busTender(r))return null;
+  let offset=0;
+  for(const ch of String(r.id))offset=(offset*31+ch.charCodeAt(0))%14;
+  const period=14*1440;
+  const first=(offset+1)*1440;
+  const end=first+(Math.floor((S.t-first)/period)+1)*period;
+  return {start:end-period,end};
+}
+function busSign(routeId,bid,am,pm=null,bidFactor=1,deadline=null){
+  if(deadline!=null&&busTenderWindow(busRoute(routeId))?.end!==deadline)
+    return 'Kolo tendra skončilo. Zatvorte okno a otvorte novú ponuku.';
   const q=busLineQuote(routeId,bid,am,pm,bidFactor);if(q.error)return q.error;
   const r=busRoute(routeId);
   busState().lines.push({id:nid(),route:routeId,...(r.kind?{plan:JSON.parse(JSON.stringify(r))}:{}),bus:bid,am,pm,started:S.t,trip:null,runs:0,missed:0,passengers:0,tickets:0,subsidy:0,fuel:0,fees:0,bidFactor:q.factor,...(busTender(r)?{until:S.t+90*1440}:{}),...(busKind(r)==='charter'?{oneOff:true}:{})});
@@ -12126,7 +12138,7 @@ window.ENGINE = {
   LOG_CITIES,logQuote,logState,logBuild,logTargets,logSupply,logSign,logAction,
   airports,airportOffers,airMapState,airBase,airSettings,airStaffHire,airStaffRelease,airSupply,AIRPORTS,AIRCRAFT,airState,airBuy,airSell,airValue,airOffers,airDispatch,airService,
   railAutomation,setRailAutomation,railCareQuote,railwayState,railwayNetwork,railCities,railBuildQuote,railBuild,railHireWorks,railFireWorks,railEdgeCapacity,railTimetable,railServiceCost,RAIL_PASS_TYPES,railFreightQuote,railOpenFreightLine,railIntermodalQuote,railIntermodalDispatch,railAssetLocked,railPassengerQuote,railPassengerDispatch,railOpenLine,railCloseLine,railRoute,railLicense,railBuy,railHire,railFire,railSell,railAssetValue,railwayValue,railService,railRefresh,railQuote,railDispatch,railMapState,railStatus,
-  busState,busMaintenanceInfo,setBusMaintenance,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busLineState,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,busStops,busStationBoard,
+  busState,busMaintenanceInfo,setBusMaintenance,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busLineState,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busTenderWindow,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,busStops,busStationBoard,
   simulationSpeeds,normalizeSpeed,setSimulationSpeed,get simulationStage(){return simulationStage;},
   sandboxClone,sandboxMoney,sandboxUnlock,sandboxDeliver,sandboxBuild,sandboxStock,sandboxFault,sandboxHire,sandboxOffers,
   get S() { return S; }, set S(v) { S = v; },

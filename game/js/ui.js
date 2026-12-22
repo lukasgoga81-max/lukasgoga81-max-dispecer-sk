@@ -1006,7 +1006,7 @@ function mapJump(target) {
   if (el) el.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
 const TITLES = {}; ROUTES.forEach(g => g[1].forEach(r => { TITLES[r[0]] = r[1]; }));
-let view = 'prehlad', tabs = { zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy', dielna: 'plan', naklady: 'vozidla', projekty: 'aktivne' };
+let view = 'prehlad', tabs = { autobusy:'overview', zakazky: 'prepravy', flotila: 'vozidla', zamestnanci: 'vodici', dispecing: 'jazdy', dielna: 'plan', naklady: 'vozidla', projekty: 'aktivne' };
 let filters = { cc: '', eq: '', kraj: '', q: '', sort: 'pay', ledger: '', mapF: 'all' };
 let dealerSel = null, mapSel = null, mapPendingFocus = null, userMenu = false;
 let mapView = null;
@@ -4524,7 +4524,7 @@ function busSignModal(routeId){
   const fleet=p.fleet.filter(b=>b.city===r.city&&!usedBus.has(b.id)&&b.serviceUntil==null&&b.serviceKm<D.BUS_MODELS[b.model].serviceKm&&E.busFits(r,D.BUS_MODELS[b.model]));
   const drivers=p.drivers.filter(d=>d.city===r.city&&!usedDriver.has(d.id));
   const options=drivers.map(d=>'<option value="'+d.id+'">'+esc(d.name)+'</option>').join('');
-  const two=!E.busLong(r)&&E.busKind(r)!=='charter',tender=E.busTender(r);
+  const two=!E.busLong(r)&&E.busKind(r)!=='charter',tender=E.busTender(r),round=E.busTenderWindow(r);
   const values=()=>({bid:+($('#bus-asset')?.value||fleet[0]?.id),am:+($('#bus-am')?.value||drivers[0]?.id),pm:$('#bus-pm')?.value?+$('#bus-pm').value:null,factor:tender?Number($('#bus-bid')?.value||88)/100:1});
   const refresh=()=>{
     const v=values(),q=E.busLineQuote(routeId,v.bid,v.am,v.pm,v.factor),el=$('#bus-quote'),submit=$('#modal [data-a=bus-ok]');
@@ -4534,7 +4534,7 @@ function busSignModal(routeId){
     const fixed=(q.wages+q.insurance+q.rent)*7,variable=(q.fuel+q.fees+q.maintenance)*q.activeDays,rev=(q.tickets+q.subsidy)*q.activeDays;
     el.textContent=E.busKind(r)==='charter'?'Cena zájazdu '+eur(q.tickets)+' · priame náklady '+eur(q.fuel+q.fees+q.maintenance)+' + bežné mzdy, poistné a prípadný nájom.':q.runs+' obratov / prevádzkový deň · '+q.activeDays+' dní/týž. · odhad tržieb '+eur(rev)+' / týž. · náklady '+eur(fixed+variable)+' · marža pred odpismi '+eur(rev-fixed-variable)+'.';
   };
-  openModal({title:tender?'Ponuka do výberového konania':E.busKind(r)==='charter'?'Objednať zájazd':'Prideliť autobusovú linku',sub:esc(D.BUS_TYPES[E.busKind(r)]+' · '+cn(r.city)+' · '+r.n),body:()=>'<p>'+kmf(r.length||r.km)+' na celý obrat · '+dur(r.duration)+' vrátane obratu a modelových prestávok</p><p class="hint">'+esc(busTimetable(r,two))+(E.busLong(r)?' · jeden viacdenný turnus, minimálne 24 h odpočinku po návrate.':' · obrat končí v domovskom depe.')+'</p><label class="f" for="bus-asset">Autobus</label><select id="bus-asset">'+fleet.map(b=>'<option value="'+b.id+'">'+esc(D.BUS_MODELS[b.model].n)+' #'+b.id+'</option>').join('')+'</select><label class="f" for="bus-am">Vodič D / prvá zmena</label><select id="bus-am">'+options+'</select>'+(two?'<label class="f" for="bus-pm">Druhá zmena</label><select id="bus-pm"><option value="">Bez druhej zmeny</option>'+options+'</select>':'')+(tender?'<label class="f" for="bus-bid">Ponuka (% základnej sadzby, 80–100)</label><input id="bus-bid" type="number" min="80" max="100" step="1" value="88"><p class="hint">Fiktívna verejná objednávka na 90 dní. Konkurenčná hranica závisí od reputácie. Po výhre sa sadzba nemení.</p>':'')+'<p class="hint">'+(r.charterPay?'Zmluvná cena '+eur(r.charterPay):'Spiatočný lístok '+eur2(r.fare)+(r.subsidy?' · objednávka '+eur2(r.subsidy)+'/km':'') )+'</p><p id="bus-quote"></p>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-ok" '+(!fleet.length||!drivers.length?'disabled':'')+'>'+(tender?'Podať ponuku':r.charterPay?'Potvrdiť zájazd':'Spustiť linku')+'</button>',act(a){if(a==='bus-ok'){const v=values();modalAct(()=>E.busSign(routeId,v.bid,v.am,v.pm,v.factor));}},change:refresh});refresh();
+  openModal({title:tender?'Ponuka do výberového konania':E.busKind(r)==='charter'?'Objednať zájazd':'Prideliť autobusovú linku',sub:esc(D.BUS_TYPES[E.busKind(r)]+' · '+cn(r.city)+' · '+r.n),body:()=>busTimeBar(round,'Uzávierka tendra')+'<p>'+kmf(r.length||r.km)+' na celý obrat · '+dur(r.duration)+' vrátane obratu a modelových prestávok</p><p class="hint">'+esc(busTimetable(r,two))+(E.busLong(r)?' · jeden viacdenný turnus, minimálne 24 h odpočinku po návrate.':' · obrat končí v domovskom depe.')+'</p><label class="f" for="bus-asset">Autobus</label><select id="bus-asset">'+fleet.map(b=>'<option value="'+b.id+'">'+esc(D.BUS_MODELS[b.model].n)+' #'+b.id+'</option>').join('')+'</select><label class="f" for="bus-am">Vodič D / prvá zmena</label><select id="bus-am">'+options+'</select>'+(two?'<label class="f" for="bus-pm">Druhá zmena</label><select id="bus-pm"><option value="">Bez druhej zmeny</option>'+options+'</select>':'')+(tender?'<label class="f" for="bus-bid">Ponuka (% základnej sadzby, 80–100)</label><input id="bus-bid" type="number" min="80" max="100" step="1" value="88"><p class="hint">Fiktívna verejná objednávka na 90 dní. Konkurenčná hranica závisí od reputácie. Po výhre sa sadzba nemení.</p>':'')+'<p class="hint">'+(r.charterPay?'Zmluvná cena '+eur(r.charterPay):'Spiatočný lístok '+eur2(r.fare)+(r.subsidy?' · objednávka '+eur2(r.subsidy)+'/km':'') )+'</p><p id="bus-quote"></p>',foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="bus-ok" '+(!fleet.length||!drivers.length?'disabled':'')+'>'+(tender?'Podať ponuku':r.charterPay?'Potvrdiť zájazd':'Spustiť linku')+'</button>',act(a){if(a==='bus-ok'){const v=values();modalAct(()=>{const error=E.busSign(routeId,v.bid,v.am,v.pm,v.factor,round?.end);if(!error){tabs.autobusy='lines';filters.busStatus='all';}return error;});}},change:refresh});refresh();
 }
 function busCustomModal(international=false){
   const cities=E.busBaseCities().filter(c=>international||!E.isForeign(c)),opt=cities.map(c=>'<option value="'+esc(c)+'">'+esc(cn(c))+'</option>').join('');
@@ -4580,23 +4580,81 @@ function busBudgetModal(){
     act(a){if(a==='bus-budget-save')modalAct(()=>E.setBusMaintenance($('#bus-auto').checked,$('#bus-limit').valueAsNumber));}
   });
 }
+function busTimeBar(period,label){
+  if(!period)return '';
+  const {start,end}=period,left=Math.max(0,end-S().t),days=Math.floor(left/1440);
+  const remaining=left?(days?days+' d '+Math.floor(left%1440/60)+' h':dur(left)):'Zmluva skončila';
+  const pct=100*left/Math.max(1,end-start);
+  return `<div class="bus-time" style="margin:10px 0;min-width:0"><div class="row sp wrap"><b>${label}</b>
+    ${badge(remaining,left<=1440?'bad':pct<=20?'warn':'ok')}</div>
+    ${bar(pct,left<=1440?'bad':pct<=20?'warn':'ok')}<span class="sub">${E.fmtT(end)}</span></div>`;
+}
 function vBus(){
   const p=E.busState(),stats=p.stats,bases=E.busBaseCities(),kind=filters.busKind||'all';
   const group=(title,body)=>'<section class="card"><div class="bd"><h3>'+title+'</h3></div>'+body+'</section>';
+  const tab=tabs.autobusy||'overview',now=S().t;
+  const routes=E.busRoutes().filter(r=>bases.includes(r.city)&&!p.lines.some(l=>l.route===r.id));
+  const tenders=routes.filter(E.busTender).sort((a,b)=>E.busTenderWindow(a).end-E.busTenderWindow(b).end);
+  const nav=sectionTabs('autobusy',[
+    ['overview','Prehľad'],['lines','Moje linky',p.lines.length],['tenders','Tendre',tenders.length],
+    ['offers','Ďalšie ponuky'],['fleet','Autobusy',p.fleet.length],['drivers','Vodiči',p.drivers.length],
+    ['service','Servis'],['infra','Depá a zastávky'],['history','História']
+  ],tab);
+  const board='<button class="btn sm" data-a="bus-board">Odchodová tabuľa</button>';
+  const jump=(key,label)=>`<button class="btn sm" data-a="tab" data-g="autobusy" data-v="${key}">${label}</button>`;
+  if(tab==='infra')return nav+busInfraPanel();
+  const status=filters.busStatus||'all';
+  const active=p.lines.map(l=>{
+    const b=p.fleet.find(x=>x.id===l.bus),r=E.busLineRoute(l);
+    if(!b||!r)return null;
+    const state=E.busLineState(l);
+    return {l,b,r,state,blocked:!!state.reason||(!l.trip&&b.serviceKm>=D.BUS_MODELS[b.model].serviceKm),
+      ending:l.until!=null&&l.until-now<=7*1440};
+  }).filter(Boolean).sort((a,b)=>(a.l.until??Infinity)-(b.l.until??Infinity));
+  const blocked=active.filter(x=>x.blocked),ending=active.filter(x=>x.ending);
+  if(tab==='overview'){
   const top='<section class="card"><div class="bd"><h2>Autobusová doprava</h2><p class="hint">Mestské, prímestské, školské, medzimestské, medzinárodné a zájazdové služby. Všetky sadzby a cestovné poriadky sú herné.</p><div class="row wrap sp"><b>Licencia '+(p.licensed?badge('Aktívna','ok'):badge('Nevydaná','warn'))+'</b>'+(!p.licensed?'<button class="btn pri" data-a="bus-license" '+(!bases.length||S().money<D.BUS_LICENSE?'disabled':'')+'>Získať licenciu · '+eur(D.BUS_LICENSE)+'</button>':'')+'</div>'+(p.licensed?'<div class="row wrap sp" style="margin-top:8px"><b>Medzinárodná licencia '+(p.intlLicensed?badge('Aktívna','ok'):badge('Nevydaná','warn'))+'</b>'+(!p.intlLicensed?'<button class="btn sm" data-a="bus-intl" '+(S().money<E.BUS_INTL_LICENSE?'disabled':'')+'>Získať · '+eur(E.BUS_INTL_LICENSE)+'</button>':'')+'</div>':'')+'<p class="hint">Dostupné depá: '+esc(bases.map(cn).join(', '))+'</p><div class="grid2"><div><span class="hint">Cestujúci</span><h2>'+nf0.format(stats.passengers)+'</h2><span class="hint">'+nf0.format(stats.runs)+' obratov · '+nf0.format(stats.missed)+' nevypravených</span></div><div><span class="hint">Tržby liniek</span><h2>'+eur(stats.tickets+stats.subsidy)+'</h2><span class="hint">'+eur(stats.tickets)+' lístky a zájazdy · '+eur(stats.subsidy)+' objednávky</span></div></div></div></section>';
-  const lines=group('Moje aktívne linky',p.lines.length?p.lines.map(l=>{
-    const r=E.busLineRoute(l),b=p.fleet.find(b=>b.id===l.bus);if(!r||!b)return '';
-    const name=id=>p.drivers.find(d=>d.id===id)?.name||'—',state=E.busLineState(l);
-    return '<div class="bd" style="border-top:1px solid var(--line)"><div class="row wrap sp"><div><b>'+esc(cn(r.city)+' · '+r.n)+'</b><span class="sub">'+esc(D.BUS_TYPES[E.busKind(r)]+' · '+D.BUS_MODELS[b.model].n)+' #'+b.id+'</span></div>'+badge(esc(state.label),l.trip?'ok':state.reason?'bad':b.serviceUntil!=null?'warn':'')+'</div><p class="hint">'+esc(r.stops.join(' → '))+'</p><p>'+esc(name(l.am))+(l.pm!=null?' / '+esc(name(l.pm)):'')+' · '+esc(busTimetable(r,l.pm!=null))+(l.until?' · zmluva do '+E.fmtDate(l.until):'')+'</p>'+(l.trip?'<p>Aktuálny obrat · '+l.trip.passengers+' cestujúcich · príchod '+E.fmtT(l.trip.arrive)+'</p>':'')+busDepartureInfo(b,l,state)+'<div class="row wrap sp"><span>'+l.runs+' obratov · '+nf0.format(l.passengers)+' cestujúcich · '+eur(l.tickets+l.subsidy)+' · priame náklady '+eur(l.fuel+(l.fees||0))+'</span><button class="btn sm" data-a="bus-stops" data-v="'+esc(r.id)+'">Zastávky</button><button class="btn sm danger" data-a="bus-cancel" data-id="'+l.id+'" '+(l.trip?'disabled':'')+'>Ukončiť linku</button></div></div>';
-  }).join(''):'<div class="empty">Nemáte pridelenú autobusovú linku.</div>');
-  const available=E.busRoutes().filter(r=>bases.includes(r.city)&&!p.lines.some(l=>l.route===r.id)&&(kind==='all'||E.busKind(r)===kind||kind==='custom'&&r.custom));
-  const filter='<div class="bd row wrap sp"><select id="bus-kind" aria-label="Typ autobusovej dopravy" style="width:auto"><option value="all">Všetky typy</option>'+Object.entries(D.BUS_TYPES).concat([['custom','Vlastné linky']]).map(([k,n])=>'<option value="'+k+'" '+(kind===k?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button class="btn sm" data-a="bus-custom" '+(!p.licensed?'disabled':'')+'>Vlastná linka</button><button class="btn sm" data-a="bus-custom-intl" '+(!p.intlLicensed?'disabled':'')+'>Medzinárodná linka</button><button class="btn sm" data-a="bus-board">Odchodová tabuľa</button></div>';
-  const offers=group('Ponuky liniek a zájazdov',filter+table([{k:'r',h:'Linka / okruh'},{k:'h',h:'Cestovný poriadok'},{k:'f',h:'Sadzba'},{k:'a',h:'Akcia',act:true}],available.map(r=>({r:'<b>'+esc(cn(r.city)+' · '+r.n)+'</b><span class="sub">'+esc(D.BUS_TYPES[E.busKind(r)])+' · '+kmf(r.length||r.km)+' · '+dur(r.duration)+'</span>',h:esc(busTimetable(r,true)),f:r.charterPay?eur(r.charterPay):eur2(r.fare)+(r.subsidy?'<span class="sub">'+eur2(r.subsidy)+'/km</span>':''),a:'<button class="btn sm pri" data-a="bus-sign" data-v="'+esc(r.id)+'" '+(!p.licensed||E.busIntl(r)&&!p.intlLicensed?'disabled':'')+'>'+(E.busTender(r)?'Tender':r.charterPay?'Zájazd':'Prideliť')+'</button> <button class="btn sm" data-a="bus-stops" data-v="'+esc(r.id)+'">Zastávky</button>'+(r.custom?' <button class="btn sm" data-a="bus-custom-del" data-v="'+esc(r.id)+'">Zmazať</button>':'')})),{empty:'Žiadne voľné linky tohto typu vo vašich depách.'}));
+    const alerts=group('Dispečing',`<div class="bd">
+      <div class="row wrap sp">${jump('lines','Moje linky · '+active.length)}${board}</div>
+      <p>${badge('Na trase · '+active.filter(x=>x.l.trip).length,'ok')} ${badge('Blokované odchody · '+blocked.length,blocked.length?'bad':'ok')}
+      ${badge('Zmluvy do 7 dní · '+ending.length,ending.length?'warn':'ok')}</p>
+      ${blocked.slice(0,3).map(x=>'<p>'+esc(x.r.n)+' · '+esc(x.state.label)+'</p>').join('')}
+      ${ending.length?busTimeBar({start:ending[0].l.started,end:ending[0].l.until},esc(ending[0].r.n)+' · koniec zmluvy'):''}
+      ${tenders.length?busTimeBar(E.busTenderWindow(tenders[0]),esc(tenders[0].n)+' · uzávierka'):''}
+      <div class="row wrap">${jump('tenders','Všetky tendre')}${jump('offers','Pridať linku')}${jump('fleet','Vozový park')}</div></div>`);
+    return nav+(p.licensed?alerts+top:top+alerts);
+  }
+  if(tab==='lines'){
+    const selected=status==='blocked'?blocked:status==='ending'?ending:status==='running'?active.filter(x=>x.l.trip):active;
+    const controls='<div class="bd row wrap sp">'+board+'<select id="bus-status" aria-label="Stav linky" style="width:auto">'+
+      [['all','Všetky linky'],['running','Na trase'],['blocked','Blokované'],['ending','Končia do 7 dní']].map(([k,n])=>`<option value="${k}" ${k===status?'selected':''}>${n}</option>`).join('')+'</select></div>';
+  const lines=group('Moje aktívne linky',controls+(selected.length?selected.map(({l,b,r,state})=>{
+    const name=id=>p.drivers.find(d=>d.id===id)?.name||'—';
+    return '<div class="bd" style="border-top:1px solid var(--line)"><div class="row wrap sp"><div><b>'+esc(cn(r.city)+' · '+r.n)+'</b><span class="sub">'+esc(D.BUS_TYPES[E.busKind(r)]+' · '+D.BUS_MODELS[b.model].n)+' #'+b.id+'</span></div>'+badge(esc(state.label),l.trip?'ok':state.reason?'bad':b.serviceUntil!=null?'warn':'')+'</div><p class="hint">'+esc(r.stops.join(' → '))+'</p><p>'+esc(name(l.am))+(l.pm!=null?' / '+esc(name(l.pm)):'')+' · '+esc(busTimetable(r,l.pm!=null))+'</p>'+busTimeBar(l.until?{start:l.started,end:l.until}:null,'Koniec zmluvy')+(l.trip?'<p>Aktuálny obrat · '+l.trip.passengers+' cestujúcich · príchod '+E.fmtT(l.trip.arrive)+'</p>':'')+busDepartureInfo(b,l,state)+'<div class="row wrap sp"><span>'+l.runs+' obratov · '+nf0.format(l.passengers)+' cestujúcich · '+eur(l.tickets+l.subsidy)+' · priame náklady '+eur(l.fuel+(l.fees||0))+'</span><button class="btn sm" data-a="bus-stops" data-v="'+esc(r.id)+'">Zastávky</button><button class="btn sm danger" data-a="bus-cancel" data-id="'+l.id+'" '+(l.trip?'disabled':'')+'>Ukončiť linku</button></div></div>';
+  }).join(''):'<div class="empty">Žiadne linky pre tento výber.</div>'));
+    return nav+lines;
+  }
+  if(tab==='offers'||tab==='tenders'){
+  const bidding=tab==='tenders',chosen=bidding?(filters.busTenderKind||'all'):kind;
+  const available=(bidding?tenders:routes.filter(r=>!E.busTender(r))).filter(r=>chosen==='all'||E.busKind(r)===chosen||chosen==='custom'&&r.custom);
+  const filter='<div class="bd row wrap sp"><select id="bus-kind" aria-label="Typ autobusovej dopravy" style="width:auto"><option value="all">Všetky typy</option>'+Object.entries(D.BUS_TYPES).concat([['custom','Vlastné linky']]).filter(([k])=>!bidding||['regional','school'].includes(k)).map(([k,n])=>'<option value="'+k+'" '+(chosen===k?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>'+(bidding?'<span class="hint">14-dňové kolá · zmluva na 90 dní. Voľné linky sa ponúknu znova.</span>':'<button class="btn sm" data-a="bus-custom"  '+(!p.licensed?'disabled':'')+'>Vlastná linka</button><button class="btn sm" data-a="bus-custom-intl" '+(!p.intlLicensed?'disabled':'')+'>Medzinárodná linka</button><button class="btn sm" data-a="bus-board">Odchodová tabuľa</button>')+'</div>';
+  const offers=group(bidding?'Tendre podľa uzávierky':'Ponuky liniek a zájazdov',filter+table([{k:'r',h:'Linka / okruh'},{k:'h',h:'Cestovný poriadok'},{k:'f',h:'Sadzba'},{k:'a',h:'Akcia',act:true}],available.map(r=>({r:'<b>'+esc(cn(r.city)+' · '+r.n)+'</b><span class="sub">'+esc(D.BUS_TYPES[E.busKind(r)])+' · '+kmf(r.length||r.km)+' · '+dur(r.duration)+'</span>'+busTimeBar(E.busTenderWindow(r),'Uzávierka tendra'),h:esc(busTimetable(r,true)),f:r.charterPay?eur(r.charterPay):eur2(r.fare)+(r.subsidy?'<span class="sub">'+eur2(r.subsidy)+'/km</span>':''),a:'<button class="btn sm pri" data-a="bus-sign" data-v="'+esc(r.id)+'" '+(!p.licensed||E.busIntl(r)&&!p.intlLicensed?'disabled':'')+'>'+(E.busTender(r)?'Tender':r.charterPay?'Zájazd':'Prideliť')+'</button> <button class="btn sm" data-a="bus-stops" data-v="'+esc(r.id)+'">Zastávky</button>'+(r.custom?' <button class="btn sm" data-a="bus-custom-del" data-v="'+esc(r.id)+'">Zmazať</button>':'')})),{empty:'Žiadne voľné linky tohto typu vo vašich depách.'}));
+    return nav+offers;
+  }
+  if(tab==='fleet'){
   const assets=group('Autobusový park',table([{k:'m',h:'Autobus'},{k:'c',h:'Depo'},{k:'o',h:'Kilometre / servis'},{k:'s',h:'Stav'},{k:'a',h:'Akcie',act:true}],p.fleet.map(b=>{const m=D.BUS_MODELS[b.model],l=p.lines.find(l=>l.bus===b.id);return {m:'<div class="row" style="flex-wrap:nowrap">'+ic3(shopBusModel(b.model),'md',busSpec(b))+'<div><b>'+esc(m.n)+' #'+b.id+'</b><span class="sub">'+m.capacity+' cestujúcich · '+m.seats+' miest'+(b.leaseUntil?' · nájom do '+E.fmtDate(b.leaseUntil):'')+'</span></div></div>',c:esc(cn(b.city)),o:kmf(b.km)+'<span class="sub">Servis '+kmf(b.serviceKm)+' / '+kmf(m.serviceKm)+'</span>',s:esc(E.busStatus(b)),a:'<button class="btn sm" data-a="bus-map" data-id="'+b.id+'">Mapa</button> <button class="btn sm" data-a="bus-detail" data-id="'+b.id+'">3D detail</button> <button class="btn sm" data-a="bus-service" data-id="'+b.id+'" '+(b.serviceUntil!=null||b.serviceKm===0||l?.trip?'disabled':'')+'>Servis</button> <button class="btn sm" data-a="bus-sell" data-id="'+b.id+'" '+(l||b.serviceUntil!=null?'disabled':'')+'>'+(b.leaseUntil?'Vrátiť':'Predať')+'</button>'+(b.leaseUntil?' <button class="btn sm" data-a="bus-renew" data-id="'+b.id+'" '+(b.leaseUntil-S().t>7*1440?'disabled':'')+'>Predĺžiť</button>':'')};}),{empty:'Zatiaľ nemáte autobus.'}));
   const dealers=group('Obstaranie autobusov','<div class="bd row wrap"><button class="btn pri" data-a="shop-bus">Nové autobusy / prenájom</button><button class="btn" data-a="shop-used-bus">Jazdené autobusy</button></div>');
+    return nav+dealers+assets;
+  }
+  if(tab==='drivers'){
   const staff=group('Vodiči autobusov D','<div class="bd row wrap sp"><span class="hint">'+eur(D.BUS_WAGE)+' mesačne/vodič</span><button class="btn sm pri" data-a="bus-hire" '+(!p.licensed||!bases.length||S().money<D.BUS_HIRE?'disabled':'')+'>Prijať vodiča</button></div>'+table([{k:'n',h:'Vodič'},{k:'c',h:'Depo'},{k:'s',h:'Zmena'},{k:'a',h:'Akcia',act:true}],p.drivers.map(d=>{const l=p.lines.find(l=>l.am===d.id||l.pm===d.id);return {n:'<b>'+esc(d.name)+'</b><span class="sub">D · '+d.runs+' obratov</span>',c:esc(cn(d.city)),s:l?(l.am===d.id?'Prvá':'Druhá'):(d.restUntil>S().t?'Odpočíva':'Voľný'),a:'<button class="btn sm" data-a="bus-fire" data-id="'+d.id+'" '+(l?'disabled':'')+'>Prepustiť</button>'};}),{empty:'Nemáte autobusových vodičov.'}));
+    return nav+staff;
+  }
+  if(tab==='history'){
   const hist=group('Posledné dokončené okruhy',table([{k:'t',h:'Príchod'},{k:'l',h:'Linka'},{k:'p',h:'Cestujúci',num:true},{k:'r',h:'Tržby',num:true},{k:'f',h:'Priame náklady',num:true}],p.history.slice(0,20).map(t=>{const r=t.plan||E.busRoute(t.route);return {t:E.fmtT(t.arrive),l:esc(r?cn(r.city)+' · '+r.n:t.route),p:nf0.format(t.passengers),r:eur2(t.tickets+t.subsidy),f:eur2(t.fuel+(t.fees||0))};}),{empty:'Prvý okruh sa zobrazí po jeho dokončení.'}));
   const past=p.archived.length?group('Ukončené linky a zájazdy',table([{k:'l',h:'Linka'},{k:'s',h:'Stav'},{k:'r',h:'Tržby'}],p.archived.slice(0,15).map(l=>({l:esc(E.busLineRoute(l)?.n||l.route),s:esc({done:'Dokončená',cancelled:'Ukončená','lease-ended':'Koniec nájmu',missed:'Nevypravená'}[l.status]||l.status),r:eur(l.tickets+l.subsidy)})))):'';
+    return nav+hist+past;
+  }
   const a=E.busMaintenanceInfo();
   const depots=p.facilities.filter(f=>f.type==='depot'&&f.readyAt<=S().t);
   const service=group('Údržba autobusov',`<div class="bd"><div class="row wrap sp">
@@ -4605,7 +4663,12 @@ function vBus(){
     <p>Tento mesiac ${eur(a.spent)} / ${eur(a.limit)} · zostáva ${eur(a.remaining)}</p>
     <p class="hint">Depá · ${esc(depots.map(f=>cn(f.city)).join(', ')||'—')} · mechanici v službe ${a.mechanics} · garážmajster ${a.manager?'v službe':'mimo služby'}</p>
     <p class="hint">V miestnom depe sa servis začne od ${a.manager?90:95} % intervalu, ak sa stihne pred ďalším odchodom. Kontrola prebieha každých 5 minút aj v noci.</p></div>`);
-  return top+service+lines+offers+assets+dealers+staff+busInfraPanel()+hist+past;
+  return nav+service+group('Servisné intervaly',p.fleet.map(b=>{
+    const m=D.BUS_MODELS[b.model],pct=100*b.serviceKm/m.serviceKm;
+    return `<div class="bd"><div class="row wrap sp"><b>${esc(m.n)} #${b.id}</b>${badge(Math.floor(pct)+' %',pct>=100?'bad':pct>=90?'warn':'ok')}</div>
+      ${bar(pct,pct>=100?'bad':pct>=90?'warn':'ok')}<p class="hint">${kmf(b.serviceKm)} / ${kmf(m.serviceKm)} · ${esc(cn(b.city))}</p>
+      <button class="btn sm" data-a="bus-detail" data-id="${b.id}">Detail autobusu</button></div>`;
+  }).join('')||'<div class="empty">Zatiaľ nemáte autobusy.</div>');
 }
 
 /* ---------- vlastná železničná doprava ---------- */
@@ -5930,7 +5993,8 @@ document.addEventListener('change', e => {
   if(Object.hasOwn(shopSelects,t.id)){filters[shopSelects[t.id]]=t.value;filters[t.id.startsWith('used-')?'usedPage':'shopDetailPage']=0;render();return;}
   if(['dealer-cat','dealer-region','dealer-sort'].includes(t.id)){filters[{'dealer-cat':'dealerCat','dealer-region':'dealerRegion','dealer-sort':'dealerSort'}[t.id]]=t.value;render();return;}
   if (t.id === 'fled') { filters.ledger = t.value; render(); }
-  if(t.id==='bus-kind'){filters.busKind=t.value;render();return;}
+  if(t.id==='bus-status'){filters.busStatus=t.value;render();return;}
+  if(t.id==='bus-kind'){filters[tabs.autobusy==='tenders'?'busTenderKind':'busKind']=t.value;render();return;}
   if(t.id.startsWith('net-')&&command.mode==='network'){
     const n=command.net,key=t.id.slice(4);
     if(key==='source'){n.sid=+t.value||null;n.dest=n.kind=n.key=n.phase=null;n.vids=[];const f=E.materialSite(n.sid),c=f&&E.CITY[f.node];if(c)mapView?.focus([c.lon,c.lat],3.2);}

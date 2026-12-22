@@ -63,3 +63,17 @@ test('Večerný servis neblokuje ranný spoj, odpočinok vodiča je viditeľný'
   until(state().next);
   assert.ok(l.trip);
 });
+
+test('Tender má stabilnú uzávierku a ponuku z minulého kola nemožno odoslať',()=>{
+  const {E,s,l}=fixture();
+  const r=E.busRoutes().find(r=>r.city==='BA'&&E.busTender(r));
+  assert.equal(E.busTenderWindow(E.busLineRoute(l)),null);
+  const window=E.busTenderWindow(r);
+  assert.equal(window.end-window.start,14*1440);
+  s.t=window.end-1;
+  assert.equal(E.busTenderWindow(r).end,window.end);
+  s.t++;
+  assert.equal(E.busTenderWindow(r).start,window.end);
+  assert.match(E.busSign(r.id,l.bus,l.am,null,.88,window.end),/Kolo tendra skončilo/);
+  assert.equal(E.busState().lines.length,1);
+});
