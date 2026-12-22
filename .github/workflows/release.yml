@@ -16,12 +16,13 @@ on:
         default: false
   push:
     tags: ["v*.*.*"]
+    branches: ["release/v1.9.0"]
 
 permissions:
   contents: write
 
 env:
-  APP_VERSION: ${{ github.event.inputs.version || github.ref_name }}
+  APP_VERSION: "1.9.0"
   UPDATES_REPO: lukasgoga81-max/dispecer-sk-aktualizacie
 
 jobs:
