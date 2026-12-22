@@ -15,16 +15,25 @@ const repo = fileURLToPath(new URL('../../', import.meta.url));
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const priv = privateKey.export({ type: 'pkcs8', format: 'pem' }), pub = publicKey.export({ type: 'spki', format: 'pem' });
 const out = mkdtempSync(join(tmpdir(), 'dsk-upd-'));
-execFileSync(process.execPath, [join(repo, 'tools', 'build-update.mjs'), '9.9.9', out], { env: { ...process.env, UPDATE_SIGNING_KEY: priv } });
-const buf = readFileSync(join(out, 'Dispecer-SK-aktualizacia-9.9.9.dsk'));
+import vm from 'node:vm';
+const ctx={window:{}};
+vm.runInNewContext(readFileSync(join(repo,'game/js/changelog.js'),'utf8'),ctx);
+const version=ctx.window.CHANGELOG[0].v;
+test('vydanie bez záznamu sa zastaví',()=>{
+  assert.throws(()=>execFileSync(process.execPath,[join(repo,'tools/build-update.mjs'),'999.999.999',out],
+    {stdio:'pipe',env:{...process.env,UPDATE_SIGNING_KEY:priv}}),/Doplň najnovší záznam/);
+});
+execFileSync(process.execPath, [join(repo, 'tools', 'build-update.mjs'), version, out], { env: { ...process.env, UPDATE_SIGNING_KEY: priv } });
+const buf = readFileSync(join(out, `Dispecer-SK-aktualizacia-${version}.dsk`));
 
 test('podpísaný balík sa overí', () => {
   const { header, payload } = parsePackage(buf, pub);
-  assert.equal(header.version, '9.9.9');
+  assert.equal(header.version, version);
   assert.ok(payload.files['index.html']);
   assert.ok(!Buffer.from(payload.files['js/ui.js'], 'base64').toString().includes('__VERSION__'));
   const latest = JSON.parse(readFileSync(join(out, 'latest.json'), 'utf8'));
-  assert.equal(latest.file, 'Dispecer-SK-aktualizacia-9.9.9.dsk');
+  assert.deepEqual(latest.notes,Array.from(ctx.window.CHANGELOG[0].items));
+  assert.equal(latest.file, `Dispecer-SK-aktualizacia-${version}.dsk`);
 });
 test('upravený balík sa odmietne', () => {
   const bad = Buffer.from(buf); bad[bad.length - 5] ^= 1;
