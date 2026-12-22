@@ -89,3 +89,19 @@ test('VO 2.0 – rozpočtár nepodáva bez schválenia a platí limit portfólia
  v.policy.mode='auto';S.t=719;E.step();
  assert.equal(E.voList().filter(x=>x.myBid).length,1);
 });
+test('VO 2.0 – nová mestská stavba, banková záruka a vyrovnanie straty s dvoma partnermi',()=>{
+ const {E,S}=fixture([['jcb-3cx'],['cat-320']]);S.rep=100;
+ const p=E.voOpen().find(p=>p.civic===0);
+ const start=S.money;
+ assert.equal(E.bid(p.id,p.budget,{security:'bank',partners:['terra','dunaj']}),'');
+ assert.equal(S.money,start-p.security.fee);
+ assert.equal(p.team.share,.55);
+ p.rivals=[];p.bidUntil=S.t+1;E.step();
+ assert.equal(p.status,'active');
+ assert.equal(E.cancelProject(p.id),'');
+ assert.ok(p.team.settled&&p.team.transfer<0);
+ assert.ok(Math.abs(p.team.members.reduce((a,x)=>a+x.transfer,0)-p.team.transfer)<.02);
+ const money=S.money;
+ assert.ok(E.cancelProject(p.id));
+ assert.equal(S.money,money);
+});

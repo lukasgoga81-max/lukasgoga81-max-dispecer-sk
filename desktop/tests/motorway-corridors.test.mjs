@@ -25,7 +25,7 @@ function win(E,S,p){
 }
 test('Jedna súťaž a rozpočet za všetkých deväť etáp oboch trás',()=>{
   const {E,S}=fixture(),offers=E.motorwayOffers();
-  assert.equal(offers.length,5);
+  assert.equal(offers.length,8);
   for(const p of offers.slice(0,2)){
     assert.equal(p.corridor.stages.length,9);
     assert.equal(p.city,'KE');assert.equal(p.corridor.stages.at(-1).to,'BA');
@@ -38,11 +38,11 @@ test('Jedna súťaž a rozpočet za všetkých deväť etáp oboch trás',()=>{
     }
   }
   win(E,S,offers[0]);
-  assert.equal(E.motorwayOffers().length,4);
+  assert.equal(E.motorwayOffers().length,7);
   assert.equal(E.projectSubDue(offers[0]),0);
   assert.ok(E.projectEconomy(offers[0]).remaining>5000000);
 });
-for(const key of ['north','south','sk-d4','cz-d1','cz-d5'])test('Postup, mapa a vyúčtovanie celej trasy '+key,()=>{
+for(const key of ['north','south','sk-d4','cz-d1','cz-d5','at-a1','pl-a4','hu-m1'])test('Postup, mapa a vyúčtovanie celej trasy '+key,()=>{
   const {E,S}=fixture();
   let p=E.motorwayOffers().find(x=>x.corridor.key===key);
   win(E,S,p);
@@ -52,7 +52,7 @@ for(const key of ['north','south','sk-d4','cz-d1','cz-d5'])test('Postup, mapa a 
   const count=p.corridor.stages.length;
   assert.equal(count,key==='cz-d1'?2:key.includes('-')?1:9);
   for(let i=0;i<count;i++){
-    assert.equal(p.roadPlan.newEdge[6],key.startsWith('cz-')?'CZ':'SK');
+    assert.equal(p.roadPlan.newEdge[6],key.includes('-')?key.slice(0,2).toUpperCase():'SK');
     const c=p.corridor,x=c.stages[i];
     assert.equal(p.city,x.city);assert.equal(c.index,i);
     assert.equal(p.deadline,deadline);
@@ -101,7 +101,7 @@ test('Neúspešná súťaž vráti zábezpeku len raz a nevytvorí stavbu',()=>{
   assert.equal(S.projects.length,0);
   assert.equal(S.tenderResults.filter(x=>x.no===p.no).length,1);
   assert.equal(S.tenderResults[0].refund,p.deposit);
-  assert.equal(E.motorwayOffers().length,4);
+  assert.equal(E.motorwayOffers().length,7);
 });
 
 test('Počasie EÚ sa doplní aj v starých kariérach a zachová slovenské kraje',()=>{

@@ -1,6 +1,7 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
   {v:'2.0.0',d:'2026-12-22',items:[
+    'Modelové diaľničné projekty A4 v Poľsku, A1 v Rakúsku a M1 v Maďarsku.',
     'Centrum verejného obstarávania spája stavebné súťaže, sledovanie, koncepty, financovanie a výsledky.',
     'Nové verejné stavby, hodnotenie podľa šiestich kritérií, združenia a bankové záruky.',
     'Oddelenie VO pripraví ponuky a po zapnutí automatizácie ich podá podľa vašich limitov.'

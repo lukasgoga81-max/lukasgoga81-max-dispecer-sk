@@ -1079,11 +1079,12 @@ function header(full=true) {
   document.querySelectorAll('#bnav [data-bnb]').forEach(i => { const v = navCount(bc[i.dataset.bnb]); if (i.textContent !== String(v)) i.textContent = v; });
 }
 function route() {
+  if(view==='vo'&&filters.vo)filters.vo.scroll=window.scrollY;
   const h = location.hash.slice(1);
   view = TITLES[h] ? h : 'prehlad';
   if(view!=='mapa'&&command.on)command=newCommand();
   setNavOpen(false); setUserMenu(false);
-  render(); window.scrollTo(0, 0);
+  render(); window.scrollTo(0, view==='vo'?filters.vo?.scroll||0:0);
   if(view==='mapa'&&mapPendingFocus){const {p,z}=mapPendingFocus;mapPendingFocus=null;mapView.focus(p,z);}
   if(view==='online')marketRefresh(0);
 }
@@ -1375,7 +1376,7 @@ function sectionTabs(group,items,current,extra='') {
 }
 function switchSection(group,next){
   if(group==='zakazky'&&tabs.zakazky!==next){filters.cargoPage=0;filters.cargoGroup='';filters.eq='';filters.cargoDir='';filters.cc='';filters.kraj='';filters.cargoReady=false;filters.q='';}
-  if(group==='vo'&&filters.vo)filters.vo.page=0;
+  if(group==='vo'&&filters.vo){filters.vo.pages??={};filters.vo.pages[tabs.vo]=filters.vo.page;filters.vo.page=filters.vo.pages[next]||0;}
   tabs[group]=next;
 }
 function quickModule(k,label,sub,attrs=''){
@@ -3555,7 +3556,7 @@ function voRules(){
   const q={...E.voState().policy},labels={min:'Minimálna hodnota €',max:'Maximálna hodnota €',margin:'Minimálna marža po rezerve (%)',limit:'Limit stavieb vrátane ponúk',cash:'Ponechať na účte €'};
   openModal({title:'Pravidlá oddelenia VO',body:()=>`
     <label class="f">Režim<select id="vo-mode">${voOptions({off:'Vypnuté',review:'Pripraviť na schválenie',auto:'Automaticky podať a viazať peniaze'},q.mode)}</select></label>
-    <label class="f">Štát<select id="vo-country">${voOptions({all:'SK a CZ',SK:'Slovensko',CZ:'Česko'},q.country)}</select></label>
+    <label class="f">Štát<select id="vo-country">${voOptions({eu:'Všetky štáty',all:'SK a CZ',SK:'Slovensko',CZ:'Česko',PL:'Poľsko',AT:'Rakúsko',HU:'Maďarsko'},q.country)}</select></label>
     ${Object.entries(labels).map(([k,n])=>`<label class="f">${n}<input type="number" min="0" id="vo-${k}" value="${q[k]}"></label>`).join('')}
     <label class="f">Zábezpeka<select id="vo-security">${voOptions(voMethods,q.security)}</select></label>
     <label><input id="vo-own" type="checkbox" ${q.own?'checked':''}> Vyžadovať vhodný vlastný závod a uprednostniť ho</label>
@@ -3568,7 +3569,9 @@ function voRules(){
     }}});
 }
 function vVO(){
-  const v=E.voState(),s=S(),tab=tabs.vo,all=E.voOpen(),open=all.filter(p=>!p.myBid),sent=all.filter(p=>p.myBid);
+  const v=E.voState(),s=S(),tab=tabs.vo;
+  if(v.lastOpen==null||s.t-v.lastOpen>=60){E.voOpen();v.lastOpen=s.t;}
+  const all=E.voList(),open=all.filter(p=>!p.myBid),sent=all.filter(p=>p.myBid);
   const projects=s.projects.filter(p=>p.src==='state'),sec=E.voSecurity(0);
   const groups={open,watch:open.filter(p=>v.watch[p.id]),draft:open.filter(p=>v.draft[p.id]),sent,
     won:projects.filter(p=>p.status==='active'),money:sent,refs:s.projects.filter(p=>p.status==='done'&&['client','state'].includes(p.src)),archive:s.tenderResults||[]};
@@ -3588,13 +3591,13 @@ function vVO(){
     '<h3>Najbližšie uzávierky</h3>';
   }
   if(tab==='money')head=voCard('Záručný rámec',`<p>Hotovosť ${eur(cash)} · čerpanie rámca ${eur(sec.held)} / ${eur(sec.limit)}</p>${sec.limit?bar(sec.held/sec.limit*100):'<button class="btn" data-a="vo-line">Zriadiť rámec 2 mil. € za 5 000 €</button>'}`);
-  const f=filters.vo??={country:'all',type:'all',sort:'time',page:0,fit:false};
+  const f=filters.vo??={country:'eu',type:'all',sort:'time',page:0,fit:false};
   let list=(groups[tab]||open).slice();
   if(['open','watch','draft'].includes(tab)){
     const types={all:'Všetky druhy',road:'Diaľnice',civic:'Verejné stavby',rail:'Železnice',airport:'Letiská',other:'Ostatné'};
     const type=p=>p.airport?'airport':p.corridor||p.type==='dialnica'?'road':p.civic!=null?'civic':p.type.startsWith('rail')?'rail':'other';
-    head+=voCard('Výber súťaží',`<div class="grid2">${Object.entries({country:{all:'SK a CZ',SK:'Slovensko',CZ:'Česko'},type:types,sort:{time:'Uzávierka',amount:'Najvyššia hodnota',near:'Najbližšie k sídlu'}}).map(([k,o])=>`<select aria-label="${{type:'Druh',sort:'Poradie',country:'Štát'}[k]}" data-vo-filter="${k}">${voOptions(o,f[k])}</select>`).join('')}<label><input type="checkbox" data-vo-filter="fit" ${f.fit?'checked':''}> Spĺňam podmienky</label></div>`);
-    list=list.filter(p=>(f.country==='all'||E.countryOf(p.city)===f.country)&&(f.type==='all'||type(p)===f.type)&&(!f.fit||!E.voCheck(p)));
+    head+=voCard('Výber súťaží',`<div class="grid2">${Object.entries({country:{eu:'Všetky štáty',all:'SK a CZ',SK:'Slovensko',CZ:'Česko',PL:'Poľsko',AT:'Rakúsko',HU:'Maďarsko'},type:types,sort:{time:'Uzávierka',amount:'Najvyššia hodnota',near:'Najbližšie k sídlu'}}).map(([k,o])=>`<select aria-label="${{type:'Druh',sort:'Poradie',country:'Štát'}[k]}" data-vo-filter="${k}">${voOptions(o,f[k])}</select>`).join('')}<label><input type="checkbox" data-vo-filter="fit" ${f.fit?'checked':''}> Spĺňam podmienky</label></div>`);
+    list=list.filter(p=>(f.country==='eu'||(f.country==='all'?['SK','CZ'].includes(E.countryOf(p.city)):E.countryOf(p.city)===f.country))&&(f.type==='all'||type(p)===f.type)&&(!f.fit||!E.voCheck(p)));
     list.sort((a,b)=>f.sort==='amount'?b.budget-a.budget:f.sort==='near'?E.km(s.company.hq,a.city)-E.km(s.company.hq,b.city):a.bidUntil-b.bidUntil);
   }else if(tab==='home')list=list.sort((a,b)=>a.bidUntil-b.bidUntil).slice(0,4);
   const pages=Math.ceil(list.length/15),page=Math.max(0,Math.min(pages-1,f.page));
@@ -3622,10 +3625,12 @@ function tenderPreview(p,st){
   const plan=E.projectPlan(p,st.price,st);
   return `<div class="row wrap" style="gap:8px;margin-top:12px">${[5,10,15,20].map(d=>'<button class="btn sm" data-a="vo-'+d+'">−'+d+' % · '+eur(round100(p.budget*(1-d/100)))+'</button>').join('')}</div>
   <div class="bd"><b>Hodnotenie ponuky</b>${tenderPoints(q)}
+  <p>${badge(q.total>=90?'Silná ponuka':q.total>=75?'Stredná konkurencieschopnosť':'Slabšia ponuka',q.total>=90?'ok':'warn')} ${esc(E.voCheck(p))}</p>
   <p class="hint">Poradie firmy ${profile.pos}. · z posledných 20 ukončených zákaziek načas ${profile.onTime}, rovnakého typu načas ${profile.similar}, po termíne ${profile.late}, zlyhania ${profile.failed}. Bez histórie začínate so 14 bodmi za referencie.</p>
   <label class="f">Forma zabezpečenia<select id="vo-sec">${voOptions(voMethods,st.security)}</select></label>
   <p>Zaistenie ${eur(sec.amount)} · hotovosť ${eur(sec.deposit)} · nevratný poplatok ${eur(sec.fee)} · uvoľnenie ${E.fmtT(p.bidUntil)}</p>
   <h3>Kapacity a termíny · ${esc(a.weather)}</h3>
+  <p>Voľné sklápače · ${a.trucks} · s dostupným vodičom ${a.drivers}</p>
   ${a.rows.map(r=>`<p><b>${PROJECT_SCENARIOS[r.k]}</b> · ${r.days} dní · kapitál ${eur(r.capital)} · ${badge(!r.ready?'Chýba kapacita':r.days>p.days?'Riziko omeškania':a.recommended===r.k?'Odporúčané':'Možné',r.ready&&r.days<=p.days?'ok':'warn')}</p>`).join('')}
   <p class="hint">Orientačne pri postupných prácach a aktuálnom počasí. Kapitál pokrýva prvých 30 dní po odpočítaní preddavku.</p>
   ${a.plants.map(f=>`<p>${esc(f.name)} · ${kmf(f.distance)} · ${nf0.format(f.stock)} / ${nf0.format(f.need)} t · ${nf0.format(f.rate)} t/h</p>`).join('')}

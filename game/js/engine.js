@@ -5907,7 +5907,10 @@ const MOTORWAYS=[
   {key:'south',code:'JH',name:'Južná spojka · Košice – Bratislava',cities:['KE','RV','RS','LC','ZV','ZH','NR','GA','SC','BA']},
   {key:'sk-d4',code:'D4',name:'SK · D4/D1 · Napojenie obchvatu Bratislavy smer Senec',cities:['BA','SC']},
   {key:'cz-d1',code:'D1',name:'CZ · D1 · Modernizácia Praha – Brno',cities:['PRG','JIH','BRN']},
-  {key:'cz-d5',code:'D5',name:'CZ · D5 · Rozšírenie Praha – Plzeň',cities:['PRG','PLZ']}
+  {key:'cz-d5',code:'D5',name:'CZ · D5 · Rozšírenie Praha – Plzeň',cities:['PRG','PLZ']},
+  {key:'pl-a4',code:'A4',name:'PL · A4 · Rekonštrukcia Katovice – Krakov',cities:['KAT','KRK'],client:'Diaľničná správa · Poľsko'},
+  {key:'at-a1',code:'A1',name:'AT · A1 · Modernizácia Linz – Salzburg',cities:['LNZ','SZG'],client:'Diaľničná správa · Rakúsko'},
+  {key:'hu-m1',code:'M1',name:'HU · M1 · Rozšírenie Budapešť – Győr',cities:['BUD','GYR'],client:'Diaľničná správa · Maďarsko'}
 ];
 function motorwayOffer(route){
   const built=infrastructureList().filter(r=>r.corridor===route.key);
@@ -5927,7 +5930,7 @@ function motorwayOffer(route){
   }).filter(Boolean);
   if(!stages.length)return null;
   const id=nid(),est=stages.reduce((v,x)=>v+x.est,0);
-  const p={id,type:'dialnica',src:'state',roadV2:true,n:route.name,client:countryOf(route.cities[0])==='CZ'?'Ředitelství silnic a dálnic':'Národná diaľničná spoločnosť',
+  const p={id,type:'dialnica',src:'state',roadV2:true,n:route.name,client:route.client||(countryOf(route.cities[0])==='CZ'?'Ředitelství silnic a dálnic':'Národná diaľničná spoločnosť'),
     no:'VO-'+route.code+'-'+id,status:'offer',cost:0,billed:0,weekend:false,days:1095,minRep:85,minMachines:2,
     est,budget:Math.ceil(est*1.72/10000)*10000,bidUntil:S.t+14*1440,
     corridor:{key:route.key,code:route.code,stages,index:0}};
@@ -6103,7 +6106,7 @@ function voOpen(){
 function voSecurity(price,method='cash',share=1){
   const amount=round(price*.02*share,10),held=voList().reduce((a,p)=>a+(p.security?.method==='line'?p.security.amount:0),0);
   const limit=voState().line||0;
-  const fee=money2(amount*(method==='cash'?0:method==='line'?.01:.015));
+  const fee=money2(amount*(method==='cash'?0:method==='line' ? .01 : .015));
   return {method,amount,fee,deposit:method==='cash'?amount:0,limit,held};
 }
 function voTeam(p,ids=[]){
@@ -6120,6 +6123,12 @@ function voCheck(p){
 }
 function voAnalyse(p,price){
   const q=projectComparison(p,price),weather=roadFactor(CITY[p.city].kraj);
+  const trucks=S.vehicles.filter(v=>haulTipper(v)&&projectVehicleAvailable(v)&&!busyForQueue(v)&&!contractBound(v));
+  const drivers=new Set();
+  for(const v of trucks){
+    const d=[P(v.drv),...S.staff].find(x=>x&&!drivers.has(x.id)&&!x.busy&&!driverFit(x,v)&&!calList().some(z=>calLive(z)&&calIntersect(calVehicleKeys(v.id,x.id),z.keys)));
+    if(d)drivers.add(d.id);
+  }
   const plants=p.phases.filter(ph=>ph.k==='material').map(ph=>{
     const o=sourceOptions(p,ph).filter(o=>o.own).sort((a,b)=>a.distance-b.distance)[0];
     if(!o)return null;
@@ -6128,7 +6137,7 @@ function voAnalyse(p,price){
   }).filter(Boolean);
   const stages=p.corridor?p.corridor.stages.map(x=>x.phases||p.phases):[p.phases];
   const rows=['own','mixed','sub'].map(k=>{
-    const ready=k==='own'?q.ownReady:k==='mixed'?q.crewReady:true;
+    const ready=k==='own'?q.ownReady&&(!p.phases.some(ph=>ph.k==='haul')||drivers.size>0):k==='mixed'?q.crewReady:true;
     const days=Math.ceil(stages.reduce((n,phases)=>n+phases.reduce((d,ph)=>{
       const own=k==='own'||k==='mixed'&&ph.k==='build';
       const minutes=own&&!p.corridor?q.details[ph.i]?.minutes:null;
@@ -6136,7 +6145,7 @@ function voAnalyse(p,price){
     },0),0)/weather.spd);
     return {k,ready,days,cost:q[k],capital:Math.max(0,Math.ceil(q[k]*Math.min(1,30/days)-price*.1))};
   });
-  return {rows,plants,weather:weather.w?.n||"—",recommended:rows.filter(r=>r.ready&&r.days<=p.days).sort((a,b)=>a.cost-b.cost)[0]?.k};
+  return {rows,plants,trucks:trucks.length,drivers:drivers.size,weather:weather.w?.n||"—",recommended:rows.filter(r=>r.ready&&r.days<=p.days).sort((a,b)=>a.cost-b.cost)[0]?.k};
 }
 function voPlants(p){
   if(!p.preferPlant)return;
@@ -6146,7 +6155,7 @@ function voPlants(p){
   }
 }
 function voSet(policy){
-  if(!['off','review','auto'].includes(policy.mode)||!['all','SK','CZ'].includes(policy.country)||!['cash','bank','line'].includes(policy.security)||
+  if(!['off','review','auto'].includes(policy.mode)||!['all','SK','CZ','PL','AT','HU','eu'].includes(policy.country)||!['cash','bank','line'].includes(policy.security)||
     !['min','max','margin','cash','limit'].every(k=>Number.isSafeInteger(policy[k])&&policy[k]>=0)||policy.max<policy.min||policy.margin>50||!policy.limit)return 'Skontrolujte rozsah cien, rezervu, limit a maržu (0–50 %).';
   voState().policy={...policy};return '';
 }
@@ -6189,6 +6198,8 @@ function voTick(){
   }
   const rules=v.policy,staff=v.staff;
   const offers=staff.scout&&S.t%1440===0?voOpen():voList();
+  const current=new Set(offers.map(p=>String(p.id)));
+  for(const map of [v.watch,v.draft])for(const id of Object.keys(map))if(!current.has(id))delete map[id];
   for(const p of offers){
     if(p.myBid||p.bidUntil<=S.t)continue;
     const left=p.bidUntil-S.t;
@@ -6196,19 +6207,24 @@ function voTick(){
       const mark=[120,1440,10080].find(t=>left<=t);
       if(mark&&mark!==(p.voMark||0)){emit('warn',p.n+' · uzávierka '+fmtT(p.bidUntil));p.voMark=mark;}
     }
-    if(!staff.scout||rules.mode==='off'||p.budget<rules.min||p.budget>rules.max||rules.country!=='all'&&countryOf(p.city)!==rules.country||voCheck(p))continue;
+    if(!staff.scout||rules.mode==='off'||p.budget<rules.min||p.budget>rules.max||rules.country!=='eu'&&!(rules.country==='all'?['SK','CZ'].includes(countryOf(p.city)):countryOf(p.city)===rules.country)||voCheck(p))continue;
     v.watch[p.id]=true;
     if(!staff.budget||v.draft[p.id]&&!v.draft[p.id].auto||S.t%360!==0)continue;
-    const price=round(p.budget*.9,100),a=voAnalyse(p,price),k=a.recommended;
+    if(v.draft[p.id]?.auto)delete v.draft[p.id];
+    const price=round(p.budget*.9,100),a=voAnalyse(p,price);
+    const k=staff.prep?a.recommended:a.rows.find(x=>x.k==='sub'&&x.days<=p.days)?.k;
     if(!k||rules.own&&!a.plants.some(x=>x.stock>0))continue;
     const row=a.rows.find(x=>x.k===k),sec=voSecurity(price,rules.security);
     if(price-row.cost*1.1-sec.fee<price*rules.margin/100)continue;
     const draft={price,scenario:k,margin:rules.margin,reserve:10,security:rules.security,prefer:rules.own,auto:true};
     v.draft[p.id]=draft;
-    if(rules.mode!=='auto'||!Object.keys(VO_ROLES).every(id=>staff[id]))continue;
+    if(rules.mode!=='auto')continue;
+    if(!Object.keys(VO_ROLES).every(id=>staff[id])){draft.reason='Neúplný tím VO';continue;}
     const live=S.projects.filter(x=>x.status==='active'),pending=offers.filter(x=>x.myBid);
-    if(live.length+pending.length>=rules.limit||k!=='sub'&&(live.length||pending.length))continue;
-    if(S.money-sec.deposit-sec.fee-row.capital-pending.reduce((n,x)=>n+(x.voCapital||0),0)<rules.cash)continue;
+    if(live.length+pending.length>=rules.limit||k!=='sub'&&(live.length||pending.length)){
+      draft.reason='Limit alebo súbeh kapacít';continue;
+    }
+    if(S.money-sec.deposit-sec.fee-row.capital-pending.reduce((n,x)=>n+(x.voCapital||0),0)<rules.cash){draft.reason='Nedostatočná rezerva';continue;}
     const err=bid(p.id,price,draft);
     if(!err)p.voCapital=row.capital;
     else draft.reason=err;
@@ -6278,7 +6294,7 @@ function bid(id, price,options=null) {
     p.team=team;
     team.members=team.ids.map((id,i)=>{
       const f=SUB_PARTNERS.find(x=>x.id===id);
-      return {id,name:f.name,share:i?.15:.30,scope:f.k};
+      return {id,name:f.name,share:i ? .15 : .30,scope:f.k};
     });
   }
   p.security=security;p.preferPlant=!!options?.prefer;
