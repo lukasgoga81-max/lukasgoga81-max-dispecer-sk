@@ -951,6 +951,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
     const p=E.buildProject('mur','PO');p.status='active';s.projects.push(p);const ph=p.phases.find(x=>x.mat==='concrete');return {id:f.id,pid:p.id,i:ph.i};
   })()`);
   await go('projekty');
+  await ev(`(()=>{const s=document.querySelector('#rd-select');s.value=${precast.pid};s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
   await until(()=>ev(`!!document.querySelector('[data-a=p-source][data-p="${precast.pid}"][data-i="${precast.i}"]')`));
   await ev(`document.querySelector('[data-a=p-source][data-p="${precast.pid}"][data-i="${precast.i}"]').click()`);
   assert.ok(await ev(`!!document.querySelector('#source-choice option[value="${precast.id}:precast"]') && document.querySelector('#modal').innerText.includes('VLASTNÝ MATERIÁL')`));
