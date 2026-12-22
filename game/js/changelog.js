@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'2.1.1',d:'2026-12-22',items:[
+    'Nákladné vlaky, lode a lietadlá využívajú vlastné terminály, sklady a centrá na trase. V Areáli pod Logistikou vidíte rezervácie, preložené tony a úsporu.',
+    'Cestársku a asfaltérsku divíziu otvoríte aj priamo z prehľadu stavieb a areálu.'
+  ]},
   {v:'2.1.0',d:'2026-12-22',items:[
     'Pri vývoze vidíte dôvod nedostupnosti sklápača. Predvýber uprednostní voľné autá s vodičom. Na hodinové stavby môžete poslať aj sklápací príves s vodičom CE.',
     'Stavby majú posúvateľné karty, filtre a samostatné pohľady na práce, stavenisko a financie.',

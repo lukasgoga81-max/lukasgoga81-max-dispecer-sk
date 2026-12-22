@@ -3513,7 +3513,7 @@ function vProjekty() {
   const tb = [['aktivne', 'Stavby', act.length],['roads','Cestárske divízie'], ['divizia','Stavebná divízia',E.constructionCrews().length], ['partneri','Subdodávatelia',E.subPartnerList().length],['infrastruktura','Cestná sieť',E.infrastructureList().length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length+s.east.offers.length+corridors.length+airBids.length+regionBids.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
   let body;
   if (t === 'aktivne') {
-    body=projectDesk(act);
+    body='<div class="bd"><button class="btn" data-a="tab" data-g="projekty" data-v="roads">Cestárska a asfaltérska divízia</button></div>'+projectDesk(act);
   } else if(t==='roads'){
     body=E.industryCampuses().map(roadBaseCard).join('');
   } else if(t==='divizia'){
@@ -4103,12 +4103,12 @@ function vAreal() {
   <div class="campus-switch"><label for="campus-city">Firemný areál</label><select id="campus-city">${calOptions(E.industryCampuses().map(c=>[c,cn(c)+(c===hq?' – centrála':'')]),city,'')}</select></div>
   <div class="campus-mobile-tools"><div class="command-stats"><div><b>${s.vehicles.filter(v=>v.city===city&&v.status==='idle').length}</b><span>Voľné vozidlá</span></div><div><b>${s.machines.filter(m=>m.city===city&&m.status==='idle').length}</b><span>Voľné stroje</span></div><div><b>${E.industryCampuses().length}</b><span>Areály firmy</span></div></div><div class="campus-jumps"><button class="btn" data-a="campus-jump" data-v="campus-production">Výroba a sklady</button><button class="btn" data-a="campus-jump" data-v="campus-buildings">Budovy a technika</button></div></div>
   <div class="campus-tabbar">${sectionTabs('areal',[['yard','Areál'],['roads','Cestári'],['production','Výroba'],['buildings','Budovy a technika'],['extra','Logistika']],ct)}</div>
-  <div class="campus-tab-pane ${ct==='yard'?'selected':''}">${yardPanel(city)}</div>
+  <div class="campus-tab-pane ${ct==='yard'?'selected':''}"><button class="btn" data-a="tab" data-g="areal" data-v="roads">Cestárska a asfaltérska divízia</button>${yardPanel(city)}</div>
   ${ct==='roads'?roadBaseCard(city):''}
   <div id="campus-production"  class="campus-section campus-tab-pane ${ct==='production'?'selected':''}">${toolDepotPanel(city)}
   ${regionalDepotPanel(city)}
   ${!E.isForeign(city)?industryPanel(city):''}</div>
-  <div class="campus-tab-pane ${ct==='extra'?'selected':''}">${busInfraPanel(city)}
+  <div class="campus-tab-pane ${ct==='extra'?'selected':''}">${freightPanel(city)}${busInfraPanel(city)}
   ${E.chainTerminalInfo().filter(t=>t.city===city).map(t=>'<section class="card"><div class="hd"><h2>Intermodálny terminál</h2><button class="btn" data-a="chain-terminal-detail" data-id="'+t.id+'">Spravovať</button></div><div class="bd">'+tf(t.total)+' / '+tf(t.capacity)+' · rezervované '+tf(t.reserved)+'</div></section>').join('')}</div>
   <div id="campus-buildings" class="campus-section campus-tab-pane ${ct==='buildings'?'selected':''}">${isHq?`<div class="kpis"><div class="kpi"><span>Úroveň areálu</span><b>${lvSum} / ${lvMax}</b><small>${c.build.length ? `stavia sa ${c.build.length}` : 'nič sa nestavia'}</small></div><div class="kpi"><span>Investície do všetkých areálov</span><b>${eur(E.campusValue())}</b></div><div class="kpi"><span>Prevádzka mesačne</span><b>${eur(E.campusUpkeep())}</b></div><div class="kpi"><span>Parkovisko v sídle</span><b class="${atHq > cap ? 'bad' : ''}">${atHq} / ${cap}</b><small>${atHq > cap ? 'nad kapacitu sa platí parkovné' : 'voľné vozidlá a stroje'}</small></div></div>
   ${tankCard()}
@@ -5207,6 +5207,22 @@ function logisticsSign(city){
     foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="lg-sign">Podpísať</button>',
     act(k){if(k==='lg-sign')modalAct(()=>E.logSign(city,via,to));}});
 }
+function freightPanel(city){
+  const a=E.logState(),cities=city?[city]:[...new Set([...E.industryCampuses(),...a.centres.map(h=>h.city),...(S().materials?.owned||[]).map(f=>f.city)])];
+  const hubs=cities.flatMap(E.freightHubs);
+  if(!hubs.length)return '';
+  return `<section class="card"><div class="hd"><h2>Prekládka nákladov</h2></div><div class="bd">
+    <p class="hint">Dispečeri využívajú voľné sklady v mieste odchodu a príchodu. Náklad zákazníkov sa nepočíta do zásob na predaj.</p>
+    ${hubs.map(h=>{
+      const r=a.freight?.[h.key],jobs=(a.bays||[]).filter(b=>b.key===h.key);
+      const trip=b=>esc(({rail:'Vlak',ship:'Loď',air:'Lietadlo'})[b.mode]+' · '+cn(b.from)+' → '+cn(b.to))+' · '+tf(b.qty);
+      return `<div class="stack" style="padding:12px 0;border-top:1px solid var(--border)"><b>${esc(h.name)} · ${esc(cn(h.city))}</b>
+      <div>Vlaky ${tf(r?.rail||0)} · Lode ${tf(r?.ship||0)} · Lietadlá ${tf(r?.air||0)}</div>
+      <div>Úspora ${eur(r?.saving||0)}</div>
+      ${jobs.map(b=>`<div>${badge(b.start>S().t?'Rezervované':'Prekládka','pri')} ${trip(b)} · do ${E.fmtT(b.end)}</div>`).join('')}
+      ${r?.last?'<div class="sub">Naposledy · '+trip(r.last)+' · '+E.fmtT(r.last.end)+'</div>':jobs.length?'':'<div class="sub">Zatiaľ bez prekládky</div>'}</div>`;
+    }).join('')}</div></section>`;
+}
 function vLogistics(){
   const a=E.logState(),active=a.contracts.filter(c=>c.stage!=='done'),rows=E.logTargets();
   const card=html=>`<section class="card"><div class="bd">${html}</div></section>`;
@@ -5227,7 +5243,7 @@ function vLogistics(){
     }
   }else if(logisticsTab==='contracts'){
     body+=card(`<div class="row wrap sp"><b>Prekladiská</b><button class="btn sm pri" data-a="lg-build">+ Postaviť centrum</button></div>`+
-      a.centres.map(h=>`<div class="row wrap sp" style="margin-top:14px"><b>${esc(cn(h.city))}</b>${!h.open?'Otvorenie '+E.fmtT(h.ready):active.some(c=>c.city===h.city)?'Obsadené':`<button class="btn sm" data-a="lg-contract" data-v="${h.city}">Zmluva na 90 dní</button>`}</div>`).join(''));
+      a.centres.map(h=>`<div class="row wrap sp" style="margin-top:14px"><b>${esc(cn(h.city))}</b>${!h.open?'Otvorenie '+E.fmtT(h.ready):active.some(c=>c.city===h.city)?'Obsadené':`<button class="btn sm" data-a="lg-contract" data-v="${h.city}">Zmluva na 90 dní</button>`}</div>`).join(''))+freightPanel();
     const stages={waiting:'Čaká na zvoz',road:'Kamión na ceste',sorting:'Prekládka',railReady:'Čaká na vlak',train:'Vo vlaku',airReady:'Čaká na lietadlo',flight:'Letecká preprava',externalRail:'Externý vlak',external:'Externý let'};
     for(const c of active){
       const ready=c.stage==='waiting'?S().t>=c.next:['railReady','airReady'].includes(c.stage);

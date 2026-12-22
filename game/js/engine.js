@@ -10101,6 +10101,59 @@ function tickPassenger(){
 // Logistics jobs share the road calendar, train scheduler and flight manifest.
 const LOG_CITIES=['PO','KE','BA','ZA','NR','ZV','PP','HE','TT','TN','BB','MI'];
 const logState=()=>S.logistics??={centres:[],parts:{},contracts:[],auto:false,notes:{},delivered:0};
+// Transit freight belongs to the customer. Reserve a handling bay, never add it to saleable stock.
+function freightHubs(city){
+  const rows=[];
+  const add=(key,name,capacity,rate)=>rows.push({city,key:city+':'+key,name,capacity,rate});
+  for(const f of S.materials?.owned||[]){
+    if(f.city!==city||f.readyAt>S.t||(!storageFacility(f)&&f.type!=='terminal'))continue;
+    const terminal=f.type==='terminal';
+    const used=totalSiteStock(f)+(terminal?chainTerminalReserved(f.id):industryIncoming(f.id).reduce((n,x)=>n+x.qty,0));
+    add('site'+f.id,f.name,Math.max(0,facilityCapacity(f)-used),terminal?chainTerminalRate(f):100);
+    if(terminal)Object.assign(rows.at(-1),{terminal:f.id,busy:f.handlingUntil||0});
+  }
+  if(S.logistics?.centres.some(h=>h.city===city&&h.open))add('centre','Logistické centrum',800,240);
+  if(S.company.branches?.some(b=>b.city===city&&b.type==='centrum'))add('branch','Regionálne centrum',400,160);
+  if(S.company.wh?.city===city){
+    const lv=S.company.wh.lv||1;
+    add('wh','Sklad a prekladisko',Math.max(0,160*lv-S.company.wh.stock),80*lv);
+  }
+  const level=S.company.branchCampuses?.[city]?.lv?.sklad;
+  if(level&&S.company.wh?.city!==city)add('yard','Areálový sklad',160*level,80*level);
+  return rows;
+}
+function freightPlan(mode,from,to,tonnes,load,unload,fee){
+  if(!tonnes)return [];
+  const plan=[];
+  for(const [city,slot,side] of [[from,load,'out'],[to,unload,'in']]){
+    let left=tonnes;
+    const hubs=freightHubs(city).sort((a,b)=>Number(!!b.terminal)-Number(!!a.terminal)||b.rate-a.rate);
+    for(const h of hubs){
+      if(h.busy>slot.start||(S.logistics?.bays||[]).some(b=>b.key===h.key&&b.start<slot.end&&b.end>slot.start))continue;
+      const qty=Math.floor(Math.min(left,h.capacity,h.rate*(slot.end-slot.start)/60)*10+1e-6)/10;
+      if(qty<=0)continue;
+      const saving=Math.floor(fee*.2*qty/tonnes);
+      if(!saving)continue;
+      plan.push({key:h.key,city,name:h.name,terminal:h.terminal,mode,side,qty,saving,start:slot.start,end:slot.end,from,to});
+      left-=qty;if(left<.01)break;
+    }
+  }
+  return plan;
+}
+const freightSaving=plan=>plan.reduce((n,b)=>n+b.saving,0);
+function bookFreight(plan){
+  if(!plan?.length)return;
+  (logState().bays??=[]).push(...plan);
+}
+function tickFreight(a){
+  if(!a.bays?.length)return;
+  a.bays=a.bays.filter(b=>{
+    if(b.end>S.t)return true;
+    const stats=a.freight??={},r=stats[b.key]??={rail:0,ship:0,air:0,saving:0};
+    r[b.mode]=money2(r[b.mode]+b.qty);r.saving+=b.saving;r.last=b;
+    return false;
+  });
+}
 function logBuild(city){
   const a=logState();
   if(!LOG_CITIES.includes(city)||!CITY[city]||a.centres.some(h=>h.city===city))return 'Neplatné miesto alebo centrum už existuje.';
@@ -10241,7 +10294,7 @@ function logAction(id,action){
   return 'Preprava alebo prekládka práve prebieha.';
 }
 function tickSupplyNetwork(){
-  const a=S.logistics;if(!a||S.t%15)return;
+  const a=S.logistics;if(!a)return;tickFreight(a);if(S.t%15)return;
   for(const h of a.centres)if(!h.open&&h.ready<=S.t){h.open=true;emit('ok','Otvorené logistické centrum · '+cn(h.city));}
   if(a.auto)for(const r of logTargets()){
     if(r.low&&!r.job&&!r.incoming)a.notes[r.key]=logSupply(r.key);
@@ -10420,10 +10473,11 @@ function shipOffers(id,empty=false){
       const load=shipSlot(x.city,S.t,goods,tonnes),speed=m.speed+(path.upstream?-4:path.sea?0:2);
       const weather=transitWeather(x.city,to,"ship"),sail=weather.delay+Math.ceil(path.km*60/speed),unload=shipSlot(to,load.end+sail,goods,tonnes);
       const fuel=Math.ceil(path.km*m.km*(path.upstream?1.25:1)*(empty?.65:1));
-      const fees=load.fee+unload.fee+(x.model==='tow'?950:0),cost=fuel+fees;
+      const bays=goods==='fuel'?[]:freightPlan('ship',x.city,to,tonnes,load,unload,load.fee+unload.fee);
+      const fees=load.fee+unload.fee+(x.model==='tow'?950:0)-freightSaving(bays),cost=fuel+fees;
       const pay=empty?0:Math.round(2300+tonnes*(3.6+path.km*({stone:.033,steel:.044,boxes:.05,fuel:.062}[goods]))*(.91+seed%15/100));
       const reason=!x.crew?'Chýba kapitán a posádka.':x.ready>S.t?'Odpočinok do '+fmtT(x.ready):x.wear+path.km>12000?'Pred plavbou treba servis.':S.money<cost?'Chýbajú peniaze na odchod.':'';
-      out.push({code,from:x.city,to,goods,tonnes,path,load,unload,sail,weather,fuel,fees,pay,cost,margin:pay-cost,duration:unload.end-S.t,reason});
+      out.push({bays,code,from:x.city,to,goods,tonnes,path,load,unload,sail,weather,fuel,fees,pay,cost,margin:pay-cost,duration:unload.end-S.t,reason});
     }
   }
   return out.sort((a,b)=>b.margin/b.duration-a.margin/a.duration);
@@ -10438,7 +10492,7 @@ function shipDispatch(id,code,price){
   }
   post('palivo','Plavba #'+id,-q.fuel);post('ostatne','Prístavy a manipulácia #'+id,-q.fees);
   if(!empty)s.used.push(code);
-  s.cost+=q.cost;x.job={...q,id:nid(),start:S.t};x.reason='';return '';
+  bookFreight(q.bays);s.cost+=q.cost;x.job={...q,id:nid(),start:S.t};x.reason='';return '';
 }
 function shipMap(x){
   const c=CITY[x.city],j=x.job;
@@ -10616,11 +10670,12 @@ function airOffers(id,shipment=null){
       const fare=passengers?Math.round(51+distance*.115):0;
       const fuel=Math.ceil((distance+75)*m.perKm*.54),kits=passengers||Math.ceil(tonnes*2);
       const pay=shipment?shipment.pay:passengers?passengers*fare:Math.round(1300+tonnes*(280+distance*(1.15+(seed%7)*.07)));
-      const cost=Math.round(m.handling+distance*m.perKm+tonnes*65+passengers*5-(pilot?420:0)-(ground?180:0));
+      const bays=shipment?[]:freightPlan('air',from,to,tonnes,{start:S.t,end:S.t+handling},{start:S.t+handling+flight,end:S.t+handling+flight+45},m.handling);
+      const cost=Math.round(m.handling+distance*m.perKm+tonnes*65+passengers*5-(pilot?420:0)-(ground?180:0))-freightSaving(bays);
       const needsService=x.minutes+flight>3600;
       const reason=needsService?'Pred letom treba servis.':!a.policy.external&&!pilot?'Chýba pilot.':!a.policy.external&&!ground?'Chýba pozemný tím.':
         fuel>b.fuel?'Chýba palivo.':kits>b.kits?'Chýbajú zásoby na odbavenie.':S.money<cost?'Chýbajú peniaze na let.':'';
-      offers.push({code,from,to,logId:shipment?.id,cargo:shipment?'Expresné diely #'+shipment.id:passengers?'Osobný let':cargo[seed%4],distance,flight,weather,tonnes,passengers,fare,pay,cost,margin:pay-cost,
+      offers.push({bays,code,from,to,logId:shipment?.id,cargo:shipment?'Expresné diely #'+shipment.id:passengers?'Osobný let':cargo[seed%4],distance,flight,weather,tonnes,passengers,fare,pay,cost,margin:pay-cost,
         duration:flight+handling+45,handling,needsService,reason,fuel,kits,pilot:pilot?.id,ground:ground?.id});
     }
   }
@@ -10633,7 +10688,7 @@ function airDispatch(id,code,expected=null){
   if(expected!=null&&expected!==q.cost)return 'Cena letu sa zmenila. Skontrolujte posádku a náklady.';
   const b=airBase(x.city);b.fuel-=q.fuel;b.kits-=q.kits;
   post('ostatne','Let #'+id+' · palivo, posádka a odbavenie',-q.cost);
-  a.cost+=q.cost;a.used.push(code);x.job=nid();x.reason='';
+  bookFreight(q.bays);a.cost+=q.cost;a.used.push(code);x.job=nid();x.reason='';
   for(const d of a.staff){
     if(d.id===q.pilot)d.job=x.job;
     if(d.id===q.ground)d.ready=S.t+q.handling;
@@ -10977,9 +11032,10 @@ function railQuote(offerId,locoId,driverId,wagonIds,destination,lineId=null,opti
   const handling=o?90:15,feeder=options.feeder||null;
   const schedule=railSchedule(r,m.speed,S.t+handling+(feeder?.before||0),stops,options.dwell||0);
   const arrive=schedule.travelEnd+handling+(feeder?.after||0);
-  const energy=Math.round(r.len*(m.kmCost+mass*.002)),fees=Math.round(r.len*1.65+180),owned=[l.city,to].filter(c=>p.builds.some(x=>x.kind==='station'&&x.done&&x.from===c)).length,terminal=Math.round((o?tonnes*2.7+200:100)*(1-owned*.15)*(p.builds.some(x=>x.kind==='upgrade'&&x.done&&[l.city,to].includes(x.from)) ? 0.85 : 1));
-  const cost=energy+fees+terminal+(feeder?.cost||0);
-  return {route:r,stops,...schedule,tonnes,capacity,mass,energy,fees,terminal,cost,pay:o?.pay||0,arrive,handling,margin:(o?.pay||0)-cost,from:l.city,to,wagons:wagonIds.slice(),feeder};
+  const energy=Math.round(r.len*(m.kmCost+mass*.002)),fees=Math.round(r.len*1.65+180),owned=[l.city,to].filter(c=>p.builds.some(x=>x.kind==='station'&&x.done&&x.from===c)).length,baseTerminal=Math.round((o?tonnes*2.7+200:100)*(1-owned*.15)*(p.builds.some(x=>x.kind==='upgrade'&&x.done&&[l.city,to].includes(x.from)) ? 0.85 : 1));
+  const bays=offerId==null||feeder?[]:freightPlan('rail',l.city,to,tonnes,{start:S.t,end:S.t+handling},{start:arrive-handling,end:arrive},baseTerminal);
+  const terminal=baseTerminal-freightSaving(bays),cost=energy+fees+terminal+(feeder?.cost||0);
+  return {bays,route:r,stops,...schedule,tonnes,capacity,mass,energy,fees,terminal,cost,pay:o?.pay||0,arrive,handling,margin:(o?.pay||0)-cost,from:l.city,to,wagons:wagonIds.slice(),feeder};
 }
 function railDispatch(offerId,locoId,driverId,wagonIds,destination,expectedCost){
   const p=railwayState(),q=railQuote(offerId,locoId,driverId,wagonIds,destination);if(q.error)return q.error;
@@ -10989,6 +11045,7 @@ function railDispatch(offerId,locoId,driverId,wagonIds,destination,expectedCost)
 }
 function railStartJob(q,locoId,driverId,o=null){
   const p=railwayState(),id=nid();
+  bookFreight(q.bays);
   post('palivo','Trakcia vlaku #'+id,-q.energy);post('myto','Železničná dopravná cesta #'+id,-q.fees);post('ostatne','Terminál a manipulácia #'+id,-q.terminal);if(q.feeder?.cost)post('subdodavky','Cestný zvoz a rozvoz vlaku #'+id,-q.feeder.cost);
   const job={...q,id,loco:locoId,driver:driverId,client:o?.client||null,model:o?.model||null,start:S.t,status:'running',invoice:null};
   p.jobs.push(job);
@@ -11161,7 +11218,8 @@ const integratedState=()=>{const p=S.integrated||(S.integrated={});p.chains??=[]
 const activeChain=x=>!['done','cancelled'].includes(x.stage);
 function facilityCapacity(f){return D.FACILITY_TYPES[f.type]?.capacity*(f.type==='quarry'?1+.5*((f.quarryLevel||1)-1):f.type==='terminal'?(f.level||1):storageFacility(f)?1+.5*(f.city===S.company.hq?cLv('sklad'):branchCampusInfo(f.city).lv.sklad):1)+(f.own&&f.type==='warehouse'?yardEffects(yardLayout(f.city)).stock:0);}
 function chainTerminalReserved(id){
-  return (S.integrated?.chains||[]).filter(activeChain).reduce((n,x)=>n+(x.fromId===id&&['pickup','load'].includes(x.stage)?x.qty:0)+(x.toId===id?x.qty:0),0);
+  const transit=(S.logistics?.bays||[]).reduce((n,b)=>n+(b.terminal===id&&b.end>S.t?b.qty:0),0);
+  return transit+(S.integrated?.chains||[]).filter(activeChain).reduce((n,x)=>n+(x.fromId===id&&['pickup','load'].includes(x.stage)?x.qty:0)+(x.toId===id?x.qty:0),0);
 }
 function chainIncoming(id){
   return (S?.integrated?.chains||[]).filter(x=>activeChain(x)&&x.destId===id).map(x=>({deliveryId:x.id,id,key:x.key,qty:x.qty,sid:x.sourceId,start:x.start,eta:Math.max(S.t,x.estimate||S.t),chain:true,stage:x.stage}));
@@ -11276,7 +11334,7 @@ function chainCancel(id){
 }
 function chainHandle(x,f,next){
   if(x.eta==null){
-    if(f.readyAt>S.t||f.handlingUntil>S.t){x.reason='Čaká na manipulačnú kapacitu terminálu.';return;}
+    if(f.readyAt>S.t||f.handlingUntil>S.t||(S.logistics?.bays||[]).some(b=>b.terminal===f.id&&b.end>S.t&&b.start<S.t+Math.ceil(x.qty/chainTerminalRate(f)*60))){x.reason='Čaká na manipulačnú kapacitu terminálu.';return;}
     x.eta=S.t+Math.max(1,Math.ceil(x.qty/chainTerminalRate(f)*60));f.handlingUntil=x.eta;x.reason='Manipulácia v termináli';return;
   }
   if(x.eta>S.t)return;x.eta=null;x.stage=next;x.moved=0;x.reason='';
@@ -12525,7 +12583,7 @@ window.ENGINE = {
   SERVICE_NETWORKS,networkState,networkContract,setNetworkPolicy,networkCandidates,networkQuote,networkSignature,networkBook,networkPosition,deferredStockPlan,
   integratedState,chainBuildTerminal,chainTerminalInfo,chainTerminalUpgrade,chainTerminalEquipment,chainQuote,chainStart,chainSetMode,chainCancel,chainSources,chainDestinations,chainRailOptions,chainSaleQuote,chainSaleSign,chainSaleClose,railRent,railRentExtend,railRentReturn,railWagonService,railConsistSave,railConsistDelete,railConsistSplit,railShunt,railCrewTransfer,railLineCrew,railLineSettings,RAIL_WORK_MACHINES,railWorkBuy,railWorkTransferQuote,railWorkTransfer,railTenderQuote,railTenderStart,railTenderOptions,
   terminalSnapshot,transitWeather,SHIPS,SHIP_PORTS,SHIP_GOODS,SHIP_WORKS,shipState,shipPort,shipBuild,shipBuy,shipManage,shipPolicy,shipValue,shipOffers,shipDispatch,shipForward,shipMap,
-  LOG_CITIES,logQuote,logState,logBuild,logTargets,logSupply,logSign,logAction,
+  LOG_CITIES,freightHubs,logQuote,logState,logBuild,logTargets,logSupply,logSign,logAction,
   airports,airportOffers,airMapState,airBase,airSettings,airStaffHire,airStaffRelease,airSupply,AIRPORTS,AIRCRAFT,airState,airBuy,airSell,airValue,airOffers,airDispatch,airService,
   railAutomation,setRailAutomation,railCareQuote,railwayState,railwayNetwork,railCities,railBuildQuote,railBuild,railHireWorks,railFireWorks,railEdgeCapacity,railTimetable,railServiceCost,RAIL_PASS_TYPES,railFreightQuote,railOpenFreightLine,railIntermodalQuote,railIntermodalDispatch,railAssetLocked,railPassengerQuote,railPassengerDispatch,railOpenLine,railCloseLine,railRoute,railLicense,railBuy,railHire,railFire,railSell,railAssetValue,railwayValue,railService,railRefresh,railQuote,railDispatch,railMapState,railStatus,
   busState,busMaintenanceInfo,setBusMaintenance,busBaseCities,busLicense,busIntlLicense,BUS_INTL_LICENSE,busBuy,busRenew,busLeasePrice,busDealerModels,busDealerQuote,buyUsedBus,busHire,busFire,busSell,busService,busSign,busCancel,busLineQuote,busNext,busLineState,busStatus,busValue,busRoutes,busRoute,busLineRoute,busKind,busLong,busTender,busTenderWindow,busIntl,busSlots,busFits,busCustom,busDeleteCustom,busBuild,busFacilityReady,busInfraValue,busPosition,busMapPath,busMapState,busServiceQuote,busReservations,busStops,busStationBoard,

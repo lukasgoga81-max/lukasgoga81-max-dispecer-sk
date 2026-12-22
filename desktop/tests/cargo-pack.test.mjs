@@ -71,3 +71,54 @@ test('letný trh negeneruje zimné tovary, doplňovanie je dávkované a neprekr
   assert.ok(S.market.orders.every(o=>!D.CI[o.cargo].winter));
   for(const o of S.market.orders)valid(E,D,S,o);
 });
+
+for(const mode of ['rail','ship','air'])test('Automatická prekládka – '+mode,()=>{
+  const {E,S}=fixture(); S.money=50000000; S.t=29;
+  const city=mode==='rail'?'PO':'BA';
+  const a=E.logState();
+  if(mode==='rail'){
+    const p=E.railwayState();p.licensed=true;
+    assert.equal(E.chainBuildTerminal(city),'');
+    S.materials.owned.find(f=>f.type==='terminal').readyAt=1;
+    assert.equal(E.railBuy('loco','diesel',city),'');
+    assert.equal(E.railBuy('wagon','bulk',city),'');
+    assert.equal(E.railHire(city),'');
+    p.day=0;p.offers=[{id:2345,from:city,to:'KE',model:'bulk',exp:1000,tonnes:30,pay:12000,client:'Test'}];
+    E.railAutomation().enabled=true;
+  }else if(mode==='ship'){
+    assert.equal(E.shipBuy('bulk',city),'');
+    assert.equal(E.shipManage(S.shipping.fleet[0].id,'hire'),'');
+    S.shipping.auto=true;S.shipping.min=0;
+    a.centres.push({city,open:true});
+  }else{
+    assert.equal(E.airBuy('feeder',city),'');
+    E.airState().policy.auto=true;
+    S.company.wh={city,stock:0,inT:0,outT:0};
+  }
+  for(let i=0;i<2;i++)E.step();
+  const b=a.bays?.find(x=>x.mode===mode&&x.city===city);
+  assert.ok(b,JSON.stringify([S.railway?.automation?.notes,S.shipping?.fleet[0]?.reason,S.air?.planes[0]?.reason]));
+  assert.ok(b.saving>0&&b.qty>0);
+  if(mode==='rail')assert.equal(E.chainTerminalInfo()[0].reserved,30);
+  for(let i=0;i<1440&&S.t<=b.end;i++)E.step();
+  assert.equal(a.freight[b.key][mode],b.qty);
+  assert.equal(a.freight[b.key].saving,b.saving);
+  assert.ok(!a.bays.includes(b));
+  if(mode==='rail')assert.equal(E.chainTerminalInfo()[0].reserved,0);
+});
+
+test('Obsadené centrum nedá zľavu druhému letu a osobné lety neblokujú prekládku',()=>{
+  const {E,S}=fixture(); S.money=50000000;
+  for(const m of ['feeder','feeder','commuter'])assert.equal(E.airBuy(m,'BA'),'');
+  const [first,second,pax]=S.air.planes;
+  const h={city:'BA',open:false};E.logState().centres.push(h);
+  const base=E.airOffers(first.id).find(o=>!o.reason);
+  assert.equal(base.bays.length,0);
+  h.open=true;
+  const q=E.airOffers(first.id).find(o=>o.code===base.code);
+  assert.equal(q.cost+q.bays[0].saving,base.cost);
+  assert.ok(E.airOffers(pax.id).every(o=>!o.bays.length));
+  assert.equal(E.airDispatch(first.id,q.code,q.cost),'');
+  assert.ok(E.airOffers(second.id).every(o=>!o.bays.length));
+  assert.equal(S.logistics.bays.length,1);
+});
