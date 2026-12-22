@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.9.0',d:'2026-12-22',items:[
+    'Simulované počasie pre celú EÚ na mape a v prehľade. Dážď, hmla a zimné počasie ovplyvňujú aj zahraničné jazdy.',
+    'Modelové diaľničné súťaže v Česku na D1 Praha – Jihlava – Brno a D5 Praha – Plzeň. Na Slovensku pribudlo napojenie D4/D1 smer Senec.'
+  ]},
   {v:'1.8.4',d:'2026-12-22',items:[
     'Sklápač v zimnej pohotovosti už nemožno vyslať na stavbu. Po uvoľnení je znova dostupný.'
   ]},

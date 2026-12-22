@@ -2808,7 +2808,7 @@ function migrate(st) {
   st.market.rentals = st.market.rentals || []; st.market.winter = st.market.winter || []; st.winter = st.winter || [];
   if (!st.competitors) genCompetitors();
   if (st.guideStart == null) { st.guideStart = st.vehicles.length + st.machines.length; st.guideDone = st.stats.done > 3; }
-  if (!st.weather) rollWeather();
+  rollWeather(true);
   for (const p of st.staff) { if (p.mor == null) p.mor = 72; if (p.vac == null) p.vac = 25; if (p.wd == null) p.wd = 0; }
   for (const v of st.vehicles) {
     const o = D.OPS[v.cat], m = D.MI[v.model];
@@ -4459,11 +4459,15 @@ function monthlyWinter() {
 const WEATHER = { jasno: { n: 'Jasno', spd: 1, risk: 1 }, oblacno: { n: 'Zamračené', spd: 1, risk: 1 }, dazd: { n: 'Dážď', spd: 0.92, risk: 1.6 }, hmla: { n: 'Hmla', spd: 0.85, risk: 1.8 }, sneh: { n: 'Sneženie', spd: 0.72, risk: 3 }, polado: { n: 'Poľadovica', spd: 0.65, risk: 4 }, burka: { n: 'Búrka', spd: 0.88, risk: 2 } };
 const KRAJE = ['BA', 'TT', 'NR', 'TN', 'ZA', 'BB', 'PO', 'KE'];
 const MOUNT = { ZA: 1.5, BB: 1.3, PO: 1.4, KE: 1.1, TN: 1.1, NR: 0.7, TT: 0.6, BA: 0.6 };
-function rollWeather() {
+const EU_WEATHER = Object.keys(D.COUNTRIES).filter(k=>k!=='SK');
+const SNOW_FACTOR = {...MOUNT, CZ:1.15, PL:1.1, AT:1.4, FI:1.6, SE:1.5, EE:1.4, LV:1.3, LT:1.2,
+  DE:.85, HU:.75, NL:.45, BE:.45, FR:.5, IE:.25, HR:.5, IT:.3, ES:.15, PT:.05, GR:.1, CY:0, MT:0};
+function rollWeather(missingOnly=false) {
   const mo = date(S.t).getUTCMonth(), winter = [11, 0, 1].includes(mo), shoulder = [10, 2].includes(mo), summer = [5, 6, 7].includes(mo);
   S.weather = S.weather || {};
-  for (const k of KRAJE) {
-    const m = MOUNT[k]; const r = rnd();
+  for (const k of [...KRAJE,...EU_WEATHER]) {
+    if(missingOnly && WEATHER[S.weather[k]])continue;
+    const m = SNOW_FACTOR[k] ?? 1; const r = rnd();
     let w = 'jasno';
     if (winter) w = r < 0.22 * m ? 'sneh' : r < 0.22 * m + 0.06 * m ? 'polado' : r < 0.45 ? 'hmla' : r < 0.6 ? 'oblacno' : 'jasno';
     else if (shoulder) w = r < 0.08 * m ? 'sneh' : r < 0.25 ? 'dazd' : r < 0.38 ? 'hmla' : r < 0.6 ? 'oblacno' : 'jasno';
@@ -5896,7 +5900,10 @@ function tickEast(){
 // Modelové celoštátne zmluvy. Jediný projekt vlastní vždy len rozpracovanú etapu.
 const MOTORWAYS=[
   {key:'north',code:'D1',name:'D1 sever · Košice – Bratislava',cities:['KE','PO','PP','LM','RK','ZA','PB','TN','TT','BA']},
-  {key:'south',code:'JH',name:'Južná spojka · Košice – Bratislava',cities:['KE','RV','RS','LC','ZV','ZH','NR','GA','SC','BA']}
+  {key:'south',code:'JH',name:'Južná spojka · Košice – Bratislava',cities:['KE','RV','RS','LC','ZV','ZH','NR','GA','SC','BA']},
+  {key:'sk-d4',code:'D4',name:'SK · D4/D1 · Napojenie obchvatu Bratislavy smer Senec',cities:['BA','SC']},
+  {key:'cz-d1',code:'D1',name:'CZ · D1 · Modernizácia Praha – Brno',cities:['PRG','JIH','BRN']},
+  {key:'cz-d5',code:'D5',name:'CZ · D5 · Rozšírenie Praha – Plzeň',cities:['PRG','PLZ']}
 ];
 function motorwayOffer(route){
   const built=infrastructureList().filter(r=>r.corridor===route.key);
@@ -5916,7 +5923,7 @@ function motorwayOffer(route){
   }).filter(Boolean);
   if(!stages.length)return null;
   const id=nid(),est=stages.reduce((v,x)=>v+x.est,0);
-  const p={id,type:'dialnica',src:'state',roadV2:true,n:route.name,client:'Národná diaľničná spoločnosť',
+  const p={id,type:'dialnica',src:'state',roadV2:true,n:route.name,client:countryOf(route.cities[0])==='CZ'?'Ředitelství silnic a dálnic':'Národná diaľničná spoločnosť',
     no:'VO-'+route.code+'-'+id,status:'offer',cost:0,billed:0,weekend:false,days:1095,minRep:85,minMachines:2,
     est,budget:Math.ceil(est*1.72/10000)*10000,bidUntil:S.t+14*1440,
     corridor:{key:route.key,code:route.code,stages,index:0}};
@@ -5955,7 +5962,7 @@ function motorwayRoad(p){
   const pts=old.pts.filter((pt,i)=>i===old.pts.length-1||i%stride===0);
   const len=pts.slice(1).reduce((sum,pt,i)=>sum+hv(pts[i],pt),0);
   return {kind:'dialnica',from:x.city,to:x.to,pts,len,previous:old.len,boost:1.24,
-    newEdge:[a,b,len,2,c.code,pts,'SK'],corridor:c.key,section:c.index};
+    newEdge:[a,b,len,2,c.code,pts,countryOf(x.city)],corridor:c.key,section:c.index};
 }
 function openMotorwayStage(p){
   const c=p.corridor,x=c.stages[c.index];
@@ -12126,7 +12133,7 @@ window.ENGINE = {
   serviceFleet,workshopJourney,serviceContract,contractServiceCity,contractServiceFree,supportQuote, dispatchSupport, acceptOrder, relocate, moveMachine, machineTransportOptions, externalPrice, acceptSite, cancelSite, siteReady,
   buy, dealerModels, dealerQuote, buyUsed, usedCategory, usedModel, sell, service, stk, couple, uncouple, hire, fire, assetValue, autoAssign,
   businessState,partnerFreightQuote,partnerFreightAccept,supplyQuote,supplySign,supplyCancel,drawbarTow,trailerFits,driveLicence,
-  LEDGER_CAT, ledgerWindow, pendOf, cancelPend, busyForQueue, materialAfterService, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, branchCampusInfo, branchCampusQuote, branchCampusUpgrade, branchCampusFuel, branchCampusWash, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, winterBound, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, mkdContractView, mkdTerms, mkdIndexedPay, mkdAllocation, mkdSlot, mkdVehicle, mkdDriver, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, developmentGrantInfo, claimDevelopmentGrant, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
+  LEDGER_CAT, ledgerWindow, pendOf, cancelPend, busyForQueue, materialAfterService, autoPick, ctDrv, HIRE_POS, adFee, advertise, speedOf, isOp, WEATHER, KRAJE, EU_WEATHER, roadFactor, reward, thirteenth, teamEvent, buildSchool, SCHOOL, buildWarehouse, OFFICE, officeN, autoCap, autoList, contractSlots, tank, tankCap, wholesale, buyTank, acqPrice, buyCompany, CAMPAIGN, camp, chOpen, missionState, claimMission, TRAITS, favOf, rewardDotm, CAMPUS, cLv, campus, campusCan, campusUpgrade, campusBuilding, branchCampusInfo, branchCampusQuote, branchCampusUpgrade, branchCampusFuel, branchCampusWash, ownCrew, campusValue, campusUpkeep, parkCap, railQuote, acceptRail, PAYER, ensureTerms, factor, factorFee, collect, recvOpen, negotiate, FUEL_CARDS, setFuelCard, lockFuel, fuelPrice, cardDisc, LEVELS, FEATURES, unlocked, lockMsg, careerProgress, level, genEvent, resolveEvent, EVENTS, DIFF, bestAssign, dispatchAdvice, dispatchUtilization, freightGroup, freightTargets, replenishFreight, setAuto, toggleAutoVehicle, isAuto, contractBound, yearReport, isForeign, countryOf, buyEuLicense, SK_KRAJE, season, rentOut, rentDayRate, installWinter, acceptWinter, assignWinter, winterBound, BRANCH_TYPES, branchRent, branchSetup, openBranch, closeBranch, isBase, INS_PLANS, insMonthly, insMalus, setInsurance, ranking, rfqBid, playerRev30, monthResult, monthKey, depreciationMonth, REV, OPEX, GUIDE, marketSalary, trainOptions, train, raiseSalary, installAdr, acceptContract, assignContract, cancelContract, mkdContractView, mkdTerms, mkdIndexedPay, mkdAllocation, mkdSlot, mkdVehicle, mkdDriver, FREQ, logisticsVehicle, logisticsDriver, logisticsFit, logisticsDriverFit, logisticsView, logisticsLeaseOptions, logisticsHireQuote, logisticsPlan, replaceLogistics, LOG_SHIFT, LOG_SHIFT_N, LOG_BILL_N, logisticsCalendar, bankInfo, developmentGrantInfo, claimDevelopmentGrant, loanRate, annuity, takeLoan, repayLoan, debt, leasePayoffQuote, settleLease,
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, assignPermanent, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, foremanStatus, setForeman, managementInfo, setManagement, runManagement, managementResolve,

@@ -25,8 +25,8 @@ function win(E,S,p){
 }
 test('Jedna súťaž a rozpočet za všetkých deväť etáp oboch trás',()=>{
   const {E,S}=fixture(),offers=E.motorwayOffers();
-  assert.equal(offers.length,2);
-  for(const p of offers){
+  assert.equal(offers.length,5);
+  for(const p of offers.slice(0,2)){
     assert.equal(p.corridor.stages.length,9);
     assert.equal(p.city,'KE');assert.equal(p.corridor.stages.at(-1).to,'BA');
     const q=E.projectComparison(p);
@@ -38,18 +38,21 @@ test('Jedna súťaž a rozpočet za všetkých deväť etáp oboch trás',()=>{
     }
   }
   win(E,S,offers[0]);
-  assert.equal(E.motorwayOffers().length,1);
+  assert.equal(E.motorwayOffers().length,4);
   assert.equal(E.projectSubDue(offers[0]),0);
   assert.ok(E.projectEconomy(offers[0]).remaining>5000000);
 });
-for(const key of ['north','south'])test('Postup, mapa a vyúčtovanie celej trasy '+key,()=>{
+for(const key of ['north','south','sk-d4','cz-d1','cz-d5'])test('Postup, mapa a vyúčtovanie celej trasy '+key,()=>{
   const {E,S}=fixture();
   let p=E.motorwayOffers().find(x=>x.corridor.key===key);
   win(E,S,p);
   const deadline=p.deadline;
   S.t=65;
   let committed=0;
-  for(let i=0;i<9;i++){
+  const count=p.corridor.stages.length;
+  assert.equal(count,key==='cz-d1'?2:key.includes('-')?1:9);
+  for(let i=0;i<count;i++){
+    assert.equal(p.roadPlan.newEdge[6],key.startsWith('cz-')?'CZ':'SK');
     const c=p.corridor,x=c.stages[i];
     assert.equal(p.city,x.city);assert.equal(c.index,i);
     assert.equal(p.deadline,deadline);
@@ -60,19 +63,19 @@ for(const key of ['north','south'])test('Postup, mapa a vyúčtovanie celej tras
     committed+=q.price;ph.subContract.ready=0;ph.subContract.workLeft=1;
     E.step();
     assert.equal(E.infrastructureList().filter(r=>r.corridor===key).length,i+1);
-    assert.ok(Math.abs(E.publicProjectFinance(p).progress-(i+1)/9)<1e-7);
-    if(i<8){
+    assert.ok(Math.abs(E.publicProjectFinance(p).progress-(i+1)/count)<1e-7);
+    if(i<count-1){
       assert.equal(p.status,'active');assert.equal(E.projectSubDue(p),committed);
       assert.equal(p.subPaid||0,0);assert.equal(E.publicProjectFinance(p).available,0);
     }
-    if(i===3||i===8){
+    if(i===3||i===count-1){
       E.S=E.migrate(JSON.parse(JSON.stringify(E.S)));p=E.S.projects.find(x=>x.id===p.id);
       assert.equal(E.infrastructureList().filter(r=>r.corridor===key).length,i+1);
     }
   }
   assert.equal(p.status,'done');assert.equal(p.billed,p.price);
   assert.equal(p.subPaid,committed);assert.equal(E.projectSubDue(p),0);
-  assert.equal(E.publicProjectFinance(p).invoices.length,9);
+  assert.equal(E.publicProjectFinance(p).invoices.length,count);
   assert.ok(!E.motorwayOffers().some(x=>x.corridor.key===key));
 });
 
@@ -98,5 +101,15 @@ test('Neúspešná súťaž vráti zábezpeku len raz a nevytvorí stavbu',()=>{
   assert.equal(S.projects.length,0);
   assert.equal(S.tenderResults.filter(x=>x.no===p.no).length,1);
   assert.equal(S.tenderResults[0].refund,p.deposit);
-  assert.equal(E.motorwayOffers().length,1);
+  assert.equal(E.motorwayOffers().length,4);
+});
+
+test('Počasie EÚ sa doplní aj v starých kariérach a zachová slovenské kraje',()=>{
+  const {E,S}=fixture();
+  assert.equal(E.EU_WEATHER.length,26);
+  S.weather={PO:'sneh',CZ:'polado'};
+  E.S=E.migrate(JSON.parse(JSON.stringify(S)));
+  assert.equal(E.S.weather.PO,'sneh');
+  assert.equal(E.roadFactor('CZ').spd,.65);
+  for(const k of [...E.KRAJE,...E.EU_WEATHER])assert.ok(E.WEATHER[E.S.weather[k]]);
 });

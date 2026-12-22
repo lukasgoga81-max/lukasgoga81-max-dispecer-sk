@@ -1245,9 +1245,11 @@ function monthRevenue() {
 const WICON = { jasno: '☀', oblacno: '☁', dazd: '🌧', hmla: '🌫', sneh: '❄', polado: '⚠', burka: '⛈' };
 const KRAJ_N = { BA: 'Bratislavský', TT: 'Trnavský', NR: 'Nitriansky', TN: 'Trenčiansky', ZA: 'Žilinský', BB: 'Banskobystrický', PO: 'Prešovský', KE: 'Košický' };
 function weatherCard() {
+  const grid = keys => `<div class="wgrid">${keys.map(k => { const w = E.WEATHER[(s.weather || {})[k] || 'jasno']; const f = E.roadFactor(k); return `<div class="wcell ${w.risk >= 3 ? 'bad' : w.risk > 1 ? 'warn' : ''}"><b>${esc(KRAJ_N[k] || D.COUNTRIES[k].n)}</b><span><i aria-hidden="true">${WICON[(s.weather || {})[k] || 'jasno']}</i> ${w.n}</span><small>${f.spd < 0.99 ? 'rýchlosť ' + Math.round(f.spd * 100) + ' %' : 'bez obmedzení'}</small></div>`; }).join('')}</div>`;
   const s = S(), tr = (s.traffic || []).filter(e => e.until > s.t);
   return `<section class="card"><div class="hd"><h2>Počasie a doprava</h2><span class="mute">${tr.length} obmedzení</span></div><div class="bd">
-   <div class="wgrid">${E.KRAJE.map(k => { const w = E.WEATHER[(s.weather || {})[k] || 'jasno']; const f = E.roadFactor(k); return `<div class="wcell ${w.risk >= 3 ? 'bad' : w.risk > 1 ? 'warn' : ''}"><b>${KRAJ_N[k]}</b><span><i aria-hidden="true">${WICON[(s.weather || {})[k] || 'jasno']}</i> ${w.n}</span><small>${f.spd < 0.99 ? 'rýchlosť ' + Math.round(f.spd * 100) + ' %' : 'bez obmedzení'}</small></div>`; }).join('')}</div>
+   ${grid(E.KRAJE)}
+   <details><summary>Ostatné štáty EÚ · počasie a rýchlosť</summary>${grid(E.EU_WEATHER)}</details>
    ${tr.length ? `<ul class="alerts" style="margin-top:12px">${tr.map(e => `<li><span class="dot ${e.type === 'uzavierka' || e.type === 'nehoda' ? 'bad' : 'warn'}"></span><div>${esc(e.txt)}<small class="mute" style="display:block">do ${E.fmtT(e.until)}</small></div></li>`).join('')}</ul>` : ''}
    <p class="hint" style="margin-top:10px"><b>Sezóna: ${esc(E.season().n)}.</b> ${esc(E.season().d)}${(() => { const m = E.date(S().t).getUTCMonth(), pk = D.CARGO.filter(c => D.PEAKS[c.id] && D.PEAKS[c.id][0].includes(m)); return pk.length ? ` Teraz je viac zákaziek a lepšie ceny pre: ${[...new Set(pk.map(c => D.CARGO_GROUPS[c.group]||c.n))].map(n=>n.toLowerCase()).join(', ')}.` : ''; })()}</p>
    <p class="hint" style="margin-top:6px">Sneh a poľadovica spomaľujú jazdu a zvyšujú riziko nehody, najmä s letnými pneumatikami. Unavený vodič (viac ako 8 h jazdy) jazdí rizikovejšie.</p></div></section>`;
@@ -3362,8 +3364,8 @@ function motorwayPanel(offers){
       const level=E.STATE_LVL[p.type],locked=level&&!E.unlocked(level);
       const ok=!locked&&S().rep>=p.minRep&&S().machines.filter(m=>!m.hire).length>=p.minMachines;
       const stages=p.corridor.stages;
-      return `<article class="card bd" style="margin-top:12px"><div class="row sp wrap"><b>${esc(p.n)}</b>${badge(stages.length+' etáp','pri')}</div>
-        <p class="hint">${esc([cn(stages[0].city),...stages.map(x=>cn(x.to))].join(' → '))}</p>
+      return `<article class="card bd" style="margin-top:12px"><div class="row sp wrap"><b>${esc(p.n)}</b>${badge(stages.length===1?'1 etapa':stages.length+(stages.length<5?' etapy':' etáp'),'pri')}</div>
+        <p class="hint">${esc(p.client)} · ${esc([cn(stages[0].city),...stages.map(x=>cn(x.to))].join(' → '))}</p>
         <div class="row wrap sp"><b>${eur(p.budget)}</b><span>Do ${E.fmtT(p.bidUntil)}</span></div>
         <p>Odhad subdodávok · ${eur(p.est)}</p>
         <p class="hint">${locked?'Úroveň '+E.FEATURES[level][0]+' · ':''}Spoľahlivosť ${p.minRep} % · ${p.minMachines} vlastné stroje · zábezpeka 2 %</p>

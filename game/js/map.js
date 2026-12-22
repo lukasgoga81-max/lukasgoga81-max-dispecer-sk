@@ -37,6 +37,8 @@ function staticSvg() {
   // označenia diaľnic
   const shields = [['D1', 17.55, 48.42], ['D1', 18.30, 49.06], ['D1', 19.90, 49.05], ['D1', 20.95, 48.98], ['D2', 17.08, 48.40], ['R1', 18.55, 48.37], ['R1', 19.05, 48.65], ['D4', 17.13, 48.08], ['R2', 19.40, 48.47]];
   s += `<g class="m-shields">${shields.map(([t, lo, la]) => { const q = px([lo, la]); return `<g transform="translate(${f1(q[0])},${f1(q[1])})"><rect x="-9" y="-6" width="18" height="12" rx="2"/><text y="3.6">${t}</text></g>`; }).join('')}</g>`;
+  const euCodes = {AUT:'AT',BEL:'BE',BGR:'BG',HRV:'HR',CYP:'CY',CZE:'CZ',DNK:'DK',EST:'EE',FIN:'FI',FRA:'FR',DEU:'DE',GRC:'GR',HUN:'HU',IRL:'IE',ITA:'IT',LVA:'LV',LTU:'LT',LUX:'LU',MLT:'MT',NLD:'NL',POL:'PL',PRT:'PT',ROU:'RO',SVN:'SI',ESP:'ES',SWE:'SE'};
+  for(const c of G.countries)if(euCodes[c.id])KRAJ_PATH[euCodes[c.id]]=c.r.map(r=>path(r,true)).join('');
   for (const k of G.kraje) KRAJ_PATH[k.id] = k.r.map(r => path(r, true)).join('');
   STATIC = s;
   return s;
@@ -202,7 +204,7 @@ function MapView(el, opts = {}) {
     const s = scale(), k = JSON.stringify(w) + '|' + f1(s);
     if (k === wxKey) return; wxKey = k;
     svg.querySelectorAll('pattern[id^="wx-"]').forEach(p => p.setAttribute('patternTransform', `scale(${f1(s * 100) / 100})`));
-    gW.innerHTML = Object.entries(w).filter(([, v]) => v === 'dazd' || v === 'sneh' || v === 'hmla' || v === 'polado').map(([kr, v]) => KRAJ_PATH[kr] ? `<path class="wx-${v}" d="${KRAJ_PATH[kr]}"${v === 'hmla' ? '' : ` fill="url(#wx-${v})"`}/>` : '').join('');
+    gW.innerHTML = Object.entries(w).map(([k,v])=>[k,v==='burka'?'dazd':v]).filter(([, v]) => v === 'dazd' || v === 'sneh' || v === 'hmla' || v === 'polado').map(([kr, v]) => KRAJ_PATH[kr] ? `<path class="wx-${v}" d="${KRAJ_PATH[kr]}"${v === 'hmla' ? '' : ` fill="url(#wx-${v})"`}/>` : '').join('');
   }
   let unitGroups=[];
   function drawDynamic() {
