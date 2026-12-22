@@ -1,5 +1,9 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.8.3',d:'2026-12-22',items:[
+    'Mapa zoskupuje blízku techniku do značiek s počtom. Ťuknutím otvoríš zoznam s vyhľadávaním podľa EČV a názvu.',
+    'Pri priblížení sa skupiny rozdelia podľa polohy. Technika v jednom areáli už nevytvára kruh okolo mesta.'
+  ]},
   {v:'1.8.2',d:'2026-12-22',items:[
     'V závode na karte Technika kúpiš chýbajúce stroje, dopravu alebo oboje jedným klikom. Pred nákupom vidíš aj nábor a nové mesačné mzdy.',
     'Vozový park rozlišuje domiešavače, sklápače a cisterny na vodu.'
@@ -697,3 +701,4 @@ window.CHANGELOG = [
   { v: '0.2.0', d: '2026-12-13', items: ['Profesionálny vzhľad, účty, založenie firmy, skutočná mapa Slovenska, reálne vozidlá, stavby a prevoz techniky.'] },
   { v: '0.1.0', d: '2026-12-13', items: ['Prvá verzia hry.'] }
 ];
+

@@ -88,6 +88,38 @@ function styleFor(ml, kind) {
   }
 }
 
+// Fixed screen-space separation. An anchor stays at a real position, even for large fleets.
+function groupMapUnits(units,spacing){
+  const groups=[],grid=new Map();
+  for(const u of units){
+    const [x,y]=px(u.p),cx=Math.floor(x/spacing),cy=Math.floor(y/spacing);
+    let best=null,limit=spacing*spacing;
+    for(let i=cx-1;i<=cx+1;i++)for(let j=cy-1;j<=cy+1;j++){
+      for(const g of grid.get(i+':'+j)||[]){
+        const d=(g.x-x)**2+(g.y-y)**2;
+        if(d<limit){best=g;limit=d;}
+      }
+    }
+    if(!best){
+      best={x,y,items:[]};groups.push(best);
+      const key=cx+':'+cy;
+      if(!grid.has(key))grid.set(key,[]);
+      grid.get(key).push(best);
+    }
+    best.items.push(u);
+  }
+  return groups;
+}
+function groupBadge(g,i,s){
+  const count=g.items.length,issue=g.items.some(u=>u.cls==='issue'),selected=g.items.some(u=>u.sel);
+  const color=issue?'#b91c1c':g.items.every(u=>u.cls==='idle')?'#08734a':'#164b9a';
+  const label='Technika · '+count+(issue?' · problém':'');
+  return `<g data-kind="fleet-group" data-id="${i}" transform="translate(${f1(g.x)},${f1(g.y)}) scale(${s})" style="cursor:pointer;pointer-events:auto" aria-label="${label}">
+    <title>${label}</title><circle r="20" fill="transparent"/>
+    <circle r="14" fill="${color}" stroke="${selected?'#facc15':'#f1f5f9'}" stroke-width="${selected?3:1.6}"/>
+    <text y="4" text-anchor="middle" style="fill:white;stroke:none;font:bold ${count>999?9:count>99?11:13}px sans-serif">${count}</text>
+    ${issue?'<circle cx="10" cy="-10" r="4" fill="#ffb44d" stroke="#181c27"/>':''}</g>`;
+}
 function MapView(el, opts = {}) {
   el.classList.add('mapview');
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa Európy – všetkých 27 štátov EÚ">${staticSvg()}<defs>${WXDEFS}</defs><g class="m-wx"></g><rect class="m-night" x="${-W}" y="${-H}" width="${W * 3}" height="${H * 3}" opacity="0"/><g class="m-labels"></g><g class="m-infrastructure"></g><g class="m-routes"></g><g class="m-sites"></g><g class="m-units"></g><g class="m-command-targets"></g></svg>
@@ -170,6 +202,7 @@ function MapView(el, opts = {}) {
     svg.querySelectorAll('pattern[id^="wx-"]').forEach(p => p.setAttribute('patternTransform', `scale(${f1(s * 100) / 100})`));
     gW.innerHTML = Object.entries(w).filter(([, v]) => v === 'dazd' || v === 'sneh' || v === 'hmla' || v === 'polado').map(([kr, v]) => KRAJ_PATH[kr] ? `<path class="wx-${v}" d="${KRAJ_PATH[kr]}"${v === 'hmla' ? '' : ` fill="url(#wx-${v})"`}/>` : '').join('');
   }
+  let unitGroups=[];
   function drawDynamic() {
     const s = scale();
     drawWx();
@@ -190,9 +223,13 @@ function MapView(el, opts = {}) {
     if(data.commandMode==='network')for(const marker of gS.querySelectorAll('.net-node'))gT.appendChild(marker);
     if(data.commandMode==='site')for(const marker of gS.querySelectorAll('.m-site.proj'))gT.appendChild(marker);
     const M3 = window.M3D && window.M3D.ok() ? window.M3D : null;
-    gU.innerHTML = data.units.map(u => {
+    const compact=vb[2]>=SKVB[2]*.7;
+    unitGroups=groupMapUnits(data.units,s*(compact?39:48));
+    gU.innerHTML = unitGroups.map((g,i) => {
+      if(g.items.length>1)return groupBadge(g,i,s);
+      const u=g.items[0];
       const [x, y] = px(u.p);
-      const spr = M3 && u.sp ? M3.sprite(u.sp, u.dir == null ? -1 : u.dir / (Math.PI / 4)) : null;
+      const spr = !compact && M3 && u.sp ? M3.sprite(u.sp, u.dir == null ? -1 : u.dir / (Math.PI / 4)) : null;
       if (spr) {
         const w = (u.sel ? 58 : 46) * s, h = w * .8, br = 6 * s;
         return `<g class="m-unit m3 ${['bus','train'].includes(u.kind)?u.kind+' ':''}${u.cls}${u.sel ? ' sel' : ''}" data-kind="${u.kind}" data-id="${u.id}" transform="translate(${f1(x)},${f1(y)})"><ellipse class="ring" rx="${f1(w * .34)}" ry="${f1(w * .2)}" cy="${f1(h * .08)}"/><image href="${spr}" x="${f1(-w / 2)}" y="${f1(-h * .62)}" width="${f1(w)}" height="${f1(h)}"/><g transform="translate(${f1(w * .3)},${f1(-h * .5)})"><circle r="${f1(br)}"/><text y="${f1(2.6 * s)}" font-size="${f1(7 * s)}">${esc(u.label)}</text></g><title>${esc(u.title)}</title></g>`;
@@ -229,6 +266,7 @@ function MapView(el, opts = {}) {
     if (!moved && !ptrs.size && e.type === 'pointerup') {
       const t = document.elementFromPoint(e.clientX, e.clientY);
       const g = t && t.closest('[data-kind]');
+      if(g?.dataset.kind==='fleet-group'){const group=unitGroups[+g.dataset.id];if(group)opts.onGroup?.(group.items);return;}
       if (g && opts.onSelect) opts.onSelect(g.dataset.kind, ['port','railterminal','command-city'].includes(g.dataset.kind)?g.dataset.id:+g.dataset.id);
     }
     if (moved && !ml){drawLabels();if(data.commandCities?.length)drawDynamic();}
@@ -299,3 +337,4 @@ function MapView(el, opts = {}) {
 }
 window.MapView = MapView;
 })();
+

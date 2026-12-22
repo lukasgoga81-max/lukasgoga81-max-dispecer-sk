@@ -1040,7 +1040,7 @@ function startApp(newCompany=false) {
   setNavOpen(false);
   $('#nav-search').addEventListener('input',filterNavigation);
   const mh = document.createElement('div'); mh.style.height = '100%';
-  mapView = window.MapView(mh, { noSat: !!(ND && ND.info && ND.info.channel === 'steam'), layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onSelect: (k, id) => { if(view==='mapa'&&command.on){commandMapPick(k,id);return;} mapSel = { k, id }; if (view !== 'mapa') location.hash = 'mapa'; else render(); } });
+  mapView = window.MapView(mh, { noSat: !!(ND && ND.info && ND.info.channel === 'steam'), layers: !!ND || location.protocol === 'file:', hq: () => S().company.hq, onGroup:mapGroupModal, onSelect:selectMapUnit });
   route(); startLoop(); if (window.AUDIO) AUDIO.mode('game'); sndIcon();
   if (USER.cloud && Sync.dirty) setTimeout(() => Sync.push(), 1500);
   if (ND && ND.update && ND.update.onBeforeReload) ND.update.onBeforeReload(() => { saveGame(); stopLoop(); });
@@ -1116,6 +1116,25 @@ function alerts() {
   if (!s.staff.length&&!s.passenger?.drivers.length) out.push(['warn', 'Firma nemá zamestnancov. Prijmite vodiča v module Zamestnanci.']);
   return out;
 }
+function selectMapUnit(k,id){
+  if(view==='mapa'&&command.on){commandMapPick(k,id);return;}
+  mapSel={k,id};
+  if(view!=='mapa')location.hash='mapa';else render();
+}
+function mapGroupModal(items){
+  const kinds={vehicle:'Vozidlo',machine:'Stroj',bus:'Autobus',train:'Vlak',ship:'Loď',plane:'Lietadlo'};
+  const rows=items.slice().sort((a,b)=>Number(b.cls==='issue')-Number(a.cls==='issue')||a.title.localeCompare(b.title,'sk'));
+  const normalize=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\s-]/g,'');
+  let query='';
+  const list=()=>rows.map((u,i)=>normalize(u.title+(kinds[u.kind]||'')).includes(normalize(query))?
+    `<button class="btn" data-a="group-unit" data-id="${i}" style="display:block;width:100%;text-align:left;white-space:normal;height:auto;margin:6px 0;padding:12px"><span class="sub">${u.cls==='issue'?'⚠ Problém · ':''}${kinds[u.kind]||'Technika'}</span>${esc(u.title)}</button>`:'').join('')||'<p class="hint">Žiadna zhoda.</p>';
+  openModal({title:'Technika na mape · '+rows.length,sub:'Vyber vozidlo alebo stroj pre detail.',
+    body:()=>`<input type="search" id="map-group-search" style="width:100%" value="${esc(query)}" aria-label="Hľadať techniku" placeholder="EČV, názov alebo typ"><div id="map-group-list">${list()}</div>`,
+    search(value){query=value;$('#map-group-list').innerHTML=list();},
+    act(a,b){if(a!=='group-unit')return;const u=rows[+b.dataset.id];if(u){closeModal();selectMapUnit(u.kind,u.id);}}
+  });
+}
+document.addEventListener('input',e=>{if(e.target.id==='map-group-search')MOD?.search?.(e.target.value);});
 function mapData() {
   const s = S(), units = [], routes = [], sites = [];
   const sel = mapSel || {};
@@ -1129,12 +1148,12 @@ function mapData() {
   for (const m of s.machines) {
     if (m.status === 'transport' && s.jobs.some(j => j.mid === m.id && j.carryMachine)) continue;
     const p = E.posOf('machine', m);
-    units.push({ kind: 'machine', id: m.id, p, sp: m3ok() ? spec3(m) : null, cls: m.status, label: 'B', title: `${E.assetName(m)} – ${E.statusText(m)}`, sel: sel.k === 'machine' && sel.id === m.id });
+    units.push({ kind: 'machine', id: m.id, p, sp: m3ok() ? spec3(m) : null, cls: m.status, label: 'B', title: `${m.serial||m.id} · ${E.assetName(m)} – ${E.statusText(m)}`, sel: sel.k === 'machine' && sel.id === m.id });
   }
   for(const b of s.passenger?.fleet||[]){
     const q=E.busMapState(b);if(!q)continue;
     const selected=sel.k==='bus'&&sel.id===b.id;
-    units.push({kind:'bus',id:b.id,p:q.p,dir:q.dir,sp:m3ok()?busSpec(b):null,cls:q.cls,label:'B',title:D.BUS_MODELS[b.model].n+' · '+E.busStatus(b),sel:selected});
+    units.push({kind:'bus',id:b.id,p:q.p,dir:q.dir,sp:m3ok()?busSpec(b):null,cls:q.cls,label:'B',title:(b.plate||'#'+b.id)+' · '+D.BUS_MODELS[b.model].n+' · '+E.busStatus(b),sel:selected});
     if(q.path&&(selected||filters.mapF==='buses'&&q.active)&&(filters.mapF==='all'||filters.mapF==='buses'))routes.push({pts:q.path.pts,cls:'bus'+(selected?' sel':'')});
   }
   for(const x of s.shipping?.fleet||[]){
@@ -1159,10 +1178,6 @@ function mapData() {
     const r=E.route(x.stage==='out'?x.origin:x.city,x.stage==='out'?x.city:x.origin);routes.push({pts:r.pts,cls:'network-service'});
   }
   const visibleUnits=['facilities','ports','competitors','market'].includes(filters.mapF)?[]:filters.mapF==='machines'?units.filter(u=>u.kind==='machine'):filters.mapF==='vehicles'?units.filter(u=>u.kind==='vehicle'):filters.mapF==='buses'?units.filter(u=>u.kind==='bus'):filters.mapF==='ships'?units.filter(u=>u.kind==='ship'):filters.mapF==='planes'?units.filter(u=>u.kind==='plane'):filters.mapF==='trains'?units.filter(u=>u.kind==='train'):units;
-  // rozostúpenie jednotiek na rovnakom mieste
-  const groups = {};
-  visibleUnits.forEach(u => { const k = u.p[0].toFixed(3) + ',' + u.p[1].toFixed(3); (groups[k] = groups[k] || []).push(u); });
-  Object.values(groups).forEach(g => { if (g.length < 2) return; g.forEach((u, i) => { const a = i / g.length * Math.PI * 2 - Math.PI / 2, r = filters.mapF==='buses'?Math.min(.018,.004+g.length*.0015):0.035 + g.length * 0.004; u.p = [u.p[0] + Math.cos(a) * r / 0.66, u.p[1] + Math.sin(a) * r]; }); });
   if(filters.mapF==='all'||filters.mapF==='vehicles')for (const j of s.jobs) {
     const st = j.steps[j.si]; if (!st || st.k !== 'drive') { continue; }
     const r = st.r || E.route(st.from, st.to);
