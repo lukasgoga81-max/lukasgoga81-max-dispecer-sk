@@ -2183,7 +2183,7 @@ function fleetTable(tab,cols,rows,opts){
   const groups=new Map();
   for(const row of rows){
     const a=tab==='vozidla'?E.V(row._id):tab==='stroje'?E.MA(row._id):E.T(row._id),m=E.model(a);
-    const category=tab==='vozidla'?(m.special?'Špeciálne vozidlá':D.CATS[a.cat].n):
+    const category=tab==='vozidla'?E.fleetVehicleType(a):
       tab==='stroje'?(D.MCLS_N[m.cls]||'Ostatné stroje'):
       (m.drawbar?'Prívesy · ':'Návesy · ')+(D.EQUIP[m.eq?.find(k=>k!=='dry')||'dry']||m.spec);
     if(!groups.has(category))groups.set(category,[]);
@@ -2202,7 +2202,7 @@ function vFlotila() {
   if (t === 'vozidla') {
     body = fleetTable(t,[{ h: 'Vozidlo', k: 'v' }, { h: 'Model', k: 'm' }, { h: 'Výbava', k: 'e' }, { h: 'Vodič', k: 'd' }, { h: 'Poloha', k: 'l' }, { h: 'Stav', k: 's' }, { h: 'Servis', k: 'w' }, { h: 'STK do', k: 'k' }],
       s.vehicles.map(v => { const e = E.equipOf(v), p = E.P(v.drv), w = E.wearOf(v), iss = v.status === 'idle' && E.vehicleIssue(v); const stkD = (v.stk - s.t) / 1440;
-        return { _click: 'vehdet', _id: v.id, v: `<div class="row" style="flex-wrap:nowrap">${ic3(v)}${plateH(v.plate)}</div>`, m: `${esc(E.assetName(v))}<span class="sub">${D.CATS[v.cat].s}${v.year < 2027 ? ' · ' + v.year : ''} · ${kmf(v.odo)}</span>`, e: (v.cat === 'tractor'||e.trailer) ? (e.trailer ? `${esc(E.model(e.trailer).brand)}<span class="sub">${plateH(e.trailer.plate)}</span>` : '<span class="warn">bez návesu</span>') : `${esc(v.body ? D.BODIES[v.body].n : D.CATS[v.cat].s)}<span class="sub">do ${tf(e.pay)}</span>`, d: p ? esc(p.n) : '<span class="warn">Bez vodiča</span>', l: v.city ? cn(v.city) : 'na ceste', s: badge(iss || (v.job ? E.jobLabel(E.J(v.job)) : E.statusText(v)), iss ? 'bad' : v.status === 'idle' ? 'ok' : v.status === 'job' ? 'pri' : 'warn'), w: `${bar(w, wearTone(w))}<span class="sub">${Math.round(w)} %</span>`, k: `<span class="${stkD < 0 ? 'bad' : stkD < 21 ? 'warn' : ''}">${E.fmtDate(v.stk)}</span>` }; }),
+        return { _click: 'vehdet', _id: v.id, v: `<div class="row" style="flex-wrap:nowrap">${ic3(v)}${plateH(v.plate)}</div>`, m: `${esc(E.assetName(v))}<span class="sub">${(v.cat==='tipper'?E.fleetVehicleType(v):D.CATS[v.cat].s)}${v.year < 2027 ? ' · ' + v.year : ''} · ${kmf(v.odo)}</span>`, e: (v.cat === 'tractor'||e.trailer) ? (e.trailer ? `${esc(E.model(e.trailer).brand)}<span class="sub">${plateH(e.trailer.plate)}</span>` : '<span class="warn">bez návesu</span>') : `${esc(v.body ? D.BODIES[v.body].n : (v.cat==='tipper'?E.fleetVehicleType(v):D.CATS[v.cat].s))}<span class="sub">do ${tf(e.pay)}</span>`, d: p ? esc(p.n) : '<span class="warn">Bez vodiča</span>', l: v.city ? cn(v.city) : 'na ceste', s: badge(iss || (v.job ? E.jobLabel(E.J(v.job)) : E.statusText(v)), iss ? 'bad' : v.status === 'idle' ? 'ok' : v.status === 'job' ? 'pri' : 'warn'), w: `${bar(w, wearTone(w))}<span class="sub">${Math.round(w)} %</span>`, k: `<span class="${stkD < 0 ? 'bad' : stkD < 21 ? 'warn' : ''}">${E.fmtDate(v.stk)}</span>` }; }),
       { empty: 'Nemáte žiadne vozidlá. Kúpte ich u predajcov alebo v bazári.' });
   } else if (t === 'navesy') {
     body = fleetTable(t,[{ h: 'Náves', k: 'v' }, { h: 'Model', k: 'm' }, { h: 'Typ', k: 'e' }, { h: 'Ťahač', k: 'd' }, { h: 'Poloha', k: 'l' }, { h: 'Servis', k: 'w' }, { h: 'STK do', k: 'k' }],
@@ -3606,11 +3606,30 @@ function industryRuleSummary(id,key){
   const r=E.industryRules(id).find(x=>x.key===key);if(!r)return '';
   return `<small>Auto: ${esc(r.status||'Čaká na kontrolu')}${r.last?' · posledný odber '+tf(r.last.qty)+' ('+E.fmtT(r.last.t)+')':''}</small>`;
 }
+function plantPackagePanel(id){
+  const q=E.plantPackageQuote(id,'all');
+  if(!q.items)return '';
+  if(!q.items.length)return '<p class="sub">Všetky druhy techniky sú pridelené.</p>';
+  const button=(scope,label)=>{
+    const x=scope==='all'?q:E.plantPackageQuote(id,scope);
+    if(!x.items?.length)return '';
+    const short=x.total>S().money;
+    return `<div style="margin-top:10px"><button class="btn sm ${scope==='machines'?'pri':''}" data-a="plant-buy-kit" data-id="${id}" data-v="${scope}" data-token="${x.token}" ${x.error||short?'disabled':''}>${label} · ${eur(x.total)}</button>
+    <span class="sub">${x.error?esc(x.error):[x.fee?'V cene nábor '+eur(x.fee)+' · nové mzdy '+eur(x.salary)+'/mes.':'Bez nového náboru',short?'Chýba '+eur(x.total-S().money):''].filter(Boolean).join(' · ')}</span></div>`;
+  };
+  const line=D.FACILITY_TYPES[E.materialSite(id).type].recipe&&!E.materialSite(id).operatorId;
+  return `<div style="margin:12px 0;padding:12px;border:1px solid currentColor;border-radius:12px">
+  <b>Doplniť techniku závodu</b>
+  ${q.items.map(x=>`<div class="row sp wrap" style="margin-top:8px"><span>${esc(x.name)}</span><b>${eur(x.price)}</b></div><span class="sub">${x.pid?esc(E.P(x.pid).n):'Nábor · '+(x.lic==='STROJ'?'strojník':'vodič '+x.lic)}</span>`).join('')}
+  <p class="hint">Nákup za hotovosť s okamžitým pridelením. Ak chýba voľný pracovník, nákup zahŕňa jeho prijatie.${line?' Obsluhu výrobnej linky priraďte zvlášť.':''}</p>
+  ${button('machines','Kúpiť stroje')}${button('transport','Kúpiť dopravu')}
+  ${q.items.some(x=>x.lic==='STROJ')&&q.items.some(x=>x.lic!=='STROJ')?button('all','Kúpiť všetko'):''}</div>`;
+}
 function plantSummary(id){
   const q=E.plantInfo(id);if(!q)return '';
   return `<div class="plant-summary"><div class="row sp wrap"><b>Technika závodu · ${q.units.length}</b>${badge(q.mode==='own'?'Vlastná':'Externá výpomoc',q.missing.length?'warn':'pri')}</div>
   ${q.base>0?`<div class="row sp"><span>Kapacita techniky</span><b>${tf(q.rate)} / ${tf(q.base)}/h</b></div>${bar(q.rate/q.base*100,q.missing.length?'warn':'pri')}${q.missing.length?`<p class="warn sub">Chýba: ${esc(q.missing.join(', '))}</p>`:''}`:''}
-  <div class="row wrap"><button class="btn sm pri" data-a="plant-fleet" data-id="${id}">Priradiť techniku</button>${q.mix?`<button class="btn sm" data-a="quarry-config" data-id="${id}">Frakcie a kapacita</button>${quarrySalesButton(id)}`:''}</div></div>`;
+  ${plantPackagePanel(id)}<div class="row wrap"><button class="btn sm pri" data-a="plant-fleet" data-id="${id}">Priradiť techniku</button>${q.mix?`<button class="btn sm" data-a="quarry-config" data-id="${id}">Frakcie a kapacita</button>${quarrySalesButton(id)}`:''}</div></div>`;
 }
 function plantFleetModal(id){
   const f=E.materialSite(id);if(!f?.own)return;
@@ -3622,14 +3641,14 @@ function plantFleetModal(id){
       return `<div class="plant-modal"><div class="cmd-metrics"><span><small>Výkon technológie</small><b>${tf(q.base)}/h</b></span><span><small>Výkon s technikou</small><b>${tf(q.rate)}/h</b></span><span><small>Výrobný náklad*</small><b>${eur2(q.cost)}/t</b></span></div>
       <label class="f">Režim mobilnej mechanizácie</label><select id="plant-mode"><option value="own" ${q.mode==='own'?'selected':''}>Vlastná technika – bez náhrady</option><option value="external" ${q.mode==='external'?'selected':''}>Platená externá výpomoc pri chýbajúcej kapacite</option></select>
       ${q.stages.map(x=>`<div class="plant-unit"><div><b>${esc(q.roles.find(r=>r.key===x.key).n)}</b><small>${x.external?'Externý dodávateľ':x.cap>0?'Vlastná mechanizácia':'CHÝBA TECHNIKA'} · ${tf(x.cap)}/h</small></div>${badge(x.cap>0?'Pripravené':'Odstávka',x.cap>0?'ok':'warn')}</div>`).join('')}
-      <h3>Pridelené vozidlá a stroje (${q.units.length})</h3>${q.units.map(u=>`<div class="plant-unit"><div><b>${esc(u.name)}</b><small>${esc(q.roles.find(r=>r.key===u.role)?.n||u.role)} · ${esc(u.person)}</small><small>${esc(u.state)}${u.city?' · '+esc(cn(u.city)):''}${u.kind==='machine'?' · '+tf(u.capacity)+'/h':''}</small></div><button class="btn sm" data-a="plant-release" data-id="${u.id}" ${u.state==='Na trase'?'disabled':''}>Uvoľniť</button></div>`).join('')||'<p class="hint">Zatiaľ bez pridelenej techniky.</p>'}
+      ${plantPackagePanel(id)}<h3>Pridelené vozidlá a stroje (${q.units.length})</h3>${q.units.map(u=>`<div class="plant-unit"><div><b>${esc(u.name)}</b><small>${esc(q.roles.find(r=>r.key===u.role)?.n||u.role)} · ${esc(u.person)}</small><small>${esc(u.state)}${u.city?' · '+esc(cn(u.city)):''}${u.kind==='machine'?' · '+tf(u.capacity)+'/h':''}</small></div><button class="btn sm" data-a="plant-release" data-id="${u.id}" ${u.state==='Na trase'?'disabled':''}>Uvoľniť</button></div>`).join('')||'<p class="hint">Zatiaľ bez pridelenej techniky.</p>'}
       <h3>Prideliť techniku</h3><label class="f">Úloha</label><select id="plant-role">${q.roles.map(r=>`<option value="${r.key}" ${r.key===st.role?'selected':''}>${esc(r.n)}${r.required?' · potrebné na výrobu':''}</option>`).join('')}</select>
       <label class="f">Technika a pracovník</label><select id="plant-pair">${options.map(x=>`<option value="${x.id}:${x.pid}" ${st.pair===x.id+':'+x.pid?'selected':''}>${esc(x.name+' · '+x.person)}</option>`).join('')||'<option value="">Žiadna voľná súprava v meste</option>'}</select><button class="btn pri" data-a="plant-add" ${st.pair?'':'disabled'}>Prideliť závodu</button>
       <p class="hint">Pridelená jednotka je vyhradená pre tento závod. Vlastné stroje spotrebúvajú palivo a získavajú motohodiny; servis a STK ich dočasne odstavia bez zrušenia pridelenia. Náklad na tonu zahŕňa výrobu, palivo a prípadnú externú výpomoc, nie mzdy a odpisy. Vozidlá využijete pri zásobovaní, predaji s dopravou a dovoze vlastného materiálu na stavbu.</p></div>`;
     },
     foot:()=>'<button class="btn pri" data-a="mclose">Hotovo</button>',
     change(t){if(t.id==='plant-mode')return save(E.plantMode(id,t.value));if(t.id==='plant-role'){st.role=t.value;st.pair='';}if(t.id==='plant-pair')st.pair=t.value;MOD.err='';drawModal();},
-    act(a,b){if(a==='plant-release')save(E.plantRelease(id,+b.dataset.id));if(a==='plant-add'){const [aid,pid]=st.pair.split(':').map(Number);save(E.plantAssign(id,st.role,aid,pid));}}
+    act(a,b){if(a==='plant-buy-kit')return save(E.buyPlantPackage(id,b.dataset.v,b.dataset.token));if(a==='plant-release')save(E.plantRelease(id,+b.dataset.id));if(a==='plant-add'){const [aid,pid]=st.pair.split(':').map(Number);save(E.plantAssign(id,st.role,aid,pid));}}
   });
 }
 function plantProjectModal(id,key){
@@ -5791,6 +5810,7 @@ document.addEventListener('click', e => {
     case 'p-settings': projectSettingsModal(id); break;
     case 'p-source': sourceModal(+b.dataset.p,+b.dataset.i);break;
     case 'plant-project': plantProjectModal(id,b.dataset.v);break;
+    case 'plant-buy-kit': {const err=E.buyPlantPackage(id,b.dataset.v,b.dataset.token);if(err)toast(err,'warn');else{saveGame();toast('Technika bola pridelená závodu.','ok');}render();break;}
     case 'plant-fleet': plantFleetModal(id);break;
     case 'quarry-sales': quarrySalesModal(id);break;
     case 'quarry-config': quarryConfigModal(id);break;
