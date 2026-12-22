@@ -8999,7 +8999,26 @@ function tickVolumeHaul(p, ph, work) {
 }
 // Jedna cestárska zostava na pobočku. Závody zostávajú samostatnými prevádzkami.
 const ROAD_KIT=['cat-320','cat-140','wirtgen-w120','vogele-1800','bomag-bw213','hamm-hd90','bucher-citycat'];
-const roadEligible=p=>!!p&&!p.airport&&p.phases.some(ph=>ph.mat==='asphalt')&&p.phases.some(ph=>ph.k==='build');
+const roadEligible=p=>!!p&&!p.airport&&Array.isArray(p.phases)&&p.phases.some(ph=>ph.mat==='asphalt')&&p.phases.some(ph=>ph.k==='build');
+function roadBoard(){
+  const tenders=voOpen().filter(p=>roadEligible(p)&&p.bidUntil>S.t&&!p.settled).sort((a,b)=>a.bidUntil-b.bidUntil);
+  return {
+    active:S.projects.filter(p=>p.status==='active'&&roadEligible(p)),
+    direct:S.market.projects.filter(p=>roadEligible(p)&&p.exp>S.t&&(!p.small||p.small.won)).sort((a,b)=>a.exp-b.exp),
+    open:tenders.filter(p=>!p.myBid),sent:tenders.filter(p=>p.myBid)
+  };
+}
+function findRoadClient(){
+  if(S.market.projects.some(p=>p.accessRoad&&p.exp>S.t))return 'Najprv vybavte otvorenú ponuku na prístupovú cestu.';
+  if(S.market.nextRoadSearch>S.t)return 'Ďalší dopyt od '+fmtT(S.market.nextRoadSearch);
+  const city=pick(industryCampuses().filter(c=>!isForeign(c)))||wCity();
+  const p=buildProject('cesta3',city);
+  Object.assign(p,{accessRoad:true,src:'client',n:'Prístupová cesta do priemyselného areálu',client:clientName(city),
+    price:round(p.est*(1.18+rnd()*.17)*repMult(),100),days:45,exp:S.t+2880});
+  S.market.projects.push(p);
+  S.market.nextRoadSearch=S.t+1440;
+  return '';
+}
 function divisionQuote(city,count=4,plants=false){
   if(!industryCampuses().includes(city)||!Number.isInteger(count)||count<1||count>20)return {error:'Vyberte areál a 1 až 20 sklápačov.'};
   if(S.roadBases?.[city])return {error:'V areáli už máte cestársku divíziu.'};
@@ -12601,7 +12620,7 @@ window.ENGINE = {
   WORKSHOP_PARTNERS, COMP_DEFS, workshopState, assignPermanent, garageInfo, garageRequestDetails, runGarageMaster, approveGarageRequest, declineGarageRequest, warehouseClerkInfo, setWarehouseClerk, runWarehouseClerk, warehouseClerkNeeds, componentRows, serviceDue, maintenanceOptions, maintenanceQuote, plannedMaintenanceOptions, plannedMaintenanceQuote, diagnostic, workshopRate, bundleQuote, workshopBundle, workshopSlotFree, suggestWorkshopSlot, saveWorkshopBundle, workshopShortages, stockAt, planTasks, homeReturnStatus, tyreQuote, workshopCatalog, productInfo, partnerQuote, workshopPreferred, partnerName, stockCount, stockReserved, stockAvailable, stockIncoming, orderWorkshop, serviceFree, workshopCapacity,
   MACHINE_HIRE_PROVIDERS, MACHINE_HIRE_TERMS, machineHireQuote, hireMachine, returnHiredMachine, rentalReturnIssue, extendMachineHire, machineInvestment, machineAttachment, attachmentOptions, fitAttachment, machineFuel, machineFit, machineOperator,
   OFFICE_SHIFTS, officeOnDuty, officeDuty, setOfficeShift, foremanStatus, setForeman, managementInfo, setManagement, runManagement, managementResolve,
-  roadEligible,roadChoices,roadAssign,roadCheck,divisionQuote,buyRoadBase,CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, localBuildQuote, localExtraQuote, localExtraAccept, tempConstructionHire, tempConstructionExtend, tempConstructionList, constructionDepot, constructionDepotBuild, constructionStages, constructionStage, constructionReadiness, roadSections, setRoadSupply, concreteInfo, concreteSources, setConcretePlan, clearConcretePlan, concreteDispatchQuote, concreteDispatch, CONSTRUCTION_MAX_UNITS, constructionUnits, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
+  roadBoard,findRoadClient,roadEligible,roadChoices,roadAssign,roadCheck,divisionQuote,buyRoadBase,CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, localBuildQuote, localExtraQuote, localExtraAccept, tempConstructionHire, tempConstructionExtend, tempConstructionList, constructionDepot, constructionDepotBuild, constructionStages, constructionStage, constructionReadiness, roadSections, setRoadSupply, concreteInfo, concreteSources, setConcretePlan, clearConcretePlan, concreteDispatchQuote, concreteDispatch, CONSTRUCTION_MAX_UNITS, constructionUnits, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   fleetVehicleType,plantPackageQuote,buyPlantPackage,plantInfo,plantOptions,plantAssign,plantRelease,plantMode,quarryMix,quarryUpgrade,plantProjectVehicle,plantProjectFit,plantProjectDriver,projectSupplierEditable,plantProjectOptions,QUARRY_GRADES,
   FACTORY_MARKETS, DAILY_SALE_LIMIT, saleRemaining, quarrySales, quarrySalesSet, materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, haulTipper, haulBlockReason, soilHandling, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, siteReport, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, loadingAfterDig, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, materialDispatchPlan, dispatchMaterials, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm

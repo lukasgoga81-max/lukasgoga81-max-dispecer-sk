@@ -228,6 +228,10 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       assert.ok(await ev(`ENGINE.P_(${pf.id}).publicContract.amendments[0].status==='pending'`));
       await ev("document.querySelector('#modal [data-a=mclose]').click()");
       await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=infrastruktura]').click()");
+      await ev("document.querySelector('[data-a=rd-search]').click()");
+      await ev(`(()=>{const p=ENGINE.roadBoard().direct.find(p=>p.accessRoad);document.querySelector('[data-a=p-accept][data-id="'+p.id+'"]').click()})()`);
+      assert.ok(await ev("!!document.querySelector('#modal #rd-use') && !!document.querySelector('#modal [data-a=offer-go]')"));
+      await ev("document.querySelector('#modal [data-a=mclose]').click()");
       assert.ok(await ev("!!document.querySelector('[data-a=road-focus]')"));
       await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");
       await ev("(()=>{const s=document.querySelector('#rd-select');s.value=ENGINE.S.projects[0].id;s.dispatchEvent(new Event('change',{bubbles:true}))})()");

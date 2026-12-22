@@ -68,3 +68,34 @@ test('Divízia so závodmi má obsluhu, účtuje celú cenu a nezdvojí areál',
  assert.ok(sites.find(f=>f.type==='asphalt').operatorId);
  assert.equal(E.constructionCrews()[0].members.length,10);
 });
+
+test('Cestná sieť – priamy dopyt, prijatie a vyslanie divízie z areálu',()=>{
+ const {E,S,r}=setup();
+ assert.equal(E.findRoadClient(),'');
+ const p=E.roadBoard().direct.find(p=>p.accessRoad);
+ assert.ok(p&&p.src==='client');
+ assert.ok(E.findRoadClient());
+ assert.equal(E.acceptProject(p.id),'');
+ assert.ok(!E.roadBoard().direct.includes(p)&&E.roadBoard().active.includes(p));
+ assert.equal(E.roadAssign(p.id,r),'');
+ assert.equal(p.phases[0].mode,'own');
+ assert.ok(p.phases[1].res.tippers.length);
+ assert.ok(E.acceptProject(p.id));
+ assert.ok(E.findRoadClient());
+});
+
+test('Cestná sieť – ponuka, vyhodnotenie a mobilizácia po výhre',()=>{
+ const {E,S,r}=setup();
+ const p=E.roadBoard().open.find(t=>t.type==='cesta3'&&!E.voCheck(t));
+ assert.ok(p);
+ assert.equal(E.bid(p.id,Math.round(p.budget*.9/100)*100,{scenario:'own',paving:r}),'');
+ assert.ok(E.roadBoard().sent.includes(p)&&!E.roadBoard().active.includes(p));
+ assert.ok(E.bid(p.id,p.budget));
+ assert.ok(r.trucks.every(id=>!E.V(id).proj));
+ p.rivals=[];p.bidUntil=S.t+1;
+ for(let i=0;i<10;i++)E.step();
+ assert.ok(E.roadBoard().active.includes(p));
+ assert.equal(p.paving.crew,r.crew);
+ assert.equal(p.phases[0].mode,'own');
+ assert.ok(!E.roadBoard().sent.includes(p));
+});

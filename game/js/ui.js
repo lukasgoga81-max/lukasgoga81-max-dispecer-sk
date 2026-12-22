@@ -3265,7 +3265,8 @@ function pavingForm(p,st){
   if(!E.roadEligible(p))return '';
   const r=st.paving,bases=Object.keys(S().roadBases||{});
   const toggle=`<label><input type="checkbox" id="rd-use" ${r?'checked':''}> <b>Naplánovať celú cestu</b></label>`;
-  if(!r)return '<div class="bd">'+toggle+'<p class="hint">Voliteľná zostava od výkopu po odovzdanie.</p></div>';
+  if(!r)return `<div class="bd">${toggle}<p class="hint">Voliteľná zostava od výkopu po odovzdanie.</p>
+    ${bases.length?`<label class="f">Použiť cestársku divíziu<select id="rd-base">${calOptions(bases.map(c=>[c,cn(c)]),'','Bez divízie')}</select></label>`:''}</div>`;
   const q=E.roadChoices(p);
   const picks=(key,items,title)=>`<details><summary>${title} · ${r[key].length} z ${items.length}</summary>
     <div class="bd">${items.map(a=>`<p><label><input type="checkbox" data-rd="${key}" value="${a.id}" ${r[key].includes(a.id)?'checked':''}> ${esc(D.MI[a.model].model)} · ${esc(a.plate||a.serial)} · ${a.city?esc(cn(a.city)):'Na trase'}</label></p>`).join('')||'Žiadna vhodná technika.'}</div></details>`;
@@ -3278,19 +3279,23 @@ function pavingForm(p,st){
     <p class="hint">Po spustení sa stroje presunú externým prepravcom na náklady firmy. Obsluha sa vyberá automaticky. Sklápače najprv odvážajú zeminu a priebežne vozia materiál. Zostava platí aj pre ďalšie úseky.</p>
     ${err?badge(esc(err),'warn'):badge('Zostava pripravená','ok')}</div>`;
 }
-function pavingChange(p,st,t){
-  if(t.id==='rd-use'){st.paving=t.checked?{crew:null,machines:[],trucks:[],sources:{}}:null;st.base='';if(t.checked)st.scenario='own';}
-  else if(t.id==='rd-base'){
-    st.base=t.value;
-    const preset=S().roadBases?.[t.value],q=E.roadChoices(p);
+function pavingPreset(p,st,city){
+    st.base=city;
+    const preset=S().roadBases?.[city],q=E.roadChoices(p);
     if(preset){
+      st.scenario='own';
       st.paving={crew:preset.crew,sources:{},machines:[],trucks:[]};
       for(const k of ['machines','trucks'])st.paving[k]=preset[k].filter(id=>q[k].some(a=>a.id===id));
       for(const [k,opts] of Object.entries(q.sources)){
-        const o=opts.find(o=>o.own&&E.materialSite(o.id).city===t.value);
+        const o=opts.find(o=>o.own&&E.materialSite(o.id).city===city);
         if(o)st.paving.sources[k]=o.id+'|'+o.grade;
       }
     }
+}
+function pavingChange(p,st,t){
+  if(t.id==='rd-use'){st.paving=t.checked?{crew:null,machines:[],trucks:[],sources:{}}:null;st.base='';if(t.checked)st.scenario='own';}
+  else if(t.id==='rd-base'){
+    pavingPreset(p,st,t.value);
   }else if(t.id==='rd-crew')st.paving.crew=+t.value;
   else if(t.dataset.rdSource)st.paving.sources[t.dataset.rdSource]=t.value;
   else if(t.dataset.rd){
@@ -3306,6 +3311,9 @@ function pavingChange(p,st,t){
 function pavingModal(id){
   const p=S().projects.find(x=>x.id===id);if(!p)return;
   const st={paving:JSON.parse(JSON.stringify(p.paving||p.pavingDraft||{crew:null,trucks:[],machines:[],sources:{}}))};
+  st.base=Object.keys(S().roadBases||{}).find(c=>S().roadBases[c].crew===st.paving.crew)||'';
+  const bases=Object.keys(S().roadBases||{});
+  if(!p.paving&&!p.pavingDraft&&bases.length===1)pavingPreset(p,st,bases[0]);
   openModal({title:'Cestárska zostava',sub:p.n,body:()=>pavingForm(p,st),change:t=>pavingChange(p,st,t),
     foot:()=>'<button class="btn" data-a="mclose">Späť</button><button class="btn pri" data-a="rd-go">'+(st.paving?'Spustiť zostavu':'Vypnúť automatiku')+'</button>',
     act(a){if(a==='rd-go')modalAct(()=>E.roadAssign(id,st.paving));}});
@@ -3505,6 +3513,32 @@ function eastPanel(){
         (link?'<br>'+esc(link):'')+(next.length&&!x.built?'<br>Nadväzuje · '+esc(next.join(' / ')):'')+'</div></div>';
     }).join('')+'</section><h3 style="padding:14px 16px 0">Celoslovenské súťaže</h3>';
 }
+function roadBoardPanel(completed){
+  const board=E.roadBoard(),s=S();
+  const section=(name,rows,renderRow,empty,expanded)=>`<details ${expanded?'open':''} class="bd"><summary><b>${name} · ${rows.length}</b></summary>
+    ${rows.map(p=>voCard(p.n+' · '+cn(p.city),renderRow(p))).join('')||'<p class="hint">'+empty+'</p>'}</details>`;
+  const crew=p=>esc(E.constructionCrew(p.paving?.crew)?.name||'Bez zostavy');
+  const next=s.market.nextRoadSearch,waiting=next>s.t;
+  return `<div class="bd"><div class="row sp wrap"><b>Cestné zákazky</b>
+    <button class="btn" data-a="tab" data-g="projekty" data-v="roads">Cestárske divízie</button></div>
+    <p class="hint">Priamu zákazku môžete prijať ihneď. V súťaži sa naplánovaná zostava nasadí až po výhre, ak je ešte voľná.</p></div>
+    ${section('Rozostavané',board.active,p=>`
+      ${bar(projProgress(p)*100)}<p>${Math.round(projProgress(p)*100)} % · ${eur(p.price)} · do ${E.fmtT(p.deadline)}</p>
+      <p>${crew(p)}${p.pavingDraft?' · skontrolujte dostupnosť zostavy':''}</p>
+      ${p.paving?.notice?'<p class="hint">'+esc(p.paving.notice)+'</p>':''}
+      <div class="row wrap"><button class="btn pri" data-a="rd-edit" data-id="${p.id}">${p.paving?'Upraviť zostavu':'Vyslať divíziu'}</button>
+      <button class="btn" data-a="rd-open" data-id="${p.id}">Detail stavby</button></div>`,'Zatiaľ nemáte rozostavanú cestu.',board.active.length)}
+    <div class="bd">${board.direct.some(p=>p.accessRoad)?'':waiting?'Ďalšie hľadanie od '+E.fmtT(next):'<button class="btn pri" data-a="rd-search">Vyhľadať zákazku na prístupovú cestu</button>'}</div>
+    ${section('Priame zákazky',board.direct,p=>`<p>${esc(p.client)} · ${eur(p.price)} · ${dni(p.days)}</p>
+      <p>Platí do ${E.fmtT(p.exp)}</p><button class="btn pri" data-a="p-accept" data-id="${p.id}">Prijať zákazku</button>`,'Žiadne priame ponuky.',true)}
+    ${section('Podané ponuky',board.sent,p=>`<p>${esc(p.no)} · ${eur(p.myBid)} · ${crew(p)}</p><p>Vyhodnotenie ${E.fmtT(p.bidUntil)}</p>`,'Žiadne podané ponuky.',board.sent.length)}
+    ${section('Otvorené súťaže',board.open,p=>{
+      const issue=E.voCheck(p);
+      return `<p>${esc(p.no)} · ${esc(p.client)} · ${eur(p.budget)}</p><p>Ponuky do ${E.fmtT(p.bidUntil)}</p>
+        ${issue?badge(esc(issue),'warn'):`<button class="btn pri" data-a="p-bid" data-id="${p.id}">Podať ponuku</button>`}`;
+    },'Momentálne nie sú otvorené žiadne súťaže.',true)}
+    <details class="bd"><summary>Otvorené úseky · ${E.infrastructureList().length}</summary>${completed}</details>`;
+}
 function vProjekty() {
   const s = S(), t = tabs.projekty;
   const act = (s.projects || []).filter(p => p.status === 'active');
@@ -3513,13 +3547,14 @@ function vProjekty() {
   const tb = [['aktivne', 'Stavby', act.length],['roads','Cestárske divízie'], ['divizia','Stavebná divízia',E.constructionCrews().length], ['partneri','Subdodávatelia',E.subPartnerList().length],['infrastruktura','Cestná sieť',E.infrastructureList().length], ['ponuky', 'Ponuky klientov', s.market.projects.length], ['sutaze', 'Verejné obstarávanie', s.market.tenders.length+s.east.offers.length+corridors.length+airBids.length+regionBids.length], ['vlastna', 'Vlastná stavba', ''], ['hotove', 'Ukončené', (s.projects || []).filter(p => p.status !== 'active').length]];
   let body;
   if (t === 'aktivne') {
-    body='<div class="bd"><button class="btn" data-a="tab" data-g="projekty" data-v="roads">Cestárska a asfaltérska divízia</button></div>'+projectDesk(act);
+    body='<div class="bd"><button class="btn" data-a="tab" data-g="projekty" data-v="roads">Cestárska a asfaltérska divízia</button> <button class="btn" data-a="tab" data-g="projekty" data-v="infrastruktura">Cestná sieť</button></div>'+projectDesk(act);
   } else if(t==='roads'){
     body=E.industryCampuses().map(roadBaseCard).join('');
   } else if(t==='divizia'){
     body=constructionPanel();
   } else if(t==='infrastruktura'){
-    body=E.infrastructureList().length?table([{h:'Úsek',k:'n'},{h:'Dĺžka',k:'l'},{h:'Otvorené',k:'d'},{h:'',k:'a',act:true}],E.infrastructureList().map(r=>({n:'<b>'+esc(r.name)+'</b><span class="sub">'+esc(cn(r.from)+(r.to?' → '+cn(r.to):r.newEdge?' · nový úsek':' · obnovený úsek'))+'</span>',l:kmf(r.len),d:E.fmtT(r.opened),a:'<button class="btn sm" data-a="road-focus" data-id="'+r.pid+'">Na mape</button>'}))) : '<div class="empty">Dokončením verejnej cestnej stavby sa jej herný úsek sprístupní aj v trasovaní.</div>';
+    const completed=E.infrastructureList().length?table([{h:'Úsek',k:'n'},{h:'Dĺžka',k:'l'},{h:'Otvorené',k:'d'},{h:'',k:'a',act:true}],E.infrastructureList().map(r=>({n:'<b>'+esc(r.name)+'</b><span class="sub">'+esc(cn(r.from)+(r.to?' → '+cn(r.to):r.newEdge?' · nový úsek':' · obnovený úsek'))+'</span>',l:kmf(r.len),d:E.fmtT(r.opened),a:'<button class="btn sm" data-a="road-focus" data-id="'+r.pid+'">Na mape</button>'}))) : '<div class="empty">Dokončením verejnej cestnej stavby sa jej herný úsek sprístupní aj v trasovaní.</div>';
+    body=roadBoardPanel(completed);
   } else if(t==='partneri'){
     body=projectPartnerPanel();
   } else if (t === 'ponuky') {
@@ -6079,6 +6114,8 @@ document.addEventListener('click', e => {
     case 'st-train': trainModal(id); break;
     case 'st-raise': { const p = E.P(id); openModal({ title: `Zvýšiť mzdu – ${esc(p.n)}`, sub: `Teraz ${eur(p.sal)}, trhová mzda ${eur(E.marketSalary(p))}`, body: () => `<p>Vyššia mzda zvýši spokojnosť a zníži riziko výpovede.</p>`, foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn" data-a="r5">+5 % (${eur(p.sal * 0.05)})</button><button class="btn pri" data-a="r10">+10 % (${eur(p.sal * 0.1)})</button>`, act(a) { if (a === 'r5' || a === 'r10') modalAct(() => E.raiseSalary(id, a === 'r5' ? 0.05 : 0.1)); } }); break; }
     case 'road-buy':divisionModal(b.dataset.v);break;
+    case 'rd-search':{const err=E.findRoadClient();if(err)toast(err);else{saveGame();render();}break;}
+    case 'rd-open':tabs.projekty='aktivne';tabs.projectPart='all';filters.projFilter='all';filters.projId=id;render();break;
     case 'rd-edit':pavingModal(id);break;
     case 'rd-focus':tabs.projectPart='all';filters.projId=id;render();break;
     case 'p-accept': projectOfferModal(id); break;
