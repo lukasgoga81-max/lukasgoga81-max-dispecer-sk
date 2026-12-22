@@ -773,19 +773,25 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   assert.ok(await ev("ENGINE.S.passenger.facilities.some(f=>f.type==='depot')"));
   await ev("document.querySelector('[data-a=bus-map]').click()");
   await go('mapa');
-  await until(()=>ev("document.querySelector('#mapF')?.value==='buses' && document.querySelectorAll('.m-unit[data-kind=bus]').length===2"));
-  assert.equal(await ev("document.querySelectorAll('.m-unit[data-kind=vehicle]').length"),0);
+  const mapCount=kind=>`[...document.querySelectorAll('#mapHost [data-kind=fleet-group],#mapHost .m-unit')].reduce((n,g)=>n+(g.dataset.kind==='fleet-group'?JSON.parse(g.dataset.counts)['${kind}']||0:Number(g.dataset.kind==='${kind}')),0)`;
+  await until(()=>ev(`document.querySelector('#mapF')?.value==='buses' && ${mapCount('bus')}===2`));
+  if(await ev("!!document.querySelector('#mapHost [data-kind=fleet-group]')")){
+    await ev("document.querySelector('#mapHost [data-kind=fleet-group]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
+    assert.equal(await ev("document.querySelectorAll('#map-group-list [data-a=group-unit]').length"),2);
+    await ev("document.querySelector('#modal [data-a=mclose]').click()");
+  }
+  assert.equal(await ev(mapCount('vehicle')),0);
   assert.ok(await ev("!!document.querySelector('.m-route.bus.sel')"));
   await ev("document.querySelector('[data-a=mapsel][data-k=bus]').click()");
   assert.ok(await ev("document.querySelector('#map-units').innerText.includes('Autobusová doprava') && document.documentElement.scrollWidth<=innerWidth+1"));
   await ev("document.querySelector('[data-a=map-filter][data-v=all]').click()");
-  assert.ok(await ev("document.querySelector('.m-unit[data-kind=vehicle]')&&document.querySelector('.m-unit[data-kind=bus]')"));
+  assert.ok(await ev(`${mapCount('vehicle')}>0 && ${mapCount('bus')}===2`));
   await ev("document.querySelector('[data-a=map-filter][data-v=buses]').click()");
-  assert.equal(await ev("document.querySelectorAll('.m-unit[data-kind=bus]').length"),2);
+  assert.equal(await ev(mapCount('bus')),2);
   await ev("document.querySelector('[data-a=map-filter][data-v=ports]').click()");
   await until(()=>ev("document.querySelectorAll('.m-site[data-kind=port]').length===61"));
   assert.ok(await ev("(()=>{const ids=new Set([...document.querySelectorAll('.m-site[data-kind=port]')].map(e=>e.dataset.id));return ids.size===61 && [...GEO.ports,...ENGINE.SHIP_PORTS].every(k=>ids.has(k))})()"));
-  assert.equal(await ev("document.querySelectorAll('.m-unit').length"),0);
+  assert.equal(await ev("document.querySelectorAll('#mapHost .m-unit,#mapHost [data-kind=fleet-group]').length"),0);
   await ev("document.querySelector('[data-a=mapsel][data-k=port]').click()");
   assert.ok(await ev("document.querySelector('#map-units').innerText.includes('Modelový prístav')"));
   await go('autobusy');
@@ -1066,7 +1072,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
   await ev("document.querySelector('#modal [data-a=rail-go]').click()");
   assert.ok(await ev("ENGINE.S.railway.jobs.length===1"));
   await ev("document.querySelector('[data-a=rail-map]').click()");
-  await until(()=>ev("!!document.querySelector('.m-unit[data-kind=train]') && !!document.querySelector('.m-route.rail-track')"));
+  await until(()=>ev(`${mapCount('train')}>0 && !!document.querySelector('.m-route.rail-track')`));
   assert.ok(await ev("document.querySelector('#mapF').value==='trains' && !!document.querySelector('[data-a=mapsel][data-k=train]') && !!document.querySelector('.m-route.train')"));
   await ev("document.querySelector('[data-a=mapsel][data-k=train]').click()");
   assert.ok(await ev("document.querySelector('#map-units').innerText.includes('EIS D120')"));

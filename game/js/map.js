@@ -114,7 +114,9 @@ function groupBadge(g,i,s){
   const count=g.items.length,issue=g.items.some(u=>u.cls==='issue'),selected=g.items.some(u=>u.sel);
   const color=issue?'#b91c1c':g.items.every(u=>u.cls==='idle')?'#08734a':'#164b9a';
   const label='Technika · '+count+(issue?' · problém':'');
-  return `<g data-kind="fleet-group" data-id="${i}" transform="translate(${f1(g.x)},${f1(g.y)}) scale(${s})" style="cursor:pointer;pointer-events:auto" aria-label="${label}">
+  const counts={};
+  for(const u of g.items)counts[u.kind]=(counts[u.kind]||0)+1;
+  return `<g role="button" tabindex="0" data-counts="${esc(JSON.stringify(counts))}" data-kind="fleet-group"  data-id="${i}" transform="translate(${f1(g.x)},${f1(g.y)}) scale(${s})" style="cursor:pointer;pointer-events:auto" aria-label="${label}">
     <title>${label}</title><circle r="20" fill="transparent"/>
     <circle r="14" fill="${color}" stroke="${selected?'#facc15':'#f1f5f9'}" stroke-width="${selected?3:1.6}"/>
     <text y="4" text-anchor="middle" style="fill:white;stroke:none;font:bold ${count>999?9:count>99?11:13}px sans-serif">${count}</text>
@@ -260,6 +262,12 @@ function MapView(el, opts = {}) {
       vb[0] -= (e.clientX - prev[0]) * s; vb[1] -= (e.clientY - prev[1]) * s; clampVb();
       svg.setAttribute('viewBox', vb.map(f1).join(' '));
     }
+  });
+  svg.addEventListener('keydown',e=>{
+    if(e.target.dataset.kind!=='fleet-group'||!['Enter',' '].includes(e.key))return;
+    e.preventDefault();
+    const group=unitGroups[+e.target.dataset.id];
+    if(group)opts.onGroup?.(group.items);
   });
   const up = e => {
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
