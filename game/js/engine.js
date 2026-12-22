@@ -2378,10 +2378,8 @@ function acceptSite(sid, plan) {
     if (!plan.tippers || plan.tippers.length !== s.units) return `Treba ${s.units} sklápač(e).`;
     for (const u of plan.tippers) {
       const v = V(u.vid), p = P(u.did);
-      if (!isTipper(v)) return 'Vyber sklápač.';
-      if (winterBound(v)) return v.plate + ': Vozidlo je v zimnej pohotovosti.';
+      const reason=haulBlockReason(v);if(reason)return (v?v.plate+': ':'')+reason;
       if(s.small&&(contractBound(v)||serviceFleet(v)||roadRentalExpired(v)))return 'Vozidlo je rezervované na inú povinnosť.';
-      const iss = vehicleIssue(v); if (iss) return `${v.plate}: ${iss}`;
       const df = driverFit(p, v); if (df) return `${p ? p.n : 'Vodič'}: ${df}`;
     }
   } else {
@@ -8446,23 +8444,37 @@ function projectHaulConflicts(p,ph,v,d=null){
   const keys=calVehicleKeys(v.id,d?.id);
   return calendarBlockingPlans(keys,projectHaulEnd(p,ph)).filter(plan=>!networkCanInterrupt(v,plan,p.city)).map(plan=>({id:plan.id,keys:keys.filter(k=>plan.keys.includes(k)),text:calendarBlockText(plan,keys),editable:calPending(plan)}));
 }
+function haulBlockReason(v,p=null) {
+  if (!haulTipper(v)) return 'Vyberte sklápač so sklápacím prívesom alebo bez prívesu.';
+  if (winterBound(v)) return 'Vozidlo je v zimnej pohotovosti.';
+  const owner=pavingOwner(v.id,p?.id);
+  if(owner)return 'Cestárska zostava – '+owner.n;
+  if(v.proj||v.siteId)return 'Pridelené na stavbu – '+(P_(v.proj)?.n||S.sites.find(x=>x.id===v.siteId)?.kind||'prebiehajúce práce');
+  const pending=pendOf(v.id);
+  if(pending)return 'Čaká na nasadenie – '+(P_(pending.pid)?.n||'stavba');
+  if(v.plantId!=null)return 'Pridelené výrobnej prevádzke';
+  if(logisticsVehicle(v))return 'Vozidlo je v zmluvnej flotile.';
+  if(p&&busyForQueue(v)){
+    if(logisticsDriver(P(v.drv)))return 'Vodič je v zmluvnej flotile.';
+    return v.trl&&!P(v.drv)?.lic.includes('CE')?'Súprava vyžaduje vodiča s CE.':'';
+  }
+  return vehicleIssue(v);
+}
 function ownHaul(pid, i, units) {
   const p = P_(pid), ph = p && p.phases[i];
   if (!ph || ph.k !== 'haul' || !phaseAvailable(p, ph) || (ph.mode && ph.mode !== 'own')) return 'Fázu teraz nemožno zadať.';
   if (!units.length) return 'Vyberte aspoň jeden sklápač.';
   const now = [], later = [], vids = new Set(), dids = new Set();
   for (const u of units) {
-    const v = V(u.vid), d = P(u.did); if (!haulTipper(v)) return 'Vyberte sklápač so sklápacím prívesom alebo bez prívesu.';
-    if (winterBound(v)) return v.plate + ': Vozidlo je v zimnej pohotovosti.';
-    if(pavingOwner(v.id,p.id))return 'Sklápač je v cestárskej zostave iného projektu.';
-    if(v.trl&&busyForQueue(v)&&!P(v.drv)?.lic.includes('CE'))return 'Súprava vyžaduje vodiča s CE.';
+    const v = V(u.vid), d = P(u.did);
+    const reason=haulBlockReason(v,p);if(reason)return (v?v.plate+': ':'')+reason;
     if (vids.has(v.id)) return 'Každý sklápač možno zadať len raz.';
     vids.add(v.id);
     const cGuard=projectHaulConflicts(p,ph,v,d||P(v.drv))[0];if(cGuard)return v.plate+': '+cGuard.text;
-    if (v.proj || v.siteId || (ph.res && ph.res.tippers || []).includes(v.id) || pendOf(v.id)) return `${v.plate} už je na túto stavbu zadaný.`;
-    if(logisticsVehicle(v)||logisticsDriver(d))return 'Zdroj je vyhradený zmluvnej flotile.';
+    if ((ph.res?.tippers||[]).includes(v.id)) return `${v.plate} už je na túto stavbu zadaný.`;
+    if(logisticsDriver(d))return 'Zdroj je vyhradený zmluvnej flotile.';
     if (busyForQueue(v)) { later.push(u); continue; }
-    const iss = vehicleIssue(v); if (iss) return `${v.plate}: ${iss}`; const df = driverFit(d, v); if (df) return `${d ? d.n : 'Vodič'}: ${df}`; if (dids.has(d.id)) return 'Každý sklápač potrebuje vlastného vodiča.'; dids.add(d.id); now.push(u);
+    const df = driverFit(d, v); if (df) return `${d ? d.n : 'Vodič'}: ${df}`; if (dids.has(d.id)) return 'Každý sklápač potrebuje vlastného vodiča.'; dids.add(d.id); now.push(u);
   }
   ph.mode = 'own'; ph.res = ph.res || { tippers: [], drivers: [] };
   for (const u of now) haulGo(p, ph, u.vid, u.did);
@@ -9423,7 +9435,7 @@ function calNormalize(input,old){
     if(!o||(!old&&(o.exp<=S.t||x.start>o.exp))||x.start>o.startBy)return {error:'Vyberte platnú hodinovú stavbu a začiatok pred vypršaním ponuky.'};
     if(o.need==='tipper'){
       if(x.units.length!==o.units||new Set(x.units.map(u=>u.vid)).size!==o.units||new Set(x.units.map(u=>u.did)).size!==o.units)error='Vyberte všetky sklápače a rôznych vodičov.';
-      for(const u of x.units){if(!isTipper(V(u.vid))||winterBound(V(u.vid)))error='Nevhodný sklápač.';else error=error||calLegalDriver(V(u.vid),P(u.did));}
+      for(const u of x.units){if(!haulTipper(V(u.vid))||winterBound(V(u.vid)))error='Nevhodný sklápač.';else error=error||calLegalDriver(V(u.vid),P(u.did));}
     }else{
       x.units=[];
       if(!machineOperator(op,m)||!machineFit(m,o.need,o.attachment))error='Vyberte vhodný stroj a oprávneného strojníka.';else error=calTransport(m,x,op);
@@ -12110,7 +12122,7 @@ function smallCapacity(kind,o){
   const driver=v=>S.staff.some(p=>!driverFit(p,v,o));
   if(kind==='supply')return S.vehicles.some(v=>v.city&&countryOf(v.city)===cc&&!orderFit(v,{...o,small:{...o.small,won:true}})&&driver(v));
   if(kind==='rent')return S.machines.some(m=>!m.hire&&m.status==='idle'&&m.city&&countryOf(m.city)===cc&&model(m).cls===o.cls&&!m.siteId&&!m.proj&&wearOf(m)<100&&!componentIssue(m)&&!calendarGuard(['m:'+m.id],S.t+(o.days+1)*1440));
-  if(kind==='site')return o.need==='tipper'?S.vehicles.some(v=>v.city&&countryOf(v.city)===cc&&isTipper(v)&&!winterBound(v)&&!vehicleIssue(v)&&driver(v)):S.machines.some(m=>m.city&&countryOf(m.city)===cc&&m.status==='idle'&&!m.siteId&&!m.proj&&!(m.hire?.until<=S.t)&&machineFit(m,o.need,o.attachment)&&S.staff.some(p=>machineOperator(p,m)&&!p.busy&&!p.absent&&!logisticsDriver(p)));
+  if(kind==='site')return o.need==='tipper'?S.vehicles.some(v=>v.city&&countryOf(v.city)===cc&&haulTipper(v)&&!haulBlockReason(v)&&driver(v)):S.machines.some(m=>m.city&&countryOf(m.city)===cc&&m.status==='idle'&&!m.siteId&&!m.proj&&!(m.hire?.until<=S.t)&&machineFit(m,o.need,o.attachment)&&S.staff.some(p=>machineOperator(p,m)&&!p.busy&&!p.absent&&!logisticsDriver(p)));
   // A project may also be completed using existing subcontractor mechanics.
   return S.machines.some(m=>m.status==='idle'&&m.city&&countryOf(m.city)===cc);
 }
@@ -12125,7 +12137,7 @@ function smallEstimatedCost(kind,o){
     const q={...o,small:{...o.small,won:true}};
     return min(S.vehicles.filter(v=>local(v)&&!orderFit(v,q)).flatMap(v=>S.staff.filter(p=>!driverFit(p,v,q)).map(p=>{const est=estimate(v,p,q);return est.cost-est.material+smallSupplyCost(q);})));
   }
-  if(o.need==='tipper')return min(S.vehicles.filter(v=>local(v)&&isTipper(v)&&!winterBound(v)&&!vehicleIssue(v)).flatMap(v=>S.staff.filter(p=>!driverFit(p,v)).map(p=>estimate(v,p,{from:v.city,to:o.city,pay:0,dh:96}).cost+hours*(model(v).f/100*27*S.diesel+18)+ecoWage(p,hours*60)+ecoWear(v,hours*27)+ecoCapital(v,hours*60))));
+  if(o.need==='tipper')return min(S.vehicles.filter(v=>local(v)&&haulTipper(v)&&!haulBlockReason(v)).flatMap(v=>S.staff.filter(p=>!driverFit(p,v)).map(p=>estimate(v,p,{from:v.city,to:o.city,pay:0,dh:96}).cost+hours*(model(v).f/100*27*S.diesel+18)+ecoWage(p,hours*60)+ecoWear(v,hours*27)+ecoCapital(v,hours*60))));
   return min(S.machines.filter(m=>local(m)&&m.status==='idle'&&!m.siteId&&!m.proj&&machineFit(m,o.need,o.attachment)).flatMap(m=>S.staff.filter(p=>machineOperator(p,m)&&!p.busy&&!p.absent).map(p=>hours*(machineFuel(m)*S.diesel+ecoWear(m,1))+ecoWage(p,hours*60)+ecoCapital(m,hours*60)+(m.city===o.city?0:externalPrice(m.city,o.city,model(m).w)))));
 }
 function smallQuote(kind,id){
@@ -12534,6 +12546,6 @@ window.ENGINE = {
   roadEligible,roadChoices,roadAssign,roadCheck,divisionQuote,buyRoadBase,CONSTRUCTION_KITS, CONSTRUCTION_SPECIALITIES, localBuildQuote, localExtraQuote, localExtraAccept, tempConstructionHire, tempConstructionExtend, tempConstructionList, constructionDepot, constructionDepotBuild, constructionStages, constructionStage, constructionReadiness, roadSections, setRoadSupply, concreteInfo, concreteSources, setConcretePlan, clearConcretePlan, concreteDispatchQuote, concreteDispatch, CONSTRUCTION_MAX_UNITS, constructionUnits, constructionAsset, constructionOperator, constructionTransportOptions, constructionMachineFit, constructionMachineCheck, assignConstructionMachine, stopConstructionMachine, constructionCrews, constructionCrew, constructionNeed, constructionQuote, constructionCheck, saveConstructionCrew, clearConstructionCrew, assignConstruction, stopConstruction, projectComparison, projectPlan, projectOwnEstimate,
   CAL_KINDS, calendarPlans:calList, calendarConflict, calendarGuard, calendarBlockingPlans, calendarBlockText, projectHaulConflicts, calendarActual, calResourceName, saveCalendar, cancelCalendar, calendarMaterialCount,
   fleetVehicleType,plantPackageQuote,buyPlantPackage,plantInfo,plantOptions,plantAssign,plantRelease,plantMode,quarryMix,quarryUpgrade,plantProjectVehicle,plantProjectFit,plantProjectDriver,projectSupplierEditable,plantProjectOptions,QUARRY_GRADES,
-  FACTORY_MARKETS, DAILY_SALE_LIMIT, saleRemaining, quarrySales, quarrySalesSet, materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, haulTipper, soilHandling, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, siteReport, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, loadingAfterDig, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, materialDispatchPlan, dispatchMaterials, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
+  FACTORY_MARKETS, DAILY_SALE_LIMIT, saleRemaining, quarrySales, quarrySalesSet, materialSite, materialSites, siteInfo, storageFacility, plantTransferDestinations, plantDemandOffers, plantRivalOffers, plantPickupQuote, plantPickup, plantExportRules, plantExportRule, plantDemandHistory, plantBatchPlan, plantBatchDispatch, plantConcreteProjects, isTipper, haulTipper, haulBlockReason, soilHandling, industryStatus, industryContracts, industryQuote, industrySign, industryCancel, industrySources, industryOrderQuote, industryOrder, industryTransportOptions, industrySaleQuote, industrySale, industryRules, industryRule, industryEquip, industryAssign, industryRepair, industryInfo, industryCampuses, facilityDistance, sourceOptions, projectSource, projectSupplierChangeQuote, setProjectSupplier, destinationOptions, haulDestination, setProjectDestination, buyMaterialFacility, setMaterialFacility, buyRubble, sellMaterial, P_, buildProject, acceptProject, bid, startOwn, landPrice, phaseAvailable, projectMachines, projectReleasePending,projectReleaseWhen,releaseProjectResource,retainProjectResource, siteReport, projectWorkNow, projectWorkEnd, setProjectWeekend, PROJECT_SHIFT_OPTIONS, projectShiftMinutes, setProjectShift, setProjectDistance, machineOutput, tipperCapacity, projectPhaseFinished, projectPhaseProgress, siteDeploy, loadingAfterDig, siteSetLoading, siteSetTruck, projectLogistics, projectSubDue, subcontractLeft, subcontractQuote, subCanOrder, subOffers, negotiateSub, subPartnerList, subRelation, subPartner, subcontract, ownDig, ownHaul, materialRun, materialDispatchPlan, dispatchMaterials, cancelProject, lateDays, cityFactor, tyreService, refuelNow, migrate, tyreWear, isWinter, winterOk, tollFor, fuelPerKm
 };
 })();

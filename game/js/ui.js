@@ -4395,9 +4395,10 @@ function phaseModal(pid, i) {
   }
   if (ph.k === 'haul') {
     const st = { units: [], cancel: null };
-    const tippers = s.vehicles.filter(v => E.haulTipper(v) && E.projectVehicleAvailable(v) && !(ph.res?.tippers||[]).includes(v.id));
+    const fleet = s.vehicles.filter(v => (E.haulTipper(v)||v.trl&&E.isTipper({...v,trl:null})) && !(ph.res?.tippers||[]).includes(v.id));
+    const tippers = fleet.filter(v=>!E.haulBlockReason(v,p)).sort((a,b)=>Number(E.busyForQueue(a))-Number(E.busyForQueue(b)));
     const qOk = v => E.busyForQueue(v) && !E.pendOf(v.id);
-    const tIss = v => qOk(v) ? '' : E.vehicleIssue(v);
+    const tIss = v => E.haulBlockReason(v,p);
     const conflicts = (v,did=null) => E.projectHaulConflicts(p,ph,v,E.P(did));
     const driverIssue = (d,v) => E.driverFit(d,v) || (st.units.some(u=>u.did===d.id&&u.vid!==v.id)?'vybraný inde':'') || conflicts(v,d.id).find(c=>c.keys.includes('p:'+d.id))?.text || '';
     const driverPick = v => {
@@ -4406,13 +4407,19 @@ function phaseModal(pid, i) {
     };
     const available = v => !tIss(v)&&!conflicts(v,qOk(v)?v.drv:null).length;
     const valid = u => {const v=E.V(u.vid);return available(v)&&!conflicts(v,u.did).length&&(qOk(v)||!!u.did&&!driverIssue(E.P(u.did),v));};
-    if (!ph.mode) for(const v of tippers.filter(available).slice(0,2)){const did=driverPick(v);if(did||qOk(v))st.units.push({vid:v.id,did});}
+    if (!ph.mode) for(const v of tippers){
+      if(qOk(v)||!available(v))continue;
+      const did=driverPick(v);
+      if(did)st.units.push({vid:v.id,did});
+      if(st.units.length===2)break;
+    }
     const conflictRows = list => list.map(c=>`<div class="cal-reason" style="margin:5px 0 8px;padding:8px 12px;border:1px solid var(--border);border-radius:8px"><div>${esc(c.text)}</div><div class="row" style="margin-top:5px;flex-wrap:wrap"><button class="btn sm" data-a="ph-cal-show" data-id="${c.id}" data-key="${esc(c.keys[0])}">Otvoriť v kalendári</button>${c.editable?`<button class="btn sm" data-a="ph-cal-edit" data-id="${c.id}">Preplánovať</button>${st.cancel===c.id?`<span class="sub">Naplánovaný úkon sa nebude automaticky vykonávať.</span><button class="btn sm danger" data-a="ph-cal-cancel-confirm" data-id="${c.id}">Potvrdiť zrušenie</button><button class="btn sm" data-a="ph-cal-back">Späť</button>`:`<button class="btn sm" data-a="ph-cal-cancel" data-id="${c.id}">Zrušiť rezerváciu</button>`}`:''}</div></div>`).join('');
     openModal({ wide: true, title: `Vlastné sklápače – ${esc(p.n)}`, sub: `${esc(ph.n)} · ${unitTxt(ph, ph.qty - ph.done)} práce · ${cn(p.city)}`,
       body: () => `<div class="opts">${tippers.map(v => {
-        const sel=st.units.find(u=>u.vid===v.id), iss=tIss(v), vc=conflicts(v,qOk(v)?v.drv:null), dc=sel?conflicts(v,sel.did).filter(c=>!vc.some(x=>x.id===c.id)):!qOk(v)&&v.drv?conflicts(v,v.drv).filter(c=>!vc.some(x=>x.id===c.id)):[],blocked=!!iss||vc.length>0;
-        return `<div><label class="opt ${blocked?'dis':''}"><input type="checkbox" name="ptip" value="${v.id}" ${blocked&&!sel?'disabled':''} ${sel?'checked':''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${iss?badge(iss,'bad'):vc.length?badge('Konflikt rezervácie','bad'):dc.length?badge('Konflikt vodiča','warn'):qOk(v)?badge('Na trase – príde po dokončení jazdy','warn'):badge(kmf(E.km(v.city,p.city)),'ok')}</div>${ph.unit==='m3'?'<span class="sub">Kapacita '+nf1.format(E.tipperCapacity(v))+' m³ · nosnosť '+tf(E.equipOf(v).pay)+(v.trl?' · sklopný príves '+esc(E.T(v.trl).plate)+' · CE':'')+'</span>':''}${sel&&qOk(v)?'<span class="sub">Jazdí stály vodič auta. Ak bude ďalej ako 150 km, max. 2 h hľadá zákazku do okolia stavby.</span>':sel?`<select data-ptipdrv="${v.id}" style="margin-top:6px"><option value="">– vodič –</option>${s.staff.map(d=>{const f=driverIssue(d,v);return `<option value="${d.id}" ${sel.did===d.id?'selected':''} ${f?'disabled':''}>${esc(d.n+(f?' ('+f+')':''))}</option>`;}).join('')}</select>`:''}</div></label>${conflictRows([...vc,...dc])}</div>`;
-      }).join('') || '<div class="empty">Momentálne nemáte voľný vhodný sklápač. Vozidlá vyhradené na zmluvy a stavby sa nezobrazujú.</div>'}</div><p class="hint" style="margin-top:10px">Čakajúce rezervácie zostávajú platné aj po termíne. Konflikt môžete preplánovať alebo zrušiť priamo pri vozidle. ${p.earthwork?'Vozidlo odváža vykopanú zeminu na skládku; pri nedostatku zeminy čaká.':'Viac sklápačov = rýchlejšie.'}</p>`,
+        const sel=st.units.find(u=>u.vid===v.id), iss=tIss(v), vc=conflicts(v,qOk(v)?v.drv:null), dc=sel?conflicts(v,sel.did).filter(c=>!vc.some(x=>x.id===c.id)):!qOk(v)&&v.drv?conflicts(v,v.drv).filter(c=>!vc.some(x=>x.id===c.id)):[],driverMissing=!iss&&!vc.length&&!qOk(v)&&!driverPick(v),blocked=!!iss||vc.length>0||driverMissing;
+        const why=driverMissing?'Chýba voľný vodič'+(v.trl?' s CE':'')+(v.drv?' · '+driverIssue(E.P(v.drv),v):''):'';
+        return `<div><label class="opt ${blocked?'dis':''}"><input type="checkbox" name="ptip" value="${v.id}" ${blocked&&!sel?'disabled':''} ${sel?'checked':''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${iss?badge(iss,'bad'):vc.length?badge('Konflikt rezervácie','bad'):dc.length?badge('Konflikt vodiča','warn'):qOk(v)?badge('Na trase – príde po dokončení jazdy','warn'):badge(kmf(E.km(v.city,p.city)),'ok')}</div>${ph.unit==='m3'?'<span class="sub">Kapacita '+nf1.format(E.tipperCapacity(v))+' m³ · nosnosť '+tf(E.equipOf(v).pay)+(v.trl?' · sklopný príves '+esc(E.T(v.trl).plate)+' · CE':'')+'</span>':''}${why?'<div class="sub">'+esc(why)+'</div>':''}${sel&&qOk(v)?'<span class="sub">Jazdí stály vodič auta. Ak bude ďalej ako 150 km, max. 2 h hľadá zákazku do okolia stavby.</span>':sel?`<select data-ptipdrv="${v.id}" style="margin-top:6px"><option value="">– vodič –</option>${s.staff.map(d=>{const f=driverIssue(d,v);return `<option value="${d.id}" ${sel.did===d.id?'selected':''} ${f?'disabled':''}>${esc(d.n+(f?' ('+f+')':''))}</option>`;}).join('')}</select>`:''}</div></label>${conflictRows([...vc,...dc])}</div>`;
+      }).join('') || '<div class="empty">Momentálne nemáte voľný vhodný sklápač. </div>'}</div>${fleet.length>tippers.length?`<details><summary>Nedostupné sklápače (${fleet.length-tippers.length})</summary>${fleet.filter(v=>!tippers.includes(v)).map(v=>`<p>${plateH(v.plate)} · ${esc(tIss(v))}</p>`).join('')}</details>`:''}<p class="hint" style="margin-top:10px">Čakajúce rezervácie zostávajú platné aj po termíne. Konflikt môžete preplánovať alebo zrušiť priamo pri vozidle. ${p.earthwork?'Vozidlo odváža vykopanú zeminu na skládku; pri nedostatku zeminy čaká.':'Viac sklápačov = rýchlejšie.'}</p>`,
       foot: () => `<button class="btn" data-a="mclose">Zrušiť</button><button class="btn pri" data-a="pm-go" ${st.units.length&&st.units.every(valid)?'':'disabled'}>Nasadiť (${st.units.length})</button>`,
       change(t) { if(t.name==='ptip'){const vid=+t.value;if(t.checked){const v=E.V(vid);if(available(v))st.units.push({vid,did:driverPick(v)});}else st.units=st.units.filter(u=>u.vid!==vid);}if(t.dataset.ptipdrv){const u=st.units.find(x=>x.vid===+t.dataset.ptipdrv);if(u)u.did=+t.value||null;}MOD.err='';drawModal(); },
       act(a,b) {
@@ -4610,7 +4617,7 @@ function calendarModal(seed={}){
       if(st.kind==='order'&&o?.km>=250){const crew=driverRows(v,cargo).filter(([id])=>id!==st.did);h+=select('cal-driver2','Druhý vodič (voliteľné)',crew,st.did2,'Bez druhého vodiča');}else st.did2=null;
     }
     if(st.kind==='site'&&o?.need==='tipper'){
-      const vs=s.vehicles.filter(v=>E.isTipper(v)&&!E.winterBound(v)),rows=vehRows(vs);
+      const vs=s.vehicles.filter(v=>E.haulTipper(v)&&!E.winterBound(v)),rows=vehRows(vs);
       while(st.units.length<o.units){const v=vs.find(v=>!st.units.some(u=>u.vid===v.id));st.units.push({vid:v?.id||null,did:pickDriver(v)});}
       st.units=st.units.slice(0,o.units);
       h+=st.units.map((u,i)=>select('cal-unit-'+i,'Sklápač '+(i+1),rows,u.vid)+select('cal-unit-driver-'+i,'Vodič sklápača '+(i+1),driverRows(E.V(u.vid)),u.did)).join('');
@@ -5548,13 +5555,19 @@ function siteModal(id) {
   const st = { mid: null, op: null, method: null, vid: null, did: null, tippers: [] };
   const machines = tip ? [] : s.machines.map(m => ({ m, ok: E.machineFit(m,x.need,x.attachment), free: m.status === 'idle' }));
   const firstM = machines.find(q => q.ok && q.free); if (firstM) { st.mid = firstM.m.id; st.op = (s.staff.find(p => E.machineOperator(p,firstM.m) && !p.busy && (firstM.m.op === p.id)) || s.staff.find(p => E.machineOperator(p,firstM.m) && !p.busy) || {}).id || null; }
-  const tippers = s.vehicles.filter(v => E.isTipper(v) && !E.winterBound(v));
-  if (tip) { tippers.filter(v => !E.vehicleIssue(v)).slice(0, x.units).forEach(v => { const d = E.P(v.drv); st.tippers.push({ vid: v.id, did: d && !E.driverFit(d, v) ? d.id : ((s.staff.find(p => !E.driverFit(p, v) && !st.tippers.some(t => t.did === p.id)) || {}).id || null) }); }); }
+  const tippers = s.vehicles.filter(v => E.haulTipper(v) && !E.winterBound(v));
+  const siteDriver=v=>[E.P(v.drv),...s.staff].find(d=>d&&!st.tippers.some(u=>u.did===d.id)&&!E.driverFit(d,v));
+  if(tip)for(const v of tippers){
+    if(E.haulBlockReason(v))continue;
+    const d=siteDriver(v);
+    if(d)st.tippers.push({vid:v.id,did:d.id});
+    if(st.tippers.length===x.units)break;
+  }
   openModal({ wide: true, title: esc(x.kind), sub: `${esc(x.client)} · ${cn(x.city)} · začiatok do ${E.fmtT(x.startBy)}`,
     body: () => {
       let h = `<div class="sum"><div><span>Sadzba</span><b>${eur(x.rate)}/h</b></div><div><span>Rozsah</span><b>${dni(x.days)} × ${x.hours} h</b></div><div><span>Jednotky</span><b>${x.units}</b></div><div><span>Hodnota zákazky</span><b>${eur(x.value)}</b></div><div><span>Pokuta za nenastúpenie</span><b class="bad">${eur(x.value * 0.15)}</b></div></div>`;
       if (tip) {
-        h += `<h3 style="margin:16px 0 8px">Sklápače 8x4 (${st.tippers.length} / ${x.units})</h3><div class="opts">${tippers.map(v => { const iss = E.vehicleIssue(v); const sel = st.tippers.find(t => t.vid === v.id); return `<label class="opt ${iss ? 'dis' : ''}"><input type="checkbox" name="tip" value="${v.id}" ${iss ? 'disabled' : ''} ${sel ? 'checked' : ''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${iss ? badge(iss, 'bad') : badge(kmf(E.km(v.city, x.city)), 'ok')}</div>${sel ? `<select data-tipdrv="${v.id}" style="margin-top:6px">${s.staff.map(p => { const f = E.driverFit(p, v) || (st.tippers.some(t => t.did === p.id && t.vid !== v.id) ? 'vybraný inde' : ''); return `<option value="${p.id}" ${sel.did === p.id ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(p.n)}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>` : ''}</div></label>`; }).join('') || '<div class="empty">Nemáte sklápače 8x4. Kúpte ich u predajcu Nákladné vozidlá Východ.</div>'}</div>`;
+        h += `<h3 style="margin:16px 0 8px">Sklápače 8x4 (${st.tippers.length} / ${x.units})</h3><div class="opts">${tippers.map(v => { const sel = st.tippers.find(t => t.vid === v.id); const iss=E.haulBlockReason(v)||(!sel&&!siteDriver(v)?'Chýba voľný vodič'+(v.trl?' s CE':''):''); return `<label class="opt ${iss ? 'dis' : ''}"><input type="checkbox" name="tip" value="${v.id}" ${iss ? 'disabled' : ''} ${sel ? 'checked' : ''}>${ic3(v)}<div class="grow"><div class="row sp"><span>${plateH(v.plate)} <b>${esc(E.assetName(v))}</b></span>${iss ? badge(iss, 'bad') : badge(kmf(E.km(v.city, x.city)), 'ok')}</div>${sel ? `<select data-tipdrv="${v.id}" style="margin-top:6px">${s.staff.map(p => { const f = E.driverFit(p, v) || (st.tippers.some(t => t.did === p.id && t.vid !== v.id) ? 'vybraný inde' : ''); return `<option value="${p.id}" ${sel.did === p.id ? 'selected' : ''} ${f ? 'disabled' : ''}>${esc(p.n)}${f ? ' (' + f + ')' : ''}</option>`; }).join('')}</select>` : ''}</div></label>`; }).join('') || '<div class="empty">Nemáte sklápače 8x4. Kúpte ich u predajcu Nákladné vozidlá Východ.</div>'}</div>`;
       } else {
         h += `<h3 style="margin:16px 0 8px">Stroj</h3><div class="opts">${machines.map(({ m, ok, free }) => { const why = !ok ? 'Nevhodný typ' : !free ? E.statusText(m) : ''; return `<label class="opt ${why ? 'dis' : ''}"><input type="radio" name="mach" value="${m.id}" ${why ? 'disabled' : ''} ${m.id === st.mid ? 'checked' : ''}>${ic3(m)}<div class="grow"><div class="row sp"><b>${esc(E.assetName(m))}</b>${why ? badge(why, 'bad') : badge(m.city ? cn(m.city) + ' · ' + kmf(E.km(m.city, x.city)) : '', 'ok')}</div><span class="hint">${esc(E.model(m).spec)}</span></div></label>`; }).join('') || '<div class="empty">Nemáte žiadne stroje. Kúpte ich u predajcu Stavebné stroje Zvolen.</div>'}</div>`;
         const m = st.mid && E.MA(st.mid);

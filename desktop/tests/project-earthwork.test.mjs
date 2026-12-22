@@ -226,3 +226,23 @@ test('staršia uložená hra s dvojitou rezerváciou zruší čakajúci vývoz',
   assert.ok(!E.pendOf(v.id)&&!v.proj&&!v.siteId);
   assert.equal(E.winterBound(v),true);
 });
+
+test('Voľný sklápač z inej cestárskej zostavy má uvedenú stavbu',()=>{
+  const {E,S,p}=fixture(),v=S.vehicles[0];
+  const road={id:999,n:'D1 Prešov',status:'active',paving:{machines:[],trucks:[v.id]}};
+  S.projects.push(road);
+  assert.match(E.haulBlockReason(v,p),/D1 Prešov/);
+  assert.match(E.ownHaul(p.id,1,[{vid:v.id,did:v.drv}]),/D1 Prešov/);
+  road.status='done';
+  haulWith(E,S,p);
+});
+
+test('Hodinová stavba prijme sklápač s vlekom iba s CE',()=>{
+  const {E,S}=fixture(33,1,'wielton-drawbar-tipper'),v=S.vehicles[0];
+  assert.equal(E.couple(v.id,S.trailers[0].id),'');
+  S.market.sites.push({id:91,need:'tipper',units:1,exp:500,startBy:500,city:'PO',days:1,hours:8,rate:80});
+  const plan={tippers:[{vid:v.id,did:v.drv}]};
+  assert.match(E.acceptSite(91,plan),/CE/);
+  E.P(v.drv).lic.push('CE');
+  assert.equal(E.acceptSite(91,plan),'');
+});

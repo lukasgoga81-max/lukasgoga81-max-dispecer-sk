@@ -1,6 +1,7 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
   {v:'2.1.0',d:'2026-12-22',items:[
+    'Pri vývoze vidíte dôvod nedostupnosti sklápača. Predvýber uprednostní voľné autá s vodičom. Na hodinové stavby môžete poslať aj sklápací príves s vodičom CE.',
     'Stavby majú posúvateľné karty, filtre a samostatné pohľady na práce, stavenisko a financie.',
     'Na cestu môžete vopred naplánovať čatu, stroje, sklápače, kamenivo a asfalt. Vybraná technika nastupuje podľa postupu prác.',
     'V sídle aj na pobočke možno kúpiť cestársku divíziu s obsluhou a voliteľnými závodmi.'
