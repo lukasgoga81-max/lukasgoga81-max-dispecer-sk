@@ -191,3 +191,38 @@ for(const trailer of ['wielton-drawbar-tipper','bodex-drawbar-tipper'])test('Odv
   for(let i=0;i<500&&p.status==='active';i++){E.step();balance(E,p);}
   assert.equal(p.status,'done');assert.equal(haul.haulStats.trips,2);close(t.odo-odo,4);assert.equal(t.on,v.id);
 });
+
+test('zimná pohotovosť blokuje aj hromadný vývoz až do uvoľnenia',()=>{
+  const {E,S,p,haul}=fixture();
+  const v=S.vehicles[1];
+  v.winter=true;
+  S.winter=[{id:17,status:'active',vids:[null]}];
+  assert.equal(E.assignWinter(17,0,v.id),'');
+  assert.equal(E.projectVehicleAvailable(v),false);
+  const units=S.vehicles.map(t=>({vid:t.id,did:t.drv}));
+  assert.match(E.ownHaul(p.id,1,units),/zimnej/);
+  assert.ok(!haul.res && !S.vehicles[0].proj);
+  v.status='job';
+  assert.match(E.ownHaul(p.id,1,[units[1]]),/zimnej/);
+  assert.ok(!E.pendOf(v.id));
+  v.status='idle';
+  assert.equal(E.assignWinter(17,0,null),'');
+  assert.equal(E.projectVehicleAvailable(v),true);
+  haulWith(E,S,p,2);
+  assert.match(E.assignWinter(17,0,v.id),/stavbu/);
+});
+
+test('staršia uložená hra s dvojitou rezerváciou zruší čakajúci vývoz',()=>{
+  const {E,S,p}=fixture();
+  const v=S.vehicles[0], unit={vid:v.id,did:v.drv};
+  v.status='job';
+  haulWith(E,S,p);
+  assert.ok(E.pendOf(v.id));
+  v.status='idle';
+  S.winter=[{id:17,status:'active',vids:[v.id],until:5000}];
+  S.market.sites.push({id:91,need:'tipper',units:1,exp:500,startBy:500});
+  assert.match(E.acceptSite(91,{tippers:[unit]}),/zimnej/);
+  E.step();
+  assert.ok(!E.pendOf(v.id)&&!v.proj&&!v.siteId);
+  assert.equal(E.winterBound(v),true);
+});

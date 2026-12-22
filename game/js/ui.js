@@ -4415,12 +4415,12 @@ function calendarModal(seed={}){
     }
     if(['order','move','haul','material'].includes(st.kind)){
       const cargo=st.kind==='order'?o:st.kind==='material'&&ph?{eq:ph.eq,w:ph.w}:null;
-      const vs=s.vehicles.filter(v=>st.kind==='haul'?E.haulTipper(v):cargo?E.equipOf(v).eq.includes(cargo.eq)&&E.equipOf(v).pay>=cargo.w:st.kind==='move');
+      const vs=s.vehicles.filter(v=>!E.winterBound(v)&&(st.kind==='haul'?E.haulTipper(v):cargo?E.equipOf(v).eq.includes(cargo.eq)&&E.equipOf(v).pay>=cargo.w:st.kind==='move'));
       const rows=vehRows(vs);st.vid=choose(rows,st.vid);const v=E.V(st.vid);st.did=choose(driverRows(v,cargo),st.did||pickDriver(v));h+=select('cal-vehicle','Vozidlo / súprava',rows,st.vid)+select('cal-driver','Vodič',driverRows(v,cargo),st.did);
       if(st.kind==='order'&&o?.km>=250){const crew=driverRows(v,cargo).filter(([id])=>id!==st.did);h+=select('cal-driver2','Druhý vodič (voliteľné)',crew,st.did2,'Bez druhého vodiča');}else st.did2=null;
     }
     if(st.kind==='site'&&o?.need==='tipper'){
-      const vs=s.vehicles.filter(v=>E.isTipper(v)),rows=vehRows(vs);
+      const vs=s.vehicles.filter(v=>E.isTipper(v)&&!E.winterBound(v)),rows=vehRows(vs);
       while(st.units.length<o.units){const v=vs.find(v=>!st.units.some(u=>u.vid===v.id));st.units.push({vid:v?.id||null,did:pickDriver(v)});}
       st.units=st.units.slice(0,o.units);
       h+=st.units.map((u,i)=>select('cal-unit-'+i,'Sklápač '+(i+1),rows,u.vid)+select('cal-unit-driver-'+i,'Vodič sklápača '+(i+1),driverRows(E.V(u.vid)),u.did)).join('');
@@ -5295,7 +5295,7 @@ function siteModal(id) {
   const st = { mid: null, op: null, method: null, vid: null, did: null, tippers: [] };
   const machines = tip ? [] : s.machines.map(m => ({ m, ok: E.machineFit(m,x.need,x.attachment), free: m.status === 'idle' }));
   const firstM = machines.find(q => q.ok && q.free); if (firstM) { st.mid = firstM.m.id; st.op = (s.staff.find(p => E.machineOperator(p,firstM.m) && !p.busy && (firstM.m.op === p.id)) || s.staff.find(p => E.machineOperator(p,firstM.m) && !p.busy) || {}).id || null; }
-  const tippers = s.vehicles.filter(v => E.isTipper(v));
+  const tippers = s.vehicles.filter(v => E.isTipper(v) && !E.winterBound(v));
   if (tip) { tippers.filter(v => !E.vehicleIssue(v)).slice(0, x.units).forEach(v => { const d = E.P(v.drv); st.tippers.push({ vid: v.id, did: d && !E.driverFit(d, v) ? d.id : ((s.staff.find(p => !E.driverFit(p, v) && !st.tippers.some(t => t.did === p.id)) || {}).id || null) }); }); }
   openModal({ wide: true, title: esc(x.kind), sub: `${esc(x.client)} · ${cn(x.city)} · začiatok do ${E.fmtT(x.startBy)}`,
     body: () => {
