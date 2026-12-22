@@ -4465,9 +4465,13 @@ const SNOW_FACTOR = {...MOUNT, CZ:1.15, PL:1.1, AT:1.4, FI:1.6, SE:1.5, EE:1.4, 
 function rollWeather(missingOnly=false) {
   const mo = date(S.t).getUTCMonth(), winter = [11, 0, 1].includes(mo), shoulder = [10, 2].includes(mo), summer = [5, 6, 7].includes(mo);
   S.weather = S.weather || {};
+  // Samostatná postupnosť pre zahraničie zachová generovanie trhu aj pri migrácii.
+  let seed=Math.imul(Math.floor(S.t/720)+1,2654435761)>>>0;
   for (const k of [...KRAJE,...EU_WEATHER]) {
+    const domestic=KRAJE.includes(k);
+    if(!domestic)seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     if(missingOnly && WEATHER[S.weather[k]])continue;
-    const m = SNOW_FACTOR[k] ?? 1; const r = rnd();
+    const m = SNOW_FACTOR[k] ?? 1; const r = domestic ? rnd() : seed/4294967296;
     let w = 'jasno';
     if (winter) w = r < 0.22 * m ? 'sneh' : r < 0.22 * m + 0.06 * m ? 'polado' : r < 0.45 ? 'hmla' : r < 0.6 ? 'oblacno' : 'jasno';
     else if (shoulder) w = r < 0.08 * m ? 'sneh' : r < 0.25 ? 'dazd' : r < 0.38 ? 'hmla' : r < 0.6 ? 'oblacno' : 'jasno';
