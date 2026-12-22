@@ -1,5 +1,20 @@
 /* Dispečer SK – čo je nové. Najnovšia verzia hore. Z tohto súboru sa berú aj poznámky k aktualizáciám. */
 window.CHANGELOG = [
+  {v:'1.8.2',d:'2026-12-22',items:[
+    'V závode na karte Technika kúpiš chýbajúce stroje, dopravu alebo oboje jedným klikom. Pred nákupom vidíš aj nábor a nové mesačné mzdy.',
+    'Vozový park rozlišuje domiešavače, sklápače a cisterny na vodu.'
+  ]},
+  {v:'1.8.1',d:'2026-12-22',items:[
+    'Po výkope zostávajú rýpadlá na stavbe a nakladajú viac sklápačov súčasne. Na rozbehnutý odvoz môžeš pridať ďalšie rýpadlo.',
+    'Zeminu môžeš odvážať aj sklápačom so sklápacím prívesom a vodičom CE.'
+  ]},
+  {v:'1.8.0',d:'2026-12-21',items:[
+    'Autodispečer hľadá spätný náklad už počas jazdy a po vykládke znova preverí ponuku.',
+    'Ťahače môžeš vyhradiť pre výrobu a uprednostniť zásobovanie vlastných stavieb. Plán jázd ukazuje odhad zisku a prázdne kilometre.'
+  ]},
+  {v:'1.7.0',d:'2026-12-21',items:[
+    'Autodispečer predáva výrobky vlastnými ťahačmi podľa zaplnenia skladu a dopytu na Slovensku, v Česku, Maďarsku, Poľsku a Rakúsku.'
+  ]},
   {v:'1.6.1',d:'2026-12-20',items:[
     'Počasie mení výkon vlastných rýpadiel pri objemovom výkope aj stavebnej čaty. Odhady počítajú s aktuálnymi podmienkami.',
     'Detail projektu a 3D pohľad ukazujú podmienky, najbližšiu zmenu a dôvody čakania vlastnej čaty.'

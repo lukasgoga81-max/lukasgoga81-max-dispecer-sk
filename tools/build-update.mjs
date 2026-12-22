@@ -33,8 +33,12 @@ files['version.json'] = Buffer.from(JSON.stringify({ version, minShell })).toStr
 
 const ctx = { window: {} }; vm.createContext(ctx);
 vm.runInContext(readFileSync(join(gameDir, 'js', 'changelog.js'), 'utf8'), ctx);
-const entry = ctx.window.CHANGELOG.find(e => e.v === version);
-const notes = entry ? entry.items : [];
+const entry = ctx.window.CHANGELOG?.[0];
+if (entry?.v !== version || !Array.isArray(entry.items) || !entry.items.length ||
+    entry.items.some(note => typeof note !== 'string' || !note.trim())) {
+  throw new Error('Doplň najnovší záznam pre v' + version + ' do game/js/changelog.js.');
+}
+const notes = entry.items;
 
 const payload = Buffer.from(JSON.stringify({ notes, files }));
 const sha256 = createHash('sha256').update(payload).digest('hex');
