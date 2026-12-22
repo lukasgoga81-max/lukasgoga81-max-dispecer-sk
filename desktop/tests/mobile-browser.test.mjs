@@ -217,6 +217,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=partneri]').click()");
       assert.ok(await ev("document.querySelectorAll('.sub-partner-card').length===12 && document.documentElement.scrollWidth<=innerWidth+1"));
       await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");
+      await ev("(()=>{const s=document.querySelector('#rd-select');s.value=ENGINE.S.projects.find(x=>x.no==='VO-test').id;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
       await ev("document.querySelector('[data-a=p-bill]').click()");
       assert.ok(await ev("!!document.querySelector('#public-bill') && !!document.querySelector('#amend-days') && document.documentElement.scrollWidth<=innerWidth+1"));
       const pf=await ev("(()=>{const p=ENGINE.S.projects.find(x=>x.no==='VO-test');return {id:p.id,cash:ENGINE.S.money,amt:ENGINE.publicProjectFinance(p).available}})()");
@@ -229,6 +230,7 @@ test('skutočný Chromium: telefón, tablet, krajina aj desktop – navigácia, 
       await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=infrastruktura]').click()");
       assert.ok(await ev("!!document.querySelector('[data-a=road-focus]')"));
       await ev("document.querySelector('[data-a=tab][data-g=projekty][data-v=aktivne]').click()");
+      await ev("(()=>{const s=document.querySelector('#rd-select');s.value=ENGINE.S.projects[0].id;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
       await go('materialy');
       assert.equal(await ev("document.querySelectorAll('.fac-card').length"),45);
       assert.ok(await ev("document.documentElement.scrollWidth <= innerWidth+1"));

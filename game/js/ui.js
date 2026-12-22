@@ -3321,19 +3321,19 @@ function projectDesk(act){
   return `<div class="bd"><div class="grid2"><label class="f">Výber stavieb<select id="rd-filter">${voOptions({all:'Všetky · '+act.length,road:'Cestné',risk:'Do 7 dní / problém',state:'Verejné',client:'Klienti',own:'Vlastné'},mode)}</select></label>
   <label class="f">Prejsť na projekt<select id="rd-select">${calOptions(rows.map(x=>[x.id,cn(x.city)+' · '+x.n]),p?.id,'')}</select></label></div>
   ${rows.length>1?`<div style="display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:8px 0">${cards}</div>`:''}</div>`+
-  (p?'<div class="project-list">'+projectCard(p)+'</div>':'<div class="empty">Filtru nevyhovuje žiadna stavba.</div>');
+  (p?'<div class="project-list">'+projectCard(p,tabs.projectPart||'all',sectionTabs('projectPart',[['all','Celok'],['work','Práce'],['site','Stavenisko'],['cost','Riadenie a financie']],tabs.projectPart||'all'))+'</div>':'<div class="empty">Filtru nevyhovuje žiadna stavba.</div>');
 }
 
-function projectCard(p) {
+function projectCard(p,part='all',navigation='') {
   const late = E.lateDays(p), prog = projProgress(p), econ=E.projectEconomy(p);
   const head = (p.src === 'own' ? `Uhradené náklady ${eur(p.cost)}` : `Cena ${eur(p.price)} · fakturované ${eur(p.billed)} · uhradené náklady ${eur(p.cost)}`) + (E.projectSubDue(p) ? ` · záväzky ${eur(E.projectSubDue(p))}` : '');
-  const part=tabs.projectPart||'all',show=k=>part==='all'||part===k;
+  const show=k=>part==='all'||part===k;
   const publicInfo=p.src==='state'?E.publicProjectFinance(p):null;
   return `<section class="card project-card" style="margin-bottom:14px"><div class="hd"><div class="project-summary"><h2>${esc(p.n)} – ${cn(p.city)}</h2><p class="mute" style="margin:2px 0 0">${SRC[p.src]}${p.no ? ' ' + esc(p.no) : ''} · ${esc(p.client)} · ${head}</p></div><div class="row project-controls"><div class="project-status">${p.deadline ? `<span class="badge ${late ? 'bad' : (p.deadline - S().t) / 1440 < 3 ? 'warn' : ''}">${late ? 'Mešká ' + dni(late) : 'Termín ' + E.fmtT(p.deadline)}</span>` : ''}<span class="badge pri">${Math.round(prog * 100)} %</span></div><button class="btn sm ${p.weekend ? 'pri' : ''}" data-a="p-weekend" data-id="${p.id}" aria-pressed="${!!p.weekend}">Víkend: ${p.weekend ? 'Áno' : 'Nie'}</button><button class="btn sm" data-a="s3d" data-k="proj" data-id="${p.id}">Živé stavenisko</button><button class="btn sm ghost" data-a="projfocus" data-id="${p.id}">Na mape</button><button class="btn sm danger" data-a="p-cancel" data-id="${p.id}">${p.src === 'own' ? 'Zastaviť' : 'Odstúpiť'}</button></div></div>
   ${E.roadEligible(p)?`<div class="bd"><div class="row sp wrap"><button class="btn pri" data-a="rd-edit" data-id="${p.id}">${p.paving?'Upraviť zostavu':'Naplánovať celú cestu'}</button>
     ${p.paving?badge(p.paving.trucks.length+' sklápačov · '+p.paving.machines.length+' strojov','ok'):''}</div>
     ${p.paving?.notice?'<p class="hint">'+esc(p.paving.notice)+'</p>':''}</div>`:''}
-  ${sectionTabs('projectPart',[['all','Celok'],['work','Práce'],['site','Stavenisko'],['cost','Riadenie a financie']],part)}
+  ${navigation}
   ${show('work')?`<div class="bd np">${table([{ h: 'Fáza', k: 'n' }, { h: 'Postup', k: 'q', mobileWide: true }, { h: 'Stav', k: 's', mobileWide: true }, { h: '', k: 'a', act: true }], phaseRows(p))}</div>`:''}
   ${show('site')?`${p.status==='active'?`<div class="bd"><b>Podmienky na stavbe</b><p>${esc(siteSummary(p))}</p></div>`:""}${projectEarthworkCard(p)}${p.localBuild?localExtraPanel(p):''}`:''}
   ${show('cost')?`  ${motorwayProgress(p)}${foremanPanel(p,econ)}
